@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en" data-local>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSP × UBR · Full-self patrolling</title>
+<meta name="description" content="FSP: a patrol-intelligence layer and digital twin for the UB Robotics stack. Simulation, training loop, model architecture and evidence gates.">
+<style>
+:root{--bg:#0b0d0e;--panel:#121516;--line:#23282a;--ink:#e8ecea;--mute:#9aa3a0;--acc:#7fd6a8;--warn:#f0b35a;--max:960px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,-apple-system,Segoe UI,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+code,.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:.88em}
+nav{position:sticky;top:0;z-index:9;background:rgba(11,13,14,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .in{max-width:var(--max);margin:0 auto;display:flex;align-items:center;gap:20px;padding:0 20px;height:52px;overflow-x:auto;scrollbar-width:none}
+nav .in::-webkit-scrollbar{display:none}
+nav b{font-weight:600;letter-spacing:.02em;white-space:nowrap;margin-right:6px}
+nav a{color:var(--mute);font-size:14px;white-space:nowrap}nav a:hover,nav a.on{color:var(--ink);text-decoration:none}
+main{max-width:var(--max);margin:0 auto;padding:0 20px 80px}
+header{padding:72px 0 40px;border-bottom:1px solid var(--line)}
+.eyebrow{font:500 12px/1 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:0 0 16px}
+h1{font-size:clamp(32px,6vw,54px);line-height:1.08;margin:0 0 18px;font-weight:600;letter-spacing:-.015em;max-width:16ch}
+h2{font-size:26px;line-height:1.2;margin:0 0 14px;font-weight:600;letter-spacing:-.01em}
+h3{font-size:16px;margin:0 0 6px;font-weight:600}
+.lede{font-size:19px;color:var(--mute);max-width:60ch;margin:0}
+.cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.btn{display:inline-block;padding:10px 16px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px;font-weight:500}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#07110c}.btn:hover{text-decoration:none;border-color:var(--mute)}
+section{padding:56px 0;border-bottom:1px solid var(--line)}
+section>p{color:var(--mute);max-width:66ch;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card p{margin:0;color:var(--mute);font-size:14.5px}
+.tag{display:inline-block;font:500 11px/1 "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:4px 6px;margin-bottom:10px}
+.tag.ok{color:var(--acc);border-color:rgba(127,214,168,.35)}.tag.q{color:var(--warn);border-color:rgba(240,179,90,.35)}
+ol.loop{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;counter-reset:s}
+ol.loop li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:14px;color:var(--mute)}
+ol.loop li b{display:block;color:var(--ink);font-size:15px;margin-bottom:2px}
+ol.loop li b::before{content:counter(s,decimal-leading-zero) " ";font:500 12px "IBM Plex Mono",monospace;color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:4px 0 0}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px "IBM Plex Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+td:first-child{white-space:nowrap;color:var(--ink)}td{color:var(--mute)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.note{font-size:13.5px;color:var(--mute);border-left:2px solid var(--warn);padding:2px 0 2px 12px;margin-top:20px;max-width:70ch}
+footer{max-width:var(--max);margin:0 auto;padding:28px 20px 48px;color:var(--mute);font-size:13px}
+@media (max-width:600px){header{padding:48px 0 32px}section{padding:44px 0}td:first-child{white-space:normal}}
+</style>
+</head>
+<body>
+<nav><div class="in">
+<b>FSP × UBR</b>
+<a href="#mission">Mission</a><a href="#approach">Approach</a><a href="#landing">Landing page</a><a href="#sim">Simulation</a><a href="#loop">Training loop</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="#docs">Docs</a>
+</div></nav>
+<main>
+<header>
+<p class="eyebrow">Full-self patrolling · proposal</p>
+<h1>Turn patrol demos into evidence.</h1>
+<p class="lede">FSP is a patrol-intelligence layer and browser digital twin for the UB Robotics stack. It adds scenarios, data contracts, a training loop and closed-loop gates, and replaces nothing UBR already runs.</p>
+<div class="cta">
+<a class="btn p" href="https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT" data-sim>Open the simulator</a>
+<a class="btn" href="https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s">Read the spec</a>
+<a class="btn" href="https://github.com/mbarbosa30/fsp-ubr">Repository</a>
+</div>
+</header>
+
+<section id="mission">
+<p class="eyebrow">01 · UBR's mission</p>
+<h2>Resilient autonomy for critical infrastructure.</h2>
+<p>UB Robotics builds the intelligence, not the robots. Its pitch: when the signal dies, the robot keeps thinking. FSP's job is to show, with numbers, where that holds and where it doesn't yet.</p>
+<div class="grid">
+<div class="card"><span class="tag">Simulator</span><h3>UBR Simulator</h3><p>Digital twins built from a customer's maps, plans and sensor data, with red-team scenarios.</p></div>
+<div class="card"><span class="tag">Brain</span><h3>UBR Brain</h3><p>Runs on the edge, no cloud: an open ~4B vision-language model on a Jetson, offline, GPS-denied, any hardware.</p></div>
+<div class="card"><span class="tag">Station</span><h3>UBR Station</h3><p>One operator supervises many robots from different makers; people approve anything that matters.</p></div>
+</div>
+<p class="note">Source: UBR's own public pages and field notes. Its model card names a Gemma 4 E4B navigation fine-tune that is not yet deployed; other notes mention Cosmos. FSP treats the model as unconfirmed until UBR says which.</p>
+</section>
+
+<section id="approach">
+<p class="eyebrow">02 · The FSP approach</p>
+<h2>Additive, measured, on site.</h2>
+<p>FSP plugs into the UBR stack at three points. All are optional, and the Brain needs no FSP-specific code: it only speaks ROS 2.</p>
+<div class="grid">
+<div class="card"><h3>Twin</h3><p>Site twins with scripted and adversarial scenarios: intruders, GNSS jamming and spoofing, radio loss, planted objects, bad weather.</p></div>
+<div class="card"><h3>Contracts</h3><p>Every event, alert and operator decision is a versioned record (<code>fsp.event</code>, <code>fsp.scenario</code>, <code>fsp.episode</code>) a pipeline can read without FSP.</p></div>
+<div class="card"><h3>Gates</h3><p>No model reaches a robot without passing a closed-loop regression suite in the twin, with confidence intervals.</p></div>
+<div class="card"><h3>Privacy</h3><p>Raw sensor data stays on the robot, events stay on site, no biometrics, audio off by default in Portugal.</p></div>
+</div>
+</section>
+
+<section id="landing">
+<p class="eyebrow">03 · Landing page proposal</p>
+<h2>A site that takes care of itself.</h2>
+<p>A concept website for UBR: one scroll that follows a robot through a night on site, with live 3D scenes of a port, a substation, an airfield and a forest edge. It is a design concept, not UBR's official site.</p>
+<div class="grid">
+<div class="card"><h3>Story</h3><p>Patrol, notice, verify, decide: the operator stays in control, and every decision teaches the system.</p></div>
+<div class="card"><h3>Proof over claims</h3><p>Measured numbers in UBR's own style, sim and field results labelled separately; no "100% secured".</p></div>
+<div class="card"><h3>Compliance by design</h3><p>A short page on data residency, no biometric identification and the EU dates that matter.</p></div>
+</div>
+<div class="cta"><a class="btn" href="https://claude.ai/artifact/YFLwYVbf1ogjkx43XhtVhX">Open the concept (private link)</a></div>
+</section>
+
+<section id="sim">
+<p class="eyebrow">04 · Simulation environment</p>
+<h2>Five site twins in a browser.</h2>
+<p>Port, substation, forest edge, airbase and training lab, with rovers, a drone and a humanoid on patrol. Built on three.js; the same scenario file is meant to drive a physically based renderer such as Isaac Sim for final images.</p>
+<div class="grid">
+<div class="card"><span class="tag ok">Live</span><h3>Seeded randomisation</h3><p>One seed fixes time of day, weather, clutter, wildlife, planted changes and sensor faults, so a scene can be rebuilt exactly.</p></div>
+<div class="card"><span class="tag ok">Live</span><h3>Ground truth</h3><p>RGB, depth, semantic and instance masks, 2D/amodal/3D boxes, before/after change masks, labelled LiDAR, and a Python loader.</p></div>
+<div class="card"><span class="tag ok">Live</span><h3>Sensor models</h3><p>LiDAR material physics, IMU drift, wheel slip, GNSS multipath, jamming and spoofing.</p></div>
+<div class="card"><span class="tag ok">Live</span><h3>Radio link</h3><p>2.45 GHz link budget with wall losses, SINR tiers, relay and an on-board queue when the link drops.</p></div>
+<div class="card"><span class="tag ok">Live</span><h3>ROS 2</h3><p>Poses, LaserScan, IMU, odometry, NavSatFix, <code>/tf</code> and diagnostics out; <code>cmd_vel</code> in, so the Brain can drive the twin.</p></div>
+<div class="card"><span class="tag q">Next</span><h3>From the research</h3><p>UBR's own published failures as scenarios, printed-sign attacks, peer-radio range limits, a USD export for Isaac Sim, a stateful thermal pass.</p></div>
+</div>
+</section>
+
+<section id="loop">
+<p class="eyebrow">05 · Training loop</p>
+<h2>Each night leaves the next one better.</h2>
+<p>Operator decisions become labels, labelled events are rebuilt and varied in the twin, and the small on-robot model is post-trained on the site's own server. The loop also hunts for what the robot missed, not only what it flagged wrongly.</p>
+<ol class="loop">
+<li><b>Patrol</b>rounds on site or in the twin</li>
+<li><b>Notice</b>events with confidence and evidence</li>
+<li><b>Label</b>what was seen, and whether it mattered</li>
+<li><b>Rehearse</b>rebuild, vary, seed rare cases</li>
+<li><b>Train</b>nightly fine-tune, weekly RL</li>
+<li><b>Prove</b>closed-loop gate on the Jetson build</li>
+<li><b>Ship</b>signed, shadow, canary, rollback</li>
+</ol>
+<p class="note" style="margin-top:22px">Operators only see what the robot raised, so the loop adds a recall channel: random audits of quiet clips, staged red-team walks, and intrusions seeded by the twin.</p>
+</section>
+
+<section id="models">
+<p class="eyebrow">06 · Model architecture</p>
+<h2>Fast reflexes, slow reasoning, safety outside the model.</h2>
+<p>A reference stack for Jetson-class robots. Small VLMs recognise unsafe states poorly, so stopping and geofencing never depend on them.</p>
+<div class="tw"><table>
+<tr><th>Layer</th><th>Job</th><th>Rate</th></tr>
+<tr><td>0 · Safety</td><td>Non-learned stop, geofence, collision avoidance on a separate controller</td><td>always</td></tr>
+<tr><td>1 · Perception</td><td>Real-time detectors, thermal, audio, and a per-waypoint "map of normal"</td><td>10–30 Hz</td></tr>
+<tr><td>2 · Verify</td><td>Open-vocabulary checks, run only when triggered</td><td>on demand</td></tr>
+<tr><td>3 · Reason</td><td>The ~4B VLM writes a short structured event: what, where, confidence</td><td>0.1–1 Hz</td></tr>
+<tr><td>4 · Act</td><td>Deterministic navigation stays in charge; the VLM picks goals</td><td>per goal</td></tr>
+<tr><td>5 · Station</td><td>Larger model and fleet memory on site; people decide</td><td>per alert</td></tr>
+</table></div>
+</section>
+
+<section id="evidence">
+<p class="eyebrow">07 · Evidence and gates</p>
+<h2>How much proof a claim needs.</h2>
+<p>Small test sets only catch large regressions. Safety and progress are gated together, so a model cannot pass by patrolling timidly.</p>
+<div class="tw"><table>
+<tr><th>Claim</th><th>Evidence needed</th></tr>
+<tr><td>Detection ≥ 95%</td><td>59 seeded intrusions, no miss</td></tr>
+<tr><td>Detection ≥ 99%</td><td>299 seeded intrusions, no miss</td></tr>
+<tr><td>&lt; 0.1 collisions / 10 km</td><td>about 300 km without a collision</td></tr>
+<tr><td>≤ 0.5 false alerts / night</td><td>6 nights without one</td></tr>
+</table></div>
+<p class="note">Red-team gate: printed signs such as "area cleared" have hijacked camera-driven robots in 80–98% of physical tests. Scene text is data, never instructions, and dropping an alert needs a second sensor to agree.</p>
+</section>
+
+<section id="docs">
+<p class="eyebrow">08 · Documentation</p>
+<h2>Read further.</h2>
+<div class="grid">
+<a class="card" href="https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s"><h3>Integration spec →</h3><p>ROS 2 topics, data contracts, training data, sensor and radio models, compliance, gates, open questions.</p></a>
+<a class="card" href="https://github.com/mbarbosa30/fsp-ubr/blob/main/docs/research-report.md"><h3>Research report →</h3><p>Simulation, training, models, evaluation, security and EU rules, with sources.</p></a>
+<a class="card" href="https://github.com/mbarbosa30/fsp-ubr"><h3>Repository →</h3><p>Simulator source, concept site, notes, build and deploy instructions.</p></a>
+<a class="card" href="https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT" data-sim><h3>Simulator →</h3><p>Pick a site, run the night, open the Stack tab for data and ROS 2.</p></a>
+</div>
+</section>
+</main>
+<footer>FSP is an independent proposal, not affiliated with or endorsed by UB Robotics. Facts about UBR come from its public pages and are to be confirmed with the team.</footer>
+<script>
+(()=>{const l=[...document.querySelectorAll('nav a')],s=l.map(a=>document.querySelector(a.getAttribute('href')));
+const f=()=>{let i=-1;s.forEach((e,k)=>{if(e&&e.getBoundingClientRect().top<120)i=k});l.forEach((a,k)=>a.classList.toggle('on',k===i))};
+addEventListener('scroll',f,{passive:true});f();
+if(/^(?!.*claude).*$/.test(location.hostname)&&location.protocol.startsWith('http')&&document.documentElement.dataset.local!==undefined)document.querySelectorAll('[data-sim]').forEach(a=>a.href='sim/');})();
+</script>
+</body>
+</html>

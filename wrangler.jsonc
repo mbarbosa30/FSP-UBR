@@ -1,0 +1,7 @@
+{
+  // Cloudflare Workers static assets. `npx wrangler deploy` from the repo root serves web/:
+  // the landing page at /, the simulator at /sim/
+  "name": "fsp-ubr",
+  "compatibility_date": "2026-12-03",
+  "assets": { "directory": "./web" }
+}

@@ -10,9 +10,11 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 | --- | --- |
 | `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
 | `site/` | The UBR concept website ("design concept · not the official site"). `src/` holds the sources, `dist/` the built page. |
-| `docs/` | The research report (`research-report.md`) and the notes behind it (`research-notes/`). |
+| `web/` | What Cloudflare serves: the landing page at `/` and a copy of the simulator at `/sim/`. |
+| `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`) and the notes behind it (`research-notes/`). |
 
 Live versions:
+- Landing page: https://claude.ai/artifact/JzF5SzCathauLQvk7YZ6RQ
 - Simulator: https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT
 - Integration spec: https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s
 
@@ -40,12 +42,7 @@ Open http://localhost:8766. three.js loads from jsDelivr.
 
 ### Deploy to Cloudflare
 
-```sh
-cd simulator
-npx wrangler deploy  # uses wrangler.jsonc, serves dist/ as static assets
-```
-
-Or upload the contents of `simulator/dist/` at https://cloudflare.com/drop.
+From the repo root, `npx wrangler deploy` serves `web/`: the landing page at `/` and the simulator at `/sim/`. Or upload the contents of `web/` at https://cloudflare.com/drop. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
 
 ### Connect a ROS 2 system
 
