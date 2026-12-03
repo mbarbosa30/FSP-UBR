@@ -1,0 +1,15 @@
+{
+  "detector_ab": {
+    "cmd": ["~/venvs/torch/bin/python", "train_detector.py", "--synth-share", "{synth_share}", "--seed", "{seed}"],
+    "params": { "synth_share": ["0", "0.25", "0.5", "0.75"], "seed": "*" },
+    "cwd": "~/fsp/detector",
+    "log": "~/fsp/logs/detector_ab.log",
+    "timeout_h": 12
+  },
+  "bench_suite": {
+    "cmd": ["~/venvs/torch/bin/python", "run_suite.py", "--suite", "{suite}", "--model", "{model}"],
+    "params": { "suite": ["fsp/threat-suite-v0"], "model": "*" },
+    "cwd": "~/fsp/bench",
+    "timeout_h": 8
+  }
+}

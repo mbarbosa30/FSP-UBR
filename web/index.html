@@ -105,7 +105,7 @@ section{padding:clamp(80px,12vw,150px) 0;position:relative}
 .tl{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line)}
 .tl div{padding:22px 18px 0;border-left:1px solid var(--line)}
 .tl .d{font:500 13px var(--fm);color:var(--amb)}.tl b{display:block;font-weight:500;margin:8px 0 4px}.tl p{font-size:14px;color:var(--mut)}
-.docs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
 .docs a{display:flex;flex-direction:column;justify-content:space-between;min-height:200px}
 .docs a:hover{border-color:var(--amb);transform:translateY(-2px)}
 .docs .ar{font:400 18px var(--fm);color:var(--amb);margin-top:20px}
@@ -124,12 +124,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 <nav id="nav"><div class="wrap">
 <a class="logo" href="#top"><i></i>FSP × UBR</a>
 <div class="links">
-<a href="#why">Why</a><a href="#mission">Mission</a><a href="#twin">Simulation</a><a href="#loop">Training loop</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="#concept">Landing page</a><a href="#docs">Docs</a>
+<a href="#why">Why</a><a href="#mission">Mission</a><a href="#twin">Simulation</a><a href="#loop">Training loop</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="#concept">Landing page</a><a href="#docs">Docs</a><a href="hub/" style="color:var(--amb)">huggingJorge</a>
 </div>
 <a class="btn a sm nav-cta" href="https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT" data-sim>Open the twin</a>
 <button class="btn sm menu" id="mb" aria-label="Menu">Menu</button>
 </div></nav>
-<div class="sheet" id="sheet"><a href="#why">Why</a><a href="#mission">Mission</a><a href="#twin">Simulation</a><a href="#loop">Training loop</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="#concept">Landing page</a><a href="#docs">Docs</a><a href="https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT" data-sim style="color:var(--amb)">Open the twin →</a></div>
+<div class="sheet" id="sheet"><a href="#why">Why</a><a href="#mission">Mission</a><a href="#twin">Simulation</a><a href="#loop">Training loop</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="#concept">Landing page</a><a href="#docs">Docs</a><a href="hub/">huggingJorge hub</a><a href="https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT" data-sim style="color:var(--amb)">Open the twin →</a></div>
 
 <header class="hero" id="top">
 <img src="img/hero.jpg" alt="Simulated forest firebreak at dusk: a patrol rover's view of smoke rising from a fire among pines" fetchpriority="high">
@@ -274,6 +274,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 <section id="docs" class="bd"><div class="wrap">
 <div class="split rv"><div><p class="eb">Documentation</p><h2>Go deeper.</h2></div></div>
 <div class="docs rv">
+<a class="card" href="hub/"><div><span class="k">HUB</span><h3>huggingJorge</h3><p>Cards for robots, twins, scenarios, datasets and models; live training runs, compute load and benchmark evidence.</p></div><span class="ar">→</span></a>
 <a class="card" href="https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT" data-sim><div><span class="k">SIMULATOR</span><h3>Run a night</h3><p>Pick a site, switch senses, export labelled data, connect ROS 2.</p></div><span class="ar">→</span></a>
 <a class="card" href="https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s"><div><span class="k">SPEC</span><h3>Integration spec</h3><p>Topics, data contracts, sensor models, compliance, gates, open questions.</p></div><span class="ar">→</span></a>
 <a class="card" href="https://github.com/mbarbosa30/fsp-ubr/blob/main/docs/research-report.md"><div><span class="k">RESEARCH</span><h3>The report</h3><p>Simulation, training, models, security and EU rules, with sources.</p></div><span class="ar">→</span></a>

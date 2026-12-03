@@ -1,0 +1,89 @@
+"""huggingJorge client: log runs, metrics, results and cards from any Python training script.
+
+Standard library only. Usage:
+
+    from hj import Hub
+    hub = Hub("https://fsp-ubr.marco-149.workers.dev", token=os.environ["HJ_RUNNER_TOKEN"])
+    run = hub.start_run("det-B synth->real", kind="train", model_id="hj/patrol-det-b", config=cfg)
+    run.log(epoch, {"train/loss": loss, "val/map50": m})
+    run.finish(summary={"best_map50": best})
+
+Only numbers, names and configs are sent. Never pass images, paths to confidential data, or site coordinates.
+Network errors are retried a few times and then dropped with a warning, so a hub outage never stops training.
+"""
+import json, os, socket, sys, time, urllib.error, urllib.request, uuid
+
+
+class Hub:
+    def __init__(self, url=None, token=None, timeout=10, retries=3):
+        self.url = (url or os.environ.get("HJ_URL", "")).rstrip("/")
+        self.token = token or os.environ.get("HJ_RUNNER_TOKEN", "")
+        self.timeout, self.retries = timeout, retries
+        if not self.url:
+            raise ValueError("set HJ_URL or pass url=")
+
+    def _req(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {"content-type": "application/json", "user-agent": "hj-client/0.1"}
+        if self.token:
+            headers["authorization"] = "Bearer " + self.token
+        for attempt in range(self.retries):
+            try:
+                req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.loads(r.read() or b"{}")
+            except urllib.error.HTTPError as e:
+                if e.code < 500:
+                    print(f"[hj] {method} {path}: {e.code} {e.read()[:200]!r}", file=sys.stderr)
+                    return None
+            except (urllib.error.URLError, socket.timeout, ConnectionError) as e:
+                if attempt == self.retries - 1:
+                    print(f"[hj] {method} {path}: {e} (dropped)", file=sys.stderr)
+            time.sleep(1.5 * (attempt + 1))
+        return None
+
+    # reads
+    def get(self, type_, id_):
+        r = self._req("GET", f"/api/items/{type_}/{id_}")
+        return r and r.get("item")
+
+    def items(self, type_=None):
+        r = self._req("GET", "/api/items" + (f"?type={type_}" if type_ else ""))
+        return (r or {}).get("items", [])
+
+    # writes (runner token)
+    def ingest(self, body):
+        return self._req("POST", "/api/ingest", body)
+
+    def publish(self, type_, id_, name, card, summary="", visibility="public"):
+        return self.ingest({"kind": "item", "item": {"type": type_, "id": id_, "name": name, "card": card, "summary": summary, "visibility": visibility}})
+
+    def start_run(self, name, kind="train", run_id=None, node=None, visibility="private", **refs):
+        run_id = run_id or "run-" + uuid.uuid4().hex[:8]
+        cfg = refs.pop("config", {})
+        self.ingest({"kind": "run_start", "run": {"id": run_id, "name": name, "kind": kind, "node": node or os.environ.get("HJ_NODE") or socket.gethostname(),
+                                                  "visibility": visibility, "config": cfg, **refs}})
+        return Run(self, run_id)
+
+    def result(self, suite_id, scenario_id, model_id, trials, passes, run_id=None, **extra):
+        return self.ingest({"kind": "result", "result": {"suite_id": suite_id, "scenario_id": scenario_id, "model_id": model_id, "run_id": run_id,
+                                                         "trials": int(trials), "passes": int(passes), "extra": extra}})
+
+
+class Run:
+    def __init__(self, hub, run_id):
+        self.hub, self.id = hub, run_id
+
+    def log(self, step, values):
+        clean = {k: float(v) for k, v in values.items() if isinstance(v, (int, float))}
+        return self.hub.ingest({"kind": "metrics", "run_id": self.id, "step": int(step), "values": clean, "t": time.time()})
+
+    def finish(self, status="done", summary=None):
+        return self.hub.ingest({"kind": "run_end", "run_id": self.id, "status": status, "summary": summary or {}})
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, et, ev, tb):
+        self.finish("failed" if et else "done")
+        return False

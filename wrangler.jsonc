@@ -1,7 +1,17 @@
 {
-  // Cloudflare Workers static assets. `npx wrangler deploy` from the repo root serves web/:
-  // the landing page at /, the simulator at /sim/
+  // FSP × UBR on Cloudflare Workers: https://fsp-ubr.marco-149.workers.dev
+  //   /        landing page          (web/index.html)
+  //   /sim/    FSP simulator         (web/sim/)
+  //   /hub/    huggingJorge hub      (web/hub/)
+  //   /api/*   huggingJorge API      (worker/index.js, D1)
   "name": "fsp-ubr",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-03",
-  "assets": { "directory": "./web" }
+  "assets": { "directory": "./web", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "NODES_JSON": "[{\"id\":\"dgx-a\",\"name\":\"DGX A\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121},{\"id\":\"dgx-b\",\"name\":\"DGX B\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121}]"
+  }
+  // After `npx wrangler d1 create hugging-jorge`, paste the binding it prints here, e.g.:
+  // ,"d1_databases": [{ "binding": "DB", "database_name": "hugging-jorge", "database_id": "<id>", "migrations_dir": "migrations" }]
 }

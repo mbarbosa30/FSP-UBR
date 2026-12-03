@@ -10,7 +10,9 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 | --- | --- |
 | `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
 | `site/` | The UBR concept website ("design concept · not the official site"). `src/` holds the sources, `dist/` the built page. |
-| `web/` | What Cloudflare serves: the landing page at `/` and a copy of the simulator at `/sim/`. |
+| `web/` | What Cloudflare serves: the landing page at `/`, the simulator at `/sim/` and the huggingJorge hub at `/hub/`. |
+| `worker/`, `migrations/` | The huggingJorge API (Cloudflare Worker + D1). |
+| `runner/` | `hj.py` (log runs, metrics, results, cards) and `hj_agent.py` (machine load, approved jobs) for GPU machines. |
 | `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`) and the notes behind it (`research-notes/`). |
 
 Live versions:
@@ -42,6 +44,9 @@ Open http://localhost:8766. three.js loads from jsDelivr.
 
 ### Deploy to Cloudflare
 
+The site runs as one Worker, `fsp-ubr` (https://fsp-ubr.marco-149.workers.dev). First-time setup (D1, secrets, deploys from GitHub) is in [docs/huggingjorge.md](docs/huggingjorge.md).
+
+
 From the repo root, `npx wrangler deploy` serves `web/`: the landing page at `/` and the simulator at `/sim/`. Or upload the contents of `web/` at https://cloudflare.com/drop. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
 
 ### Connect a ROS 2 system
@@ -51,6 +56,10 @@ ros2 launch rosbridge_server rosbridge_websocket_launch.xml
 ```
 
 Then connect from the simulator's Stack tab (default `ws://localhost:9090`). A rosbridge on another machine needs `wss://`; keep it behind authentication, because anyone who reaches it can drive the robot.
+
+## huggingJorge
+
+A lean hub for physical AI at `/hub/`: cards for robots, twins, scenarios, datasets, models and suites; live training runs; machine load; benchmark evidence with confidence intervals. Machines publish numbers only; confidential twins and data stay on their own hardware. See [docs/huggingjorge.md](docs/huggingjorge.md).
 
 ## Concept website
 
