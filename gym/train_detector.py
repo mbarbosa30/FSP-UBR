@@ -33,6 +33,9 @@ def main():
     import rfdetr
     cls = {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size]
     Model = getattr(rfdetr, cls)
+    if a.init and os.path.isdir(a.init):
+        from eval_detector import find_ckpt
+        a.init = find_ckpt(a.init); print(f"[gym] starting from {a.init}")
     model = Model(pretrain_weights=a.init, trust_checkpoint=True) if a.init else Model()
 
     run = None

@@ -53,7 +53,7 @@ def build_cmd(spec, params):
         if not SAFE.match(v) or (allowed[k] != "*" and v not in [str(a) for a in allowed[k]]):
             raise ValueError(f"value {v!r} not allowed for {k}")
         vals[k] = v
-    return [part.format(**vals) for part in spec["cmd"]]
+    return [os.path.expanduser(part.format(**vals)) for part in spec["cmd"]]
 
 
 def main():
@@ -91,6 +91,7 @@ def main():
                         raise ValueError("job type not enabled on this node")
                     cmd = build_cmd(spec, j.get("params"))
                     env = dict(os.environ, HJ_JOB_ID=j["id"], HJ_NODE=a.node)
+                    os.makedirs(os.path.dirname(os.path.expanduser(spec.get("log", "~/x"))), exist_ok=True)
                     proc = subprocess.Popen(cmd, cwd=os.path.expanduser(spec.get("cwd", ".")), env=env,
                                             stdout=open(os.path.expanduser(spec.get("log", f"~/hj-{j['id']}.log")), "a"), stderr=subprocess.STDOUT)
                     job, deadline = j, now + 3600 * float(spec.get("timeout_h", 12))

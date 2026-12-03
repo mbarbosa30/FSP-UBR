@@ -72,6 +72,20 @@ const CHANGES = {
   jerrycan(r) { const g = drGroup(14, .2), P = { parent: g }; put(rbox(.35, .46, .17, .03), drMat('jerry', { color: 0xa52a1e, roughness: .45, metalness: .2 }), 0, .23, 0, .2, P); put(new T.CylinderGeometry(.03, .03, .07, 12), drMat('jerryC', { color: 0x202020 }), .12, .5, 0, .2, P); return g; },
   ladder(r) { const g = drGroup(14, .12), P = { parent: g }, m = drMat('alu', { color: 0xb8bfc4, metalness: .7, roughness: .35 }); for (const s of [-1, 1]) { for (const x of [-.24, .24]) { const rail = put(new T.BoxGeometry(.05, 2.1, .03), m, x, 1, s * .3, .12, P); rail.rotation.x = s * .29; } } for (let i = 1; i < 7; i++) { const y = i * .28; put(new T.BoxGeometry(.48, .03, .05), m, 0, y, .3 - y * .14, .12, P); } return g; },
   van(r) { const g = van(0xd9dcdc, .3, cur.sc.group); g.userData.cls = 5; g.userData.dr = true; return g; },
+  fence_cut(r) {   /* damage to the fence it stands on: a crawl hole at the foot or a cut slit, torn wire ends, a bent-back flap, cut wire on the ground */
+    const g = drGroup(14, .25), P = { parent: g }, wire = drMat('fwire', { color: 0x9aa3a8, metalness: .55, roughness: .5 });
+    const crawl = r() < .55, cx = (r() - .5) * 1.2, hw = crawl ? .32 + r() * .3 : .16 + r() * .1, hh = crawl ? .5 + r() * .4 : 1.0 + r() * .6, y0 = crawl ? .02 : .15, cy = y0 + hh / 2;
+    FENCE_HOLES.push({ root: g, c: new T.Vector3(cx, cy, 0), rx: hw, ry: hh / 2, seed: r() * 6.28 });
+    for (let i = 0; i < 26; i++) {   /* torn ends around the rim, bent out of the fence plane */
+      const a = i / 26 * Math.PI * 2 + r() * .2, len = .06 + r() * .14, w = put(new T.CylinderGeometry(.006, .006, len, 4), wire, cx + Math.cos(a) * hw * (.95 + r() * .15), cy + Math.sin(a) * hh / 2 * (.95 + r() * .15), (r() - .5) * .1, .25, P);
+      w.rotation.set((r() - .5) * 2.4, 0, a + Math.PI / 2 + (r() - .5) * 1.2);
+    }
+    const fw = hw * (1.1 + r() * .4), fh = hh * (.5 + r() * .3), flap = put(new T.PlaneGeometry(fw, fh), linkMat(), 0, 0, 0, .25, P), sd = r() < .5 ? 1 : -1;
+    flap.geometry.translate(fw / 2, 0, 0); flap.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = i % 2 ? v * fh / .085 : v * fw / .085; });
+    flap.position.set(cx + hw * .7, y0 + fh / 2 + .02, .02 * sd); flap.rotation.set(0, sd * (.9 + r() * .7), (r() - .5) * .25); flap.customDepthMaterial = linkDepth(); flap.userData.thin = true;
+    for (let i = 0; i < 4; i++) { const w = put(new T.CylinderGeometry(.005, .005, .2 + r() * .35, 4).rotateZ(Math.PI / 2), wire, cx + (r() - .5) * 1.0, .012, sd * (.15 + r() * .5), .25, P); w.rotation.y = r() * 3; }
+    return drFinish(g);
+  },
   spill(r) { const g = drGroup(14, .08); put(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2).scale(1.4 + r(), 1, .9 + r() * .6), drMat('spill', { color: 0x0b0c0d, roughness: .04, metalness: .2, polygonOffset: true, polygonOffsetFactor: -2 }), 0, .015, 0, .08, { parent: g, cast: false }); return g; }
 };
 function animal(kind, r) {
@@ -88,7 +102,7 @@ function animal(kind, r) {
 }
 function drClear() {
   for (const o of DR.dyn) { if (o.parent) o.parent.remove(o); }
-  DR.dyn = []; DR.animals = []; DR.changes = [];
+  DR.dyn = []; DR.animals = []; DR.changes = []; FENCE_HOLES.length = 0;
 }
 const drRay = new T.Raycaster(); drRay.firstHitOnly = true;
 function surfAt(sc, x, z, y0 = 60) { if (!sc.bvh) return null; drRay.set(tv.set(x, y0, z), tv2.set(0, -1, 0)); drRay.far = 200; const h = drRay.intersectObject(sc.bvh, false)[0]; if (!h) return null; return { y: h.point.y, cls: sc.bvh.geometry.attributes.cls.getX(h.face.a), ny: h.face.normal.y }; }
@@ -103,11 +117,24 @@ function drPlace(sc, r, minD = 4, maxD = 40, sep = 1.6) {
   }
   return null;
 }
+function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-35 m from the robot, panel set just inside the line */
+  const o = R1.g.position, segs = FENCE_SEGS.filter(f => f.g === sc.group);
+  for (let k = 0; k < 60 && segs.length; k++) {
+    const f = segs[Math.floor(r() * segs.length)], t = .1 + r() * .8, x = f.a[0] + (f.b[0] - f.a[0]) * t, z = f.a[1] + (f.b[1] - f.a[1]) * t, d = Math.hypot(x - o.x, z - o.z);
+    if (d < 6 || d > 35) continue;
+    const ang = Math.atan2(-(z - o.z), x - o.x) - R1.g.rotation.y, da = Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang)));
+    if (k < 45 && da > .6) continue;   /* mostly ahead of the robot, where its camera looks */
+    const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]) || 1, nx = -(f.b[1] - f.a[1]) / L, nz = (f.b[0] - f.a[0]) / L, sg = (o.x - x) * nx + (o.z - z) * nz > 0 ? 1 : -1;
+    const px = x + nx * sg * .02, pz = z + nz * sg * .02, gy = sc.ground ? sc.ground(px, pz) : (surfAt(sc, px, pz, o.y + 40) || { y: f.yf(px, pz) }).y;
+    return { p: new T.Vector3(px, gy, pz), yaw: -Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0]) };
+  }
+  return null;
+}
 function drSpawn(P, sc) {
   const r = mulberry(P.place), add = (g, p) => { g.position.copy(p); g.rotation.y = r() * 6.283; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
   const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) add(PROPS[pk[Math.floor(r() * pk.length)]](r), p); }
   if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const a = add(animal(['dog', 'fox', 'boar'][Math.floor(r() * 3)], r), p); a.userData.walk.home = p.clone(); DR.animals.push(a); }
-  const ck = Object.keys(CHANGES); for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], p = drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
+  const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
   if (sensor === 'thermal') swapThermal(sc.group, true);
   DR.sc = sc; sc.bvhDirty = true;
 }

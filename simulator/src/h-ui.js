@@ -238,7 +238,7 @@ function layout() {
     else ox = -Math.min(200, (r.width + 20) / 2);
   }
   for (const c of [cam, pov]) { c.aspect = W / H; if (ox || oy) c.setViewOffset(W, H, ox, oy, W, H); else c.clearViewOffset(); c.updateProjectionMatrix(); }
-  pov.fov = W / H < 1 ? 70 : 56; pov.updateProjectionMatrix();
+  pov.fov = POVCFG.hfov ? 2 * Math.atan(Math.tan(POVCFG.hfov * Math.PI / 360) / (W / H)) * 180 / Math.PI : (W / H < 1 ? 70 : 56); pov.updateProjectionMatrix();
 }
 const layoutObserver = new ResizeObserver(() => layout());
 layoutObserver.observe(stage); layoutObserver.observe(capEl);

@@ -285,16 +285,38 @@ function lamp(x, z, dir = 1, h = 8, y0 = 0) {
   return pl;
 }
 const linkTex = () => tex('link', () => drawTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke(); }, false));
-const linkMat = () => MAT.link || (MAT.link = Object.assign(new T.MeshStandardMaterial({ color: 0xa3adb1, metalness: .35, roughness: .62, alphaMap: linkTex(), alphaTest: .32, alphaToCoverage: true, side: T.DoubleSide }), {}));
-const linkDepth = () => MAT.linkD || (MAT.linkD = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaMap: linkTex(), alphaTest: .5 }));
+/* cut holes in chain-link: planted fence damage registers an irregular ellipse here, and every chain-link fragment inside it is dropped */
+const FENCE_HOLES = [], HOLE_U = { uHoleA: { value: [0, 1, 2, 3].map(() => new T.Vector4()) }, uHoleB: { value: [0, 1, 2, 3].map(() => new T.Vector4()) } }, _hv = new T.Vector3();
+function holesSync() {
+  let n = 0;
+  for (const h of FENCE_HOLES) {
+    if (n >= 4) break;
+    let o = h.root, vis = !!h.root.parent; while (o && vis) { vis = o.visible; o = o.parent; }
+    if (!vis) continue;
+    h.root.localToWorld(_hv.copy(h.c)); const yaw = h.root.rotation.y;
+    HOLE_U.uHoleA.value[n].set(_hv.x, _hv.y, _hv.z, h.rx); HOLE_U.uHoleB.value[n].set(h.ry, h.seed, Math.cos(yaw), Math.sin(yaw)); n++;
+  }
+  for (; n < 4; n++) HOLE_U.uHoleA.value[n].w = 0;
+}
+const HOLE_GLSL = `for (int i = 0; i < 4; i++) { vec4 A = uHoleA[i]; if (A.w <= 0.) continue; vec3 d = vWP - A.xyz; vec4 B = uHoleB[i];
+  float al = d.x * B.z - d.z * B.w, ac = d.x * B.w + d.z * B.z; if (abs(ac) > .12) continue;
+  float an = atan(d.y / B.x, al / A.w), j = 1. + .16 * sin(an * 5. + B.y) + .09 * sin(an * 11. + B.y * 2.3);
+  if ((al * al) / (A.w * A.w) + (d.y * d.y) / (B.x * B.x) < j * j) discard; }`;
+const holeShader = sh => { Object.assign(sh.uniforms, HOLE_U);
+  sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = 'varying vec3 vWP;\nuniform vec4 uHoleA[4];\nuniform vec4 uHoleB[4];\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', HOLE_GLSL + '\n#include <alphatest_fragment>'); };
+const linkMat = () => MAT.link || (MAT.link = Object.assign(new T.MeshStandardMaterial({ color: 0xa3adb1, metalness: .35, roughness: .62, alphaMap: linkTex(), alphaTest: .32, alphaToCoverage: true, side: T.DoubleSide }), { onBeforeCompile: holeShader }));
+const linkDepth = () => MAT.linkD || (MAT.linkD = Object.assign(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaMap: linkTex(), alphaTest: .5 }), { onBeforeCompile: holeShader }));
 function panelGeo(len, h) {
   const g = new T.PlaneGeometry(len, h), uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / .085, uv.getY(i) * h / .085);   /* 6 cm chain-link diamonds */
   return g;
 }
 /* fence along a polyline; skip(segIndex,x0,z0,x1,z1) may return 'skip' or 'own' (separate mesh returned in own[]) */
+const FENCE_SEGS = [];   /* every fence run, so planted damage can sit on a real fence line */
 function fence(pts, h = 2.4, step = 3, skip = () => null, yf = () => 0) {
   const panels = [], posts = [], wire = [], own = [];
+  for (let s = 0; s < pts.length - 1; s++) FENCE_SEGS.push({ g: G, a: pts[s], b: pts[s + 1], h, yf });
   for (let s = 0; s < pts.length - 1; s++) {
     const [ax, az] = pts[s], [bx, bz] = pts[s + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / step));
     for (let k = 0; k < n; k++) {
@@ -309,7 +331,7 @@ function fence(pts, h = 2.4, step = 3, skip = () => null, yf = () => 0) {
     }
     if (s === pts.length - 2) posts.push(new T.CylinderGeometry(.045, .05, h + .45, 6).translate(bx, yf(bx, bz) + (h + .45) / 2, bz));
   }
-  const mk = g => { const m = put(g, linkMat(), 0, 0, 0, .1, { recv: true }); m.customDepthMaterial = linkDepth(); m.userData.thin = true; return m; };
+  const mk = g => { const m = put(g, linkMat(), 0, 0, 0, .1, { recv: true }); m.customDepthMaterial = linkDepth(); m.userData.thin = true; m.onBeforeRender = holesSync; return m; };
   const main = panels.length ? mk(X.mergeGeometries(panels)) : null;
   put(X.mergeGeometries(posts), STEEL(), 0, 0, 0, .1);
   const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wire, 3));
@@ -993,6 +1015,8 @@ function setPOV(on) {
   hudEl.style.display = on ? 'block' : 'none'; R1.halo.visible = !on && sensor !== 'thermal';
   if (!on) detEl.style.display = 'none';
 }
+/* robot camera: default = FSP rover; the batch API can switch to a real robot's camera (height, field of view) */
+const POVCFG = { fwd: .78, h: .52, lookH: .9, hfov: null };
 function povUpdate() {
   if (drive.on && drive.who === 'D1') {
     const g = D1.g, y = g.rotation.y; tv.set(Math.cos(y), 0, -Math.sin(y));
@@ -1000,9 +1024,9 @@ function povUpdate() {
     pov.lookAt(g.position.x + tv.x * 30, g.position.y - 9, g.position.z + tv.z * 30);
     return;
   }
-  const r = R1.g, y = r.rotation.y; tv.set(Math.cos(y), 0, -Math.sin(y));
-  pov.position.set(r.position.x + tv.x * .78, r.position.y + .52, r.position.z + tv.z * .78);
-  pov.lookAt(r.position.x + tv.x * 40, r.position.y + .9, r.position.z + tv.z * 40);
+  const r = R1.g, y = r.rotation.y, c = POVCFG; tv.set(Math.cos(y), 0, -Math.sin(y));
+  pov.position.set(r.position.x + tv.x * c.fwd, r.position.y + c.h, r.position.z + tv.z * c.fwd);
+  pov.lookAt(r.position.x + tv.x * 40, r.position.y + c.lookH, r.position.z + tv.z * 40);
 }
 const dBox = new T.Box3();
 function showDet(box, text, ok) {
@@ -2793,6 +2817,20 @@ const CHANGES = {
   jerrycan(r) { const g = drGroup(14, .2), P = { parent: g }; put(rbox(.35, .46, .17, .03), drMat('jerry', { color: 0xa52a1e, roughness: .45, metalness: .2 }), 0, .23, 0, .2, P); put(new T.CylinderGeometry(.03, .03, .07, 12), drMat('jerryC', { color: 0x202020 }), .12, .5, 0, .2, P); return g; },
   ladder(r) { const g = drGroup(14, .12), P = { parent: g }, m = drMat('alu', { color: 0xb8bfc4, metalness: .7, roughness: .35 }); for (const s of [-1, 1]) { for (const x of [-.24, .24]) { const rail = put(new T.BoxGeometry(.05, 2.1, .03), m, x, 1, s * .3, .12, P); rail.rotation.x = s * .29; } } for (let i = 1; i < 7; i++) { const y = i * .28; put(new T.BoxGeometry(.48, .03, .05), m, 0, y, .3 - y * .14, .12, P); } return g; },
   van(r) { const g = van(0xd9dcdc, .3, cur.sc.group); g.userData.cls = 5; g.userData.dr = true; return g; },
+  fence_cut(r) {   /* damage to the fence it stands on: a crawl hole at the foot or a cut slit, torn wire ends, a bent-back flap, cut wire on the ground */
+    const g = drGroup(14, .25), P = { parent: g }, wire = drMat('fwire', { color: 0x9aa3a8, metalness: .55, roughness: .5 });
+    const crawl = r() < .55, cx = (r() - .5) * 1.2, hw = crawl ? .32 + r() * .3 : .16 + r() * .1, hh = crawl ? .5 + r() * .4 : 1.0 + r() * .6, y0 = crawl ? .02 : .15, cy = y0 + hh / 2;
+    FENCE_HOLES.push({ root: g, c: new T.Vector3(cx, cy, 0), rx: hw, ry: hh / 2, seed: r() * 6.28 });
+    for (let i = 0; i < 26; i++) {   /* torn ends around the rim, bent out of the fence plane */
+      const a = i / 26 * Math.PI * 2 + r() * .2, len = .06 + r() * .14, w = put(new T.CylinderGeometry(.006, .006, len, 4), wire, cx + Math.cos(a) * hw * (.95 + r() * .15), cy + Math.sin(a) * hh / 2 * (.95 + r() * .15), (r() - .5) * .1, .25, P);
+      w.rotation.set((r() - .5) * 2.4, 0, a + Math.PI / 2 + (r() - .5) * 1.2);
+    }
+    const fw = hw * (1.1 + r() * .4), fh = hh * (.5 + r() * .3), flap = put(new T.PlaneGeometry(fw, fh), linkMat(), 0, 0, 0, .25, P), sd = r() < .5 ? 1 : -1;
+    flap.geometry.translate(fw / 2, 0, 0); flap.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = i % 2 ? v * fh / .085 : v * fw / .085; });
+    flap.position.set(cx + hw * .7, y0 + fh / 2 + .02, .02 * sd); flap.rotation.set(0, sd * (.9 + r() * .7), (r() - .5) * .25); flap.customDepthMaterial = linkDepth(); flap.userData.thin = true;
+    for (let i = 0; i < 4; i++) { const w = put(new T.CylinderGeometry(.005, .005, .2 + r() * .35, 4).rotateZ(Math.PI / 2), wire, cx + (r() - .5) * 1.0, .012, sd * (.15 + r() * .5), .25, P); w.rotation.y = r() * 3; }
+    return drFinish(g);
+  },
   spill(r) { const g = drGroup(14, .08); put(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2).scale(1.4 + r(), 1, .9 + r() * .6), drMat('spill', { color: 0x0b0c0d, roughness: .04, metalness: .2, polygonOffset: true, polygonOffsetFactor: -2 }), 0, .015, 0, .08, { parent: g, cast: false }); return g; }
 };
 function animal(kind, r) {
@@ -2809,7 +2847,7 @@ function animal(kind, r) {
 }
 function drClear() {
   for (const o of DR.dyn) { if (o.parent) o.parent.remove(o); }
-  DR.dyn = []; DR.animals = []; DR.changes = [];
+  DR.dyn = []; DR.animals = []; DR.changes = []; FENCE_HOLES.length = 0;
 }
 const drRay = new T.Raycaster(); drRay.firstHitOnly = true;
 function surfAt(sc, x, z, y0 = 60) { if (!sc.bvh) return null; drRay.set(tv.set(x, y0, z), tv2.set(0, -1, 0)); drRay.far = 200; const h = drRay.intersectObject(sc.bvh, false)[0]; if (!h) return null; return { y: h.point.y, cls: sc.bvh.geometry.attributes.cls.getX(h.face.a), ny: h.face.normal.y }; }
@@ -2824,11 +2862,24 @@ function drPlace(sc, r, minD = 4, maxD = 40, sep = 1.6) {
   }
   return null;
 }
+function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-35 m from the robot, panel set just inside the line */
+  const o = R1.g.position, segs = FENCE_SEGS.filter(f => f.g === sc.group);
+  for (let k = 0; k < 60 && segs.length; k++) {
+    const f = segs[Math.floor(r() * segs.length)], t = .1 + r() * .8, x = f.a[0] + (f.b[0] - f.a[0]) * t, z = f.a[1] + (f.b[1] - f.a[1]) * t, d = Math.hypot(x - o.x, z - o.z);
+    if (d < 6 || d > 35) continue;
+    const ang = Math.atan2(-(z - o.z), x - o.x) - R1.g.rotation.y, da = Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang)));
+    if (k < 45 && da > .6) continue;   /* mostly ahead of the robot, where its camera looks */
+    const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]) || 1, nx = -(f.b[1] - f.a[1]) / L, nz = (f.b[0] - f.a[0]) / L, sg = (o.x - x) * nx + (o.z - z) * nz > 0 ? 1 : -1;
+    const px = x + nx * sg * .02, pz = z + nz * sg * .02, gy = sc.ground ? sc.ground(px, pz) : (surfAt(sc, px, pz, o.y + 40) || { y: f.yf(px, pz) }).y;
+    return { p: new T.Vector3(px, gy, pz), yaw: -Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0]) };
+  }
+  return null;
+}
 function drSpawn(P, sc) {
   const r = mulberry(P.place), add = (g, p) => { g.position.copy(p); g.rotation.y = r() * 6.283; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
   const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) add(PROPS[pk[Math.floor(r() * pk.length)]](r), p); }
   if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const a = add(animal(['dog', 'fox', 'boar'][Math.floor(r() * 3)], r), p); a.userData.walk.home = p.clone(); DR.animals.push(a); }
-  const ck = Object.keys(CHANGES); for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], p = drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
+  const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
   if (sensor === 'thermal') swapThermal(sc.group, true);
   DR.sc = sc; sc.bvhDirty = true;
 }
@@ -3866,7 +3917,7 @@ function layout() {
     else ox = -Math.min(200, (r.width + 20) / 2);
   }
   for (const c of [cam, pov]) { c.aspect = W / H; if (ox || oy) c.setViewOffset(W, H, ox, oy, W, H); else c.clearViewOffset(); c.updateProjectionMatrix(); }
-  pov.fov = W / H < 1 ? 70 : 56; pov.updateProjectionMatrix();
+  pov.fov = POVCFG.hfov ? 2 * Math.atan(Math.tan(POVCFG.hfov * Math.PI / 360) / (W / H)) * 180 / Math.PI : (W / H < 1 ? 70 : 56); pov.updateProjectionMatrix();
 }
 const layoutObserver = new ResizeObserver(() => layout());
 layoutObserver.observe(stage); layoutObserver.observe(capEl);
@@ -3938,18 +3989,32 @@ renderStatic(); layout();
 go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
 /* ---------- batch API: lets a script (gym/make_dataset.py) capture labelled data without clicking ---------- */
 window.fspBatch = {
-  version: 1,
+  version: 2,
   beats: () => ORDER.map(b => ({ id: b.id, site: b.sc.id, pov: !!b.pov })),
-  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true } = {}) {
+  cams: { fsp: { fwd: .78, h: .52, lookH: .9, hfov: null }, ubr001: { fwd: .86, h: .25, lookH: .2, hfov: 79.2 } },   // ubr001: RGB-D camera ~0.25 m up, 79.2° HFOV (ASSUMED until confirmed); set just ahead of the sim rover's nose so its body stays out of view
+  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
-    if (robot) setPOV(true);
+    Object.assign(POVCFG, this.cams[cam] || this.cams.fsp); layout();
+    if (robot) { setPOV(true); povUpdate(); }
     DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
     await gtCapture();
     if (!GT.blob) throw new Error('capture failed');
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(GT.blob); });
-    return { name: GT.name, b64, frames: GT.frames, seed: DR.seed, site: cur.sc.id };
+    return { name: GT.name, b64, frames: GT.frames, seed: DR.seed, site: cur.sc.id, cam };
+  },
+  /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
+  async probe({ beat, seeds = [1, 2, 3], cam = 'ubr001' } = {}) {
+    if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
+    Object.assign(POVCFG, this.cams[cam] || this.cams.fsp); layout(); setPOV(true); povUpdate();
+    const out = [];
+    for (const s of seeds) {
+      DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
+      const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(pov.projectionMatrix, pov.matrixWorldInverse));
+      for (const c of DR.changes) { const p = c.root.position.clone(); p.y += .6; out.push({ seed: s, kind: c.kind, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
+    }
+    return out;
   }
 };
 }

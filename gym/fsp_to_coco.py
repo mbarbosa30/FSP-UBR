@@ -3,13 +3,14 @@
     python fsp_to_coco.py ~/fsp-data ~/fsp-coco
 
 Writes train/, valid/, test/ (about 85/10/5 %, split by capture so frames of one scene never straddle splits), each
-with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly. Boxes are the
-tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
+with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly, fence_damage (a planted
+change of kind fence_cut). Boxes are the tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
+Each split also gets _conditions.json (image file -> site, seed, time of day, weather) so eval_detector.py can score by condition.
 """
 import hashlib, io, json, os, sys, zipfile
 
 KEEP = {6: "person", 5: "vehicle", 7: "robot", 12: "clutter", 13: "animal", 14: "anomaly"}
-CATS = list(KEEP.values())
+CATS = list(KEEP.values()) + ["fence_damage"]
 
 
 def split_of(name):
@@ -28,13 +29,18 @@ def main(src, dst, min_vis=0.15, min_px=4):
     coco = {s: {"images": [], "annotations": [], "categories": [{"id": i, "name": n, "supercategory": "thing"} for i, n in enumerate(CATS)]} for s in ("train", "valid", "test")}
     for s in coco:
         os.makedirs(os.path.join(dst, s), exist_ok=True)
-    ann_id, counts = 1, {n: 0 for n in CATS}
+    ann_id, counts, conds = 1, {n: 0 for n in CATS}, {s: {} for s in coco}
     for zp in zips:
         stem = os.path.basename(zp)[:-4]
         s = split_of(stem)
         with zipfile.ZipFile(zp) as z:
             frames = sorted({n.rsplit("/", 2)[-2] for n in z.namelist() if n.endswith("/boxes.json")})
             root = z.namelist()[0].split("/")[0]
+            try:
+                sc = json.loads(z.read(f"{root}/scenario.json"))
+            except KeyError:
+                sc = {}
+            cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: (sc.get("conditions") or {}).get(k) for k in ("tod", "weather")}}
             for fr in frames:
                 base = f"{root}/frames/{fr}/"
                 rgb = z.read(base + "rgb.png")
@@ -45,6 +51,7 @@ def main(src, dst, min_vis=0.15, min_px=4):
                 with open(os.path.join(dst, s, fn), "wb") as f:
                     f.write(rgb)
                 coco[s]["images"].append({"id": img_id, "file_name": fn, "width": w, "height": h})
+                conds[s][fn] = cond
                 for b in boxes:
                     if b["class_id"] not in KEEP or (b.get("visibility") is not None and b["visibility"] < min_vis):
                         continue
@@ -52,7 +59,7 @@ def main(src, dst, min_vis=0.15, min_px=4):
                     x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
                     if x1 - x0 < min_px or y1 - y0 < min_px:
                         continue
-                    name = KEEP[b["class_id"]]
+                    name = "fence_damage" if b.get("change") == "fence_cut" else KEEP[b["class_id"]]
                     coco[s]["annotations"].append({"id": ann_id, "image_id": img_id, "category_id": CATS.index(name), "bbox": [x0, y0, x1 - x0, y1 - y0],
                                                    "area": (x1 - x0) * (y1 - y0), "iscrowd": 0})
                     ann_id += 1
@@ -60,6 +67,8 @@ def main(src, dst, min_vis=0.15, min_px=4):
     for s, d in coco.items():
         with open(os.path.join(dst, s, "_annotations.coco.json"), "w") as f:
             json.dump(d, f)
+        with open(os.path.join(dst, s, "_conditions.json"), "w") as f:
+            json.dump(conds[s], f)
     print({s: len(d["images"]) for s, d in coco.items()}, counts)
     return counts
 

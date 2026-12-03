@@ -1,0 +1,54 @@
+#!/bin/bash
+# From synthetic captures to a scored patrol detector, in one command on the DGX.
+#
+#   TORCH_ENV=/path/to/shared/torch/venv bash gym/quickstart.sh     # first time (sets up ~/fsp-gym)
+#   bash gym/quickstart.sh                                          # afterwards
+#
+# Steps: set up the venv if missing -> make sure there are captures in $DATA (generate them here only if GEN=here)
+#        -> convert to COCO -> train RF-DETR -> score it by class and condition on the held-out split.
+# Run it inside tmux; it takes a while. With HJ_URL and HJ_RUNNER_TOKEN exported, curves and results show live in the Gym.
+#
+# Knobs (environment variables, all optional):
+#   DATA=~/fsp-data  COCO=~/fsp-coco  NAME="det-B synth pre-train"  SIZE=small  EPOCHS=40  BATCH=8  ACCUM=2
+#   MODEL_ID=hj/patrol-det-b  INIT=<checkpoint to fine-tune from>  GEN=here (render captures on this machine)
+#   SEEDS=1-60  FRAMES=8  WORKERS=4  GL=egl
+set -euo pipefail
+GYM="$(cd "$(dirname "$0")" && pwd)"
+PY="$HOME/fsp-gym/bin/python"
+DATA="${DATA:-$HOME/fsp-data}"; COCO="${COCO:-$HOME/fsp-coco}"
+NAME="${NAME:-det-B synth pre-train}"; SIZE="${SIZE:-small}"; EPOCHS="${EPOCHS:-40}"; BATCH="${BATCH:-8}"; ACCUM="${ACCUM:-2}"
+MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
+SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')"
+OUT="$GYM/runs/$SLUG"
+
+say() { printf '\n\033[1m[quickstart] %s\033[0m\n' "$*"; }
+
+if [ ! -x "$PY" ]; then say "setting up ~/fsp-gym"; sh "$GYM/setup.sh"; fi
+"$PY" -c "import rfdetr" 2>/dev/null || { say "installing RF-DETR"; "$HOME/fsp-gym/bin/pip" install -q "rfdetr[train,loggers]"; }
+
+mkdir -p "$DATA"
+if [ "${GEN:-}" = "here" ]; then
+  say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
+  "$PY" -c "import playwright" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q playwright
+  "$PY" -m playwright install chromium
+  "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "${GL:-egl}" --no-pairs
+fi
+N=$(ls "$DATA"/*.zip 2>/dev/null | wc -l | tr -d ' ')
+if [ "$N" -lt 20 ]; then
+  echo "Only $N captures in $DATA. Make them on the Mac and copy them here:"
+  echo "  python3 gym/make_dataset.py --out ~/fsp-data --seeds 1-60 --workers 3 --no-pairs"
+  echo "  rsync -a --progress ~/fsp-data/ <you>@<dgx>:fsp-data/"
+  echo "or run this script with GEN=here to render on the DGX."
+  exit 1
+fi
+
+say "converting $N captures to COCO -> $COCO"
+rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO"
+
+say "training $SIZE for $EPOCHS epochs -> $OUT"
+"$PY" "$GYM/train_detector.py" --data "$COCO" --name "$NAME" --size "$SIZE" --epochs "$EPOCHS" --batch "$BATCH" --accum "$ACCUM" \
+      --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public
+
+say "scoring on the held-out split"
+"$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID"
+say "done: $OUT (checkpoints, metrics.csv, eval.json)"

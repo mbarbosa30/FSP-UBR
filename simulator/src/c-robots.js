@@ -386,6 +386,8 @@ function setPOV(on) {
   hudEl.style.display = on ? 'block' : 'none'; R1.halo.visible = !on && sensor !== 'thermal';
   if (!on) detEl.style.display = 'none';
 }
+/* robot camera: default = FSP rover; the batch API can switch to a real robot's camera (height, field of view) */
+const POVCFG = { fwd: .78, h: .52, lookH: .9, hfov: null };
 function povUpdate() {
   if (drive.on && drive.who === 'D1') {
     const g = D1.g, y = g.rotation.y; tv.set(Math.cos(y), 0, -Math.sin(y));
@@ -393,9 +395,9 @@ function povUpdate() {
     pov.lookAt(g.position.x + tv.x * 30, g.position.y - 9, g.position.z + tv.z * 30);
     return;
   }
-  const r = R1.g, y = r.rotation.y; tv.set(Math.cos(y), 0, -Math.sin(y));
-  pov.position.set(r.position.x + tv.x * .78, r.position.y + .52, r.position.z + tv.z * .78);
-  pov.lookAt(r.position.x + tv.x * 40, r.position.y + .9, r.position.z + tv.z * 40);
+  const r = R1.g, y = r.rotation.y, c = POVCFG; tv.set(Math.cos(y), 0, -Math.sin(y));
+  pov.position.set(r.position.x + tv.x * c.fwd, r.position.y + c.h, r.position.z + tv.z * c.fwd);
+  pov.lookAt(r.position.x + tv.x * 40, r.position.y + c.lookH, r.position.z + tv.z * 40);
 }
 const dBox = new T.Box3();
 function showDet(box, text, ok) {

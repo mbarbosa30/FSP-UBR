@@ -1,13 +1,17 @@
 """Generate FSP training data without clicking: drives the simulator's batch API in a headless browser.
 
     pip install playwright && python -m playwright install chromium
-    python make_dataset.py --out ~/fsp-data --sites port,energy,forest,airbase --seeds 1-200 --frames 8
+    python make_dataset.py --out ~/fsp-data --seeds 1-200 --frames 8 --workers 4
 
 Each (site, seed) becomes one zip, exactly what the Training data card saves: RGB, depth, masks, boxes, LiDAR, the
-scenario and the episode. Runs anywhere with Chrome; a machine with a GPU (a Mac, the DGX) is much faster than a
-software renderer. Already-written zips are skipped, so the command can be stopped and resumed.
+scenario and the episode. The seed randomises time of day, weather, lens faults, people, vehicles, animals and the
+planted changes (fence cuts, left bags, spills...). --cam ubr001 (the default) renders from a small ground robot's
+RGB-D camera, about 0.25 m up with a 79.2 deg horizontal field of view; --cam fsp uses the taller simulator rover.
+
+Runs anywhere with Chrome. A machine with a GPU (a Mac, the DGX) is much faster than a software renderer; on a headless
+Linux GPU box try --gl egl. Already-written zips are skipped, so the command can be stopped and resumed.
 """
-import argparse, asyncio, base64, os, sys, time
+import argparse, asyncio, base64, json, os, sys, time
 
 
 def seeds(spec):
@@ -18,6 +22,12 @@ def seeds(spec):
     return out
 
 
+GL = {"default": ["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=default"],
+      "egl": ["--ignore-gpu-blocklist", "--enable-gpu", "--use-gl=angle", "--use-angle=gl-egl", "--enable-unsafe-webgpu"],
+      "vulkan": ["--ignore-gpu-blocklist", "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan"],
+      "swiftshader": ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]}
+
+
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="https://fsp-ubr.marco-149.workers.dev/sim/")
@@ -25,44 +35,91 @@ async def main():
     ap.add_argument("--sites", default="port,energy,forest,airbase,lab")
     ap.add_argument("--seeds", default="1-20")
     ap.add_argument("--frames", type=int, default=8)
+    ap.add_argument("--cam", default="ubr001", choices=["ubr001", "fsp"], help="robot camera profile")
     ap.add_argument("--no-pairs", action="store_true", help="skip before/after change pairs (faster)")
     ap.add_argument("--overview", action="store_true", help="capture the overview camera instead of the robot camera")
-    ap.add_argument("--size", default="1280x800")
+    ap.add_argument("--size", default="1280x720", help="image size; 1280x720 matches the RGB-D camera's 16:9 stream")
+    ap.add_argument("--workers", type=int, default=1, help="browser pages rendering in parallel")
+    ap.add_argument("--gl", default="default", choices=list(GL), help="graphics backend for Chrome")
     ap.add_argument("--chrome", default=None, help="path to a Chrome binary (default: Playwright's Chromium)")
+    ap.add_argument("--dataset-id", default="fsp/patrol-synth-v1", help="card to update on the hub when HJ_URL is set")
     a = ap.parse_args()
     from playwright.async_api import async_playwright
     os.makedirs(a.out, exist_ok=True)
     w, h = map(int, a.size.split("x"))
+    todo = [(s, sd) for s in a.sites.split(",") for sd in seeds(a.seeds)]
+    todo = [t for t in todo if not os.path.exists(os.path.join(a.out, f"fsp-dataset-{t[0]}-seed{t[1]}-{a.cam}.zip"))]
+    print(f"{len(todo)} captures to make, {a.frames} frames each, camera {a.cam} -> {a.out}")
+    stats = {"done": 0, "t0": time.time()}
+    q = asyncio.Queue()
+    for t in todo:
+        q.put_nowait(t)
+
     async with async_playwright() as p:
-        args = ["--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--use-angle=default"]
-        b = await p.chromium.launch(executable_path=a.chrome, args=args)
-        page = await b.new_page(viewport={"width": w, "height": h})
-        page.on("pageerror", lambda e: print("[page]", e, file=sys.stderr))
-        await page.goto(a.url)
-        await page.wait_for_function("window.fspBatch && window.fspBatch.version >= 1", timeout=180000)
-        beats = await page.evaluate("fspBatch.beats()")
-        first = {}
-        for bt in beats:
-            first.setdefault(bt["site"], bt["id"])
-        todo = [(s, sd) for s in a.sites.split(",") for sd in seeds(a.seeds)]
-        print(f"{len(todo)} captures, {a.frames} frames each -> {a.out}")
-        t0, done = time.time(), 0
-        for site, sd in todo:
-            if site not in first:
-                print(f"unknown site {site}; known: {', '.join(first)}"); continue
-            name = os.path.join(a.out, f"fsp-dataset-{site}-seed{sd}.zip")
-            if os.path.exists(name):
-                continue
-            r = await page.evaluate("o => fspBatch.capture(o)", {"beat": first[site], "seed": sd, "frames": a.frames,
-                                                                   "pairs": not a.no_pairs, "robot": not a.overview})
-            data = base64.b64decode(r["b64"])
-            with open(name + ".part", "wb") as f:
-                f.write(data)
-            os.replace(name + ".part", name)
-            done += 1
-            rate = (time.time() - t0) / done
-            print(f"{site} seed {sd}: {len(data) / 1e6:.1f} MB · {rate:.0f} s per capture")
+        b = await p.chromium.launch(executable_path=a.chrome, args=GL[a.gl])
+
+        async def open_page():
+            page = await b.new_page(viewport={"width": w, "height": h})
+            page.on("pageerror", lambda e: print("[page]", e, file=sys.stderr))
+            await page.goto(a.url)
+            await page.wait_for_function("window.fspBatch && window.fspBatch.version >= 2", timeout=240000)
+            if not await page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
+                print("[warn] no WebGL2 in this browser; try --gl egl / vulkan / swiftshader", file=sys.stderr)
+            beats = {}
+            for bt in await page.evaluate("fspBatch.beats()"):
+                beats.setdefault(bt["site"], []).append(bt["id"])
+            return page, beats
+
+        async def worker(k):
+            page, beats = await open_page()
+            if k == 0:
+                print("renderer:", await page.evaluate("(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()"))
+            while not q.empty():
+                site, sd = q.get_nowait()
+                if site not in beats:
+                    print(f"unknown site {site}; known: {', '.join(beats)}"); continue
+                name = os.path.join(a.out, f"fsp-dataset-{site}-seed{sd}-{a.cam}.zip")
+                beat = beats[site][sd % len(beats[site])]          # vary the patrol moment as well as the seed
+                for attempt in range(2):
+                    try:
+                        r = await page.evaluate("o => fspBatch.capture(o)", {"beat": beat, "seed": sd, "frames": a.frames, "pairs": not a.no_pairs,
+                                                                               "robot": not a.overview, "cam": a.cam})
+                        break
+                    except Exception as e:
+                        print(f"[retry] {site} seed {sd}: {str(e)[:160]}", file=sys.stderr)
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
+                        page, beats = await open_page()
+                else:
+                    continue
+                data = base64.b64decode(r["b64"])
+                with open(name + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(name + ".part", name)
+                stats["done"] += 1
+                el = time.time() - stats["t0"]
+                left = len(todo) - stats["done"]
+                print(f"{site} seed {sd}: {len(data) / 1e6:.1f} MB · {el / stats['done']:.0f} s per capture overall · ~{left * el / stats['done'] / 60:.0f} min left")
+            await page.close()
+
+        await asyncio.gather(*(worker(k) for k in range(max(1, a.workers))))
         await b.close()
+
+    if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
+        from hj import Hub
+        zips = [f for f in os.listdir(a.out) if f.endswith(".zip")]
+        sites = sorted({f.split("-")[2] for f in zips if f.startswith("fsp-dataset-")})
+        Hub().publish("dataset", a.dataset_id, "Patrol synthetic v1", {
+            "source": "synthetic", "renderer": "FSP browser simulator (three.js)", "captures": len(zips), "frames_per_capture": a.frames,
+            "frames": len(zips) * a.frames, "sites": sites, "camera": a.cam, "image_size": a.size,
+            "classes": ["person", "vehicle", "robot", "clutter", "animal", "anomaly", "fence_damage"],
+            "labels": "exact (rendered): boxes, instance and semantic masks, depth, LiDAR points",
+            "conditions": "seeded: day, dusk, night x clear, rain, fog, plus lens rain, dirt and LED flicker", "licence": "internal"},
+            summary=f"{len(zips) * a.frames} synthetic patrol frames from a small ground robot's camera, exact labels.")
+        print(f"[hub] dataset card {a.dataset_id} updated")
 
 
 if __name__ == "__main__":

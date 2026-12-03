@@ -284,16 +284,38 @@ function lamp(x, z, dir = 1, h = 8, y0 = 0) {
   return pl;
 }
 const linkTex = () => tex('link', () => drawTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke(); }, false));
-const linkMat = () => MAT.link || (MAT.link = Object.assign(new T.MeshStandardMaterial({ color: 0xa3adb1, metalness: .35, roughness: .62, alphaMap: linkTex(), alphaTest: .32, alphaToCoverage: true, side: T.DoubleSide }), {}));
-const linkDepth = () => MAT.linkD || (MAT.linkD = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaMap: linkTex(), alphaTest: .5 }));
+/* cut holes in chain-link: planted fence damage registers an irregular ellipse here, and every chain-link fragment inside it is dropped */
+const FENCE_HOLES = [], HOLE_U = { uHoleA: { value: [0, 1, 2, 3].map(() => new T.Vector4()) }, uHoleB: { value: [0, 1, 2, 3].map(() => new T.Vector4()) } }, _hv = new T.Vector3();
+function holesSync() {
+  let n = 0;
+  for (const h of FENCE_HOLES) {
+    if (n >= 4) break;
+    let o = h.root, vis = !!h.root.parent; while (o && vis) { vis = o.visible; o = o.parent; }
+    if (!vis) continue;
+    h.root.localToWorld(_hv.copy(h.c)); const yaw = h.root.rotation.y;
+    HOLE_U.uHoleA.value[n].set(_hv.x, _hv.y, _hv.z, h.rx); HOLE_U.uHoleB.value[n].set(h.ry, h.seed, Math.cos(yaw), Math.sin(yaw)); n++;
+  }
+  for (; n < 4; n++) HOLE_U.uHoleA.value[n].w = 0;
+}
+const HOLE_GLSL = `for (int i = 0; i < 4; i++) { vec4 A = uHoleA[i]; if (A.w <= 0.) continue; vec3 d = vWP - A.xyz; vec4 B = uHoleB[i];
+  float al = d.x * B.z - d.z * B.w, ac = d.x * B.w + d.z * B.z; if (abs(ac) > .12) continue;
+  float an = atan(d.y / B.x, al / A.w), j = 1. + .16 * sin(an * 5. + B.y) + .09 * sin(an * 11. + B.y * 2.3);
+  if ((al * al) / (A.w * A.w) + (d.y * d.y) / (B.x * B.x) < j * j) discard; }`;
+const holeShader = sh => { Object.assign(sh.uniforms, HOLE_U);
+  sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = 'varying vec3 vWP;\nuniform vec4 uHoleA[4];\nuniform vec4 uHoleB[4];\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', HOLE_GLSL + '\n#include <alphatest_fragment>'); };
+const linkMat = () => MAT.link || (MAT.link = Object.assign(new T.MeshStandardMaterial({ color: 0xa3adb1, metalness: .35, roughness: .62, alphaMap: linkTex(), alphaTest: .32, alphaToCoverage: true, side: T.DoubleSide }), { onBeforeCompile: holeShader }));
+const linkDepth = () => MAT.linkD || (MAT.linkD = Object.assign(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaMap: linkTex(), alphaTest: .5 }), { onBeforeCompile: holeShader }));
 function panelGeo(len, h) {
   const g = new T.PlaneGeometry(len, h), uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / .085, uv.getY(i) * h / .085);   /* 6 cm chain-link diamonds */
   return g;
 }
 /* fence along a polyline; skip(segIndex,x0,z0,x1,z1) may return 'skip' or 'own' (separate mesh returned in own[]) */
+const FENCE_SEGS = [];   /* every fence run, so planted damage can sit on a real fence line */
 function fence(pts, h = 2.4, step = 3, skip = () => null, yf = () => 0) {
   const panels = [], posts = [], wire = [], own = [];
+  for (let s = 0; s < pts.length - 1; s++) FENCE_SEGS.push({ g: G, a: pts[s], b: pts[s + 1], h, yf });
   for (let s = 0; s < pts.length - 1; s++) {
     const [ax, az] = pts[s], [bx, bz] = pts[s + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / step));
     for (let k = 0; k < n; k++) {
@@ -308,7 +330,7 @@ function fence(pts, h = 2.4, step = 3, skip = () => null, yf = () => 0) {
     }
     if (s === pts.length - 2) posts.push(new T.CylinderGeometry(.045, .05, h + .45, 6).translate(bx, yf(bx, bz) + (h + .45) / 2, bz));
   }
-  const mk = g => { const m = put(g, linkMat(), 0, 0, 0, .1, { recv: true }); m.customDepthMaterial = linkDepth(); m.userData.thin = true; return m; };
+  const mk = g => { const m = put(g, linkMat(), 0, 0, 0, .1, { recv: true }); m.customDepthMaterial = linkDepth(); m.userData.thin = true; m.onBeforeRender = holesSync; return m; };
   const main = panels.length ? mk(X.mergeGeometries(panels)) : null;
   put(X.mergeGeometries(posts), STEEL(), 0, 0, 0, .1);
   const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wire, 3));

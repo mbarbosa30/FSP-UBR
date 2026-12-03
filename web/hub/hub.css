@@ -51,6 +51,7 @@ tr.row{cursor:pointer}tr.row:hover td{background:var(--p2)}
 .card p{margin:0;color:var(--mut);font-size:13.5px;flex:1}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font:400 11px var(--fm);color:var(--mut);background:var(--p3);border-radius:5px;padding:3px 7px}
 .chip.priv{color:var(--c4)}
+a.chip{text-decoration:none}a.chip:hover{color:var(--ink)}.chip.on{color:var(--ink);outline:1px solid var(--c1)}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
 .seg a,.seg button{border:1px solid var(--line2);background:none;border-radius:999px;padding:6px 13px;font-size:13px;color:var(--mut);cursor:pointer}
 .seg a.on,.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
