@@ -17,6 +17,9 @@ import argparse, glob, json, os, sys, time
 from collections import defaultdict
 
 SUITE = "fsp/detector-conditions-v0"
+RANGE_SUITE = "fsp/detector-range-v0"
+BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
+band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
 
 
 def iou(a, b):
@@ -56,6 +59,35 @@ def ap(tps, n_gt):
     return area
 
 
+def publish_replay(hub, a, d, frames, names):
+    """Publish a sample of test frames with true and predicted boxes, for the hub's 'Watch the model' player.
+    Only synthetic frames are published; pass --replay 0 for anything else."""
+    import io, re as _re
+    from PIL import Image
+    rank = lambda f: (-(any(g[0] in ("person", "fence_damage") for g in f["gt"])), -(f["misses"] + f["false_alarms"]))
+    by_cond = defaultdict(list)
+    for f in sorted(frames, key=rank):
+        by_cond[(f["cond"].get("tod"), f["cond"].get("weather"))].append(f)
+    pick, i = [], 0
+    while len(pick) < a.replay and any(by_cond.values()):   # round-robin over conditions so the sample covers day, night, rain, fog
+        for k in list(by_cond):
+            if by_cond[k] and len(pick) < a.replay:
+                pick.append(by_cond[k].pop(0))
+    stamp = time.strftime("%Y%m%d-%H%M")
+    base = "replays/" + _re.sub(r"[^a-z0-9]+", "-", a.model_id.lower()).strip("-") + "/" + stamp
+    for n, f in enumerate(pick):
+        im = Image.open(os.path.join(d, f["file"])).convert("RGB"); im.thumbnail((800, 800))
+        buf = io.BytesIO(); im.save(buf, "JPEG", quality=72)
+        f["key"] = f"{base}/f{n:03d}.jpg"; f["w"], f["h"] = im.size
+        hub.blob(f["key"], buf.getvalue(), "image/jpeg")
+        f.pop("file", None)
+    manifest = {"schema": "hj.replay/0.1", "model_id": a.model_id, "run_id": a.run_id, "conf": a.conf, "iou": a.iou, "classes": list(names.values()),
+                "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "frames": pick}
+    hub.blob(base + "/manifest.json", json.dumps(manifest).encode(), "application/json")
+    print(f"[eval] published {len(pick)} sample frames for the replay player ({base})")
+    return base + "/manifest.json"
+
+
 def find_ckpt(path):
     if os.path.isfile(path):
         return path
@@ -78,16 +110,20 @@ def main():
     ap_.add_argument("--model-id", default="hj/patrol-det")
     ap_.add_argument("--out", default=None)
     ap_.add_argument("--limit", type=int, default=0, help="score only the first N images (smoke test)")
+    ap_.add_argument("--replay", type=int, default=60, help="sample frames to publish for the hub's 'Watch the model' player (0 = none)")
+    ap_.add_argument("--run-id", default=None, help="training run these scores belong to")
     a = ap_.parse_args()
 
     d = os.path.join(a.data, a.split)
     coco = json.load(open(os.path.join(d, "_annotations.coco.json")))
     conds = json.load(open(os.path.join(d, "_conditions.json"))) if os.path.exists(os.path.join(d, "_conditions.json")) else {}
     names = {c["id"]: c["name"] for c in coco["categories"]}
-    by_img = defaultdict(list)
+    dists = json.load(open(os.path.join(d, "_distances.json"))) if os.path.exists(os.path.join(d, "_distances.json")) else {}
+    by_img, dist_of = defaultdict(list), {}
     for g in coco["annotations"]:
         x, y, w, h = g["bbox"]
         by_img[g["image_id"]].append((g["category_id"], [x, y, x + w, y + h], h))
+        dist_of[(g["image_id"], len(by_img[g["image_id"]]) - 1)] = dists.get(str(g["id"]))
     images = coco["images"][: a.limit or None]
 
     import rfdetr
@@ -126,11 +162,13 @@ def main():
         print(f"[eval] predicted class ids are shifted by {off} from the dataset's; corrected")
 
     trials, passes, fa, n_img, tps, n_gt = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(list), defaultdict(int)
+    rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
     for im, preds in raw:
         cd = conds.get(im["file_name"], {})
         ck = f"{cd.get('tod') or 'any'}-{cd.get('weather') or 'any'}"
         gts_all = by_img[im["id"]]
-        gts = [(c, b) for c, b, h in gts_all if h >= a.min_px]
+        big_idx = [i for i, (c, b, h) in enumerate(gts_all) if h >= a.min_px]
+        gts = [(gts_all[i][0], gts_all[i][1]) for i in big_idx]
         small = [(c, b) for c, b, h in gts_all if h < a.min_px]
         p = [(c - off, b, s) for c, b, s in preds]
         # mAP over every prediction; small ground truth neither counts as a miss nor makes a hit a false alarm
@@ -144,7 +182,16 @@ def main():
         n_img[ck] += 1
         for i, (c, _) in enumerate(gts):
             trials[(names.get(c, str(c)), ck)] += 1; passes[(names.get(c, str(c)), ck)] += used[i]
+            rb = (names.get(c, str(c)), band(dist_of.get((im["id"], big_idx[i]))), cd.get("tod") or "any")
+            rtrials[rb] += 1; rpasses[rb] += used[i]
         fa[ck] += sum(1 for c, s, ok in tp if not ok)
+        W, H = im["width"], im["height"]; nb = lambda b: [round(b[0] / W, 4), round(b[1] / H, 4), round(b[2] / W, 4), round(b[3] / H, 4)]
+        shown = [x for x in p if x[2] >= a.conf]
+        _, tpl = match(gts + small, shown, a.iou)
+        frames_out.append({"file": im["file_name"], "cond": cd,
+                           "gt": [[names.get(c, str(c)), *nb(b), dist_of.get((im["id"], big_idx[i])), bool(used[i])] for i, (c, b) in enumerate(gts)],
+                           "pred": [[names.get(c, str(c)), *nb(b), round(sc_, 3), bool(ok)] for (c, b, sc_), (_, _, ok) in zip(sorted(shown, key=lambda q: -q[2]), tpl)],
+                           "misses": sum(1 for u in used[:len(gts)] if not u), "false_alarms": sum(1 for _, _, ok in tpl if not ok)})
 
     aps = {names.get(c, str(c)): ap(tps[c], n_gt[c]) for c in names}
     aps = {k: v for k, v in aps.items() if v is not None}
@@ -152,7 +199,13 @@ def main():
     rows = [{"class": cls, "condition": ck, "trials": trials[(cls, ck)], "passes": passes[(cls, ck)]} for cls, ck in sorted(trials)]
     tot = lambda cls: (sum(r["passes"] for r in rows if r["class"] == cls), sum(r["trials"] for r in rows if r["class"] == cls))
     recall = {cls: (p / t if t else None) for cls in names.values() for p, t in [tot(cls)]}
-    out = {"checkpoint": os.path.basename(ckpt), "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
+    by_range = [{"class": c, "band": b, "tod": t, "trials": rtrials[(c, b, t)], "passes": rpasses[(c, b, t)]} for (c, b, t) in sorted(rtrials)]
+    def within(cls, tods, max_m):   # recall inside a claimed detection range, e.g. people within 15 m at night
+        rows_ = [r for r in by_range if r["class"] == cls and r["tod"] in tods and r["band"] != "?" and int(r["band"].split("-")[0].rstrip("m+")) < max_m]
+        t = sum(r["trials"] for r in rows_); return {"trials": t, "passes": sum(r["passes"] for r in rows_), "recall": round(sum(r["passes"] for r in rows_) / t, 3) if t else None}
+    range_check = {"person within 30 m by day": within("person", ("day",), 30), "person within 15 m at night": within("person", ("night", "dusk"), 15),
+                   "fence damage within 15 m": within("fence_damage", ("day", "dusk", "night", "any"), 15)}
+    out = {"checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
     od = a.out or os.path.dirname(ckpt)
@@ -171,13 +224,29 @@ def main():
             "note": "synthetic only until real field frames are added; field numbers decide deployment"},
             summary="How often the patrol detector finds each class in each light and weather, with confidence intervals.")
         for r in rows:
-            hub.result(SUITE, f"{r['class']}@{r['condition']}", a.model_id, r["trials"], r["passes"],
+            hub.result(SUITE, f"{r['class']}@{r['condition']}", a.model_id, r["trials"], r["passes"], run_id=a.run_id,
                        fa_per_image=out["false_alarms_per_image"].get(r["condition"]), conf=a.conf)
+        hub.publish("suite", RANGE_SUITE, "Detector by distance", {
+            "metric": "recall at IoU 0.5 per class, per distance from the camera and time of day", "target": 0.95, "source": "held-out synthetic FSP frames",
+            "bands": [band(b[0]) for b in BANDS], "claims": list(range_check), "note": "the robot's claimed ranges (30 m by day, 15 m at night) are assumed until measured"},
+            summary="How far away the patrol detector still finds each class, by day and by night.")
+        agg = defaultdict(lambda: [0, 0])
+        for r in by_range:
+            if r["band"] != "?":
+                k = (r["class"], r["band"], "night" if r["tod"] in ("night", "dusk") else "day"); agg[k][0] += r["trials"]; agg[k][1] += r["passes"]
+        for (c, b, t), (n, k) in sorted(agg.items()):
+            hub.result(RANGE_SUITE, f"{c}@{b}·{t}", a.model_id, n, k, run_id=a.run_id)
+        replay_key = None
+        if a.replay and frames_out:
+            replay_key = publish_replay(hub, a, d, frames_out, names)
         try:
             card = (hub.get("model", a.model_id) or {}).get("card") or {}
         except Exception:
             card = {}
-        card.update({"eval": {"suite": SUITE, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"]}})
+        card.update({"eval": {"suite": SUITE, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
+                              "range_check": range_check, "run_id": a.run_id}})
+        if replay_key:
+            card["replay"] = replay_key
         hub.publish("model", a.model_id, a.model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {map50:.2f} on held-out synthetic frames")
         print(f"[eval] posted {len(rows)} results to {SUITE}")
 

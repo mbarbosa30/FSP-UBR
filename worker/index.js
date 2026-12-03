@@ -108,6 +108,13 @@ async function ingest(env, body) {
       .bind(x.suite_id, x.scenario_id, x.model_id, x.run_id || null, x.trials, x.passes, JSON.stringify(x.extra || {}), t).run();
     return json({ ok: true });
   }
+  if (k === 'blob') {   // runners publish small files on purpose: synthetic sample frames and replay manifests
+    const b = body.blob || {}; if (!/^[a-z0-9][a-z0-9/_.-]{1,200}$/.test(b.key || '') || b.key.includes('..')) return err(400, 'blob needs a key like replays/run-1/f001.jpg');
+    if (!['image/jpeg', 'image/png', 'application/json'].includes(b.ctype)) return err(400, 'ctype must be image/jpeg, image/png or application/json');
+    if (typeof b.b64 !== 'string' || b.b64.length > 1_500_000) return err(413, 'blob too large (1 MB max)');
+    await db.prepare('INSERT OR REPLACE INTO blobs (key, ctype, b64, size, t) VALUES (?,?,?,?,?)').bind(b.key, b.ctype, b.b64, Math.round(b.b64.length * .75), t).run();
+    return json({ ok: true, key: b.key });
+  }
   return err(400, 'unknown kind');
 }
 
@@ -169,6 +176,13 @@ async function route(req, env, url) {
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite')) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72)) });
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo) });
+  mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
+  if (mt && env.DB) {
+    const row = await env.DB.prepare('SELECT ctype, b64 FROM blobs WHERE key = ?').bind(mt[1]).first();
+    if (!row) return err(404, 'not found');
+    const bin = Uint8Array.from(atob(row.b64), c => c.charCodeAt(0));
+    return new Response(bin, { headers: { 'content-type': row.ctype, 'cache-control': 'public, max-age=86400' } });
+  }
   return err(404, 'not found');
 }
 

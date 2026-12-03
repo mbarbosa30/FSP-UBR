@@ -67,6 +67,11 @@ class Hub:
                                                   "visibility": visibility, "config": cfg, **refs}})
         return Run(self, run_id)
 
+    def blob(self, key, data, ctype="image/jpeg"):
+        """Publish a small file on purpose (synthetic sample frames, replay manifests). Served at /api/blob/<key>."""
+        import base64
+        return self.ingest({"kind": "blob", "blob": {"key": key, "ctype": ctype, "b64": base64.b64encode(data).decode()}})
+
     def result(self, suite_id, scenario_id, model_id, trials, passes, run_id=None, **extra):
         return self.ingest({"kind": "result", "result": {"suite_id": suite_id, "scenario_id": scenario_id, "model_id": model_id, "run_id": run_id,
                                                          "trials": int(trials), "passes": int(passes), "extra": extra}})

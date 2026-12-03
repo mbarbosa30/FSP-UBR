@@ -4,7 +4,8 @@
 # Downloads the gym scripts, finds the shared PyTorch, renders a small synthetic patrol dataset on this machine,
 # trains a small detector and scores it. Each run is saved in its own folder under ~/fsp-runs/.
 # Optional: export HJ_URL and HJ_RUNNER_TOKEN first to see the curve and scores live in the Gym.
-# Bigger run: FULL=1 (300 captures, RF-DETR small, 40 epochs; about 1.5 h on a DGX Spark).
+# Bigger runs: FULL=1 (300 captures, small, 40 epochs, ~1.5 h) · LONG=1 (1,500 captures, small, 60 epochs, ~8-10 h).
+# TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
 set -e
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
@@ -17,6 +18,9 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
+if [ -n "${LONG:-}" ]; then   # overnight: 1,500 captures (12,000 images), RF-DETR small, 60 epochs; roughly 8-10 h on one DGX Spark
+  export SEEDS="${SEEDS:-1-300}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-60}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" NAME="${NAME:-det-B synth long}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-long}"
+fi
 if [ -n "${FULL:-}" ]; then
   export SEEDS="${SEEDS:-1-60}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-40}" NAME="${NAME:-det-B synth pre-train}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 fi

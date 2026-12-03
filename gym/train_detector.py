@@ -114,7 +114,7 @@ def main():
             pass
         hours = (time.time() - t0) / 3600
         summary = {"best_map50": round(best["map50"], 4), "best_map": round(best["map"], 4), "gpu_hours": round(hours, 2)}
-        json.dump(summary, open(os.path.join(out, "summary.json"), "w"), indent=1)
+        json.dump({**summary, "run_id": run.id if run else None}, open(os.path.join(out, "summary.json"), "w"), indent=1)
         if run:
             run.finish("done" if ok else "failed", summary)
         print(f"[gym] {'done' if ok else 'stopped'}: {summary} · checkpoints in {out}")

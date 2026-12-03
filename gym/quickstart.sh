@@ -11,11 +11,11 @@
 # Knobs (environment variables, all optional):
 #   DATA=~/fsp-data-v2  COCO=<DATA>-coco  OUT=~/fsp-runs/<date>-<name>  NAME="det-B synth pre-train"  SIZE=small  EPOCHS=40  BATCH=8  ACCUM=2
 #   MODEL_ID=hj/patrol-det-b  INIT=<checkpoint to fine-tune from>  GEN=here (render captures on this machine)
-#   SEEDS=1-60  FRAMES=8  WORKERS=4  GL=egl
+#   SEEDS=1-60  FRAMES=8  WORKERS=4  GL=egl  TEST_SITE=lab (hold one site out entirely: tests a site the model never saw)
 set -euo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/fsp-gym/bin/python"
-DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco}"
+DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout-$TEST_SITE}}"
 NAME="${NAME:-det-B synth pre-train}"; SIZE="${SIZE:-small}"; EPOCHS="${EPOCHS:-40}"; BATCH="${BATCH:-8}"; ACCUM="${ACCUM:-2}"
 MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')"
@@ -52,16 +52,20 @@ if [ "$N" -lt 20 ]; then
 fi
 
 say "converting $N captures to COCO -> $COCO"
-rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO"
+rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-site "$TEST_SITE"}
 
 say "training $SIZE for $EPOCHS epochs -> $OUT"
 "$PY" "$GYM/train_detector.py" --data "$COCO" --name "$NAME" --size "$SIZE" --epochs "$EPOCHS" --batch "$BATCH" --accum "$ACCUM" \
       --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public
 
 say "scoring on the held-out split"
-"$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID"
+RUN_ID=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$OUT/summary.json" 2>/dev/null || true)
+"$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID" ${RUN_ID:+--run-id "$RUN_ID"}
 say "done"
 echo "  results:      $OUT/eval.json   (score per class and per light/weather)"
 echo "  training log: $OUT/metrics.csv · $OUT/summary.json"
 echo "  checkpoints:  $OUT/*.pth"
-[ -n "${HJ_URL:-}" ] && echo "  on the hub:   $HJ_URL/hub/#/runs  and  $HJ_URL/hub/#/bench/fsp/detector-conditions-v0"
+if [ -n "${HJ_URL:-}" ]; then
+  echo "  watch it:     $HJ_URL/hub/#/watch/$MODEL_ID"
+  echo "  on the hub:   $HJ_URL/hub/#/runs  and  $HJ_URL/hub/#/bench/fsp/detector-conditions-v0"
+fi
