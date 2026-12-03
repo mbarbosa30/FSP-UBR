@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UB Robotics · Physical AI for sites that take care of themselves · concept</title>
+<link rel="preload" href="fonts/ibm-plex-sans-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* VOICE: calm, exact, unhurried; few words, each one load-bearing
+   IDEA: "a site that guards itself", told as the patrol loop: Watch, Patrol, Fuse, Understand, Learn, Protect
+   PICTURE: three live fields (port at night, substation in thermal, airfield by day) between printed pages with UBR's own photographs
+   COLOUR and TYPE: bone #f3f0ea and night #07090a alternate; amber only where a machine is reasoning; IBM Plex Sans light, Plex Mono for readouts
+   LAYOUT: simulation chapters hold still while captions advance; each act has one thing to touch; a ring on the right is the loop and the map */
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:300;font-display:swap;src:url(fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
+:root{--bone:#f3f0ea;--night:#07090a;--ink:#121415;--inkd:#f1ede5;--mut:#50565b;--mutd:#9aa09d;--amb:#ffb000;--ok:#4fd07f;--bad:#ff5a4a;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;background:var(--night)}
+body{margin:0;font:300 17px/1.6 var(--f);color:var(--ink);background:var(--night);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit}
+img{display:block;max-width:100%}
+#film{position:fixed;inset:0;z-index:0}
+#film canvas{display:block;width:100%;height:100%}
+/* header, concept label, loop */
+.top{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:20px clamp(20px,4.5vw,64px);color:#f1ede5;text-shadow:0 1px 14px rgba(0,0,0,.45);transition:color .4s,text-shadow .4s;pointer-events:none}
+body.lt-top .top{color:#16181b;text-shadow:none}
+.top{--h1:rgba(7,9,10,.5);--h0:rgba(7,9,10,0)}
+.top::before{content:"";position:absolute;inset:0 0 -34px 0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,var(--h1) 30%,var(--h0));transition:opacity .4s}
+body.lt-top .top{--h1:rgba(243,240,234,.94);--h0:rgba(243,240,234,0)}
+body.dk-top .top{--h1:rgba(7,9,10,.94);--h0:rgba(7,9,10,0)}
+.top a{pointer-events:auto;text-decoration:none}
+.name{font:500 15px/1 var(--f);letter-spacing:.02em}
+.name small{font-weight:300;opacity:.7;margin-left:10px}
+.top .c{font:400 14px/1 var(--f);border-bottom:1px solid currentColor;padding-bottom:3px}
+.concept{position:fixed;left:clamp(14px,4.5vw - 6px,58px);bottom:10px;z-index:20;font:400 11.5px/1 var(--f);color:#f1ede5;background:rgba(7,9,10,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:5px 8px;border-radius:5px;transition:color .4s,background .4s;pointer-events:none;margin:0}
+body.lt-bot .concept{color:#3a3d42;background:rgba(243,240,234,.75)}
+.loop{position:fixed;right:clamp(14px,2.2vw,30px);top:50%;width:104px;height:104px;margin-top:-52px;z-index:20;color:#f1ede5;transition:color .4s}
+body.lt-mid .loop{color:#16181b}
+.loop::before{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--rb,rgba(7,9,10,.42));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .4s}
+body.lt-mid .loop{--rb:rgba(243,240,234,.72)}
+.loop svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.loop .trk{fill:none;stroke:currentColor;stroke-opacity:.18;stroke-width:1}
+.loop .arc{fill:none;stroke:var(--amb);stroke-width:1.5;stroke-dasharray:var(--p,0) 1;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dasharray .3s}
+.loop a{position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px;display:grid;place-items:center;transform:rotate(calc(var(--a) * 60deg)) translateY(-40px) rotate(calc(var(--a) * -60deg));text-decoration:none;border-radius:50%}
+.loop a::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.55;transition:all .3s}
+.loop a[aria-current=true]::before{width:9px;height:9px;opacity:1;background:var(--amb)}
+.loop a:hover::before{opacity:1}
+.loop a span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.loop .now{position:absolute;inset:26px;display:grid;place-content:center;text-align:center;margin:0;pointer-events:none}
+.loop .now b{font:400 15px/1 var(--fm)}
+.loop .now span{font:400 12px/1.2 var(--f);margin-top:4px;opacity:.9}
+/* simulation chapters */
+.sim{position:relative;z-index:1}
+.stick{position:sticky;top:0;height:100vh;overflow:hidden}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,rgba(7,9,10,.42),transparent 38%),linear-gradient(90deg,rgba(7,9,10,.66),rgba(7,9,10,.24) 40%,transparent 62%)}
+.sim.lite .shade{background:linear-gradient(90deg,rgba(243,240,234,.34),transparent 42%)}
+.sim.lite .cap{background:rgba(243,240,234,.78);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);padding:24px 26px 26px;margin-left:-26px;border-radius:14px;box-shadow:0 20px 50px -30px rgba(0,0,0,.35)}
+.cap{position:absolute;left:clamp(20px,5.5vw,84px);bottom:clamp(110px,18vh,190px);width:min(540px,calc(100vw - 40px));color:var(--inkd);opacity:0;transition:opacity .7s,transform .9s cubic-bezier(.2,.7,.2,1);transform:translateY(16px)}
+.cap.on{opacity:1;transform:none}
+.sim:not(.lite) .cap .k{text-shadow:0 1px 8px rgba(0,0,0,.85)}
+.sim.lite .cap{color:var(--ink)}
+.k{font:400 12.5px/1 var(--fm);opacity:.9;margin:0 0 16px;letter-spacing:.01em}
+.k em{font-style:normal;color:var(--amb);opacity:1;font-weight:600}
+.light .k em{color:#7d5200}.sim.lite .k em{color:#5f3e00}
+.cap h1{font:300 clamp(42px,5.2vw,78px)/1.0 var(--f);letter-spacing:-.03em;margin:0 0 20px;text-wrap:balance}
+.cap h2{font:300 clamp(36px,4.4vw,62px)/1.04 var(--f);letter-spacing:-.025em;margin:0 0 16px;text-wrap:balance}
+.cap p{margin:0;max-width:44ch;opacity:.9}
+/* commands */
+.dock{position:absolute;left:clamp(20px,5.5vw,84px);bottom:clamp(34px,6vh,56px);display:flex;gap:10px;flex-wrap:wrap;z-index:3}
+.seg{display:flex;padding:3px;border-radius:999px;background:rgba(10,12,13,.55);border:1px solid rgba(241,237,229,.16);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);width:max-content;max-width:100%}
+.sim.lite .seg,.light .seg{background:rgba(243,240,234,.6);border-color:rgba(18,20,21,.14)}
+.seg button{font:400 13px/1 var(--f);color:var(--inkd);background:transparent;border:0;border-radius:999px;min-height:38px;padding:0 15px;cursor:pointer;transition:background .25s,color .25s}
+.sim.lite .seg button,.light .seg button{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--inkd);color:#0b0c0d}
+.sim.lite .seg button[aria-pressed=true],.light .seg button[aria-pressed=true]{background:var(--ink);color:var(--bone)}
+.seg button i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;background:var(--ok);vertical-align:1px}
+.seg button.cut i{background:var(--bad)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--amb);outline-offset:3px}
+.scroll-hint{position:absolute;right:clamp(140px,11vw,170px);bottom:clamp(40px,6vh,60px);font:400 12px/1 var(--fm);color:var(--inkd);opacity:1;margin:0;padding:6px 9px;border-radius:5px;background:rgba(7,9,10,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sim.lite .scroll-hint{color:var(--ink);background:rgba(243,240,234,.7)}
+/* robot view, fusion readout, tags */
+#ovl{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .5s}
+#ovl .fr{position:absolute;inset:76px 22px 110px}
+#ovl .fr i{position:absolute;width:26px;height:26px;border:1.5px solid rgba(241,237,229,.7)}
+#ovl .fr i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}#ovl .fr i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}#ovl .fr i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}#ovl .fr i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+#ovl .lab{position:absolute;right:40px;top:12px;font:400 12px/1 var(--fm);color:#f1ede5}
+#ovl .lab em{font-style:normal;color:var(--amb)}
+#pbox{position:absolute;border:1.5px solid var(--amb);display:none}
+#pbox.r b{left:auto;right:-1.5px}
+#pbox b{position:absolute;left:-1.5px;bottom:100%;margin-bottom:4px;font:400 12px/1 var(--fm);background:var(--amb);color:#140e00;padding:4px 6px;white-space:nowrap}
+#think{position:absolute;right:clamp(150px,11vw,180px);top:110px;width:min(360px,34vw);font:400 13px/1.45 var(--fm);color:#e2ded5}
+#think p{margin:0 0 8px;padding-left:12px;border-left:1px solid rgba(241,237,229,.25);opacity:.55}
+#think p.now{opacity:1;border-left-color:var(--amb)}
+.fuse{position:absolute;right:clamp(150px,11vw,180px);top:104px;width:min(372px,36vw);font:400 12.5px/1.3 var(--fm);color:#e9e5dc;background:rgba(7,9,10,.62);border:1px solid rgba(241,237,229,.12);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:10px;padding:14px 16px;opacity:0;transform:translateY(8px);transition:opacity .6s,transform .6s;pointer-events:none}
+.fuse.on{opacity:1;transform:none}
+.fuse h3{font:400 11.5px/1 var(--fm);margin:0 0 12px;opacity:.65;letter-spacing:.04em;text-transform:uppercase}
+.fuse .s{display:grid;grid-template-columns:1fr 92px 34px;gap:10px;align-items:center;padding:5px 0;opacity:.25;transition:opacity .5s}
+.fuse .s.in{opacity:1}
+.fuse .s i{height:3px;background:rgba(241,237,229,.15);position:relative;overflow:hidden}
+.fuse .s i b{position:absolute;inset:0 auto 0 0;width:var(--v,0);background:#e9e5dc;transition:width .8s}
+.fuse .s em{font-style:normal;text-align:right}
+.fuse .sig{display:flex;gap:14px;margin:10px 0 0;padding-top:10px;border-top:1px solid rgba(241,237,229,.12);opacity:.75}
+.fuse .sig .x{color:var(--bad)}.fuse .sig .y{color:var(--ok)}
+.fuse .out{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;margin-top:12px;padding:10px 12px;border-radius:6px;background:rgba(255,176,0,.1);border:1px solid rgba(255,176,0,.35);color:#ffd27a}
+.fuse .out b{font:400 22px/1 var(--fm);color:var(--amb)}
+#tags{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.tag{position:absolute;left:0;top:0;display:none;font:400 12px/1.2 var(--fm);color:#f1ede5;background:rgba(7,9,10,.84);border-left:2px solid var(--amb);padding:6px 8px;white-space:nowrap}
+.tag.bad{border-left-color:var(--bad)}.tag.ok{border-left-color:var(--ok)}
+/* editorial pages */
+.page{position:relative;z-index:3;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:clamp(96px,14vh,160px) clamp(20px,5.5vw,84px)}
+@media (min-width:901px){.page{padding-right:clamp(150px,11vw,180px)}}
+.page>.wrap{width:100%}
+.page.light{background:var(--bone);color:var(--ink)}
+.page.dark{background:var(--night);color:var(--inkd)}
+.wrap{max-width:1200px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(18px,2.4vw,36px);align-items:end}
+.page h2{font:300 clamp(34px,4vw,56px)/1.05 var(--f);letter-spacing:-.025em;margin:0 0 22px;text-wrap:balance}
+.page p{margin:0 0 16px;max-width:52ch}
+.page .k{opacity:.6}
+.mut{color:var(--mut)}.dark .mut{color:var(--mutd)}
+.lead{font-size:19px}
+.rows{margin:28px 0 0;border-top:1px solid rgba(18,20,21,.14)}
+.rows div{display:grid;grid-template-columns:8.5em 1fr;gap:16px;padding:15px 0;border-bottom:1px solid rgba(18,20,21,.14)}
+.rows b{font-weight:500}
+.dark .rows,.dark .rows div{border-color:rgba(241,237,229,.14)}
+.ph{margin:0}
+.ph img{width:100%;height:100%;object-fit:cover}
+.ph figcaption{font-size:13px;margin-top:10px;color:var(--mut)}
+.dark .ph figcaption{color:var(--mutd)}
+.specs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid rgba(18,20,21,.14);margin-top:22px}
+.specs div{padding:16px 12px 0 0}
+.specs b{display:block;font:300 28px/1.05 var(--f);letter-spacing:-.02em}
+.specs span{font-size:13px;color:var(--mut);display:block;margin-top:6px;line-height:1.35}
+.monitor{background:#0b0d0e;border-radius:14px;padding:12px 12px 28px;box-shadow:0 40px 80px -40px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.06)}
+.monitor img{border-radius:4px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(18,20,21,.16);margin:0 0 clamp(40px,6vh,70px)}
+.stats div{padding:22px 16px 22px 0;border-bottom:1px solid rgba(18,20,21,.16)}
+.stats b{display:block;font:300 clamp(38px,4.2vw,56px)/1 var(--f);letter-spacing:-.03em}
+.stats span{display:block;font-size:14px;color:var(--mut);margin-top:10px;max-width:24ch}
+.notes{list-style:none;margin:0;padding:0;border-top:1px solid rgba(18,20,21,.14)}
+.notes li{border-bottom:1px solid rgba(18,20,21,.14)}
+.notes a{display:grid;grid-template-columns:7.5em 1fr;gap:14px;padding:14px 0;text-decoration:none}
+.notes a:hover b{text-decoration:underline}
+.notes time{font:400 12.5px/1.6 var(--fm);color:var(--mut)}
+.notes b{font-weight:400}
+/* act 02: the ladder */
+.ladder{margin-top:30px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:end;height:168px}
+.steps button{position:relative;height:calc(52px + var(--l) * 28px);border:0;border-radius:4px 4px 0 0;background:rgba(241,237,229,.07);color:var(--inkd);text-align:left;padding:10px 10px;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-start;transition:background .3s;font:inherit}
+.steps button::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:rgba(241,237,229,.25);transition:background .3s}
+.steps button b{font:400 12.5px/1 var(--fm)}
+.steps button span{font-size:13px;line-height:1.25;margin-top:6px;opacity:.75}
+.steps button[aria-checked=true]{background:rgba(255,176,0,.1)}
+.steps button[aria-checked=true]::before{background:var(--amb)}
+.lvd{border-top:1px solid rgba(241,237,229,.14);padding-top:22px;min-height:236px}
+.lvd h3{font:300 28px/1.1 var(--f);letter-spacing:-.02em;margin:0 0 10px}
+.lvd p{color:var(--mutd);margin:0 0 20px}
+.who{display:grid;grid-template-columns:9.5em 1fr;gap:14px;align-items:center;font-size:14px;margin-bottom:14px}
+.who .bar{height:6px;border-radius:3px;background:rgba(241,237,229,.12);display:flex;overflow:hidden}
+.who .bar i{display:block;height:100%;transition:width .6s cubic-bezier(.2,.7,.2,1)}
+.who .bar .h{background:#cfcac0}.who .bar .m{background:var(--amb)}
+.who small{grid-column:2;font:400 12px/1 var(--fm);color:var(--mutd)}
+.cutx{display:grid;grid-template-columns:9.5em 1fr;gap:14px;font-size:15px;align-items:baseline}
+.cutx span:first-child{font-size:14px;color:var(--mutd)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--bad);vertical-align:1px}
+.dot.ok{background:var(--ok)}.dot.amb{background:var(--amb)}
+/* act 04: context */
+.ctx{margin-top:26px;border:1px solid rgba(18,20,21,.12);border-radius:12px;padding:18px;background:rgba(255,255,255,.45)}
+.det{display:flex;align-items:center;gap:10px;font:400 13px/1.3 var(--fm);padding-bottom:14px;border-bottom:1px solid rgba(18,20,21,.1);margin-bottom:6px}
+.det i{width:10px;height:10px;border:1.5px solid #a86f00}
+.ctx .row{display:grid;grid-template-columns:6.5em 1fr;gap:12px;align-items:center;padding:7px 0}
+.ctx .row>span{font-size:14px;color:var(--mut)}
+.ctx .seg button{font-size:12.5px;min-height:34px;padding:0 12px}
+.verdict{margin-top:12px;padding:14px 16px;border-radius:8px;background:var(--ink);color:var(--bone);display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center}
+.verdict .lv{grid-row:span 2;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:400 14px/1 var(--fm);border:2px solid var(--c,var(--ok));color:var(--c,var(--ok));transition:all .4s}
+.verdict strong{font-weight:400;font-size:17px}
+.verdict em{font-style:normal;font-size:14px;color:#b7b4ad;line-height:1.4}
+/* act 05: what it learned */
+.learned{list-style:none;margin:22px 0 0;padding:14px 16px;background:#0b0d0e;color:#d9d5cc;border-radius:10px;font:400 12.5px/1.5 var(--fm)}
+.learned li{display:grid;grid-template-columns:6.5em 1fr auto;gap:10px;padding:5px 0;border-bottom:1px solid rgba(241,237,229,.07)}
+.learned li:last-child{border:0}
+.learned time{opacity:.5}
+.learned em{font-style:normal;color:var(--ok)}
+/* act 06: exposure */
+.ledger{margin-top:24px}
+.ledger dl{margin:20px 0 0;border-top:1px solid rgba(241,237,229,.14)}
+.ledger dl div{display:grid;grid-template-columns:9em 1fr;gap:14px;padding:12px 0;border-bottom:1px solid rgba(241,237,229,.14)}
+.ledger dt{font-size:14px;color:var(--mutd)}
+.ledger dd{margin:0;font-size:15px;transition:color .4s}
+.exposed .ledger dd{color:#ffb4ab}
+.map{position:relative;border-radius:12px;overflow:hidden;background:#0c0f10;border:1px solid rgba(241,237,229,.1);aspect-ratio:4/3}
+.map canvas{position:absolute;inset:0;width:100%;height:100%}
+.meter{position:absolute;left:16px;bottom:14px;right:16px;display:flex;justify-content:space-between;gap:12px;font:400 12.5px/1.3 var(--fm);color:#d9d5cc;pointer-events:none}
+.meter b{font-weight:400;color:var(--ok);font-size:20px;display:block;margin-top:4px;transition:color .4s}
+.exposed .meter b{color:var(--bad)}
+.mech{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:clamp(40px,7vh,70px);border-top:1px solid rgba(241,237,229,.14);counter-reset:m}
+.mech div{padding:18px 18px 0 0;font-size:14px;color:var(--mutd);line-height:1.45}
+.mech b{display:block;font:400 15px/1.2 var(--f);color:var(--inkd);margin-bottom:8px}
+.mech b::before{counter-increment:m;content:"0" counter(m);display:block;font:400 11.5px/1 var(--fm);color:var(--amb);margin-bottom:10px}
+.fine{font-size:13px;color:var(--mutd);margin-top:22px!important}
+.contact h2{font-size:clamp(44px,6vw,88px);line-height:1}
+.mail{display:inline-block;font:300 clamp(24px,3vw,40px)/1.2 var(--f);text-decoration:none;border-bottom:1px solid var(--amb);margin:10px 0 24px}
+footer{position:relative;z-index:3;background:var(--night);color:var(--mutd);padding:26px clamp(20px,5.5vw,84px);font-size:13px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid rgba(241,237,229,.1)}
+#boot{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:var(--night);color:var(--mutd);font:400 13px/1 var(--fm);transition:opacity .6s}
+#boot.done{opacity:0;pointer-events:none}
+/* why now: the stack */
+.why{display:grid;grid-template-columns:minmax(0,3.2fr) minmax(0,3.6fr) minmax(0,5fr);gap:clamp(18px,2.6vw,40px);align-items:center;margin-top:clamp(28px,5vh,56px)}
+.wl{list-style:none;margin:0;padding:0;border-top:1px solid rgba(18,20,21,.14);counter-reset:w}
+.wl button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:2.2em 1fr;width:100%;padding:11px 4px;border-bottom:1px solid rgba(18,20,21,.14);cursor:pointer;font-size:15.5px;transition:background .25s}
+.wl button span{font:400 12px/1.6 var(--fm);color:var(--mut)}
+.wl button[aria-selected=true]{background:rgba(255,176,0,.14)}
+.wl button[aria-selected=true] span{color:#7d5200}
+.wl button:focus-visible{outline:2px solid var(--amb);outline-offset:-2px}
+.iso{position:relative;height:420px;perspective:1400px}
+.iso .pl{position:absolute;left:50%;top:58%;width:230px;height:230px;margin:-115px;transform-style:preserve-3d;transform:rotateX(60deg) rotateZ(-42deg)}
+.slab{position:absolute;inset:0;border:1px solid rgba(18,20,21,.28);background:rgba(250,248,243,.78);transform:translateZ(calc(var(--i) * 30px));transition:transform .6s cubic-bezier(.2,.7,.2,1),background .35s,border-color .35s;font:400 11.5px/1.2 var(--fm);color:var(--mut);padding:10px;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.4) inset}
+.slab.on{background:rgba(255,190,60,.42);border-color:#a86f00;color:#4a3000;transform:translateZ(calc(var(--i) * 30px + 30px))}
+.slab.up{transform:translateZ(calc(var(--i) * 30px + 30px))}
+.wd{min-height:360px}
+.wd h3{font:300 30px/1.08 var(--f);letter-spacing:-.02em;margin:0 0 14px}
+.wd .chg{font-size:18px;margin:0 0 14px}
+.wd .ubr{border-left:2px solid var(--amb);padding-left:14px;color:var(--ink);margin:18px 0 12px}
+.wd .ubr b{display:block;font:400 12px/1.4 var(--fm);color:#7d5200;margin-bottom:4px}
+.wd figure{margin:14px 0 0}.wd img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.wd figcaption{font-size:12.5px;color:var(--mut);margin-top:6px}
+.src{font-size:12.5px;color:var(--mut);margin-top:14px!important;max-width:none!important}.dark .src{color:var(--mutd)}
+.src a{color:inherit}
+.ask{margin-top:clamp(40px,7vh,80px);padding-top:26px;border-top:1px solid rgba(18,20,21,.16)}
+.askg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.askg b{display:block;font:300 clamp(32px,3.4vw,48px)/1 var(--f);letter-spacing:-.02em;margin-bottom:10px}
+.askg span{font-size:14px;color:var(--mut);display:block;max-width:28ch}
+/* market: the atlas */
+.atlas{margin-top:clamp(30px,5vh,50px)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{font:400 14px/1 var(--f);color:var(--inkd);background:transparent;border:1px solid rgba(241,237,229,.18);border-radius:999px;padding:11px 16px;cursor:pointer;transition:all .25s}
+.tabs button[aria-selected=true]{background:var(--inkd);color:#0b0c0d;border-color:var(--inkd)}
+.pane{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(18px,3vw,44px);align-items:center;min-height:400px;border-top:1px solid rgba(241,237,229,.14);padding-top:26px}
+.pane h3{font:300 clamp(28px,3vw,40px)/1.08 var(--f);letter-spacing:-.02em;margin:0 0 14px}
+.pane ul{list-style:none;padding:0;margin:18px 0;border-top:1px solid rgba(241,237,229,.12)}
+.pane li{padding:10px 0;border-bottom:1px solid rgba(241,237,229,.12);font-size:15px;display:grid;grid-template-columns:7em 1fr;gap:12px}
+.pane li em{font-style:normal;font:400 12px/1.6 var(--fm);color:var(--amb)}
+.pane .val{font-size:17px}
+.pane figure{margin:0}.pane img{width:100%;aspect-ratio:1;object-fit:cover}
+.pane figcaption{font-size:12.5px;color:var(--mutd);margin-top:8px}
+.pane .live{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:14px;aspect-ratio:1;border:1px solid rgba(241,237,229,.12);border-radius:12px;padding:26px;background:radial-gradient(120% 80% at 70% 20%,rgba(255,176,0,.12),transparent 60%)}
+.pane .live b{font:300 clamp(40px,4.4vw,64px)/1 var(--f);letter-spacing:-.03em}
+.pane .live span{color:var(--mutd);font-size:15px;max-width:26ch}
+.go{font-size:15px;text-decoration:none;border-bottom:1px solid var(--amb);padding-bottom:2px}
+.mkt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:clamp(36px,6vh,64px);padding-top:24px;border-top:1px solid rgba(241,237,229,.14)}
+.mkt b{display:block;font:300 clamp(32px,3.4vw,48px)/1 var(--f);letter-spacing:-.02em;margin-bottom:10px}
+.mkt span{font-size:14px;color:var(--mutd);display:block;max-width:30ch}
+/* under the hood */
+.arch{margin-top:26px;display:grid;gap:6px}
+.ar{display:grid;grid-template-columns:10.5em 1fr;gap:14px;padding:13px 16px;border-radius:8px;background:rgba(18,20,21,.05);border:1px solid rgba(18,20,21,.08);font-size:14.5px;line-height:1.45}
+.ar b{font-weight:500}.ar span{color:var(--mut)}
+.ar.l1{background:var(--ink);color:var(--bone)}.ar.l1 span{color:#c9c5bc}.ar.l1 b{color:var(--amb)}
+.ar.l4{border-color:rgba(168,111,0,.5);background:rgba(255,176,0,.1)}
+.fine2{margin-top:22px!important}
+.fly{position:relative;max-width:620px;margin-left:auto}.fly svg{display:block;aspect-ratio:700/470}
+.dark .stats,.dark .stats div,.dark .notes,.dark .notes li{border-color:rgba(241,237,229,.14)}.dark .stats span,.dark .notes time{color:var(--mutd)}
+.fly svg{width:100%;height:100%;overflow:visible}
+.fly .lbl{font:500 18px var(--f);fill:var(--ink)}
+.fly .sub{font:400 15px var(--fm);fill:var(--mut)}
+.fly .ctr{font:300 27px var(--f);fill:var(--ink)}
+.fly .metrow{font:400 12.5px/1.4 var(--fm);color:#7d5200;text-align:center;margin:6px 0 0!important;max-width:none!important}
+/* type system: one eyebrow style, one rhythm, optical alignment of large titles */
+.k,.cap .k,.page .k{font:500 11.5px/1.35 var(--fm);letter-spacing:.09em;text-transform:uppercase;margin:0 0 18px;opacity:1;max-width:none}
+.page.light .k{color:var(--mut)}.page.dark .k{color:var(--mutd)}
+.cap .k{color:rgba(241,237,229,.88)}.sim.lite .cap .k{color:#3b4044}
+.k em{font-weight:500;letter-spacing:.06em}
+.cap h1{margin-bottom:22px}.cap h2{margin-bottom:18px}.page h2{margin-bottom:24px}
+.head2{align-items:start}.head2 h2{margin-bottom:0}.head2 .side{margin:.6em 0 0;font-size:18px;line-height:1.6;max-width:46ch}
+.wd .k,.pane .k,.ask .k{margin-bottom:14px}
+.ar b,.rows b,.ledger dt{letter-spacing:0}
+@media (max-width:900px){
+  .k,.cap .k,.page .k{font-size:11.5px;margin-bottom:14px;letter-spacing:.07em}
+  .cap h1{margin-bottom:16px}.cap h2{margin-bottom:14px}.page h2{margin-bottom:18px}
+  .head2 .side{margin-top:18px;font-size:17px}
+  .why{grid-template-columns:1fr}.iso{height:300px;order:-1;margin-top:20px}.iso .pl{width:170px;height:170px;margin:-85px;top:64%}.slab{transform:translateZ(calc(var(--i) * 20px))}.slab.on,.slab.up{transform:translateZ(calc(var(--i) * 20px + 20px))}.slab{font-size:0;padding:6px}.wd{min-height:0}
+  .askg,.mkt{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pane{grid-template-columns:1fr}.pane li{grid-template-columns:1fr;gap:2px}
+  .ar{grid-template-columns:1fr;gap:2px}
+  .fly{margin:0 auto}
+  .grid{grid-template-columns:1fr}
+  .grid>*{grid-column:auto!important}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .specs{grid-template-columns:repeat(2,minmax(0,1fr))}.specs div{padding-bottom:12px}
+  .mech{grid-template-columns:repeat(2,minmax(0,1fr))}.mech div{padding-bottom:18px}
+  .loop{top:9px;margin-top:0;right:96px;width:42px;height:42px}
+  .loop a{transform:rotate(calc(var(--a) * 60deg)) translateY(-16px) rotate(calc(var(--a) * -60deg));width:14px;height:14px;margin:-7px}
+  .loop svg{transform:scale(.8)}
+  .loop a::before{width:3px;height:3px}.loop a[aria-current=true]::before{width:6px;height:6px}
+  .loop .now{inset:8px}.loop .now b{font-size:11.5px}.loop::before{inset:9px}
+  body.lt-top .loop{--rb:rgba(243,240,234,.72)} body:not(.lt-top) .loop{--rb:rgba(7,9,10,.42)}.loop .now span{display:none}
+  body.lt-top .loop{color:#16181b}
+  body:not(.lt-top) .loop{color:#f1ede5}
+  .shade{background:linear-gradient(0deg,rgba(7,9,10,.9),rgba(7,9,10,.74) 40%,rgba(7,9,10,.3) 62%,transparent 82%)}
+  .sim.lite .shade{background:linear-gradient(0deg,rgba(243,240,234,.4),transparent 50%)}
+  .sim.lite .cap{margin-left:-14px;padding:18px 16px 20px;width:calc(100vw - 12px)}
+  .cap{bottom:150px}
+  .cap h1{font-size:40px}.cap h2{font-size:31px}.cap p{font-size:15.5px}
+  .dock{bottom:30px;right:20px}
+  .seg button{padding:0 12px;font-size:12.5px}
+  .scroll-hint{display:none}
+  #ovl .fr i:nth-child(3),#ovl .fr i:nth-child(4){display:none}
+  #think{left:20px;right:20px;width:auto;top:134px;font-size:12px}#think p:not(.now){display:none}
+  .fuse{left:20px;right:20px;width:auto;top:134px;padding:10px 12px;font-size:11.5px}
+  .fuse .s{grid-template-columns:1fr 60px 30px;padding:3px 0}.fuse h3{margin-bottom:6px}.fuse .out b{font-size:18px}
+  .rows div,.ledger dl div,.who,.cutx{grid-template-columns:1fr;gap:2px}
+  .who small{grid-column:1}
+  .notes a{grid-template-columns:1fr;gap:2px}
+  .steps{height:150px;gap:5px}.steps button{padding:8px 6px}.steps button span{font-size:11.5px}
+  .ctx .row{grid-template-columns:1fr;gap:4px}
+  .ctx .seg{width:100%}.ctx .seg button{flex:1;padding:0 8px}
+  .learned li{grid-template-columns:1fr auto}.learned time{grid-column:1/-1}
+  .concept{bottom:auto;top:46px}
+  .top::before{bottom:-58px}
+  body.lt-bot .concept{color:#f1ede5;background:rgba(7,9,10,.55)}
+  body.lt-top .concept{color:#3a3d42;background:rgba(243,240,234,.75)}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cap,.fuse{transition:none}}
+</style>
+</head>
+<body>
+<div id="boot">Preparing the fields…</div>
+<div id="film" aria-hidden="true"></div>
+<div id="tags" aria-hidden="true"></div>
+<div id="ovl" aria-hidden="true"><div class="fr"><i></i><i></i><i></i><i></i><span class="lab">UGV-1 · front camera · <em>offline</em></span></div><div id="pbox"><b></b></div><div id="think"></div></div>
+<header class="top"><a class="name" href="#top">UB Robotics<small>Full-self patrolling</small></a><a class="c" href="#contact">Talk to us</a></header>
+<p class="concept">Design concept · not the official site</p>
+<nav class="loop" aria-label="The patrol loop">
+  <svg viewBox="0 0 104 104" aria-hidden="true"><circle class="trk" cx="52" cy="52" r="40"/><circle class="arc" cx="52" cy="52" r="40" pathLength="1"/></svg>
+  <a href="#watch" data-act="1" style="--a:0"><span>01 Watch</span></a><a href="#patrol" data-act="2" style="--a:1"><span>02 Patrol</span></a><a href="#port" data-u=".64" data-act="3" style="--a:2"><span>03 Fuse</span></a><a href="#understand" data-act="4" style="--a:3"><span>04 Understand</span></a><a href="#learn" data-act="5" style="--a:4"><span>05 Learn</span></a><a href="#protect" data-act="6" style="--a:5"><span>06 Protect</span></a>
+  <p class="now" aria-hidden="true"><b>—</b><span>The loop</span></p>
+</nav>
+
+<main>
+  <section class="sim" id="top" data-ch="hero" data-act="0" style="height:180vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b="1"><p class="k">Physical AI · full-self patrolling</p><h1>A site that takes care of itself.</h1><p>UBR builds the brain, not the body. Rovers, drones, humanoids and the sensors already on the fence patrol, verify and look after critical sites as one team, on board, with or without a signal, while people stay in control.</p></div>
+    <div class="dock"><div class="seg" data-ctl="signal"><button data-v="on" aria-pressed="true"><i></i>Signal on</button><button data-v="cut" class="cut" aria-pressed="false"><i></i>Cut it</button></div></div>
+    <p class="scroll-hint">Scroll · the patrol loop</p></div></section>
+
+  <section class="page light" id="watch" data-act="1"><div class="wrap grid">
+    <div style="grid-column:1/span 6;align-self:center"><p class="k"><em>01</em> · Watch · site surveillance today</p><h2>Watching is not guarding.</h2><p class="lead">Most sites are watched by cameras nobody is looking at. The footage explains what happened; it rarely stops it.</p>
+      <div class="rows"><div><b>The moment</b><span>Video is reviewed after the fact. By then the fence is cut and the copper is gone.</span></div><div><b>The context</b><span>A camera sees a person. It cannot know whether that person belongs there tonight.</span></div><div><b>The signal</b><span>Jam the radio or cut the cable, and a remote-run system goes blind and still.</span></div></div>
+      <p style="margin-top:24px">Full-self patrolling turns the machines a site already has, and the ones it needs, into one team that acts in the moment, in context, with or without a link.</p></div>
+    <figure class="ph" style="grid-column:8/span 5;align-self:center"><img src="img/field.jpg" alt="Three people walking along a fenced path towards a glass hangar at an airfield" width="800" height="566" loading="lazy"><figcaption>A perimeter is a long line to watch. Field test near Berlin.</figcaption></figure>
+  </div></section>
+
+  <section class="page dark" id="patrol" data-act="2"><div class="wrap grid">
+    <div style="grid-column:1/span 7;align-self:center"><p class="k"><em>02</em> · Patrol · full-self patrolling</p><h2>Driving has levels. So does patrolling.</h2><p class="mut">Pick a level, then imagine the radio dies.</p>
+      <div class="ladder" id="ladder"><div class="steps" role="radiogroup" aria-label="Patrol autonomy level"></div><div class="lvd" aria-live="polite"></div></div></div>
+    <figure class="ph" style="grid-column:9/span 4;align-self:center"><img src="img/fleet.jpg" alt="A humanoid, a small ground robot and a yellow and red drone during testing in an empty hall" width="800" height="1067" loading="lazy"><figcaption>One brain across a humanoid, a ground robot and a drone</figcaption></figure>
+  </div></section>
+
+  <section class="sim" id="port" data-ch="port" data-act="2" style="height:440vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".24"><p class="k"><em>02</em> · Port · 21:12</p><h2>Then the signal dies.</h2><p>Jammed radio, spoofed GPS, a cut cable. Watch the links fall. A remote-driven robot would stop where it stands.</p></div>
+    <div class="cap" data-a=".24" data-b=".56"><p class="k"><em>02</em> · Port · 21:13 · UGV-1 camera</p><h2>A full-self patrol keeps thinking.</h2><p>Through UGV-1's own camera: motion at the gate that is not in its map of normal. It decides, by itself, that this needs a second look.</p></div>
+    <div class="cap" data-a=".56" data-b=".8"><p class="k"><em>03</em> · Fuse · 21:13 · UAV-1 above the gate</p><h2>Four weak signals, one strong fact.</h2><p>Camera, thermal, the fence's vibration sensor and the drone overhead each half-agree. Fused on board, they become one confident call that can explain itself.</p></div>
+    <div class="cap" data-a=".8" data-b="1.01"><p class="k"><em>03</em> · Port · 21:14 · peer mesh</p><h2>The fleet becomes one sensor.</h2><p>No base, no network: the robots share what they know peer to peer. The humanoid walks to the gate and speaks; the operator later gets one sentence, not a stream.</p></div>
+    <div class="fuse" aria-hidden="true"><h3>Fusion · on board UGV-1</h3>
+      <div class="s" data-at=".56" data-v=".62"><span>Camera · UGV-1</span><i><b></b></i><em>0.62</em></div>
+      <div class="s" data-at=".6" data-v=".71"><span>Thermal · UGV-1</span><i><b></b></i><em>0.71</em></div>
+      <div class="s" data-at=".64" data-v=".58"><span>Fence vibration · S2</span><i><b></b></i><em>0.58</em></div>
+      <div class="s" data-at=".69" data-v=".88"><span>Overhead · UAV-1</span><i><b></b></i><em>0.88</em></div>
+      <p class="sig"><span>GPS <b class="x">✕</b></span><span>Radio <b class="x">✕</b></span><span>Peer mesh <b class="y">✓</b></span></p>
+      <div class="out"><span>Person at the south gate</span><b>0.62</b></div></div>
+    <div class="dock"><div class="seg" data-ctl="view"><button data-v="overview">Overview</button><button data-v="robot">Robot</button><button data-v="drone">Drone</button></div><div class="seg" data-ctl="signal"><button data-v="on"><i></i>Signal</button><button data-v="cut" class="cut"><i></i>Cut</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="page light" id="understand" data-act="4"><div class="wrap grid">
+    <div style="grid-column:1/span 6;align-self:center"><p class="k"><em>04</em> · Understand · context awareness</p><h2>Context, not pixels.</h2><p>A person at a gate is not an event. A person at a gate after hours, with nobody expected, on a route never seen before, is. The brain weighs what it sees against what it knows about this place. Change the context:</p>
+      <div class="ctx" id="ctx"><div class="det"><i></i>Person · south gate · fused 0.99</div>
+        <div class="row"><span>Time</span><div class="seg" data-k="time"><button data-v="0">14:05 · shift change</button><button data-v="2">21:13 · after hours</button></div></div>
+        <div class="row"><span>Schedule</span><div class="seg" data-k="sched"><button data-v="0">Badge expected</button><button data-v="2">Nobody expected</button></div></div>
+        <div class="row"><span>History</span><div class="seg" data-k="hist"><button data-v="0">Walks here daily</button><button data-v="1">First time seen</button></div></div>
+        <div class="row"><span>Radio</span><div class="seg" data-k="rf"><button data-v="0">Normal</button><button data-v="1">Jammed nearby</button></div></div>
+        <div class="verdict" aria-live="polite"><span class="lv"></span><strong></strong><em></em></div></div></div>
+    <div style="grid-column:8/span 5;align-self:center"><figure class="ph"><img src="img/brain.jpg" alt="The UBR Brain, a black enclosure with a fan and yellow UBR letters, on a workbench" width="800" height="566" loading="lazy"><figcaption>The UBR Brain, where the judging happens</figcaption></figure>
+      <div class="specs"><div><b>8 GB</b><span>NVIDIA Jetson Orin Nano</span></div><div><b>≈4B</b><span>vision-language model</span></div><div><b>0</b><span>bytes sent to a cloud</span></div><div><b>≈3 days</b><span>of video and audio on board</span></div></div></div>
+  </div></section>
+
+  <section class="sim" id="energy" data-ch="energy" data-act="4" style="height:300vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".45"><p class="k"><em>04</em> · Multi-field · Substation · 02:40</p><h2>Same brain, another field.</h2><p>No retraining between sites. At a substation the patrol watches for copper theft and, on the same round, reads the equipment it passes.</p></div>
+    <div class="cap" data-a=".45" data-b="1.01"><p class="k"><em>04</em> · Substation · 02:41 · thermal</p><h2>Abnormal for this transformer, tonight.</h2><p>Bushing B on T2 runs 35 °C above its neighbours and above its own reading last week. Context turns a hot pixel into a maintenance ticket, not an alarm.</p></div>
+    <div class="dock"><div class="seg" data-ctl="sensor"><button data-v="camera">Visible</button><button data-v="thermal">Thermal</button></div><div class="seg" data-ctl="tod"><button data-v="night">Night</button><button data-v="day">Day</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="page light" id="learn" data-act="5"><div class="wrap grid">
+    <div style="grid-column:1/span 5;align-self:center"><p class="k"><em>05</em> · Learn · simulator and station</p><h2>Every night teaches the next.</h2><p>Each round leaves the brain a sharper map of normal for this site. The UBR Simulator replays the site's digital twin, attacks it, and turns every miss into tomorrow's route.</p><p class="mut">UBR Station shows the whole fleet to one operator. Their corrections become lessons too.</p>
+      <ul class="learned" aria-label="What the brain learned this week"><li><time>Mon 06:00</time><span>North gate opens for the day shift</span><em>normal</em></li><li><time>Tue 23:40</time><span>Wind over 30 km/h shakes fence S4</span><em>ignore</em></li><li><time>Wed 14:00</time><span>T2 west face +4 °C in afternoon sun</span><em>normal</em></li><li><time>Thu 02:10</time><span>Fox crossing sector 7, most nights</span><em>not a person</em></li></ul></div>
+    <figure class="ph" style="grid-column:6/span 7;align-self:center"><div class="monitor"><img src="img/station.jpg" alt="The UBR operator console with a fleet roster, an event list, a round map of a coastal city and a robot camera feed" width="800" height="428" loading="lazy"></div><figcaption>UBR Station: one operator, a mixed fleet, a coastal twin</figcaption></figure>
+  </div></section>
+
+  <section class="sim lite" id="airfield" data-ch="air" data-act="5" style="height:300vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".45"><p class="k"><em>05</em> · Airfield · 11:20 · GPS spoofed</p><h2>Trust the signals that agree.</h2><p>When GPS is spoofed, UGV-1 trusts what its eyes and the fence landmarks agree on. Red ring: where GPS claims it is. Amber: where it really is.</p></div>
+    <div class="cap" data-a=".45" data-b="1.01"><p class="k"><em>05</em> · Airfield · the twin</p><h2>Every gap, found first in the twin.</h2><p>The same perimeter in the UBR Simulator. Red lines are the attacks it tried overnight, so tomorrow's patrol already covers them on the real fence.</p></div>
+    <div class="dock"><div class="seg" data-ctl="link"><button data-v="on"><i></i>GPS</button><button data-v="cut" class="cut"><i></i>Spoof</button></div><div class="seg" data-ctl="twin"><button data-v="off">Site</button><button data-v="on">Twin</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="sim" id="forest" data-ch="forest" data-act="5" style="height:340vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".38"><p class="k"><em>05</em> · Forest edge · 06:12 · dawn survey</p><h2>Smoke before flame.</h2><p>Prevention is patrolling too. At dawn UAV-1 flies a survey line over pine and cork oak while UGV-1 takes the fire track. Something is smouldering, two kilometres from the nearest road.</p></div>
+    <div class="cap" data-a=".38" data-b=".68"><p class="k"><em>05</em> · Forest edge · 06:19 · thermal</p><h2>Thermal sees through smoke.</h2><p>The smoke hides the ground; heat does not. A patch of embers at 61 °C becomes a coordinate, a photo and a route for the first crew, before the wind picks up.</p></div>
+    <div class="cap" data-a=".68" data-b="1.01"><p class="k"><em>05</em> · Explore · the living map</p><h2>Every round leaves a better map.</h2><p>Contours, fuel, tracks and the hotspot, rebuilt from each survey. The same brain that guards a fence learns a landscape: for prevention, for planning, for whoever goes in next.</p></div>
+    <div class="dock"><div class="seg" data-ctl="sensor"><button data-v="camera">Visible</button><button data-v="thermal">Thermal</button></div><div class="seg" data-ctl="layer"><button data-v="terrain">Terrain</button><button data-v="map">Map</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="page dark" id="protect" data-act="6"><div class="wrap">
+    <div class="grid" style="align-items:center">
+      <div style="grid-column:1/span 5"><p class="k"><em>06</em> · Protect · data exposure</p><h2>Guard the site, not the footage.</h2><p class="mut">A patrol that notices everything could expose everything. So the data follows the same rule as the robots: decide on site, and move only what matters.</p>
+        <div class="ledger"><div class="seg" id="mode"><button data-v="cloud">Typical cloud CCTV</button><button data-v="fsp" aria-pressed="true">Full-self patrol</button></div>
+          <dl><div><dt>Leaves the site</dt><dd data-cloud="≈1 TB of live video a day" data-fsp="Nothing. Events stay on site."></dd></div><div><dt>Identifiable</dt><dd data-cloud="Everyone who walks past a camera" data-fsp="No one by default. Faces and plates blurred at capture."></dd></div><div><dt>Kept</dt><dd data-cloud="Every frame, for weeks" data-fsp="The event: a crop, a sentence, a time. Raw video overwrites itself."></dd></div><div><dt>Device stolen</dt><dd data-cloud="A login to the whole archive" data-fsp="A sealed disk. Keys stay at the Station, revocable."></dd></div><div><dt>Open doors</dt><dd data-cloud="Always-on links to the internet" data-fsp="No inbound internet. A signed peer mesh."></dd></div></dl></div></div>
+      <div style="grid-column:7/span 6"><div class="map" id="map"><canvas aria-label="Animated map of how data moves on a site" role="img"></canvas><div class="meter"><span>Leaving the site<b id="out">0 B/s</b></span><span style="text-align:right">Identifiable people stored<b id="ids">0</b></span></div></div></div>
+    </div>
+    <div class="mech"><div><b>Sense on the robot</b>Camera, thermal, lidar, audio and radio are read where they are captured.</div><div><b>Understand on board</b>Pixels become a sentence: what, where, how sure.</div><div><b>Redact by default</b>Faces and plates are blurred before anything is stored.</div><div><b>Keep the event, drop the stream</b>Only the crop, the sentence and the time reach the Station.</div><div><b>Seal it</b>Encrypted at rest, signed per device, keys per site.</div><div><b>Let it expire</b>Buffers overwrite themselves. Every view is logged by name.</div></div>
+    <p class="fine">Figures are illustrative, for a site with 24 HD cameras. These are the design principles this concept explores.</p></div></section>
+
+  <section class="page light" id="why" data-act="7"><div class="wrap">
+    <p class="k">Why now · the frontier</p><div class="grid head2"><h2 style="grid-column:1/span 7">Seven layers moved at once.</h2>
+      <p class="lead mut side" style="grid-column:8/span 5">For thirty years, guarding a site meant cameras plus people. In the last three, every layer a patrol robot needs became good enough, cheap enough or necessary at the same time. UBR stacks them into one brain, specialised for places that must not fail.</p></div>
+    <div class="why" id="whyStack">
+      <ol class="wl" aria-label="The layers"></ol>
+      <div class="iso" aria-hidden="true"><div class="pl"></div></div>
+      <div class="wd" aria-live="polite"></div>
+    </div>
+    <div class="ask"><p class="k">And the world is asking</p>
+      <div class="askg"><div><b>321</b><span>suspected sabotage cases against infrastructure in Germany in 2025, recorded by the BKA</span></div><div><b>1.5%</b><span>of GDP NATO allies agreed to put into critical infrastructure and resilience by 2035</span></div><div><b>17 Jul 2026</b><span>the day EU states had to name their critical entities under the CER Directive</span></div><div><b>1.08M ha</b><span>burned in the EU in 2025, the worst wildfire season on record</span></div></div>
+      <p class="src">Sources: <a href="https://www.cleanenergywire.org/news/german-police-records-hundreds-sabotage-acts-against-critical-infrastructure-including-energy">BKA via Clean Energy Wire</a> · <a href="https://www.nato.int/cps/en/natohq/official_texts_236705.htm">NATO Hague Summit Declaration</a> · <a href="https://home-affairs.ec.europa.eu/policies/internal-security/counter-terrorism-and-radicalisation/protection/critical-infrastructure-resilience-eu-level_en">European Commission, CER Directive</a> · <a href="https://civil-protection-humanitarian-aid.ec.europa.eu/news-stories/news/record-number-wildfires-2025-calls-stronger-eu-action-2026-03-31_en">EFFIS / European Commission</a> · layer sources open with each layer</p></div>
+  </div></section>
+
+  <section class="page dark" id="market" data-act="8"><div class="wrap">
+    <p class="k">Where it works · the market</p><div class="grid head2"><h2 style="grid-column:1/span 7">One brain. Five ways a site looks after itself.</h2>
+      <p class="mut side" style="grid-column:8/span 5">Most of today's money pays for hours of guarding and for hardware. The value is moving to the layer that makes any machine a guard: judgement that runs on the robot, stays on site and improves every night.</p></div>
+    <div class="atlas" id="atlas"><div class="tabs" role="tablist" aria-label="Use cases"></div><div class="pane" role="tabpanel"></div></div>
+    <div class="mkt"><div><b>$17.8B</b><span>security robotics in 2025, heading for ≈$37.8B by 2031. Patrolling and surveillance is ~49% of it.</span></div><div><b>fastest</b><span>growing part of that spend is the software and AI stack, while hardware is still ~65% of it today.</span></div><div><b>≈2M</b><span>private security guards work in Europe. Recruiting them gets harder every year.</span></div><div><b>$20.7B</b><span>perimeter security in 2025: fences, PIDS, video, access, mostly without judgement.</span></div></div>
+    <p class="src">Sources: <a href="https://www.mordorintelligence.com/industry-reports/security-robots-market">Mordor Intelligence, Security Robots Market</a> · <a href="https://coess.org/newsroom.php">CoESS</a> · <a href="https://coredinate.de/en/blog/uk-security-workforce-shortage">UK SIA licence data via Coredinate</a> · <a href="https://www.marketsandmarkets.com/Market-Reports/perimeter-security-market-1311.html">MarketsandMarkets, Perimeter Security</a>. Market reports vary widely; these are single estimates, not forecasts we make.</p>
+  </div></section>
+
+  <section class="page light" id="stack" data-act="9"><div class="wrap">
+    <div class="grid" style="align-items:start">
+      <div style="grid-column:1/span 6"><p class="k">Under the hood</p><h2>Any body. One brain. A loop that improves itself.</h2><p>UBR does not build bodies; it makes them useful on a patrol. The same brain runs a four-wheel rover, a humanoid and a drone, connects to the fence sensors a site already owns, and reports into the software its operators already use.</p>
+        <div class="arch" aria-label="The UBR stack">
+          <div class="ar l0"><b>Bodies</b><span>UBR-001 rover · Jorge, humanoid · drones · fixed cameras and fence sensors</span></div>
+          <div class="ar l1"><b>UBR Brain</b><span>on the robot: perception, the site's map of normal, a ≈4B vision-language model, decisions, speech, a sealed event log</span></div>
+          <div class="ar l2"><b>Peer mesh</b><span>signed, store-and-forward; works with no GPS, no radio backhaul, no cloud</span></div>
+          <div class="ar l3"><b>UBR Station</b><span>on site: one operator, the whole fleet, every decision that touches a person</span></div>
+          <div class="ar l4"><b>UBR Simulator + FSP</b><span>the site's twin: seeded scenarios and rare events, labelled training data, sensor and radio models, red-teaming, signed updates</span></div></div>
+        <p class="fine2"><a class="go" href="#" id="fspLink">Open the full-self patrolling simulator →</a></p></div>
+      <div style="grid-column:7/span 6"><div class="fly" id="fly"></div>
+        <figure class="ph" style="margin-top:26px"><img src="img/bench.jpg" alt="UBR-001, a yellow and black four-wheeled rover, on a wooden floor connected to a 12 volt bench power supply and an antenna" width="800" height="1066" loading="lazy" style="aspect-ratio:4/3;object-position:50% 88%"><figcaption>UBR-001 on a 12 V bench supply in Berlin, the night before a live demo</figcaption></figure></div>
+    </div></div></section>
+
+  <section class="page dark" id="proof" data-act="10"><div class="wrap">
+    <p class="k">Field notes</p><h2 style="max-width:20ch">Built in the field, demoed live, honest about what fails.</h2>
+    <div class="stats"><div><b>1st</b><span>EUDIS Defence Hackathon 2026, Tekever track</span></div><div><b>60</b><span>places the robot named itself in 18 hours, with no labels</span></div><div><b>15</b><span>landmark votes to find itself after being moved</span></div><div><b>3 days</b><span>of memory kept on board</span></div></div>
+    <div class="grid" style="align-items:start">
+      <figure class="ph" style="grid-column:1/span 7"><img src="img/eudis.jpg" alt="The UBR team on stage receiving the award at the EUDIS Defence Hackathon 2026" width="800" height="534" loading="lazy"><figcaption>Leiria, October 2026: the fleet ran with no GPS and no network</figcaption></figure>
+      <div style="grid-column:8/span 5"><p class="mut">An NVIDIA Inception company. Every note says what worked and what did not, down to the duck robot whose balance still needs work.</p>
+        <ul class="notes"><li><a href="https://ubrobotics.com/field-notes/helsinki-and-warsaw-in-the-same-week"><time>23 Nov 2026</time><b>Helsinki and Warsaw in the same week</b></a></li><li><a href="https://ubrobotics.com/field-notes/web-summit-week-demo-or-die"><time>16 Nov 2026</time><b>Web Summit week: demo or die</b></a></li><li><a href="https://ubrobotics.com/field-notes/gtc-berlin-dia-do-exercito"><time>26 Oct 2026</time><b>From GTC Berlin to Dia do Exército</b></a></li><li><a href="https://ubrobotics.com/field-notes/eudis-defence-hackathon-leiria"><time>22 Oct 2026</time><b>We won EUDIS Portugal</b></a></li><li><a href="https://ubrobotics.com/field-notes/black-box-robot-that-noticed"><time>4 Aug 2026</time><b>Nobody was watching, that's the point</b></a></li></ul></div>
+      <figure class="ph" style="grid-column:1/span 4"><img src="img/ubr001.jpg" alt="Close-up of UBR-001's yellow nose with the UBR 001 marking" width="800" height="1066" loading="lazy" style="aspect-ratio:4/5"><figcaption>UBR-001 on the floor at Demo or Die #2, Lisbon</figcaption></figure>
+      <figure class="ph" style="grid-column:5/span 4"><img src="img/pato.jpg" alt="Pato, a small white and yellow duck-like walking robot, mid-step" width="800" height="1066" loading="lazy" style="aspect-ratio:4/5"><figcaption>Pato, walking in public for the first time</figcaption></figure>
+      <figure class="ph" style="grid-column:9/span 4"><img src="img/humanoid.jpg" alt="A team member walking with the humanoid robot, both in black UBR shirts" width="800" height="566" loading="lazy" style="aspect-ratio:4/5"><figcaption>The team and Jorge, its humanoid</figcaption></figure>
+    </div></div></section>
+
+  <section class="page light contact" id="contact" data-act="11"><div class="wrap">
+    <p class="k">Ports · energy · defence · forests · critical sites</p><h2>Let your site take care of itself.</h2><p class="mut" style="font-size:19px">Tell us about your site. We will build its twin, attack it, and show you a fleet that keeps it covered and keeps learning, online or not.</p>
+    <a class="mail" href="mailto:info@ubrobotics.com">info@ubrobotics.com</a><p><a href="https://ubrobotics.com/field-notes">Read the field notes</a></p></div></section>
+</main>
+<footer><span>Design concept for UB Robotics · not the official site</span><span>Photos and facts from ubrobotics.com</span></footer>
+
+<script>(() => {
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* ---------- optical alignment: large light titles start their ink exactly on the column edge ---------- */
+function optical() {
+  const cv = document.createElement('canvas').getContext('2d');
+  $$('.cap h1, .cap h2, .page h2, .wd h3, .pane h3, .lvd h3, .k').forEach(el => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !n.textContent.trim());
+    if (!n) return; const st = getComputedStyle(n.parentElement), i = n.textContent.search(/\S/);
+    let ch = n.textContent[i]; if (st.textTransform === 'uppercase') ch = ch.toUpperCase();
+    cv.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+    const bear = -cv.measureText(ch).actualBoundingBoxLeft;   /* > 0 when the glyph's ink starts right of its origin */
+    el.style.marginLeft = (-bear).toFixed(2) + 'px';
+  });
+}
+
+
+/* ---------- header ink + the patrol loop ---------- */
+const pages = $$('.page, .sim'), acts = $$('[data-act]').filter(e => e.tagName === 'SECTION');
+const NAMES = ['Start', 'Watch', 'Patrol', 'Fuse', 'Understand', 'Learn', 'Protect', 'Why now', 'Market', 'Stack', 'Field notes', 'Contact'];
+const loop = $('.loop'), dots = $$('.loop a'), nowB = $('.loop .now b'), nowS = $('.loop .now span');
+function sectionAt(y) { return acts.find(s => { const r = s.getBoundingClientRect(); return r.top <= y && r.bottom > y; }); }
+function lightAt(y) { const pg = pages.find(p => { const r = p.getBoundingClientRect(); return r.top <= y && r.bottom > y; }); return !!(pg && (pg.classList.contains('light') || pg.classList.contains('lite'))); }
+const darkPageAt = y => !!pages.find(p => { const r = p.getBoundingClientRect(); return r.top <= y && r.bottom > y && p.classList.contains('dark'); });
+let hoverAct = null;
+function tick() {
+  const H = innerHeight;
+  document.body.classList.toggle('lt-top', lightAt(40)); document.body.classList.toggle('dk-top', darkPageAt(40));
+  document.body.classList.toggle('lt-bot', lightAt(H - 20));
+  document.body.classList.toggle('lt-mid', lightAt(H / 2));
+  const s = sectionAt(H / 2); if (!s) return;
+  const r = s.getBoundingClientRect(), f = Math.min(1, Math.max(0, (H / 2 - r.top) / r.height));
+  let act = +s.dataset.act;
+  if (s.id === 'port') { const u = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - H))); if (u >= .56) act = 3; }
+  /* arc: progress through the six acts, including position inside the act */
+  const spans = {}; acts.forEach(a => { const n = +a.dataset.act; (spans[n] = spans[n] || []).push(a); });
+  let p = 0;
+  if (act >= 7) p = 1; else if (act >= 1) { const list = spans[act] || [s]; const i = list.indexOf(s); p = (act - 1 + (i + f) / list.length) / 6; if (s.id === 'port') p = (act - 1 + .5 + f * .5) / 6; }
+  loop.style.setProperty('--p', Math.min(1, p).toFixed(4));
+  dots.forEach(d => d.setAttribute('aria-current', String(+d.dataset.act === act)));
+  const show = hoverAct ?? act;
+  nowB.textContent = show >= 1 && show <= 6 ? '0' + show : show === 0 ? '↻' : '+';
+  nowS.textContent = NAMES[show];
+}
+dots.forEach(d => {
+  d.addEventListener('mouseenter', () => { hoverAct = +d.dataset.act; tick(); });
+  d.addEventListener('mouseleave', () => { hoverAct = null; tick(); });
+  d.addEventListener('click', e => {
+    const u = d.dataset.u; if (!u) return; e.preventDefault();
+    const s = $(d.getAttribute('href')), top = s.getBoundingClientRect().top + scrollY;
+    scrollTo({ top: top + +u * (s.offsetHeight - innerHeight), behavior: still ? 'auto' : 'smooth' });
+  });
+});
+let queued = false; const req = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; tick(); }); } };
+addEventListener('scroll', req, { passive: true }); addEventListener('resize', req); tick();
+
+/* ---------- 02: the patrol ladder ---------- */
+const LV = [
+  ['Recorded', 'Cameras record. People review the footage after something has happened.', 95, 'Nobody sees anything until the link is back.', 'bad'],
+  ['Remote', 'A person drives each robot from a screen, one robot per person.', 85, 'The robot stops where it stands.', 'bad'],
+  ['Scripted', 'Robots repeat fixed routes. Anything unexpected waits for a person.', 60, 'The route goes on, blind to anything new.', 'bad'],
+  ['Supervised', 'Robots choose routes and judge events. A person approves every action.', 35, 'Robots wait for an approval that cannot arrive.', 'amb'],
+  ['Full-self', 'The fleet patrols, fuses and decides on its own, signal or not. People set the rules and take every call that touches a person.', 10, 'Nothing changes. The patrol carries on and syncs when the link returns.', 'ok']
+];
+const steps = $('#ladder .steps'), lvd = $('#ladder .lvd');
+if (steps) {
+  LV.forEach((l, i) => { const b = document.createElement('button'); b.setAttribute('role', 'radio'); b.style.setProperty('--l', i); b.dataset.l = i; b.innerHTML = `<b>L${i}</b><span>${l[0]}</span>`; steps.appendChild(b); });
+  const pick = i => {
+    $$('button', steps).forEach((b, j) => { b.setAttribute('aria-checked', String(j === i)); b.tabIndex = j === i ? 0 : -1; });
+    const [name, desc, human, cut, tone] = LV[i];
+    setTimeout(() => optical(), 0); lvd.innerHTML = `<h3>L${i} · ${name}</h3><p>${desc}</p><div class="who"><span>Who carries the routine</span><div class="bar"><i class="h" style="width:${human}%"></i><i class="m" style="width:${100 - human}%"></i></div><small>people ${human}% · fleet ${100 - human}%</small></div><div class="cutx"><span>When the signal dies</span><span><i class="dot ${tone === 'bad' ? '' : tone}"></i>${cut}</span></div>`;
+  };
+  steps.addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.l); });
+  steps.addEventListener('keydown', e => { const cur = $$('button', steps).findIndex(b => b.getAttribute('aria-checked') === 'true'); const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0; if (!d) return; e.preventDefault(); const n = (cur + d + 5) % 5; pick(n); $$('button', steps)[n].focus(); });
+  pick(4);
+}
+
+/* ---------- 04: context dial ---------- */
+const ctx = $('#ctx');
+if (ctx) {
+  const st = { time: 2, sched: 2, hist: 1, rf: 1 };
+  const WHY = { time: 'after hours', sched: 'nobody expected', hist: 'first time seen', rf: 'radio jammed nearby' };
+  const render = () => {
+    $$('.seg', ctx).forEach(seg => $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st[seg.dataset.k]))));
+    const score = Object.values(st).reduce((a, b) => a + b, 0), reasons = Object.keys(st).filter(k => st[k] > 0).map(k => WHY[k]);
+    const v = $('.verdict', ctx), lvEl = $('.lv', v);
+    let c, title, why;
+    if (score <= 1) { c = 'var(--ok)'; title = 'Log it. Nobody is woken.'; why = reasons.length ? `Only ${reasons[0]}. Expected person, familiar pattern.` : 'Expected person, expected time, familiar route.'; }
+    else if (score <= 3) { c = 'var(--amb)'; title = 'Take a second look. Ask the drone.'; why = `${cap(reasons.join(', '))}: worth a look, not a person's sleep.`; }
+    else { c = 'var(--bad)'; title = 'Wake the operator, with one sentence and a photo.'; why = `${cap(reasons.join(', '))}: ${reasons.length} reasons, one call.`; }
+    v.style.setProperty('--c', c); lvEl.textContent = score + '/6'; $('strong', v).textContent = title; $('em', v).textContent = why;
+  };
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  ctx.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st[b.closest('.seg').dataset.k] = +b.dataset.v; render(); });
+  render();
+}
+
+/* ---------- 06: exposure ledger and the data map ---------- */
+const prot = $('#protect'), map = $('#map');
+if (prot && map) {
+  let mode = 'fsp';
+  const out = $('#out'), ids = $('#ids');
+  const setMode = m => {
+    mode = m; prot.classList.toggle('exposed', m === 'cloud');
+    $$('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === m)));
+    $$('.ledger dd').forEach(d => { d.textContent = d.dataset[m]; });
+    if (still) draw(0);
+  };
+  $('#mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.v); });
+  const cv = $('canvas', map), g = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); W = map.clientWidth; H = map.clientHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  /* layout in unit space */
+  const FENCE = { x: .06, y: .1, w: .64, h: .7 };
+  const CAMS = [[.08, .2], [.08, .6], [.3, .12], [.52, .12], [.3, .78], [.52, .78], [.68, .3], [.68, .62]];
+  const BOTS = [{ x: .26, y: .42, n: 'UGV-1' }, { x: .46, y: .3, n: 'UAV-1' }, { x: .44, y: .6, n: 'HUM-1' }];
+  const STATION = { x: .6, y: .46 }, CLOUD = { x: .89, y: .26 }, NET = { x: .89, y: .66 };
+  const P = []; let acc = 0, bytes = 0, people = 0, pulses = [0, 0, 0], last = performance.now();
+  const near = (x, y) => BOTS.reduce((a, b) => Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a);
+  function spawn() {
+    CAMS.concat(BOTS.map(b => [b.x, b.y])).forEach(([x, y], i) => {
+      if (Math.random() > (mode === 'cloud' ? .55 : .3)) return;
+      if (mode === 'cloud') P.push({ x, y, tx: CLOUD.x + (Math.random() - .5) * .04, ty: CLOUD.y + (Math.random() - .5) * .04, k: 0, sp: .5 + Math.random() * .3, kind: 'raw' });
+      else { const b = near(x, y); if (Math.hypot(b.x - x, b.y - y) < .01) return; P.push({ x, y, tx: b.x, ty: b.y, k: 0, sp: .9 + Math.random() * .4, kind: 'raw', bot: BOTS.indexOf(b) }); }
+    });
+  }
+  function step(dt) {
+    acc += dt; if (acc > .12) { acc = 0; spawn(); }
+    if (mode === 'fsp' && Math.random() < dt * .7) { const i = Math.floor(Math.random() * 3), b = BOTS[i]; P.push({ x: b.x, y: b.y, tx: STATION.x, ty: STATION.y, k: 0, sp: .45, kind: 'event' }); }
+    if (mode === 'cloud' && Math.random() < dt * .5) P.push({ x: NET.x, y: NET.y, tx: CLOUD.x, ty: CLOUD.y + .03, k: 0, sp: .6, kind: 'probe' });
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.k += dt * p.sp; if (p.k >= 1) { if (p.kind === 'raw' && p.bot != null) pulses[p.bot] = 1; P.splice(i, 1); } }
+    pulses = pulses.map(v => Math.max(0, v - dt * 2.5));
+    const target = mode === 'cloud' ? 12.4e6 : 0; bytes += (target - bytes) * Math.min(1, dt * 3);
+    people += ((mode === 'cloud' ? 1 : 0) * dt * 3.1) - (mode === 'fsp' ? people : 0);
+    out.textContent = bytes < 1e3 ? '0 B/s' : (bytes / 1e6).toFixed(1) + ' MB/s';
+    ids.textContent = Math.floor(Math.max(0, people)).toLocaleString('en');
+  }
+  function draw() {
+    const X = v => v * W, Y = v => v * H, amb = '#ffb000', red = '#ff5a4a', ink = 'rgba(241,237,229,';
+    g.clearRect(0, 0, W, H);
+    /* faint grid */
+    g.strokeStyle = ink + '.04)'; g.lineWidth = 1; for (let x = 0; x < W; x += 24) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); } for (let y = 0; y < H; y += 24) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+    /* fence */
+    g.setLineDash([6, 6]); g.lineWidth = mode === 'fsp' ? 1.5 : 1; g.strokeStyle = mode === 'fsp' ? 'rgba(255,176,0,.75)' : ink + '.35)';
+    g.beginPath(); if (g.roundRect) g.roundRect(X(FENCE.x), Y(FENCE.y), X(FENCE.w), Y(FENCE.h), 14); else g.rect(X(FENCE.x), Y(FENCE.y), X(FENCE.w), Y(FENCE.h)); g.stroke(); g.setLineDash([]);
+    g.font = '12px "IBM Plex Mono", monospace'; g.fillStyle = mode === 'fsp' ? amb : ink + '.55)'; g.fillText('SITE BOUNDARY', X(FENCE.x) + 10, Y(FENCE.y) - 8);
+    /* outside nodes */
+    const cloudOn = mode === 'cloud';
+    g.strokeStyle = cloudOn ? red : ink + '.22)'; g.fillStyle = cloudOn ? 'rgba(255,90,74,.12)' : 'transparent'; g.lineWidth = 1.2;
+    g.beginPath(); g.arc(X(CLOUD.x), Y(CLOUD.y), 20, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = cloudOn ? red : ink + '.35)'; g.textAlign = 'center'; g.fillText('CLOUD', X(CLOUD.x), Y(CLOUD.y) + 38);
+    g.strokeStyle = ink + (cloudOn ? '.4)' : '.15)'); g.beginPath(); g.arc(X(NET.x), Y(NET.y), 14, 0, 7); g.stroke();
+    g.fillStyle = ink + (cloudOn ? '.55)' : '.3)'); g.fillText('INTERNET', X(NET.x), Y(NET.y) + 30);
+    if (!cloudOn) { g.strokeStyle = 'rgba(79,208,127,.6)'; g.beginPath(); g.moveTo(X(CLOUD.x) - 10, Y(CLOUD.y) - 10); g.lineTo(X(CLOUD.x) + 10, Y(CLOUD.y) + 10); g.stroke(); }
+    /* cameras */
+    g.fillStyle = ink + '.75)'; CAMS.forEach(([x, y]) => g.fillRect(X(x) - 3.5, Y(y) - 3.5, 7, 7));
+    /* station */
+    g.strokeStyle = amb; g.lineWidth = 1.2; g.strokeRect(X(STATION.x) - 9, Y(STATION.y) - 9, 18, 18); g.fillStyle = amb; g.fillText('STATION', X(STATION.x), Y(STATION.y) + 26);
+    /* peer mesh */
+    g.strokeStyle = 'rgba(79,208,127,.35)'; g.setLineDash([2, 4]); g.beginPath(); BOTS.forEach((b, i) => { const c = BOTS[(i + 1) % 3]; g.moveTo(X(b.x), Y(b.y)); g.lineTo(X(c.x), Y(c.y)); }); g.stroke(); g.setLineDash([]);
+    /* brains */
+    BOTS.forEach((b, i) => {
+      const pr = pulses[i];
+      g.strokeStyle = mode === 'fsp' ? 'rgba(255,176,0,' + (.35 + pr * .6) + ')' : ink + '.35)'; g.lineWidth = 1.2; g.beginPath(); g.arc(X(b.x), Y(b.y), 12 + pr * 5, 0, 7); g.stroke();
+      g.fillStyle = '#f1ede5'; g.beginPath(); g.arc(X(b.x), Y(b.y), 5, 0, 7); g.fill();
+      g.fillStyle = ink + '.7)'; g.fillText(b.n, X(b.x), Y(b.y) - 20);
+    });
+    /* particles */
+    for (const p of P) {
+      const e = p.k < .5 ? 2 * p.k * p.k : 1 - Math.pow(-2 * p.k + 2, 2) / 2, x = X(p.x + (p.tx - p.x) * e), y = Y(p.y + (p.ty - p.y) * e);
+      if (p.kind === 'event') { g.fillStyle = amb; g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-3.5, -3.5, 7, 7); g.restore(); }
+      else if (p.kind === 'probe') { g.fillStyle = red; g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); }
+      else { g.fillStyle = mode === 'cloud' ? 'rgba(255,180,171,.85)' : 'rgba(241,237,229,.7)'; g.beginPath(); g.arc(x, y, 1.8, 0, 7); g.fill(); }
+    }
+    g.textAlign = 'left';
+  }
+  let vis = false, raf = 0;
+  const run = now => { raf = 0; if (!vis) return; const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); draw(); raf = requestAnimationFrame(run); };
+  new IntersectionObserver(es => { vis = es[0].isIntersecting; if (vis && !still && !raf) { last = performance.now(); raf = requestAnimationFrame(run); } }, { threshold: .05 }).observe(map);
+  new ResizeObserver(() => { size(); draw(); }).observe(map);
+  size(); setMode('fsp'); if (still) { for (let i = 0; i < 40; i++) step(.05); draw(); }
+}
+
+/* ---------- why now: seven layers ---------- */
+const LAYERS = [
+  { n: 'Bodies and actuators', chg: 'Capable bodies got cheap.', fact: 'A humanoid now starts around $16,000, and Unitree has announced one at $5,900. Its first humanoid listed at about $90,000.', src: ['The Robot Report', 'https://www.therobotreport.com/unitree-robotics-unveils-g1-humanoid-for-16k/'], ubr: 'UBR makes any body useful on a patrol: the same brain on UBR-001, a four-wheel rover, on Jorge, a humanoid, and on drones.', img: ['img/jorge.jpg', 'Jorge, UBR\'s humanoid, crossing the Web Summit hall, Lisbon'] },
+  { n: 'Communication', chg: 'Robots can explain themselves.', fact: 'Reasoning vision-language models built for physical AI are now open and can be post-trained, so a robot can say what it sees and why it acts.', src: ['NVIDIA Cosmos Reason', 'https://developer.nvidia.com/blog/maximize-robotics-performance-by-post-training-nvidia-cosmos-reason/'], ubr: 'The brain narrates its own decisions. The humanoid speaks at the gate; the operator gets one sentence and a photo, not a stream.', img: ['img/demo.jpg', 'Narrating the brain live while UBR-001 searches a crowd, Berlin'] },
+  { n: 'Context awareness', chg: 'Judgement fits on the robot.', fact: 'NVIDIA\'s Cosmos 3 Edge, a 4-billion-parameter world model, is built to reason in real time on Jetson edge computers.', src: ['NVIDIA newsroom', 'https://nvidianews.nvidia.com/news/japans-robotics-and-manufacturing-leaders-build-on-nvidia-cosmos-to-advance-physical-ai-frontier'], ubr: 'UBR runs a ≈4B vision-language model on board and weighs every detection against the site\'s own map of normal.' },
+  { n: 'Energy efficiency', chg: 'Compute per watt jumped.', fact: 'Jetson Thor delivers 7.5× the AI compute and 3.5× the energy efficiency of Jetson AGX Orin, between 40 and 130 W.', src: ['NVIDIA Jetson Thor', 'https://www.nvidia.com/en-gb/autonomous-machines/embedded-systems/jetson-thor/'], ubr: 'Today\'s brain runs on an 8 GB Jetson Orin Nano. The simulator plans rounds against battery, so the fleet stays on station between charges.' },
+  { n: 'Connectivity', chg: 'Signals can no longer be assumed.', fact: 'Jamming and spoofing hit about 123,000 flights over the Baltic in the first four months of 2025 alone.', src: ['GPS World', 'https://www.gpsworld.com/?p=111647'], ubr: 'Built for no GPS and no link: localisation by sight and landmarks, a signed peer mesh, and store-and-forward until the link returns.' },
+  { n: 'Data pipeline', chg: 'Rare events can be generated, not waited for.', fact: 'World models such as NVIDIA Cosmos generate physically plausible video of rare edge cases for training.', src: ['NVIDIA developer blog', 'https://developer.nvidia.com/blog/?p=117480'], ubr: 'Real events stay on site, redacted. The twin and world models supply the rare ones, so learning never depends on exporting footage.' },
+  { n: 'Intelligence', chg: 'Brains keep improving after deployment.', fact: 'Post-training a physical-AI reasoning model on robotics tasks lifted it by over 10%, and reinforcement learning added about 5% more.', src: ['NVIDIA developer blog', 'https://developer.nvidia.com/blog/maximize-robotics-performance-by-post-training-nvidia-cosmos-reason/'], ubr: 'Each night\'s events become lessons, rehearsed in the twin and proven before an update ships, signed, to the fleet.' }
+];
+const ws = $('#whyStack');
+if (ws) {
+  const wl = $('.wl', ws), pl = $('.iso .pl', ws), wd = $('.wd', ws);
+  LAYERS.forEach((l, i) => {
+    const li = document.createElement('li'), b = document.createElement('button'); b.setAttribute('role', 'tab'); b.innerHTML = `<span>0${i + 1}</span>${l.n}`; b.dataset.i = i; li.appendChild(b); wl.appendChild(li);
+    const sl = document.createElement('div'); sl.className = 'slab'; sl.style.setProperty('--i', i); sl.textContent = '0' + (i + 1) + ' · ' + l.n.toUpperCase(); sl.dataset.i = i; pl.appendChild(sl);
+  });
+  const pick = i => {
+    $$('button', wl).forEach((b, j) => { b.setAttribute('aria-selected', String(j === i)); b.tabIndex = j === i ? 0 : -1; });
+    $$('.slab', pl).forEach((s, j) => { s.classList.toggle('on', j === i); s.classList.toggle('up', j > i); });
+    const l = LAYERS[i];
+    setTimeout(() => optical(), 0); wd.innerHTML = `<p class="k">Layer 0${i + 1} · ${l.n}</p><h3>${l.chg}</h3><p class="chg">${l.fact}</p><p class="src">Source: <a href="${l.src[1]}">${l.src[0]}</a></p><div class="ubr"><b>What UBR stacks here</b>${l.ubr}</div>` + (l.img ? `<figure><img src="${l.img[0]}" alt="${l.img[1]}" loading="lazy"><figcaption>${l.img[1]}</figcaption></figure>` : '');
+  };
+  wl.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { pick(+b.dataset.i); auto = false; } });
+  pl.addEventListener('click', e => { const s = e.target.closest('.slab'); if (s) { pick(+s.dataset.i); auto = false; } });
+  wl.addEventListener('keydown', e => { const cur = $$('button', wl).findIndex(b => b.getAttribute('aria-selected') === 'true'), d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault(); const n = (cur + d + 7) % 7; pick(n); $$('button', wl)[n].focus(); auto = false; });
+  let auto = !still, k = 0; pick(0);
+  const io = new IntersectionObserver(es => { ws.dataset.vis = es[0].isIntersecting ? '1' : ''; }, { threshold: .4 }); io.observe(ws);
+  setInterval(() => { if (auto && ws.dataset.vis) { k = (k + 1) % 7; pick(k); } }, 5200);
+}
+
+/* ---------- market: the use-case atlas ---------- */
+const CASES = [
+  { t: 'Defence', h: 'Bases, depots and borders under jamming.', li: [['Patrol', 'Perimeter rounds with no GPS and no link'], ['Verify', 'A drone confirms from above before anyone is sent'], ['Free up', 'Soldiers leave static guard for work only people can do']], v: 'Sovereign by design: the judgement runs on the robot, in the country, under jamming.', img: ['img/army.jpg', 'A Portuguese Army officer with the UBR Brain at Dia do Exército 2026'] },
+  { t: 'Security', h: 'Ports, logistics hubs and data centres.', li: [['Patrol', 'Full-self rounds on the ground, in the air and along the fence'], ['Verify', 'Fused, explained calls instead of raw alarms'], ['Decide', 'The operator decides anything that touches a person']], v: 'Fewer false alarms, every alert explained, one operator for a whole fleet.', img: ['img/vda.jpg', '“Critical infrastructure is a target”: UBR at Defense Tech Meetup #9, Lisbon'] },
+  { t: 'Prevention', h: 'Wildfire, sabotage and theft, before they happen.', li: [['Forests', 'Dawn surveys find heat under smoke'], ['Substations', 'Anti-theft rounds that also read the equipment'], ['Cables', 'Fence and trench sensors fused with patrols']], v: 'Prevention is the cheapest response there is.', live: ['1.08M ha', 'burned in the EU in 2025. The forest field shows the patrol that looks for the first wisp.', '#forest', 'See the forest field'] },
+  { t: 'Safety', h: 'Plants, tunnels and yards where people should not go first.', li: [['Inspect', 'Thermal and gauge readings on every round'], ['Detect', 'Leaks, smoke and heat before the alarm'], ['Guide', 'The humanoid speaks to people on site']], v: 'Machines find the hazard before people walk into it.', live: ['78 °C', 'one bushing, caught on a night round. The substation field shows how.', '#energy', 'See the substation field'] },
+  { t: 'Exploration', h: 'Landscapes to understand, map and develop.', li: [['Survey', 'Drones fly survey lines; rovers take the tracks'], ['Map', 'Terrain, fuel and access rebuilt each round'], ['Learn', 'Every survey teaches the brain a new kind of place']], v: 'From guarding a site to understanding a territory.', live: ['Living map', 'Switch the forest field to Map to see a survey become terrain, fuel and access.', '#forest', 'Open the living map'] }
+];
+const atlas = $('#atlas');
+if (atlas) {
+  const tabs = $('.tabs', atlas), pane = $('.pane', atlas);
+  CASES.forEach((c, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = c.t; b.dataset.i = i; tabs.appendChild(b); });
+  const pick = i => {
+    $$('button', tabs).forEach((b, j) => { b.setAttribute('aria-selected', String(j === i)); b.tabIndex = j === i ? 0 : -1; });
+    const c = CASES[i];
+    setTimeout(() => optical(), 0); pane.innerHTML = `<div><p class="k">${c.t}</p><h3>${c.h}</h3><ul>${c.li.map(([a, b]) => `<li><em>${a}</em><span>${b}</span></li>`).join('')}</ul><p class="val">${c.v}</p></div>` +
+      (c.img ? `<figure><img src="${c.img[0]}" alt="${c.img[1]}" loading="lazy"><figcaption>${c.img[1]}</figcaption></figure>` : `<div class="live"><b>${c.live[0]}</b><span>${c.live[1]}</span><a class="go" href="${c.live[2]}">${c.live[3]} ↑</a></div>`);
+  };
+  tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
+  tabs.addEventListener('keydown', e => { const cur = $$('button', tabs).findIndex(b => b.getAttribute('aria-selected') === 'true'), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); const n = (cur + d + 5) % 5; pick(n); $$('button', tabs)[n].focus(); });
+  pick(0);
+}
+
+/* ---------- under the hood: the self-improving loop ---------- */
+const fly = $('#fly');
+if (fly) {
+  const N = [['Patrol', 'rounds on site'], ['Notice', 'events, not streams'], ['Curate', 'redacted, on site'], ['Rehearse', 'the twin + rare events'], ['Train', 'post-train the brain'], ['Prove', 'in the twin first'], ['Ship', 'signed, to the fleet']];
+  const C = 200, Rr = 150; let svg = `<svg viewBox="-150 -22 700 470" role="img" aria-label="The self-improving loop: ${N.map(n => n[0]).join(', ')}, and back to patrol">`;
+  svg += `<circle cx="${C}" cy="${C}" r="${Rr}" fill="none" stroke="rgba(18,20,21,.16)"/><circle cx="${C}" cy="${C}" r="${Rr}" fill="none" stroke="#ffb000" stroke-width="1.5" stroke-dasharray="40 902" pathLength="942"><animate attributeName="stroke-dashoffset" from="942" to="0" dur="9s" repeatCount="indefinite"/></circle>`;
+  for (let i = 0; i < N.length; i++) { const am = -Math.PI / 2 + (i + .5) / N.length * Math.PI * 2, ax = C + Math.cos(am) * Rr, ay = C + Math.sin(am) * Rr, deg = am * 180 / Math.PI + 90; svg += `<path d="M-4 -4.5L3 0L-4 4.5" transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)}) rotate(${deg.toFixed(1)})" fill="none" stroke="#50565b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`; }
+  N.forEach(([a, b], i) => { const ang = -Math.PI / 2 + i / N.length * Math.PI * 2, x = C + Math.cos(ang) * Rr, y = C + Math.sin(ang) * Rr, lx = C + Math.cos(ang) * (Rr + 22), ly = C + Math.sin(ang) * (Rr + 36), an = Math.abs(Math.cos(ang)) < .3 ? 'middle' : Math.cos(ang) > 0 ? 'start' : 'end';
+    svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.5" fill="${i === 0 ? '#ffb000' : '#f3f0ea'}" stroke="#121415" stroke-width="1.2"/><text class="lbl" x="${lx.toFixed(1)}" y="${(ly - 2).toFixed(1)}" text-anchor="${an}">${a}</text><text class="sub" x="${lx.toFixed(1)}" y="${(ly + 18).toFixed(1)}" text-anchor="${an}">${b}</text>`; });
+  svg += `<text class="ctr" x="${C}" y="${C - 8}" text-anchor="middle">Every night,</text><text class="ctr" x="${C}" y="${C + 24}" text-anchor="middle">a better brain.</text></svg>`;
+  fly.innerHTML = svg + '<p class="metrow">false alerts ↓ · time to verify ↓ · coverage ↑ · Wh per km ↓</p>';
+}
+
+const fl = $('#fspLink'); if (fl) { fl.href = 'https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT'; fl.target = '_blank'; fl.rel = 'noopener'; }
+
+
+
+(document.fonts ? Promise.all(['300 56px "IBM Plex Sans"', '400 17px "IBM Plex Sans"', '500 12px "IBM Plex Mono"'].map(f => document.fonts.load(f))).catch(() => {}) : Promise.resolve()).then(optical);
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => optical());
+addEventListener('resize', () => { clearTimeout(optical.t); optical.t = setTimeout(optical, 150); });
+})();
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { Water } from 'three/addons/objects/Water.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+
+const T = THREE, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const small = matchMedia('(max-width: 760px)').matches, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const tv = new T.Vector3(), tv2 = new T.Vector3(), tq = new T.Quaternion(), tm = new T.Matrix4(), one = new T.Vector3(1, 1, 1), tc = new T.Color();
+let seed = 11; const rnd = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; }, R = (a, b) => a + rnd() * (b - a);
+
+/* ---------- chapters: where each sits on the recorder ---------- */
+const CH = [0, .14, .28, .42, .57, .71, .86, 1];
+const chOf = p => { for (let i = CH.length - 2; i >= 0; i--) if (p >= CH[i]) return i; return 0; };
+
+/* ---------- renderer, post ---------- */
+let renderer;
+try { renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('#boot').textContent = 'This browser cannot show the simulations. The pages still read.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.3 : 1.75));
+renderer.toneMapping = T.AgXToneMapping; /* AgX: no hue skew (ACES pushes blue-grey toward lavender) */ renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+$('#film').appendChild(renderer.domElement);
+const scene = new T.Scene(); scene.fog = new T.FogExp2(0xbfcfd8, .0032);
+const cam = new T.PerspectiveCamera(34, 1, .1, 6000);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+let gtao = null;
+if (!small) { try { gtao = new GTAOPass(scene, cam, 2, 2); gtao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.6, thickness: 3, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); gtao.blendIntensity = .8;
+  gtao.overrideVisibility = function () { const c = this._visibilityCache; this.scene.traverse(o => { c.set(o, o.visible); if (o.isPoints || o.isLine || o.isLineSegments || o.isSprite || o.userData.noAO || (o.material && (o.material.transparent || o.material.isShaderMaterial))) o.visible = false; }); };
+  const ss = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => ss(Math.max(2, Math.round(w * .6)), Math.max(2, Math.round(h * .6))); composer.addPass(gtao); } catch (e) { gtao = null; } }
+const bloom = new UnrealBloomPass(new T.Vector2(256, 256), .45, .6, .92); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uGrain: { value: .02 }, uVig: { value: .35 }, uCool: { value: 0 }, uSat: { value: 1.2 }, uCon: { value: .42 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; uniform float uT, uGrain, uVig, uCool, uSat, uCon; varying vec2 vUv; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uT) * 43758.5453); } void main(){ vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(.2126, .7152, .0722)); c.rgb = max(mix(vec3(l), c.rgb, uSat), 0.); c.rgb = mix(c.rgb, c.rgb * c.rgb * (3. - 2. * c.rgb), uCon); vec2 d = vUv - .5; c.rgb *= 1. - uVig * dot(d, d) * 1.6; c.rgb = mix(c.rgb, c.rgb * vec3(.86, .95, 1.08), uCool); c.rgb += (h(vUv * 811.) - .5) * uGrain; gl_FragColor = c; }' });
+composer.addPass(grade);
+
+/* ---------- procedural textures ---------- */
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const vnoise = (x, y, P) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), m = n => ((n % P) + P) % P; return lerp(lerp(hash(m(xi), m(yi)), hash(m(xi + 1), m(yi)), u), lerp(hash(m(xi), m(yi + 1)), hash(m(xi + 1), m(yi + 1)), u), v); };
+const fbm = (x, y, P, o = 4) => { let s = 0, a = .5, f = 1; for (let i = 0; i < o; i++) { s += a * vnoise(x * f, y * f, P * f); a *= .5; f *= 2; } return s; };
+function canvasTex(n, fn, srgb = true, rep = 1) {
+  const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n), o = [0, 0, 0, 255];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { fn(i / n, j / n, o); const k = (j * n + i) * 4; im.data[k] = o[0]; im.data[k + 1] = o[1]; im.data[k + 2] = o[2]; im.data[k + 3] = o[3]; }
+  x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = 8; return t;
+}
+function normalTex(n, hf, k = 2, rep = 1) {
+  const h = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = hf(i / n, j / n);
+  const at = (i, j) => h[((j + n) % n) * n + ((i + n) % n)];
+  return canvasTex(n, (u, v, o) => { const i = Math.round(u * n), j = Math.round(v * n), dx = (at(i + 1, j) - at(i - 1, j)) * k, dy = (at(i, j + 1) - at(i, j - 1)) * k, l = Math.hypot(dx, dy, 1); o[0] = (-dx / l * .5 + .5) * 255; o[1] = (dy / l * .5 + .5) * 255; o[2] = (1 / l * .5 + .5) * 255; }, false, rep);
+}
+const concT = canvasTex(512, (u, v, o) => { const n = fbm(u * 8, v * 8, 8) * .6 + fbm(u * 40, v * 40, 40, 2) * .25 + Math.random() * .08, j = (u * 4 % 1 < .006 || v * 4 % 1 < .006) ? .55 : 1, k = (.55 + n * .5) * j; o[0] = 168 * k; o[1] = 164 * k; o[2] = 156 * k; }, true, 10);
+const concN = normalTex(256, (u, v) => fbm(u * 24, v * 24, 24, 3) * .6 + Math.random() * .2, 1.4, 10);
+const ribN = normalTex(256, u => Math.sin(u * Math.PI * 2 * 20) * .5, 3);
+const grime = canvasTex(256, (u, v, o) => { const n = fbm(u * 6, v * 6, 6), s = Math.pow(fbm(u * 3, v * 20, 3), 2), k = .78 + n * .25 - s * .25; o[0] = o[1] = o[2] = clamp(255 * k, 0, 255); });
+const waterN = normalTex(256, (u, v) => fbm(u * 8, v * 8, 8, 5) + fbm(u * 31, v * 31, 31, 3) * .35, 6);
+const linkT = canvasTex(128, (u, v, o) => { const a = Math.abs(((u + v) * 8) % 1 - .5) < .06 || Math.abs(((u - v) * 8 + 8) % 1 - .5) < .06; o[0] = o[1] = o[2] = a ? 255 : 0; o[3] = 255; }, false);
+
+/* ---------- light: sun, moon, sky, environment ---------- */
+const sky = new Sky(); sky.scale.setScalar(4500); scene.add(sky);
+const SU = sky.material.uniforms; SU.turbidity.value = 5; SU.rayleigh.value = 1.4; SU.mieCoefficient.value = .004; SU.mieDirectionalG.value = .82;
+const sun = new T.DirectionalLight(0xfff1df, 3); sun.castShadow = true; sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 }); sun.shadow.bias = -.0003; sun.shadow.normalBias = .03;
+scene.add(sun, sun.target);
+const moon = new T.DirectionalLight(0x9db4e0, 0); moon.position.set(-60, 80, 40); scene.add(moon);
+const hemi = new T.HemisphereLight(0xcfe0ff, 0x3a3428, .6); scene.add(hemi);
+const stars = (() => { const n = 1600, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const th = R(0, 6.28), ph = R(.06, 1.45); a.set([Math.cos(th) * Math.cos(ph) * 3000, Math.sin(ph) * 3000, Math.sin(th) * Math.cos(ph) * 3000], i * 3); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(a, 3)); const p = new T.Points(g, new T.PointsMaterial({ size: 1.4, sizeAttenuation: false, color: 0xdfe8ff, transparent: true, opacity: 0, fog: false, depthWrite: false })); scene.add(p); return p; })();
+const pmrem = new T.PMREMGenerator(renderer), envScene = new T.Scene(), envSky = new Sky(); envSky.scale.setScalar(100); envScene.add(envSky);
+/* real-world light: Poly Haven HDRIs (CC0) for reflections and ambient light; the sky shader stays as the visible sky */
+const HDR = {}, ENVK = { night: .45, sunset: .75, park: .5, dawn: .7, city: .7 }; let envWant = 'sunset';
+{ const ex = new EXRLoader(); ex.setDataType(T.HalfFloatType); /* EXR shipped as base64 text (the host serves text, not .exr) and decoded here */
+  ['sunset', 'night', 'park', 'city'].forEach(n => fetch('hdr/' + n + '.txt').then(r => r.ok ? r.text() : Promise.reject(r.status)).then(b64 => { const bin = atob(b64.trim()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const d = ex.parse(u.buffer), tx = new T.DataTexture(d.data, d.width, d.height, d.format, d.type); tx.colorSpace = d.colorSpace || T.LinearSRGBColorSpace; tx.minFilter = tx.magFilter = T.LinearFilter; tx.generateMipmaps = false; tx.flipY = false; tx.mapping = T.EquirectangularReflectionMapping; tx.needsUpdate = true;
+    HDR[n] = pmrem.fromEquirectangular(tx).texture; tx.dispose(); envElev = 99; window.__hdr = (window.__hdr || 0) + 1; }).catch(() => {})); }
+const SUNF = new T.Vector3(-6, 0, 18); let TMK = 1.6;
+let envRT = null, envElev = 99, envAz = 0;
+const sunDir = new T.Vector3();
+
+/* ---------- the site: a working quay ---------- */
+const MAT = {}; const mat = (k, o) => MAT[k] || (MAT[k] = new T.MeshStandardMaterial(Object.assign({ roughness: .8, metalness: 0 }, o)));
+const rbox = (w, h, d, r = .05) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+function put(par, geo, m, x, y, z, o = {}) { const me = new T.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = o.cast !== false; me.receiveShadow = true; par.add(me); return me; }
+const glow = (c, k = 2) => new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k) });
+const site = new T.Group(); scene.add(site);
+const apron = mat('apron', { map: concT, normalMap: concN, normalScale: new T.Vector2(.6, .6), roughness: .92 });
+put(site, new T.BoxGeometry(260, 2, 120), apron, 0, -1, 20, { cast: false });
+const water = new Water(new T.PlaneGeometry(3000, 3000), { textureWidth: small ? 256 : 512, textureHeight: small ? 256 : 512, waterNormals: waterN, sunDirection: new T.Vector3(), sunColor: 0xffffff, waterColor: 0x16343e, distortionScale: 2.4, fog: true });
+water.rotation.x = -Math.PI / 2; water.position.y = -1.6; scene.add(water);
+water.material.uniforms.size.value = 3.2;
+const quayM = mat('quay', { color: 0x6d6a64, map: concT, roughness: .9 });
+put(site, new T.BoxGeometry(260, 3, 1.4), quayM, 0, -1.5, -40.7);
+for (let x = -110; x <= 110; x += 14) { put(site, new T.CylinderGeometry(.35, .45, .7, 14), mat('bollard', { color: 0x2b2d2f, metalness: .5, roughness: .5 }), x, .35, -38.6); put(site, rbox(1.8, 1.6, .7, .25), mat('fender', { color: 0x141516, roughness: .85 }), x + 7, -1.2, -41.6); }
+const mark = mat('mark', { color: 0xe9e4d6, roughness: .6 });
+{ const g = []; for (let x = -100; x < 100; x += 6) g.push(new T.PlaneGeometry(3, .2).rotateX(-Math.PI / 2).translate(x, .02, 12)); g.push(new T.PlaneGeometry(200, .25).rotateX(-Math.PI / 2).translate(0, .02, -36.5)); g.forEach(x => put(site, x, mark, 0, 0, 0, { cast: false })); }
+/* containers */
+const CC = [0x2f5f86, 0x9b3b2d, 0x3e6e52, 0xc06a2c, 0x6b7175, 0xd7d0bf, 0x7a2f4a, 0x24496b];
+const contG = new T.BoxGeometry(12.2, 2.6, 2.44);
+{ const uv = contG.attributes.uv, nm = contG.attributes.normal; for (let i = 0; i < uv.count; i++) { const ax = Math.abs(nm.getX(i)) > .5, ay = Math.abs(nm.getY(i)) > .5; uv.setXY(i, uv.getX(i) * (ax ? 2.44 : 12.2) / 2.5, uv.getY(i) * (ay ? 2.44 : 2.6) / 2.5); } }
+const contM = new T.MeshStandardMaterial({ map: grime, normalMap: ribN, normalScale: new T.Vector2(.9, .9), metalness: .45, roughness: .5 });
+const conts = [];
+for (const [bx, bz, rows, cols] of [[22, -20, 4, 3], [22, 4, 3, 3], [-58, -18, 3, 2]]) for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const n = 1 + Math.floor(rnd() * 3); for (let k = 0; k < n; k++) conts.push([bx + c * 12.8, k * 2.6 + 1.3, bz + r * 2.6]); }
+const contI = new T.InstancedMesh(contG, contM, conts.length); conts.forEach(([x, y, z], i) => { tm.makeTranslation(x, y, z); contI.setMatrixAt(i, tm); contI.setColorAt(i, tc.set(CC[Math.floor(rnd() * CC.length)])); }); contI.castShadow = contI.receiveShadow = true; site.add(contI);
+/* warehouse with lit windows */
+const winT = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 512, 128); for (let i = 0; i < 16; i++) if (rnd() < .7) { x.fillStyle = `hsl(36,70%,${60 + rnd() * 15}%)`; x.fillRect(i * 32 + 6, 40, 20, 26); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+const wallM = mat('wall', { color: 0x8d9296, map: grime, normalMap: ribN, normalScale: new T.Vector2(.5, .5), metalness: .4, roughness: .55 });
+put(site, new T.BoxGeometry(40, 11, 18), wallM, -22, 5.5, -16);
+const winM = new T.MeshStandardMaterial({ color: 0x0b0d0e, emissive: 0xffffff, emissiveMap: winT, emissiveIntensity: 0, roughness: .3 });
+put(site, new T.PlaneGeometry(38, 4.5), winM, -22, 7.5, -6.95, { cast: false });
+put(site, new T.BoxGeometry(41, .6, 19), mat('roof', { color: 0x4a4f53, metalness: .5, roughness: .5 }), -22, 11.2, -16);
+for (const x of [-34, -22, -10]) put(site, new T.PlaneGeometry(6, 6), mat('door', { color: 0x3d4347, normalMap: ribN, metalness: .5, roughness: .5 }), x, 3, -6.94, { cast: false }).rotation.y = 0;
+/* ship-to-shore crane */
+{ const cr = mat('crane', { color: 0xb8443a, metalness: .45, roughness: .45 }), g = new T.Group(); g.position.set(-62, 0, -34); site.add(g);
+  for (const x of [-7, 7]) for (const z of [-6, 6]) put(g, new T.BoxGeometry(1.2, 32, 1.2), cr, x, 16, z);
+  for (const z of [-6, 6]) put(g, new T.BoxGeometry(16, 1.4, 1.4), cr, 0, 30, z);
+  put(g, new T.BoxGeometry(2.4, 2.4, 70), cr, 0, 33, -14); put(g, rbox(7, 4.5, 8, .3), mat('cab', { color: 0xdedbd2, roughness: .5 }), 0, 36.5, 6);
+  put(g, new T.BoxGeometry(14, .7, 3), mat('spreader', { color: 0xd8a53a, metalness: .5, roughness: .4 }), 0, 14, -16);
+  const l = new T.BufferGeometry().setFromPoints([tv.set(-1, 32, -16), tv2.set(-1, 14.4, -16), new T.Vector3(1, 32, -16), new T.Vector3(1, 14.4, -16)]); g.add(new T.LineSegments(l, new T.LineBasicMaterial({ color: 0x3b3f42 }))); }
+/* ship at berth */
+{ const g = new T.Group(); g.position.set(-40, 0, -56); site.add(g);
+  put(g, rbox(120, 8, 20, .6), mat('hull', { color: 0x1d2a33, metalness: .3, roughness: .5 }), 0, -2, 0); put(g, rbox(120, 2, 20.4, .3), mat('hullR', { color: 0x6e2621, roughness: .6 }), 0, -5.4, 0);
+  { const sup = mat('sup', { color: 0xe6e3dc, roughness: .55, map: grime }), sw = new T.MeshStandardMaterial({ color: 0x0b0d0e, emissive: 0xfff2d8, emissiveMap: winT, emissiveIntensity: 0, roughness: .25, metalness: .2 });
+    put(g, rbox(14, 13, 18, .3), sup, 44, 8.5, 0); put(g, rbox(12, 3, 16, .2), sup, 44, 16.4, 0); put(g, new T.BoxGeometry(5, .5, 26), sup, 41.5, 17.6, 0);   /* house, bridge deck, bridge wings */
+    for (const y of [5.2, 8, 10.8, 13.6]) for (const sd of [-1, 1]) { const w = put(g, new T.PlaneGeometry(13, .9), sw, 44, y, sd * 9.03, { cast: false }); if (sd < 0) w.rotation.y = Math.PI; }
+    for (const sd of [-1, 1]) { const w = put(g, new T.PlaneGeometry(11, 1.4), sw, 44, 16.6, sd * 8.03, { cast: false }); if (sd < 0) w.rotation.y = Math.PI; }
+    put(g, new T.PlaneGeometry(15, 1.4), sw, 37.98, 16.6, 0, { cast: false }).rotation.y = -Math.PI / 2;
+    put(g, new T.CylinderGeometry(2, 2.4, 7, 20), mat('funnel', { color: 0x2a2f33, roughness: .55, metalness: .3 }), 50, 18.5, 0); put(g, new T.CylinderGeometry(2.05, 2.05, 1.4, 20), mat('funnelB', { color: 0xb8443a, roughness: .5 }), 50, 19.5, 0);
+    put(g, new T.CylinderGeometry(.12, .16, 7, 8), mat('mastS', { color: 0xd9d6cf, metalness: .4, roughness: .5 }), 43, 21.5, 0); put(g, new T.BoxGeometry(.3, .25, 3.6), mat('radar', { color: 0x1d2124 }), 43, 23.6, 0);
+    MAT.supWin = sw; }
+  for (let x = -50; x < 34; x += 12.6) for (let k = 0; k < 2 + Math.floor(rnd() * 2); k++) for (const z of [-5.2, -2.6, 0, 2.6, 5.2]) { const m = put(g, contG, new T.MeshStandardMaterial({ color: CC[Math.floor(rnd() * CC.length)], map: grime, normalMap: ribN, metalness: .45, roughness: .5 }), x, 3.3 + k * 2.6, z); m.castShadow = false; } }
+/* fence along the land side, with a gate */
+const linkM = new T.MeshStandardMaterial({ color: 0xa7aeb2, metalness: .7, roughness: .35, alphaMap: linkT, alphaTest: .5, side: T.DoubleSide });
+linkT.repeat.set(40, 4);
+{ const f = put(site, new T.PlaneGeometry(120, 2.6), linkM, -64, 1.3, 40, { cast: false }); f.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaMap: linkT, alphaTest: .5 }); f.castShadow = true;
+  const f2 = f.clone(); f2.position.x = 68; site.add(f2);
+  for (let x = -124; x <= 128; x += 4) if (Math.abs(x - 2) > 3) put(site, new T.CylinderGeometry(.05, .06, 2.9, 6), mat('post', { color: 0x7d868a, metalness: .6, roughness: .4 }), x, 1.45, 40); }
+/* lamps */
+const lamps = [], haloT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,215,160,1)'); g.addColorStop(.25, 'rgba(255,200,140,.3)'); g.addColorStop(1, 'rgba(255,190,120,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+const lampHead = new T.MeshStandardMaterial({ color: 0x222, emissive: 0xffcf96, emissiveIntensity: 0 });
+for (const [x, z] of [[-30, 30], [-14, 31], [30, 30], [-30, -2], [12, -2], [50, 30], [-8, 14]]) {
+  put(site, new T.CylinderGeometry(.09, .14, 10, 10), mat('post'), x, 5, z); put(site, rbox(1.2, .2, .5), lampHead, x + .5, 10, z, { cast: false });
+  const l = new T.PointLight(0xffc68e, 0, 36, 2); l.position.set(x + .5, 9.5, z); site.add(l);
+  const h = new T.Sprite(new T.SpriteMaterial({ map: haloT, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0, fog: false })); h.position.set(x + .5, 9.9, z); h.scale.setScalar(5); site.add(h); lamps.push({ l, h });
+}
+/* radio mast */
+const MAST = new T.Vector3(58, 0, 24);
+{ const m = mat('mast', { color: 0xc9ccce, metalness: .6, roughness: .4 }); for (let i = 0; i < 3; i++) { const a = i * 2.094; put(site, new T.CylinderGeometry(.07, .09, 30, 6), m, MAST.x + Math.cos(a) * .7, 15, MAST.z + Math.sin(a) * .7); } for (let y = 3; y < 30; y += 3) put(site, new T.TorusGeometry(.74, .04, 4, 12).rotateX(Math.PI / 2), m, MAST.x, y, MAST.z, { cast: false }); }
+const mastLamp = put(site, new T.SphereGeometry(.3, 12, 8), glow(0xff2a1a, 6), MAST.x, 30.4, MAST.z, { cast: false });
+
+/* ---------- the fleet ---------- */
+const YEL = 0xf2c23a;
+function trackPath(L = .96, r = .2) { return u => { const per = 2 * L + 2 * Math.PI * r; let d = ((u % per) + per) % per; if (d < L) return [L / 2 - d, -r, 0]; d -= L; if (d < Math.PI * r) { const a = d / r; return [-L / 2 - Math.sin(a) * r, -Math.cos(a) * r, a]; } d -= Math.PI * r; if (d < L) return [-L / 2 + d, r, Math.PI]; d -= L; const a = d / r; return [L / 2 + Math.sin(a) * r, Math.cos(a) * r, Math.PI + a]; }; }
+function makeUGV() {
+  /* UBR-001: four-wheel skid-steer rover, black chassis, yellow nose shell, depth camera in the nose, a round status puck on top */
+  const g = new T.Group(), blk = mat('u1blk', { color: 0x16181a, metalness: .2, roughness: .62, map: grime }), shell = mat('u1yel', { color: 0xf0b43a, roughness: .55 }), rub = mat('rub', { color: 0x101112, roughness: .95 });
+  put(g, rbox(.8, .2, .44, .03), blk, 0, .25, 0);
+  put(g, rbox(.6, .05, .46, .02), blk, -.06, .375, 0);
+  put(g, rbox(.32, .2, .5, .05), shell, .27, .29, 0);
+  put(g, rbox(.24, .06, .5, .03), shell, .23, .39, 0).rotation.z = -.12;
+  for (const z of [-.25, .25]) put(g, rbox(.22, .09, .1, .03), shell, .3, .37, z);
+  put(g, rbox(.035, .055, .26, .012), mat('u1cam', { color: 0x0b0c0d, metalness: .6, roughness: .15 }), .435, .25, 0);
+  for (const z of [-.08, 0, .08]) put(g, new T.CylinderGeometry(.014, .014, .01, 14).rotateZ(Math.PI / 2), mat('u1lens', { color: 0x223040, metalness: .9, roughness: .05 }), .455, .25, z, { cast: false });
+  const lugs = []; for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; lugs.push(new T.BoxGeometry(.045, .03, .11).translate(0, .14, 0).rotateZ(a).toNonIndexed()); }
+  const tyre = mergeGeometries([new T.CylinderGeometry(.13, .13, .11, 28).rotateX(Math.PI / 2).toNonIndexed(), ...lugs.map(l => l.rotateX(0))]); tyre.deleteAttribute('uv');
+  const wheels = [];
+  for (const x of [-.26, .26]) for (const z of [-.29, .29]) { const w = new T.Group(); w.position.set(x, .145, z); g.add(w); put(w, tyre, rub, 0, 0, 0); put(w, new T.CylinderGeometry(.07, .07, .115, 18).rotateX(Math.PI / 2), mat('hub', { color: 0x2b2f33, metalness: .6, roughness: .4 }), 0, 0, 0); wheels.push(w); }
+  const hl = []; for (const z of [-.17, .17]) hl.push(put(g, new T.BoxGeometry(.012, .025, .06), new T.MeshBasicMaterial({ color: 0xeaf6ff }), .44, .31, z, { cast: false }));
+  const lid = put(g, new T.CylinderGeometry(.045, .05, .035, 24), mat('lid', { color: 0x0c0e10, metalness: .3, roughness: .2 }), -.02, .415, 0);
+  const ring = put(g, new T.TorusGeometry(.047, .006, 6, 32).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffb000 }), -.02, .425, 0, { cast: false });
+  put(g, new T.CylinderGeometry(.006, .006, .26, 6), blk, -.3, .5, .16);
+  const head = new T.SpotLight(0xeef4ff, 0, 45, .5, .6, 1.4); head.position.set(.46, .3, 0); head.target.position.set(8, -.6, 0); g.add(head, head.target);
+  g.scale.setScalar(1.6); g.rotation.order = 'YXZ'; scene.add(g);
+  return { g, wheels, set() {}, lid, ring, head, hl, off: 0, last: new T.Vector3() };
+}
+function makeUAV() {
+  const g = new T.Group(), cb = mat('carbon', { color: 0x16181a, metalness: .3, roughness: .35 }), blades = [];
+  put(g, rbox(.42, .05, .3, .02), cb, 0, 0, 0); put(g, rbox(.3, .14, .24, .03), mat('ubrY'), -.02, .1, 0);
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a) * .52, z = Math.sin(a) * .52;
+    put(g, new T.BoxGeometry(.56, .025, .04), cb, x / 2, 0, z / 2).rotation.y = -a; put(g, new T.CylinderGeometry(.05, .055, .04, 12), mat('mm', { color: 0x2f6fd6, metalness: .6, roughness: .35 }), x, .015, z);
+    put(g, new T.TorusGeometry(.27, .016, 6, 36).rotateX(Math.PI / 2), x > 0 ? mat('ubrY') : mat('guardR', { color: 0xe0523e, roughness: .55 }), x, .11, z);
+    put(g, new T.CircleGeometry(.25, 28).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x9aa7ad, transparent: true, opacity: .1, depthWrite: false, side: T.DoubleSide }), x, .11, z, { cast: false });
+    for (const r of [0, Math.PI / 2]) { const b = put(g, new T.BoxGeometry(.48, .006, .035), cb, x, .112, z, { cast: false }); b.rotation.y = r; blades.push(b); } }
+  for (const z of [-.2, .2]) put(g, new T.CylinderGeometry(.014, .014, .5, 8).rotateZ(Math.PI / 2), cb, 0, -.27, z);
+  put(g, new T.SphereGeometry(.05, 12, 8), mat('gim'), .2, -.08, 0);
+  put(g, new T.SphereGeometry(.025, 8, 6), glow(0xff3322, 4), .26, .02, .26, { cast: false }); put(g, new T.SphereGeometry(.025, 8, 6), glow(0x33ff88, 4), .26, .02, -.26, { cast: false });
+  const spot = new T.SpotLight(0xffffff, 0, 60, .28, .5, 1.1); spot.position.set(.1, -.2, 0); g.add(spot); scene.add(spot.target);
+  g.scale.setScalar(2.2); g.rotation.order = 'YXZ'; scene.add(g);
+  return { g, blades, spot };
+}
+function makeHumanoid() {
+  const g = new T.Group(), sh = mat('shell', { color: 0xd6d9dc, metalness: .25, roughness: .36 }), dk = mat('dk', { color: 0x16181b, metalness: .45, roughness: .42 });
+  const joint = (p, x, y, z) => { const j = new T.Group(); j.position.set(x, y, z); p.add(j); return j; };
+  const leg = s => { const hip = joint(g, 0, .72, s * .1); put(hip, new T.CapsuleGeometry(.058, .24, 4, 12).translate(0, -.17, 0), sh, 0, 0, 0); const knee = joint(hip, 0, -.36, 0); put(knee, new T.CapsuleGeometry(.046, .25, 4, 12).translate(0, -.17, 0), sh, 0, 0, 0); put(knee, rbox(.21, .05, .095, .02), dk, .04, -.355, 0); return { hip, knee }; };
+  const arm = s => { const s0 = joint(g, 0, 1.13, s * .2); put(s0, new T.CapsuleGeometry(.04, .19, 4, 10).translate(0, -.14, 0), sh, 0, 0, 0); const el = joint(s0, 0, -.28, 0); put(el, new T.CapsuleGeometry(.035, .19, 4, 10).translate(0, -.13, 0), dk, 0, 0, 0); return { s0, el }; };
+  const L = leg(1), Rl = leg(-1);
+  put(g, rbox(.19, .34, .31, .07), mat('shirt', { color: 0x0d0e0f, roughness: .95 }), 0, 1.0, 0); put(g, rbox(.15, .13, .27, .04), dk, 0, .77, 0);
+  put(g, new T.SphereGeometry(.088, 20, 14).scale(.95, 1.12, 1), dk, 0, 1.3, 0); put(g, new T.BoxGeometry(.01, .035, .11), glow(0x9fd8ff, 1.5), .084, 1.31, 0, { cast: false });
+  const AL = arm(1), AR = arm(-1); g.scale.setScalar(1.08); scene.add(g);
+  return { g, L, R: Rl, AL, AR };
+}
+function pose(h, t, amp, wave = 0) { const s = Math.sin(t * 5.6) * amp; h.L.hip.rotation.z = s; h.R.hip.rotation.z = -s; h.L.knee.rotation.z = -Math.max(0, Math.sin(t * 5.6 + 1.3)) * amp * 1.4; h.R.knee.rotation.z = -Math.max(0, Math.sin(t * 5.6 + 4.44)) * amp * 1.4; h.AL.s0.rotation.z = -s * .8; h.AR.s0.rotation.z = lerp(s * .8, 2.7, wave); h.AR.el.rotation.z = lerp(.15, .6 + Math.sin(t * 7) * .25 * wave, wave); }
+function makePerson() { const g = new T.Group(), m = mat('coat', { color: 0x2b2f35, roughness: .9 }); const limb = (r, l, z, y) => { const p = new T.Group(); p.position.set(0, y, z); g.add(p); put(p, new T.CapsuleGeometry(r, l, 4, 8).translate(0, -l / 2 - r * .5, 0), m, 0, 0, 0); return p; }; const a = limb(.085, .68, -.11, .9), b = limb(.085, .68, .11, .9); put(g, new T.CapsuleGeometry(.2, .42, 6, 12), m, 0, 1.25, 0).scale.set(.65, 1, 1); const c = limb(.065, .5, -.29, 1.5), d = limb(.065, .5, .29, 1.5); put(g, new T.SphereGeometry(.12, 16, 12), mat('skin', { color: 0x8a6a58, roughness: .7 }), 0, 1.74, 0); g.visible = false; scene.add(g); return { g, a, b, c, d }; }
+const UGV = makeUGV(), UAV = makeUAV(), HUM = makeHumanoid(), PER = makePerson();
+
+/* ---------- links: GPS, cloud, peer radio ---------- */
+const flowMat = (c, add = true) => new T.ShaderMaterial({ uniforms: { uT: { value: 0 }, uC: { value: new T.Color(c) }, uO: { value: 0 } }, transparent: true, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending, fog: false,
+  vertexShader: 'attribute float d; varying float vD; void main(){ vD = d; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: 'uniform float uT, uO; uniform vec3 uC; varying float vD; void main(){ float p = smoothstep(.6, 1., fract(vD * .08 - uT * 1.2)); gl_FragColor = vec4(uC * (.4 + 1.4 * p), uO); }' });
+function links(n, c, add) { const pos = new Float32Array(n * 6), d = new Float32Array(n * 2), g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('d', new T.BufferAttribute(d, 1)); const l = new T.LineSegments(g, flowMat(c, add !== false)); l.frustumCulled = false; scene.add(l); return { l, set(i, a, b) { pos.set([a.x, a.y, a.z, b.x, b.y, b.z], i * 6); d[i * 2 + 1] = a.distanceTo(b); }, done() { g.attributes.position.needsUpdate = g.attributes.d.needsUpdate = true; } }; }
+const SATS = [new T.Vector3(-300, 520, -200), new T.Vector3(260, 560, -320), new T.Vector3(80, 600, 380)];
+const gps = links(9, 0xffffff), cloud = links(3, 0xffffff), peer = links(3, 0x5be38c), red = links(4, 0xe8432f, false);
+const REDP = [[[-90, 0, 80], [-40, 0, 41]], [[-20, 0, 90], [2, 0, 41]], [[60, 0, 95], [30, 0, 41]], [[110, 0, 60], [70, 0, 41]]];
+REDP.forEach(([a, b], i) => red.set(i, tv.set(...a), tv2.set(...b))); red.done();
+const twin = new T.Group(); scene.add(twin);
+{ const em = new T.LineBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0, depthWrite: false }); site.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry.type === 'BoxGeometry' && o.geometry.parameters.width > 8) { const e = new T.LineSegments(new T.EdgesGeometry(o.geometry), em); o.getWorldPosition(e.position); o.getWorldQuaternion(e.quaternion); twin.add(e); } }); twin.userData.m = em; }
+
+/* ---------- the film: everything is a function of the playhead p ---------- */
+const P_UGV = [[-48, 22], [-20, 22], [-3, 25], [2, 30], [2, 35.5]];
+function along(pts, u) { const L = []; let tot = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L.push(l); tot += l; } let d = clamp(u, 0, 1) * tot; for (let i = 0; i < L.length; i++) { if (d <= L[i] || i === L.length - 1) { const k = clamp(d / L[i], 0, 1), a = pts[i], b = pts[i + 1]; return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), Math.atan2(-(b[1] - a[1]), b[0] - a[0])]; } d -= L[i]; } }
+function stage(p, t) {
+  /* UGV: patrols the apron by day, holds when the link dies, then goes to the gate on its own */
+  const u = sst(0, .13, p) * .45 + sst(.21, .31, p) * .5 + sst(.34, .44, p) * .05, [x, z, yaw] = along(P_UGV, u);
+  const g = UGV.g, prev = g.position.x; g.position.set(x, 0, z); g.rotation.y = yaw;
+  const d = Math.hypot(x - UGV.last.x, z - UGV.last.z); if (d > 1e-4 && d < 3) { UGV.off += d / 1.5; UGV.set(UGV.off); UGV.wheels.forEach(w => { w.rotation.z -= d / .3; }); } UGV.last.set(x, 0, z);
+  UGV.lid.rotation.y = t * 9;
+  /* intruder outside the gate at night */
+  const night = sst(.2, .27, p) * (1 - sst(.56, .62, p));
+  PER.g.visible = p > .3 && p < .58; const pu = sst(.3, .4, p) - sst(.5, .57, p) * .9;
+  PER.g.position.set(lerp(-6, 1.5, sst(.3, .37, p)) - sst(.5, .57, p) * 26, 0, 45.5); PER.g.rotation.y = p > .5 ? Math.PI : 0;
+  const walk = (p > .3 && p < .37) || (p > .5 && p < .57) ? Math.sin(t * 6.4) * .45 : 0; PER.a.rotation.z = walk; PER.b.rotation.z = -walk; PER.c.rotation.z = -walk * .8; PER.d.rotation.z = walk * .8;
+  /* UAV: high by day, confirms over the gate at night, lands by dawn */
+  const orbit = tv.set(Math.cos(t * .1) * 30 - 10, 24, Math.sin(t * .1) * 30), conf = tv2.set(4, 9, 41.5);
+  const k = sst(.43, .5, p) * (1 - sst(.56, .62, p)); UAV.g.position.lerpVectors(orbit, conf, k); if (p > .6) UAV.g.position.lerp(tv.set(8, .55, 18), sst(.6, .7, p));
+  UAV.g.rotation.y = k > .5 ? -1.2 : -t * .1 - 1.57; UAV.g.rotation.z = -.08 * (1 - k);
+  UAV.blades.forEach((b, i) => { b.rotation.y += (i % 2 ? 1 : -1) * (p > .69 ? 0 : 1.1); });
+  UAV.spot.intensity = k > .9 ? 1600 : 0; UAV.spot.target.position.set(PER.g.position.x, 0, PER.g.position.z);
+  /* humanoid: walks from the shed to the gate in the fleet chapter */
+  const hu = sst(.45, .53, p) * (1 - sst(.6, .68, p)), hx = lerp(14, 3.5, hu), hz = lerp(28, 37.5, hu);
+  HUM.g.position.set(hx, 0, hz); HUM.g.rotation.y = hu > 0 && hu < 1 ? Math.atan2(-(37.5 - 28) * (p < .6 ? 1 : -1), (3.5 - 14) * (p < .6 ? 1 : -1)) : (hu >= .99 ? -Math.PI / 2 : Math.PI);
+  const hw = (p > .45 && p < .53) || (p > .6 && p < .68); pose(HUM, t, hw ? .45 : 0, p > .53 && p < .58 ? 1 : 0);
+  return night;
+}
+
+/* ---------- camera keyframes along the recorder ---------- */
+const K = [
+  [0, [96, 46, 118], [0, 4, 6]], [.07, [58, 22, 80], [-14, 3, 14]], [.14, [12, 7, 54], [-14, 2, 24]],
+  [.2, [30, 26, 76], [8, 6, 20]], [.27, [16, 10, 58], [0, 3, 30]],
+  [.28, [16, 10, 58], [0, 3, 30]], [.42, [10, 6, 52], [2, 2, 38]],
+  [.44, [-26, 26, 82], [0, 2, 38]], [.56, [-8, 9, 58], [2, 2, 40]],
+  [.6, [40, 120, 110], [0, 0, 8]], [.7, [30, 70, 96], [0, 0, 10]],
+  [.73, [-96, 5, 60], [-10, 4, 20]], [.85, [-60, 3.2, 48], [4, 2.5, 22]],
+  [.88, [80, 40, 140], [0, 6, 10]], [1, [150, 70, 230], [0, 8, 0]]
+];
+const kp = new T.Vector3(), kt = new T.Vector3();
+function keyAt(p) {
+  let i = 0; while (i < K.length - 2 && p > K[i + 1][0]) i++;
+  const [p0, a0, b0] = K[i], [p1, a1, b1] = K[i + 1], u = sst(p0, p1, p);
+  kp.set(lerp(a0[0], a1[0], u), lerp(a0[1], a1[1], u), lerp(a0[2], a1[2], u)); kt.set(lerp(b0[0], b1[0], u), lerp(b0[1], b1[1], u), lerp(b0[2], b1[2], u));
+}
+
+/* ---------- time of day along the recorder ---------- */
+function skyAt(p) {
+  /* sun elevation in degrees: day, dusk into night, night, dawn, day, dusk */
+  const e = p < .14 ? 17 : p < .27 ? lerp(17, -14, sst(.14, .27, p)) : p < .55 ? -14 : p < .7 ? lerp(-14, 9, sst(.55, .63, p)) : p < .86 ? lerp(9, 24, sst(.7, .76, p)) : lerp(24, -2, sst(.86, 1, p));
+  const az = p < .57 ? 235 : p < .86 ? 105 : 245;
+  return { e, az };
+}
+function applyLight(e, az) {
+  const el = T.MathUtils.degToRad(e), azr = T.MathUtils.degToRad(az);
+  sunDir.setFromSphericalCoords(1, Math.PI / 2 - el, azr);
+  SU.sunPosition.value.copy(sunDir); envSky.material.uniforms.sunPosition.value.copy(sunDir);
+  for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) envSky.material.uniforms[k].value = SU[k].value;
+  const day = sst(-6, 8, e), night = 1 - sst(-10, -2, e);
+  sun.position.copy(sunDir).multiplyScalar(160).add(SUNF); sun.target.position.copy(SUNF);
+  sun.intensity = 4.4 * sst(-2, 10, e); sun.color.setHSL(.08, lerp(.6, .1, sst(2, 25, e)), lerp(.62, .93, sst(0, 20, e)));
+  moon.intensity = .8 * night; hemi.intensity = lerp(.2, .42, day); hemi.color.setHSL(.6, .4, lerp(.35, .85, day));
+  stars.material.opacity = night * .9;
+  renderer.toneMappingExposure = lerp(1.25, .55, day) * TMK;
+  const warm = sst(-3, 3, e) * (1 - sst(4, 16, e)); scene.fog.color.setHSL(lerp(.57, .07, warm), lerp(.25, .42, warm), lerp(.05, .72, day) * lerp(1, .85, warm)); scene.fog.density = lerp(.004, .0013, day);
+  water.material.uniforms.sunDirection.value.copy(sunDir).normalize(); water.material.uniforms.sunColor.value.setHSL(.08, .5, lerp(.25, .9, day));
+  water.material.uniforms.waterColor.value.setHSL(.55, .45, lerp(.04, .14, day));
+  const lampOn = 1 - sst(-4, 6, e); lamps.forEach(({ l, h }) => { l.intensity = 280 * lampOn; h.material.opacity = .55 * lampOn; }); lampHead.emissiveIntensity = 4 * lampOn; winM.emissiveIntensity = 1.6 * lampOn; if (MAT.supWin) MAT.supWin.emissiveIntensity = 1.3 * lampOn;
+  UGV.head.intensity = 260 * lampOn;
+  grade.uniforms.uCool.value = night * .6;
+  if (envWant && HDR[envWant]) { if (scene.environment !== HDR[envWant]) scene.environment = HDR[envWant]; scene.environmentIntensity = ENVK[envWant]; }
+  else if (Math.abs(e - envElev) > 1.5 || az !== envAz || !envRT || scene.environment !== envRT.texture) { envElev = e; envAz = az; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene); scene.environment = envRT.texture; scene.environmentIntensity = lerp(.15, .6, day); }
+  return { day, night };
+}
+
+/* ---------- overlays: perception in the robot's own view ---------- */
+const ovl = $('#ovl'), box = $('#pbox'), boxT = $('#pbox b'), think = $('#think');
+const THINK = [[.31, 'Motion at the south gate. Not in my map of normal things here.'], [.34, 'Person? 0.62. Too dark to be sure from here.'], [.37, 'No link, no GPS. Holding position by what I see and the lidar.'], [.4, 'Asking UAV-1 over peer radio to look from above.']];
+const bb = new T.Box3();
+function overlays(on, p, W, H) {
+  const pov = on ? 1 : 0;
+  if (pov > .01 && PER.g.visible) {
+    bb.setFromObject(PER.g); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < 8; i++) { tv.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).project(cam); x0 = Math.min(x0, (tv.x * .5 + .5) * W); x1 = Math.max(x1, (tv.x * .5 + .5) * W); y0 = Math.min(y0, (-tv.y * .5 + .5) * H); y1 = Math.max(y1, (-tv.y * .5 + .5) * H); }
+    box.classList.toggle('r', x0 > W - 170); Object.assign(box.style, { left: (x0 - 8) + 'px', top: (y0 - 8) + 'px', width: (x1 - x0 + 16) + 'px', height: (y1 - y0 + 16) + 'px', display: tv.z < 1 ? 'block' : 'none' });
+    boxT.textContent = p < .34 ? 'motion · 0.41' : p < .4 ? 'person? · 0.62' : 'person · checking';
+  } else box.style.display = 'none';
+  const lines = THINK.filter(l => p >= l[0]).map(l => l[1]); const s = lines.join('\n');
+  if (think.dataset.s !== s) { think.dataset.s = s; think.textContent = ''; lines.forEach((l, i) => { const d = document.createElement('p'); d.textContent = l; if (i === lines.length - 1) d.className = 'now'; think.appendChild(d); }); }
+}
+
+/* ---------- thermal view ---------- */
+const STOPS = [0x07051a, 0x2a0f5c, 0x8a1c7c, 0xd9461f, 0xf7a92a, 0xfff6d8].map(c => new T.Color(c));
+const thermU = { uStops: { value: STOPS } }, thermCache = {};
+function thermMat(t) {
+  const k = Math.round(clamp(t, 0, 1) * 40);
+  return thermCache[k] || (thermCache[k] = new T.ShaderMaterial({ uniforms: { uT: { value: k / 40 }, uStops: thermU.uStops },
+    vertexShader: 'varying vec3 vW, vN; void main(){ vec4 p = vec4(position, 1.); vec3 n = normal;\n#ifdef USE_INSTANCING\n p = instanceMatrix * p; n = mat3(instanceMatrix) * n;\n#endif\n vec4 w = modelMatrix * p; vW = w.xyz; vN = normalize(mat3(modelMatrix) * n); gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float uT; uniform vec3 uStops[6]; varying vec3 vW, vN;
+vec3 iron(float t){ t = clamp(t, 0., 1.); if (t < .22) return mix(uStops[0], uStops[1], t / .22); if (t < .45) return mix(uStops[1], uStops[2], (t - .22) / .23); if (t < .65) return mix(uStops[2], uStops[3], (t - .45) / .2); if (t < .82) return mix(uStops[3], uStops[4], (t - .65) / .17); return mix(uStops[4], uStops[5], (t - .82) / .18); }
+float hs(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+void main(){ float fr = abs(dot(normalize(vN), normalize(cameraPosition - vW))); float t = uT - .08 * (1. - fr) + (hs(floor(vW * 2.)) - .5) * .02; float d = length(cameraPosition - vW); gl_FragColor = vec4(mix(iron(t), uStops[0], 1. - exp(-d * d * .00002)), 1.); }` }));
+}
+function swapThermal(root, on) {
+  root.traverse(o => {
+    if (!o.isMesh || o.userData.keepMat) return;
+    if (on) { if (!o.userData.orig) { o.userData.orig = o.material; o.material = thermMat(o.userData.t ?? .16); } }
+    else if (o.userData.orig) { o.material = o.userData.orig; o.userData.orig = null; }
+  });
+}
+
+/* ---------- field two: a substation ---------- */
+const energy = new T.Group(); energy.visible = false; scene.add(energy);
+const gravT = canvasTex(512, (u, v, o) => { const n = Math.random(), f = fbm(u * 16, v * 16, 16, 3), k = .55 + f * .35 + n * .25; o[0] = 128 * k; o[1] = 124 * k; o[2] = 118 * k; }, true, 18);
+const gravN = normalTex(256, () => Math.random(), .9, 18);
+const grassT = canvasTex(512, (u, v, o) => { const n = fbm(u * 10, v * 10, 10), k = .7 + n * .45 + Math.random() * .12; o[0] = 74 * k; o[1] = 86 * k; o[2] = 52 * k; }, true, 60);
+const tagT = (o, t) => { o.userData.t = t; return o; };
+tagT(put(energy, new T.PlaneGeometry(1400, 1400).rotateX(-Math.PI / 2), mat('grass', { map: grassT, roughness: 1 }), 0, -.02, 0, { cast: false }), .12);
+tagT(put(energy, new T.PlaneGeometry(90, 70).rotateX(-Math.PI / 2), mat('gravel', { map: gravT, normalMap: gravN, roughness: .95 }), 0, 0, 0, { cast: false }), .14);
+const steel = mat('steel', { color: 0x9aa3a8, metalness: .8, roughness: .32 }), porc = mat('porc', { color: 0x6b3f2c, roughness: .18, metalness: .1 });
+const insGeo = (h = 2.4, r0 = .13, r1 = .3, n = 9) => { const pts = [new T.Vector2(.001, 0)]; for (let i = 0; i < n; i++) { const y = i * h / n, s = h / n; pts.push(new T.Vector2(r0, y), new T.Vector2(r1, y + s * .3), new T.Vector2(r0, y + s * .6)); } pts.push(new T.Vector2(r0, h), new T.Vector2(.001, h)); return new T.LatheGeometry(pts, 22); };
+const HOT = [];
+function transformer(x, z, hot) {
+  const tank = mat('tank', { color: 0x6f7c74, metalness: .55, roughness: .45, map: grime });
+  tagT(put(energy, rbox(10, .5, 7.5, .1), mat('plinth', { color: 0x8a8781, map: concT, roughness: .9 }), x, .25, z), .2);
+  tagT(put(energy, rbox(7, 4.6, 4.2, .25), tank, x, 2.8, z), .36);
+  const fg = new T.BoxGeometry(.12, 3.6, 1.2), fins = new T.InstancedMesh(fg, tank, 22); for (let i = 0; i < 22; i++) { tm.makeTranslation(x - 3.2 + (i % 11) * .64, 2.7, z + (i < 11 ? -2.75 : 2.75)); fins.setMatrixAt(i, tm); } fins.castShadow = true; fins.userData.t = .34; energy.add(fins);
+  tagT(put(energy, new T.CylinderGeometry(.6, .6, 5, 24).rotateZ(Math.PI / 2), tank, x, 5.9, z + 1.4), .4);
+  [-2, 0, 2].forEach((dx, i) => { const t = hot === i ? .97 : .5; const b = tagT(put(energy, insGeo(2.6), porc, x + dx, 5.1, z - .8), t); tagT(put(energy, new T.CylinderGeometry(.22, .22, .3, 16), steel, x + dx, 7.85, z - .8), t); if (hot === i) HOT.push(b); });
+}
+transformer(-16, -4, -1); transformer(16, -4, 1);
+/* gantry, busbars, disconnectors */
+for (const x of [-30, -10, 10, 30]) { tagT(put(energy, new T.BoxGeometry(.5, 14, .5), steel, x, 7, 14), .15); tagT(put(energy, new T.BoxGeometry(.5, 14, .5), steel, x, 7, 18), .15); }
+tagT(put(energy, new T.BoxGeometry(62, .6, .6), steel, 0, 13.6, 14), .15); tagT(put(energy, new T.BoxGeometry(62, .6, .6), steel, 0, 13.6, 18), .15);
+const bus = []; for (const z of [13, 16, 19]) bus.push(-34, 11.2, z, 34, 11.2, z);
+for (let x = -24; x <= 24; x += 8) for (const z of [13, 16, 19]) { tagT(put(energy, insGeo(1.8, .1, .22, 6), porc, x, 8.6, z), .5); bus.push(x, 10.4, z, x, 11.2, z); }
+{ const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(bus, 3)); energy.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: 0x8c8f8a }))); }
+/* control building and fence */
+tagT(put(energy, rbox(14, 5, 8, .1), mat('ctrl', { color: 0xc9c3b6, map: concT, roughness: .85 }), -26, 2.5, -24), .3);
+const eWin = new T.MeshStandardMaterial({ color: 0x0b0d0e, emissive: 0xffe2b0, emissiveIntensity: 0, roughness: .3 }); tagT(put(energy, new T.PlaneGeometry(9, 1.2), eWin, -26, 3.2, -19.98, { cast: false }), .3);
+for (const [a, b, c, d] of [[-45, -35, 45, -35], [-45, 35, 45, 35], [-45, -35, -45, 35], [45, -35, 45, 35]]) {
+  const L = Math.hypot(c - a, d - b), f = put(energy, new T.PlaneGeometry(L, 2.6), linkM, (a + c) / 2, 1.3, (b + d) / 2, { cast: false }); f.rotation.y = -Math.atan2(d - b, c - a); f.userData.keepMat = true;
+  for (let i = 0; i <= L / 3; i++) tagT(put(energy, new T.CylinderGeometry(.05, .06, 2.9, 6), steel, lerp(a, c, i * 3 / L), 1.45, lerp(b, d, i * 3 / L)), .12);
+}
+const eLamps = []; for (const [x, z] of [[-40, -30], [40, -30], [-40, 30], [40, 30], [0, 4]]) { tagT(put(energy, new T.CylinderGeometry(.08, .12, 9, 8), mat('post'), x, 4.5, z), .1); tagT(put(energy, rbox(1, .18, .4), lampHead, x, 9, z, { cast: false }), .8); const l = new T.PointLight(0xffc68e, 0, 34, 2); l.position.set(x, 8.6, z); energy.add(l); eLamps.push(l); }
+/* pylons and lines leaving the yard */
+for (const [x, z] of [[-80, 16], [-170, 16]]) { for (const sx of [-1.6, 1.6]) for (const sz of [-1.6, 1.6]) tagT(put(energy, new T.BoxGeometry(.3, 30, .3), steel, x + sx, 15, z + sz), .12); for (const y of [22, 27]) tagT(put(energy, new T.BoxGeometry(.4, .4, 18), steel, x, y, z), .12); }
+
+/* ---------- field three: an airfield perimeter, by day ---------- */
+const air = new T.Group(); air.visible = false; scene.add(air);
+const asphT = canvasTex(512, (u, v, o) => { const n = fbm(u * 12, v * 12, 12) * .5 + Math.random() * .25, k = .55 + n * .5; o[0] = 92 * k; o[1] = 94 * k; o[2] = 96 * k; }, true, 30);
+put(air, new T.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), mat('grassA', { map: grassT, roughness: 1 }), 0, -.03, 0, { cast: false });
+const asph = mat('asph', { map: asphT, normalMap: concN, normalScale: new T.Vector2(.4, .4), roughness: .9 });
+put(air, new T.PlaneGeometry(5.5, 300).rotateX(-Math.PI / 2), asph, 0, .01, 0, { cast: false });
+put(air, new T.PlaneGeometry(45, 900).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), asph, 0, .012, -150, { cast: false });
+{ const m = []; for (let x = -420; x < 420; x += 30) m.push(new T.PlaneGeometry(14, .8).rotateX(-Math.PI / 2).translate(x, .03, -150)); m.forEach(g => put(air, g, mark, 0, 0, 0, { cast: false })); }
+/* fence with timber posts along the road */
+const woodM = mat('wood', { color: 0x6b5a45, roughness: .95 });
+{ const f = put(air, new T.PlaneGeometry(300, 2.2), linkM, 7.5, 1.3, 0, { cast: false }); f.rotation.y = Math.PI / 2; f.customDepthMaterial = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, alphaMap: linkT, alphaTest: .5 }); f.castShadow = true;
+  for (let z = -150; z <= 150; z += 4) put(air, new T.CylinderGeometry(.09, .11, 2.6, 8), woodM, 7.5, 1.3, z); }
+put(air, new T.CylinderGeometry(1.4, 1.4, 5, 32).rotateZ(Math.PI / 2), mat('rust', { color: 0x7a4428, metalness: .6, roughness: .7, map: grime }), 15, 1.45, 8);
+/* the glass hangar */
+const glassM = new T.MeshPhysicalMaterial({ color: 0x5f8c86, metalness: .85, roughness: .08, envMapIntensity: 1.2 });
+{ const g = new T.Group(); g.position.set(-6, 0, -70); air.add(g);
+  put(g, new T.BoxGeometry(80, 26, 44), glassM, 0, 13, 0);
+  const mull = mat('mull', { color: 0x2c4a44, metalness: .6, roughness: .4 }); for (let x = -40; x <= 40; x += 8) put(g, new T.BoxGeometry(.5, 26, .5), mull, x, 13, 22.1); for (let y = 4; y < 26; y += 5.5) put(g, new T.BoxGeometry(80, .4, .5), mull, 0, y, 22.1);
+  put(g, new T.BoxGeometry(84, 1.2, 46), mat('hroof', { color: 0x3d4448, metalness: .5, roughness: .5 }), 0, 26.6, 0);
+  put(g, new T.BoxGeometry(70, 6, 12), mat('annex', { color: 0xe9e7e1, roughness: .7 }), 0, 3, 28);
+  const wm = new T.MeshStandardMaterial({ color: 0x1b2328, metalness: .6, roughness: .15 }); for (let x = -32; x <= 32; x += 4) put(g, new T.PlaneGeometry(2.6, 1.6), wm, x, 3.4, 34.02, { cast: false });
+  put(g, new T.BoxGeometry(3, 18, 3), mat('tower', { color: 0xe9e7e1, roughness: .7 }), 46, 9, 26); put(g, new T.BoxGeometry(10, 2, 3), mat('tower'), 51, 17, 26); }
+/* pines: built later with the foliage cards (see the forest field) */
+/* GPS ghost vs vision */
+const ringG = new T.RingGeometry(1.6, 1.85, 64).rotateX(-Math.PI / 2);
+const visRing = new T.Mesh(ringG, new T.MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: .9, depthWrite: false })), gpsRing = new T.Mesh(ringG, new T.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: .85, depthWrite: false }));
+visRing.userData.keepMat = gpsRing.userData.keepMat = true; air.add(visRing, gpsRing);
+/* airfield twin: amber edges and attack paths */
+const airTwin = new T.Group(); air.add(airTwin);
+{ const em = new T.LineBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0, depthWrite: false }); air.traverse(o => { if (o.isMesh && o.geometry.type === 'BoxGeometry' && o.geometry.parameters.width > 2) { const e = new T.LineSegments(new T.EdgesGeometry(o.geometry), em); o.getWorldPosition(e.position); e.position.sub(air.position); airTwin.add(e); } }); airTwin.userData.m = em; }
+const gridU = { uO: { value: 0 } };
+{ const gp = new T.Mesh(new T.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: gridU, transparent: true, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: 'uniform float uO; varying vec3 vW; float ln(float x, float w){ return smoothstep(.5 - w, .5, abs(fract(x) - .5)); } void main(){ float g = max(ln(vW.x * .1, .03), ln(vW.z * .1, .03)), g2 = max(ln(vW.x * .5, .04), ln(vW.z * .5, .04)) * .35; float f = exp(-length(vW.xz) * .006); gl_FragColor = vec4(mix(vec3(.08, .09, .1), vec3(1., .69, 0.), g + g2), uO * (.35 + .65 * (g + g2)) * f); }' }));
+  gp.position.y = .2; gp.userData.keepMat = true; air.add(gp); }
+const airRed = links(5, 0xe8432f, false); [[[60, 0, 120], [7.5, 0, 40]], [[80, 0, 20], [7.5, 0, -10]], [[70, 0, -60], [7.5, 0, -60]], [[110, 0, 60], [7.5, 0, 70]], [[50, 0, -120], [7.5, 0, -110]]].forEach(([a, b], i) => airRed.set(i, tv.set(...a), tv2.set(...b))); airRed.done(); air.add(airRed.l);
+
+[[UGV, .46], [UAV, .52], [HUM, .56]].forEach(([r, v]) => r.g.traverse(o => { if (o.isMesh) o.userData.t = v; }));
+/* ---------- field four: a forest edge at dawn (prevention and exploration) ---------- */
+const forest = new T.Group(); forest.visible = false; scene.add(forest);
+const FU = { uTime: { value: 0 }, uWind: { value: 1 } };
+/* terrain: domain-warped ridged noise, a valley along the fire track, mountains on the horizon */
+const nh = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const vn = (x, z) => { const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = zf * zf * zf * (zf * (zf * 6 - 15) + 10); return lerp(lerp(nh(xi, zi), nh(xi + 1, zi), u), lerp(nh(xi, zi + 1), nh(xi + 1, zi + 1), u), v); };
+const fbm2 = (x, z, o = 5) => { let s = 0, a = .5, f = 1; for (let i = 0; i < o; i++) { s += a * vn(x * f + i * 17.3, z * f - i * 9.1); a *= .5; f *= 2.03; } return s; };
+const ridged = (x, z, o = 5) => { let s = 0, a = .5, f = 1, w = 1; for (let i = 0; i < o; i++) { let n = 1 - Math.abs(vn(x * f + i * 31.7, z * f + i * 7.9) * 2 - 1); n *= n; n *= w; w = clamp(n * 1.6, 0, 1); s += a * n; a *= .5; f *= 2.1; } return s; };
+const FH = (x, z) => {
+  const wx = x + 46 * (fbm2(x / 230 + 3, z / 230) - .5), wz = z + 46 * (fbm2(x / 230, z / 230 + 7) - .5);
+  const val = z + 10 - x * .35, valley = 11 * Math.exp(-(val * val) / 1800);
+  const far = 85 * sst(300, 560, Math.hypot(x, z)) * (.35 + ridged(x / 520 + 5, z / 520));
+  return 30 * ridged(wx / 300, wz / 300) + 9 * (fbm2(wx / 105, wz / 105) - .5) + 1.6 * (fbm2(x / 21, z / 21) - .5) - valley + far - 14;
+};
+const TRACK = []; for (let i = 0; i <= 80; i++) { const s = i / 80, x = lerp(-150, 120, s), z = 40 * Math.sin(s * 3.1) + lerp(70, -60, s); TRACK.push([x, z]); }
+const HOTP = new T.Vector3(64, 0, -46); HOTP.y = FH(HOTP.x, HOTP.z);
+const SURV = { x0: -40, x1: 140, z0: -120, z1: 40, n: 7 };
+/* procedural ground layers (albedo detail), plus a macro noise texture to break repetition */
+const layer = (base, spread, fn) => canvasTex(512, (u, v, o) => { const k = fn(u, v); o[0] = base[0] * k; o[1] = base[1] * k; o[2] = base[2] * k; }, true, 1);
+const grassD = layer([62, 84, 40], 0, (u, v) => .52 + fbm(u * 26, v * 26, 26, 4) * .55 + (Math.random() - .5) * .3 + (fbm(u * 90, v * 7, 90, 2) > .62 ? .22 : 0));
+const dryD = layer([150, 126, 76], 0, (u, v) => .55 + fbm(u * 22, v * 22, 22, 4) * .5 + (Math.random() - .5) * .28 + (fbm(u * 120, v * 9, 120, 2) > .6 ? .18 : 0));
+const soilD = layer([98, 80, 60], 0, (u, v) => .5 + fbm(u * 18, v * 18, 18, 4) * .55 + (Math.random() < .03 ? .45 : 0) + (Math.random() - .5) * .15);
+const rockD = layer([124, 120, 112], 0, (u, v) => { const n = fbm(u * 8, v * 8, 8, 5), c = Math.abs(fbm(u * 14 + 3, v * 14, 14, 3) - .5) < .025 ? .45 : 1; return (.5 + n * .65 + (Math.random() - .5) * .12) * c; });
+const macroT = canvasTex(256, (u, v, o) => { o[0] = 255 * fbm(u * 6, v * 6, 6, 5); o[1] = 255 * fbm(u * 9 + 3, v * 9, 9, 4); o[2] = 255 * fbm(u * 4, v * 4 + 5, 4, 4); }, false, 1);
+[grassD, dryD, soilD, rockD, macroT].forEach(t => { t.repeat.set(1, 1); });
+const groundMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: .95, metalness: 0 });
+groundMat.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, { tG: { value: grassD }, tD: { value: dryD }, tS: { value: soilD }, tR: { value: rockD }, tM: { value: macroT } });
+  sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+  sh.fragmentShader = `uniform sampler2D tG, tD, tS, tR, tM; varying vec3 vWP; varying vec3 vWN;
+vec3 perturbN(vec3 p, vec3 n, vec2 dH, float fd){ vec3 sx = normalize(dFdx(p)), sy = normalize(dFdy(p)); vec3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1) * fd; vec3 g = sign(det) * (dH.x * r1 + dH.y * r2); return normalize(abs(det) * n - g); }
+` + sh.fragmentShader
+    .replace('#include <map_fragment>', `vec2 wp = vWP.xz; vec3 mac = texture2D(tM, wp / 640.).rgb, mac2 = texture2D(tM, wp / 95. + .37).rgb;
+  float slope = 1. - clamp(normalize(vWN).y, 0., 1.);
+  vec3 cG = texture2D(tG, wp / 3.6).rgb * .6 + texture2D(tG, wp / 17.).rgb * .4, cD = texture2D(tD, wp / 4.3).rgb * .6 + texture2D(tD, wp / 21.).rgb * .4, cS = texture2D(tS, wp / 2.8).rgb;
+  vec3 bw = pow(abs(normalize(vWN)), vec3(4.)); bw /= (bw.x + bw.y + bw.z);
+  vec3 cR = texture2D(tR, vWP.zy / 7.).rgb * bw.x + texture2D(tR, vWP.xz / 7.).rgb * bw.y + texture2D(tR, vWP.xy / 7.).rgb * bw.z;
+  float wDry = smoothstep(.42, .66, mac.r + vWP.y * .004 + (mac2.g - .5) * .25);
+  vec3 col = mix(cG, cD, wDry);
+  float wSoil = smoothstep(.62, .8, mac2.r) * .75; col = mix(col, cS, wSoil);
+  float wRock = smoothstep(.3, .52, slope + (mac2.b - .5) * .22); col = mix(col, cR, wRock);
+  col *= .7 + .6 * mac.b; col = mix(col, col * vec3(1.06, 1., .9), smoothstep(.45, .7, mac2.g));
+  diffuseColor.rgb *= col; float hgt = dot(col, vec3(.333));`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.97, .84, wRock);')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = perturbN(-vViewPosition, normal, vec2(dFdx(hgt), dFdy(hgt)) * (1.2 + 1.6 * wRock), faceDirection);');
+};
+{ const N = small ? 150 : 230, g = new T.PlaneGeometry(1200, 1200, N, N).rotateX(-Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, FH(p.getX(i), p.getZ(i)));
+  g.computeVertexNormals();
+  const ground = put(forest, g, groundMat, 0, 0, 0, { cast: false }); ground.userData.t = .34; ground.receiveShadow = true;
+  /* living-map overlay: contours, survey coverage, the hotspot */
+  const MU = { uO: { value: 0 }, uCov: { value: 0 }, uHot: { value: new T.Vector2(HOTP.x, HOTP.z) }, uT: { value: 0 }, uS: { value: new T.Vector4(SURV.x0, SURV.x1, SURV.z0, SURV.z1) } };
+  const ov = new T.Mesh(g, new T.ShaderMaterial({ uniforms: MU, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false,
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float uO, uCov, uT; uniform vec2 uHot; uniform vec4 uS; varying vec3 vW;
+void main(){ float h = vW.y, c = abs(fract(h / 2.) - .5), c5 = abs(fract(h / 10.) - .5);
+  float line = (1. - smoothstep(.0, .06, c)) * .45 + (1. - smoothstep(.0, .035, c5)) * .9;
+  vec3 col = mix(vec3(.05, .07, .07), vec3(.16, .2, .18), smoothstep(-15., 30., h));
+  col = mix(col, vec3(.95, .9, .8), line * .55);
+  float inS = step(uS.x, vW.x) * step(vW.x, uS.y) * step(uS.z, vW.z) * step(vW.z, uS.w);
+  float cov = uCov * 7., strip = floor((vW.z - uS.z) / (uS.w - uS.z) * 7.), full = step(strip + 1., cov), fx = (vW.x - uS.x) / (uS.y - uS.x); fx = mod(strip, 2.) > .5 ? 1. - fx : fx;
+  float done = full + step(strip, cov) * (1. - full) * step(fx, fract(cov));
+  col = mix(col, vec3(1., .69, 0.), inS * clamp(done, 0., 1.) * .16);
+  float edge = inS * (1. - smoothstep(0., 1.2, min(min(vW.x - uS.x, uS.y - vW.x), min(vW.z - uS.z, uS.w - vW.z))));
+  col = mix(col, vec3(1., .69, 0.), edge * .9);
+  float d = length(vW.xz - uHot); col = mix(col, vec3(1., .35, .25), (1. - smoothstep(4., 7., d)) * .85 + (1. - smoothstep(.0, 1., abs(d - 10. - 4. * fract(uT * .5)))) * .7);
+  gl_FragColor = vec4(col, uO * .92); }` }));
+  ov.userData.keepMat = true; ov.renderOrder = 2; forest.add(ov); forest.userData.MU = MU; }
+/* the fire track: a dirt ribbon draped on the hills, with ruts */
+{ const pos = [], uv = [], idx = []; let L = 0;
+  for (let i = 0; i < TRACK.length; i++) { const [x, z] = TRACK[i], [x2, z2] = TRACK[Math.min(i + 1, TRACK.length - 1)], [x0, z0] = TRACK[Math.max(i - 1, 0)], dx = x2 - x0, dz = z2 - z0, l = Math.hypot(dx, dz) || 1, nx = -dz / l * 2.4, nz = dx / l * 2.4;
+    if (i) L += Math.hypot(x - TRACK[i - 1][0], z - TRACK[i - 1][1]);
+    pos.push(x + nx, FH(x + nx, z + nz) + .32, z + nz, x - nx, FH(x - nx, z - nz) + .32, z - nz); uv.push(0, L / 4, 1, L / 4); if (i) { const a = i * 2; idx.push(a - 2, a - 1, a, a - 1, a + 1, a); } }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const rutT = canvasTex(256, (u, v, o) => { const r = Math.exp(-((u - .3) ** 2) / .004) + Math.exp(-((u - .7) ** 2) / .004), n = fbm(u * 8, v * 8, 8, 4), k = (.55 + n * .45 + (Math.random() - .5) * .2) * (1 - r * .22), e = sst(0, .14, u) * sst(1, .86, u); o[0] = 120 * k; o[1] = 98 * k; o[2] = 72 * k; o[3] = 255 * e; }, true, 1);
+  rutT.wrapS = T.ClampToEdgeWrapping;
+  put(forest, g, new T.MeshStandardMaterial({ map: rutT, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 0, 0, 0, { cast: false }).userData.t = .33; }
+const nearTrack = (x, z) => { let d = 1e9; for (let i = 0; i < TRACK.length; i += 2) { const [a, b] = TRACK[i]; d = Math.min(d, Math.hypot(a - x, b - z)); } return d; };
+const slopeAt = (x, z) => { const e = 1.5, hx = FH(x + e, z) - FH(x - e, z), hz = FH(x, z + e) - FH(x, z - e); return Math.hypot(hx, hz) / (2 * e); };
+/* foliage: soft spherical normals, colour per vertex, wind in the crowns */
+const windify = m => { m.onBeforeCompile = sh => { sh.uniforms.uTime = FU.uTime; sh.uniforms.uWind = FU.uWind; sh.vertexShader = 'uniform float uTime, uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  #ifdef USE_INSTANCING
+  float ph = instanceMatrix[3].x * .07 + instanceMatrix[3].z * .05;
+  #else
+  float ph = 0.;
+  #endif
+  float bend = max(0., position.y - 3.) * .018 * uWind; transformed.x += sin(uTime * 1.25 + ph) * bend; transformed.z += cos(uTime * .9 + ph * 1.3) * bend * .6;`); }; return m; };
+function blobs(list, cols) {
+  /* list: [x, y, z, rx, ry, rz]; each blob gets outward normals and a colour shading darker underneath */
+  const gs = list.map(([x, y, z, rx, ry, rz], k) => { const g = new T.IcosahedronGeometry(1, 2).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { const j = 1 + (vn(p.getX(i) * 2.3 + k * 4, p.getY(i) * 2.3 + p.getZ(i) * 1.7) - .5) * .5; p.setXYZ(i, p.getX(i) * rx * j, p.getY(i) * ry * j, p.getZ(i) * rz * j); n.setXYZ(i, p.getX(i) / rx, p.getY(i) / ry * .8 + .25, p.getZ(i) / rz); const sh = .62 + .38 * clamp(p.getY(i) / ry * .5 + .5, 0, 1); c.set([cols[0] * sh, cols[1] * sh, cols[2] * sh], i * 3); }
+    g.translate(x, y, z); g.normalizeNormals(); g.setAttribute('color', new T.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; });
+  return mergeGeometries(gs);
+}
+const barkCol = (g, col) => { const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) c.set(col, i); g.setAttribute('color', new T.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; };
+/* trees built like game foliage: bark-textured trunks, crowns of needle and leaf cards with soft outward normals, a dark core for density */
+const cardTex = (draw) => { const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d'); g.clearRect(0, 0, 512, 512); draw(g); const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
+const needleT = cardTex(g => { for (let c = 0; c < 14; c++) { const cx = 80 + Math.random() * 352, cy = 80 + Math.random() * 352; for (let k = 0; k < 210; k++) { const a = Math.random() * 6.283, l = 30 + Math.random() * 70, sh = Math.random(); g.strokeStyle = `rgb(${38 + sh * 52},${64 + sh * 62},${28 + sh * 24})`; g.lineWidth = 1.6 + Math.random() * 1.4; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l * .8); g.stroke(); } } });
+const leafT = cardTex(g => { for (let k = 0; k < 1300; k++) { const x = 30 + Math.random() * 452, y = 30 + Math.random() * 452, r = Math.hypot(x - 256, y - 256); if (r > 230 && Math.random() < .8) continue; const sh = Math.random(); g.fillStyle = `rgb(${44 + sh * 54},${66 + sh * 58},${30 + sh * 24})`; g.save(); g.translate(x, y); g.rotate(Math.random() * 6.283); g.beginPath(); g.ellipse(0, 0, 9 + Math.random() * 6, 4 + Math.random() * 3, 0, 0, 6.283); g.fill(); g.restore(); } });
+const barkT = (() => { const t = canvasTex(256, (u, v, o) => { const f = Math.abs(fbm(u * 10, v * 3, 10, 4) - .5), fiss = f < .05 ? .45 : 1, n = .6 + fbm(u * 24, v * 48, 24, 3) * .45; const k = n * fiss; o[0] = 96 * k; o[1] = 82 * k; o[2] = 70 * k; }, true, 1); t.repeat.set(2, 6); return t; })();
+function cards(n, cx, cy, cz, rx, ry, rz, size, flat) {
+  const pos = [], nor = [], uv = [], col = [], center = new T.Vector3(cx, cy, cz), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), d = new T.Vector3();
+  for (let i = 0; i < n; i++) {
+    let x, y, z; do { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; z = Math.random() * 2 - 1; } while (x * x + y * y + z * z > 1);
+    p.set(cx + x * rx, cy + y * ry, cz + z * rz); const s = size * (.75 + Math.random() * .5);
+    e.set(flat ? -Math.PI / 2 + (Math.random() - .5) * .9 : Math.random() * 6.28, Math.random() * 6.28, flat ? (Math.random() - .5) * .9 : Math.random() * 6.28); q.setFromEuler(e); m.compose(p, q, tv2.set(s, s, s));
+    const shade = .7 + .3 * clamp((p.y - (cy - ry)) / (2 * ry), 0, 1);
+    for (const [a, b] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, -.5], [.5, .5], [-.5, .5]]) { const v = tv.set(a, b, 0).applyMatrix4(m); pos.push(v.x, v.y, v.z); d.copy(v).sub(center); d.y *= 1.4; d.normalize(); nor.push(d.x, d.y + .25, d.z); uv.push(a + .5, b + .5); col.push(shade, shade, shade); }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.normalizeNormals(); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); return g;
+}
+const foliageMat = map => { const m = windify(new T.MeshStandardMaterial({ map, alphaTest: .45, side: T.DoubleSide, vertexColors: true, roughness: .88 })); return m; };
+const depthFor = map => new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map, alphaTest: .45 });
+{ /* maritime pine: straight bole, crown of needle clumps on upturned branches in the top third */
+  const pineVariant = seed => { const parts = [new T.CylinderGeometry(.2, .44, 15.5, 9, 8).translate(0, 7.75, 0)], crown = [], core = [];
+    const nC = 8; for (let k = 0; k < nC; k++) { const a = k * 2.399 + seed * 1.7 + R(-.3, .3), r = k === nC - 1 ? 0 : R(1.6, 3.4) * (1 - k / (nC * 1.6)), y = 10.8 + k * .78 + R(-.3, .3), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (r > .4) { const L = Math.hypot(r, 1.4), b = new T.CylinderGeometry(.05, .12, L, 6).translate(0, L / 2, 0); b.rotateZ(-Math.atan2(r, 1.4)); b.rotateY(-a); b.translate(0, y - 1.4, 0); parts.push(b); }
+      const cr = k === nC - 1 ? 1.5 : R(1.4, 2), cy = .75 + R(0, .3); crown.push(cards(26, x, y + .2, z, cr, cy, cr, 2.3, false), cards(8, x, y + cy * .6, z, cr * .8, .3, cr * .8, 2, true)); core.push([x, y + .1, z, cr * .62, cy * .55, cr * .62]); }
+    const tr = mergeGeometries(parts), p = tr.attributes.position; for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setX(i, p.getX(i) + yy * yy * .003); } tr.computeVertexNormals();
+    return [tr, mergeGeometries(crown), blobs(core, [.035, .055, .03])]; };
+  /* cork oak: short thick trunk, broad rounded crown of leaf clumps */
+  const oakVariant = seed => { const parts = [new T.CylinderGeometry(.36, .66, 3.2, 9).translate(0, 1.6, 0)], crown = [], core = [];
+    for (let k = 0; k < 7; k++) { const a = k * 2.399 + seed * 2.1, r = k === 6 ? 0 : R(2, 3.6), y = k === 6 ? 6.6 : R(4.6, 6.2), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (r > .4) { const L = Math.hypot(r, y - 2.6), b = new T.CylinderGeometry(.12, .26, L, 7).translate(0, L / 2, 0); b.rotateZ(-Math.atan2(r, y - 2.6)); b.rotateY(-a); b.translate(0, 2.6, 0); parts.push(b); }
+      const cr = R(2, 2.6); crown.push(cards(30, x, y, z, cr, cr * .62, cr, 2.2, false)); core.push([x, y - .1, z, cr * .7, cr * .45, cr * .7]); }
+    return [mergeGeometries(parts), mergeGeometries(crown), blobs(core, [.04, .055, .03])]; };
+  const nP = small ? 520 : 1300, nO = small ? 170 : 380, bark = windify(new T.MeshStandardMaterial({ map: barkT, roughness: .95 })), coreM = windify(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: .35 }));
+  const pineF = foliageMat(needleT), oakF = foliageMat(leafT);
+  const sets = [[nP, [pineVariant(0), pineVariant(1)], pineF, needleT, .43, .8, 1.25], [nO, [oakVariant(0), oakVariant(1)], oakF, leafT, .4, .8, 1.25]];
+  for (const [n, variants, fm, tex, dense, sMin, sMax] of sets) {
+    const ms = variants.map(([trunk, crown, core]) => { const mT = new T.InstancedMesh(trunk, bark, n), mC = new T.InstancedMesh(crown, fm, n), mK = new T.InstancedMesh(core, coreM, n); mC.customDepthMaterial = depthFor(tex); return [mT, mC, mK, 0]; });
+    let i = 0, guard = 0;
+    while (i < n && guard++ < n * 40) { const x = R(-430, 430), z = R(-430, 430), f = fbm2((x + 450) / 95, (z + 450) / 95, 3) + (vn(x / 14, z / 14) - .5) * .12, y = FH(x, z); if (f < dense || slopeAt(x, z) > .55 || nearTrack(x, z) < 7 || Math.hypot(x - HOTP.x, z - HOTP.z) < 11 || Math.hypot(x, z) > 440) continue; const s = R(sMin, sMax) * (.85 + (f - dense) * .9), v = ms[i % 2]; tm.compose(tv.set(x, y - .35, z), tq.setFromAxisAngle(tv2.set(0, 1, 0), R(0, 6.28)), tv2.set(s, s * R(.88, 1.14), s)); for (let j = 0; j < 3; j++) v[j].setMatrixAt(v[3], tm); v[1].setColorAt(v[3], tc.setRGB(R(.82, 1.08), R(.86, 1.1), R(.74, .98))); v[3]++; i++; }
+    for (const v of ms) { v.slice(0, 3).forEach(m => { m.count = v[3]; m.castShadow = !small; m.receiveShadow = true; m.userData.t = .23; forest.add(m); }); v[0].userData.t = .26; }
+  } }
+/* airfield conifers: needle cards stacked in a cone around a bark trunk */
+{ const crown = mergeGeometries(Array.from({ length: 10 }, (_, k) => { const w = 3 * (1 - k / 10.5) + .3; return mergeGeometries([cards(16, 0, 2.2 + k * 1.1, 0, w, .7, w, 1.9 - k * .1, false), cards(8, 0, 2.5 + k * 1.1, 0, w * .9, .25, w * .9, 1.8 - k * .1, true)]); }));
+  const core = blobs([[0, 4.6, 0, 1.7, 3, 1.7], [0, 8.4, 0, .9, 2.4, .9]], [.03, .045, .028]);
+  const trunk = new T.CylinderGeometry(.16, .3, 12.5, 8).translate(0, 6.2, 0);
+  const n = 140, mT = new T.InstancedMesh(trunk, windify(new T.MeshStandardMaterial({ map: barkT, roughness: .95 })), n), mC = new T.InstancedMesh(crown, foliageMat(needleT), n), mK = new T.InstancedMesh(core, windify(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: .35 })), n);
+  mC.customDepthMaterial = depthFor(needleT);
+  for (let i = 0; i < n; i++) { const left = i < 70, x = left ? R(-140, -16) : R(30, 160), z = left ? R(-40, 150) : R(30, 150), s = R(.8, 1.4); tm.compose(tv.set(x, 0, z), tq.setFromAxisAngle(tv2.set(0, 1, 0), R(0, 6.28)), tv2.set(s, s * R(.9, 1.2), s)); [mT, mC, mK].forEach(m => m.setMatrixAt(i, tm)); mC.setColorAt(i, tc.setRGB(R(.78, 1.05), R(.85, 1.12), R(.75, 1))); }
+  [mT, mC, mK].forEach(m => { m.castShadow = true; m.receiveShadow = true; air.add(m); }); }
+/* ground cover: gorse and heather as leaf cards */
+{ const shrub = mergeGeometries([cards(14, 0, .55, 0, .9, .45, .9, 1.1, false), cards(6, .6, .4, .3, .5, .3, .5, .9, false)]);
+  const nS = small ? 1400 : 3600, mS = new T.InstancedMesh(shrub, foliageMat(leafT), nS); mS.customDepthMaterial = depthFor(leafT); let i = 0, guard = 0;
+  while (i < nS && guard++ < nS * 40) { const x = R(-330, 330), z = R(-330, 330), pm = fbm2(x / 38 + 11, z / 38 - 4, 3); if (pm < .47 && Math.random() > .12) continue; if (slopeAt(x, z) > .45 || nearTrack(x, z) < 3.5 || Math.hypot(x - HOTP.x, z - HOTP.z) < 6) continue; const s = R(.6, 1.6); tm.compose(tv.set(x, FH(x, z) - .1, z), tq.setFromAxisAngle(tv2.set(0, 1, 0), R(0, 6.28)), tv2.set(s, s * R(.7, 1.2), s)); mS.setMatrixAt(i, tm); const sp = Math.random(); mS.setColorAt(i, sp < .07 ? tc.setRGB(2, 1.75, .5) : sp < .22 ? tc.setRGB(1.35, 1.02, .72) : sp < .4 ? tc.setRGB(1.05, 1.1, .95) : tc.setRGB(R(.8, 1.1), R(.85, 1.12), R(.7, .98))); i++; }
+  mS.count = i; mS.receiveShadow = true; mS.castShadow = !small; mS.userData.t = .26; forest.add(mS);
+
+  const rockG = (() => { const g = new T.DodecahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const j = .75 + vn(p.getX(k) * 2 + 9, p.getZ(k) * 2 + p.getY(k)) * .5; p.setXYZ(k, p.getX(k) * j, p.getY(k) * j * .7, p.getZ(k) * j); } g.computeVertexNormals(); g.deleteAttribute('uv'); return g; })();
+  const nR = small ? 260 : 700, mR = new T.InstancedMesh(rockG, new T.MeshStandardMaterial({ color: 0x8a857c, roughness: .9, flatShading: true }), nR); i = 0; guard = 0;
+  while (i < nR && guard++ < nR * 30) { const x = R(-380, 380), z = R(-380, 380), sl = slopeAt(x, z); if (sl < .28 && Math.random() > .08) continue; if (nearTrack(x, z) < 4) continue; const s = R(.4, 2.6); tm.compose(tv.set(x, FH(x, z) - s * .25, z), tq.setFromEuler(new T.Euler(R(-.3, .3), R(0, 6.28), R(-.3, .3))), tv2.set(s, s, s)); mR.setMatrixAt(i, tm); mR.setColorAt(i, tc.setHSL(.1, .06, R(.38, .6))); i++; }
+  mR.count = i; mR.castShadow = !small; mR.receiveShadow = true; mR.userData.t = .3; forest.add(mR);
+  const bladeT = (() => { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const g = cv.getContext('2d'); g.clearRect(0, 0, 128, 128); for (let k = 0; k < 34; k++) { const x = 8 + Math.random() * 112, h = 50 + Math.random() * 76, lean = (Math.random() - .5) * 46, w = 1.6 + Math.random() * 2.2, r = Math.random(), dry = r < .38; const gr = g.createLinearGradient(0, 128, 0, 128 - h); gr.addColorStop(0, dry ? 'rgb(70,62,40)' : 'rgb(38,52,26)'); gr.addColorStop(1, dry ? `rgb(${176 + r * 40},${156 + r * 30},${104 + r * 20})` : `rgb(${92 + r * 40},${116 + r * 30},${54 + r * 16})`); g.fillStyle = gr; g.beginPath(); g.moveTo(x - w, 128); g.quadraticCurveTo(x + lean * .35 - w * .5, 128 - h * .55, x + lean, 128 - h); g.quadraticCurveTo(x + lean * .35 + w * .5, 128 - h * .55, x + w, 128); g.closePath(); g.fill(); } const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return t; })();
+  const tuft = mergeGeometries([0, 1.05, 2.1].map(a => new T.PlaneGeometry(.85, .6).translate(0, .3, 0).rotateY(a)));
+  const nG = small ? 4000 : 15000, mG = new T.InstancedMesh(tuft, windify(new T.MeshStandardMaterial({ map: bladeT, alphaTest: .45, side: T.DoubleSide, roughness: 1 })), nG); i = 0; guard = 0;
+  while (i < nG && guard++ < nG * 10) { const k = Math.floor(R(0, TRACK.length)), [tx, tz] = TRACK[k], x = tx + R(-26, 26), z = tz + R(-26, 26); if (nearTrack(x, z) < 2.8 || slopeAt(x, z) > .5) continue; const s = R(.55, 1.15); tm.compose(tv.set(x, FH(x, z) - .05, z), tq.setFromAxisAngle(tv2.set(0, 1, 0), R(0, 6.28)), tv2.set(s, s * R(.7, 1.25), s)); mG.setMatrixAt(i, tm); const b = R(.85, 1.08); mG.setColorAt(i, tc.setRGB(b, b * R(.97, 1.03), b * R(.9, 1))); i++; }
+  mG.count = i; mG.userData.t = .28; mG.userData.foliage = true; forest.add(mG); }
+/* ---------- land around the port, the substation and the airfield: level where things are built, rising into hills beyond ---------- */
+const bladeT2 = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.clearRect(0, 0, 128, 128);
+  for (let k = 0; k < 34; k++) { const x = 8 + Math.random() * 112, h = 50 + Math.random() * 76, lean = (Math.random() - .5) * 46, w = 1.6 + Math.random() * 2.2, r = Math.random(), dry = r < .42; const gr = g.createLinearGradient(0, 128, 0, 128 - h); gr.addColorStop(0, dry ? 'rgb(66,60,40)' : 'rgb(34,48,24)'); gr.addColorStop(1, dry ? `rgb(${170 + r * 40},${150 + r * 30},${100 + r * 20})` : `rgb(${86 + r * 40},${112 + r * 30},${52 + r * 16})`); g.fillStyle = gr; g.beginPath(); g.moveTo(x - w, 128); g.quadraticCurveTo(x + lean * .35 - w * .5, 128 - h * .55, x + lean, 128 - h); g.quadraticCurveTo(x + lean * .35 + w * .5, 128 - h * .55, x + w, 128); g.closePath(); g.fill(); }
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; })();
+const tuftMat2 = windify(new T.MeshStandardMaterial({ map: bladeT2, alphaTest: .45, side: T.DoubleSide, roughness: 1 }));
+function landFor(group, flats, ext, o = {}) {
+  const dRect = (x, z) => { let d = 1e9; for (const [a, b, c, e] of flats) d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e))); return d; };
+  const H = (x, z) => { const d = dRect(x, z), far = sst(o.near ?? 12, o.far ?? 130, d), near = sst(2, 10, d);
+    const hills = (o.amp ?? 26) * ridged(x / 380 + 3, z / 380 - 5) + 8 * (fbm2(x / 140, z / 140) - .5) + 2 * (fbm2(x / 28, z / 28) - .5);
+    let h = Math.max(0, hills - 4) * far + .4 * (fbm2(x / 7, z / 7) - .5) * near - .45 * Math.exp(-((d - 6) ** 2) / 6) * near;
+    if (o.shore) h = o.shore(x, z, h); return h + (o.base ?? -.06); };
+  const [X0, X1, Z0, Z1] = ext, N = small ? 150 : 260, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2, g = new T.PlaneGeometry(X1 - X0, Z1 - Z0, N, N).rotateX(-Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, H(p.getX(i) + cx, p.getZ(i) + cz));
+  g.computeVertexNormals();
+  const m = put(group, g, groundMat, cx, 0, cz, { cast: false }); m.userData.t = o.t ?? .12;
+  /* grass tufts where the land meets what is built, thinning out into the fields */
+  const nG = small ? 2500 : 7000, gi = new T.InstancedMesh(mergeGeometries([0, 1.05, 2.1].map(a => new T.PlaneGeometry(.85, .6).translate(0, .3, 0).rotateY(a))), tuftMat2, nG); let i = 0, guard = 0;
+  const [ox, oz, RC] = o.cover || [0, 0, 160];
+  while (i < nG && guard++ < nG * 12) { const a = R0() * 6.283, r = Math.sqrt(R0()) * RC, x = ox + Math.cos(a) * r, z = oz + Math.sin(a) * r, d = dRect(x, z); if (d < 1.2 || Math.random() > .3 + .7 * Math.exp(-d / 30)) continue; const y = H(x, z); if (y < -1.4) continue; const s = R(.55, 1.15); tm.compose(tv.set(x, y - .04, z), tq.setFromAxisAngle(tv2.set(0, 1, 0), R(0, 6.28)), tv2.set(s, s * R(.7, 1.25), s)); gi.setMatrixAt(i, tm); const k = R(.82, 1.08); gi.setColorAt(i, tc.setRGB(k, k * R(.96, 1.03), k * R(.88, 1))); i++; }
+  gi.count = i; gi.receiveShadow = true; gi.userData.t = o.t ?? .12; gi.userData.foliage = true; group.add(gi);
+  return { H, dRect, mesh: m };
+}
+const R0 = Math.random;
+/* the port: hills inland, a beach where the land meets the sea beside the quay */
+const PORTLAND = landFor(site, [[-130, -40, 130, 80]], [-900, 900, -48, 1000], { shore: (x, z, h) => lerp(-2.6, h, sst(-44, -16, z)), cover: [0, 60, 200], t: .14 });
+/* the substation: its pad and the two pylons stay level */
+const ENLAND = landFor(energy, [[-47, -37, 47, 37], [-84, 12, -76, 20], [-174, 12, -166, 20]], [-700, 700, -700, 700], { cover: [0, 0, 170], t: .12 });
+energy.children.filter(o => o.isMesh && o.material === MAT.grass && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width >= 1400).forEach(o => energy.remove(o));
+/* the airfield: runway, road, fence, hangar and tank stay level; the conifers stand on the land */
+const AIRLAND = landFor(air, [[-452, -174, 452, -126], [-4, -152, 9.5, 152], [-50, -94, 58, -34], [11, 4, 19, 12]], [-1100, 1100, -1100, 1100], { amp: 22, near: 16, far: 170, cover: [0, -20, 190], t: .12 });
+air.children.filter(o => o.isMesh && o.material === MAT.grassA).forEach(o => air.remove(o));
+air.children.forEach(o => { if (!o.isInstancedMesh || o.userData.foliage) return; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, tm); tm.decompose(tv, tq, tv2); tv.y += AIRLAND.H(tv.x, tv.z) + .06; tm.compose(tv, tq, tv2); o.setMatrixAt(i, tm); } o.instanceMatrix.needsUpdate = true; o.boundingSphere = null; });
+/* valley mist: soft layers that the hills cut through */
+const mistU = { uTime: FU.uTime, uCol: { value: new T.Color(0xcfc6b8) }, uO: { value: .3 } };
+const MIST = [-9, -6, -3].map((y, k) => { const m = new T.Mesh(new T.PlaneGeometry(1100, 1100).rotateX(-Math.PI / 2), new T.ShaderMaterial({ uniforms: mistU, transparent: true, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: `uniform float uTime, uO; uniform vec3 uCol; varying vec3 vW; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main(){ vec2 p = vW.xz / 70. + vec2(uTime * .012, uTime * .004) + ${k}.7; float v = n(p) * .55 + n(p * 2.1) * .3 + n(p * 4.3) * .15; float d = length(vW.xz - cameraPosition.xz); float a = smoothstep(.35, .8, v) * uO * ${(.32 - k * .06).toFixed(2)} * (1. - smoothstep(380., 560., d)) * smoothstep(70., 190., d); gl_FragColor = vec4(uCol, a); }` }));
+  m.position.y = y; m.renderOrder = 1; m.userData.keepMat = true; forest.add(m); return m; });
+/* the smouldering patch: charred ground, embers, glow, smoke */
+const ember = new T.MeshStandardMaterial({ color: 0x1a1210, emissive: 0xff5a1a, emissiveIntensity: 0, roughness: 1 }), EMB = [];
+const fireGlow = new T.PointLight(0xff6a2a, 0, 26, 2); fireGlow.position.copy(HOTP).add(tv.set(0, 1.2, 0)); forest.add(fireGlow);
+{ const c = put(forest, new T.CircleGeometry(4.6, 32).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x15110e, roughness: 1, transparent: true, opacity: .92, polygonOffset: true, polygonOffsetFactor: -3 }), HOTP.x, HOTP.y + .15, HOTP.z, { cast: false }); c.userData.t = .7;
+  for (let i = 0; i < 22; i++) { const a = R(0, 6.28), r = R(0, 3.4), x = HOTP.x + Math.cos(a) * r, z = HOTP.z + Math.sin(a) * r, e = put(forest, new T.SphereGeometry(R(.12, .3), 6, 4), ember, x, FH(x, z) + .12, z, { cast: false }); e.userData.keepMat = true; EMB.push(e); } }
+const hotDisc = new T.Mesh(new T.CircleGeometry(11, 48).rotateX(-Math.PI / 2), new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { uT: FU.uTime, uStops: thermU.uStops },
+  vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform float uT; uniform vec3 uStops[6]; varying vec2 vP;
+vec3 iron(float t){ t = clamp(t, 0., 1.); if (t < .22) return mix(uStops[0], uStops[1], t / .22); if (t < .45) return mix(uStops[1], uStops[2], (t - .22) / .23); if (t < .65) return mix(uStops[2], uStops[3], (t - .45) / .2); if (t < .82) return mix(uStops[3], uStops[4], (t - .65) / .17); return mix(uStops[4], uStops[5], (t - .82) / .18); }
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){ float r = length(vP) / 11.; float n = h(floor(vP * 3.) + floor(uT * 6.)) * .06; float core = exp(-r * r * 9.) + .35 * exp(-pow((r - .18) * 6., 2.)) * (.8 + .2 * sin(atan(vP.y, vP.x) * 5. + uT)); float tt = .3 + .72 * core + n; gl_FragColor = vec4(iron(tt), smoothstep(1., .55, r)); }` }));
+hotDisc.position.copy(HOTP).add(tv.set(0, .25, 0)); hotDisc.userData.keepMat = true; hotDisc.visible = false; forest.add(hotDisc);
+const smokeT = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(.5, 'rgba(255,255,255,.2)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return t; })();
+const SMOKE = []; for (let i = 0; i < 56; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: smokeT, color: 0xb9b2a8, transparent: true, depthWrite: false, opacity: 0, rotation: R(0, 6.28) })); s.userData = { ph: i / 56, keepMat: true }; forest.add(s); SMOKE.push(s); }
+function smoke(t, on) { for (const s of SMOKE) { const k = (s.userData.ph + t * .045) % 1, wind = k * k * 60; s.position.set(HOTP.x + wind * .8 + Math.sin(k * 9 + s.userData.ph * 20) * 2 * k, HOTP.y + 1 + k * 46, HOTP.z - wind * .35); s.scale.setScalar(3 + k * 26); s.material.opacity = on * .5 * Math.sin(Math.PI * Math.min(1, k * 1.4)) * (1 - k * .5); s.material.color.setHSL(.08, .05, lerp(.42, .78, k)); s.visible = on > .01; } }
+/* the survey line flown by UAV-1 (lawnmower) */
+function surveyAt(k) { const n = SURV.n, f = clamp(k, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), s = f - i, z = lerp(SURV.z0, SURV.z1, (i + .5) / n), x = i % 2 ? lerp(SURV.x1, SURV.x0, s) : lerp(SURV.x0, SURV.x1, s); return [x, z, i % 2 ? Math.PI : 0]; }
+/* physics: a rover that sits on the terrain on four wheels, with suspension, pitch and roll */
+const wheelOff = [[-.26, -.29], [-.26, .29], [.26, -.29], [.26, .29]].map(([x, z]) => [x * 1.6, z * 1.6]);
+function placeRover(r, x, z, yaw, ground) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), hs = wheelOff.map(([lx, lz]) => ground(x + lx * c + lz * s, z - lx * s + lz * c));
+  const front = (hs[2] + hs[3]) / 2, rear = (hs[0] + hs[1]) / 2, left = (hs[0] + hs[2]) / 2, right = (hs[1] + hs[3]) / 2;
+  const pitch = Math.atan2(front - rear, .52 * 1.6), roll = Math.atan2(right - left, .58 * 1.6), y = (hs[0] + hs[1] + hs[2] + hs[3]) / 4;
+  r.g.position.set(x, y, z); r.g.rotation.set(-roll, yaw, pitch, 'YXZ');
+  const plane = i => y + (wheelOff[i][0] / (.52 * 1.6)) * (front - rear) + (wheelOff[i][1] / (.58 * 1.6)) * (right - left);
+  r.wheels.forEach((w, i) => { w.position.y = .145 + clamp((hs[i] - plane(i)) / 1.6, -.05, .05); });
+}
+
+/* ---------- tags ---------- */
+const TAGS = [];
+function tag(text, src, dy, cls, ch) { const el = document.createElement('div'); el.className = 'tag ' + (cls || ''); el.textContent = text; $('#tags').appendChild(el); const o = { el, src, dy, ch, on: false }; TAGS.push(o); return o; }
+const tHot = tag('Phase B · 78 °C · ticket raised', HOT[0], 3.2, 'bad', 'energy'), tCold = tag('Phases A, C · 41–43 °C', new T.Vector3(19, 6, -4.8), 0, '', 'energy');
+const tVis = tag('Vision · here', visRing, 3.4, 'ok', 'air'), tGps = tag('GPS · 3.5 m off · ignored', gpsRing, 2.2, 'bad', 'air');
+const tFire = tag('Hotspot · 61 °C under the smoke', HOTP, 3, 'bad', 'forest'), tCov = tag('UAV-1 · survey 0%', UAV.g, 3, '', 'forest'), tTrk = tag('Track passable · UGV-1 on its way', UGV.g, 2.4, 'ok', 'forest');
+
+/* ---------- chapters ---------- */
+const FIELDS = { port: site, energy, air, forest };
+const CHS = $$('.sim').map(el => ({ el, id: el.dataset.ch, caps: [...el.querySelectorAll('.cap')], ctl: {}, u: 0 }));
+const byId = Object.fromEntries(CHS.map(c => [c.id, c]));
+CHS.forEach(c => c.el.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { c.ctl[seg.dataset.ctl] = b.dataset.v; }))));
+const AUTO = {
+  hero: u => ({ signal: 'on' }),
+  port: u => ({ view: u < .24 ? 'overview' : u < .56 ? 'robot' : u < .8 ? 'drone' : 'overview', signal: u < .06 ? 'on' : 'cut' }),
+  energy: u => ({ sensor: u < .45 ? 'camera' : 'thermal', tod: 'night' }),
+  air: u => ({ link: u < .1 ? 'on' : 'cut', twin: u < .5 ? 'off' : 'on' }),
+  forest: u => ({ sensor: u >= .38 && u < .68 ? 'thermal' : 'camera', layer: u >= .68 ? 'map' : 'terrain' })
+};
+const val = (c, k) => c.ctl[k] ?? AUTO[c.id](c.u)[k];
+const CAM = {
+  hero: [[0, [118, 30, 150], [-6, 4, 10]], [1, [58, 13, 96], [-18, 3, 20]]],
+  energy: [[0, [70, 34, 84], [0, 3, 0]], [.45, [34, 12, 26], [10, 4, -4]], [1, [30, 8.5, 6], [15, 6.4, -5]]],
+  forest: [[0, [-158, FH(-158, 96) + 5, 96], [-70, FH(-70, 40) + 6, 40]], [.2, [-112, FH(-112, 66) + 7, 66], [-20, FH(-20, 8) + 8, 8]], [.38, [18, FH(18, -8) + 16, -8], [64, HOTP.y + 6, -46]], [.66, [46, FH(46, -26) + 9, -26], [64, HOTP.y + 2, -46]], [.76, [36, 230, 110], [34, 0, -36]], [1, [40, 300, 70], [36, 0, -40]]],
+  air: [[0, [2.5, 1.9, 72], [-2, 6, -40]], [.45, [36, 22, 70], [0, 2, 0]], [.55, [40, 120, 90], [0, 0, -20]], [1, [30, 150, 70], [0, 0, -20]]]
+};
+function keysAt(K, u) { let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; const [p0, a0, b0] = K[i], [p1, a1, b1] = K[i + 1], k = sst(p0, p1, u); kp.set(lerp(a0[0], a1[0], k), lerp(a0[1], a1[1], k), lerp(a0[2], a1[2], k)); kt.set(lerp(b0[0], b1[0], k), lerp(b0[1], b1[1], k), lerp(b0[2], b1[2], k)); }
+function activeChapter() {
+  let best = null, area = 0; const H = innerHeight;
+  for (const c of CHS) { const r = c.el.getBoundingClientRect(), vis = Math.max(0, Math.min(H, r.bottom) - Math.max(0, r.top)); c.u = clamp(-r.top / Math.max(1, r.height - H), 0, 1); c.rect = r; if (vis > area) { area = vis; best = c; } }
+  return area > 2 ? best : null;
+}
+/* ---------- loop ---------- */
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); cam.aspect = w / h; cam.fov = w / h < 1 ? 52 : 34; if (w > 980) cam.setViewOffset(w, h, -Math.min(w * .15, 260), 0, w, h); else cam.setViewOffset(w, h, 0, h * .14, w, h); cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+/* physics: the drone leans into its motion and trims against gusts */
+const DD = { p: new T.Vector3(), v: new T.Vector3(), a: new T.Vector3(), init: false, qt: new T.Quaternion(), qy: new T.Quaternion(), ax: new T.Vector3(), up: new T.Vector3(0, 1, 0) };
+function droneDyn(dt) {
+  const g = UAV.g, p = g.position; if (!DD.init || dt <= 0) { DD.p.copy(p); DD.init = true; return; }
+  const v = tv.copy(p).sub(DD.p).divideScalar(Math.max(dt, 1e-3)); if (v.length() > 60) v.set(0, 0, 0); DD.p.copy(p);
+  DD.a.lerp(tv2.copy(v).sub(DD.v).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 20), .1); DD.v.lerp(v, .15);
+  const lean = tv2.copy(DD.v).multiplyScalar(.022).add(DD.a.clone().multiplyScalar(.012)); lean.y = 0;
+  const ang = Math.min(.32, lean.length()), yaw = g.rotation.y;
+  DD.qy.setFromAxisAngle(DD.up, yaw);
+  if (ang > 1e-4) { DD.ax.crossVectors(DD.up, lean).normalize(); DD.qt.setFromAxisAngle(DD.ax, ang); } else DD.qt.identity();
+  const wob = Math.sin(t * 2.3) * .012 + Math.sin(t * 5.1) * .006;
+  g.quaternion.copy(DD.qt).multiply(DD.qy).multiply(tq.setFromAxisAngle(tv.set(1, 0, 0), wob));
+}
+const FUSE = (() => { const el = document.querySelector('.fuse'); if (!el) return null; return { el, rows: [...el.querySelectorAll('.s')].map(r => ({ el: r, b: r.querySelector('b'), at: +r.dataset.at, v: +r.dataset.v })), out: el.querySelector('.out b'), lab: el.querySelector('.out span'), marks: [...el.querySelectorAll('.sig b')], lk: null }; })();
+const clock = new T.Clock(); let t = 0, last = null, thermalOn = false, linkAlive = 1, booted = false;
+const camP = new T.Vector3(), camT = new T.Vector3();
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), .05); t += dt; FU.uTime.value = t;
+  const c = activeChapter();
+  $('#film').style.visibility = c ? 'visible' : 'hidden';
+  const setOvl = on => { if (ovl.dataset.on !== String(on)) { ovl.dataset.on = String(on); ovl.style.opacity = on ? 1 : 0; } };
+  if (!c) setOvl(false);
+  if (!c) { TAGS.forEach(g => { g.el.style.display = 'none'; }); return; }
+  const u = c.u, id = c.id, field = id === 'hero' || id === 'port' ? 'port' : id;
+  for (const [k, g] of Object.entries(FIELDS)) g.visible = k === field;
+  water.visible = field === 'port'; stars.visible = field !== 'air';
+  /* per-chapter state */
+  const sens = id === 'energy' || id === 'forest' ? val(c, 'sensor') : 'camera', tod = id === 'energy' ? val(c, 'tod') : null;
+  if ((sens === 'thermal') !== thermalOn) { thermalOn = sens === 'thermal'; [energy, forest, UGV.g, UAV.g, HUM.g].forEach(r => swapThermal(r, thermalOn)); }
+  let e = 4, az = 250;
+  if (id === 'port') e = lerp(1, -14, sst(0, .22, u)); else if (id === 'energy') { e = tod === 'day' ? 32 : -16; az = 120; } else if (id === 'air') { e = 34; az = 40; } else if (id === 'forest') { e = lerp(9, 17, u); az = 12; }
+  envWant = id === 'hero' ? 'sunset' : id === 'port' ? (e > -4 ? 'sunset' : 'night') : id === 'energy' ? (tod === 'day' ? 'park' : 'night') : id === 'air' ? 'city' : null;
+  /* grade per field, like a film: ACES for the sea at sunset and night, AgX (no hue skew) for daylight fields */
+  const sea = id === 'hero' || id === 'port'; renderer.toneMapping = sea ? T.ACESFilmicToneMapping : T.AgXToneMapping; TMK = sea ? 1 : 1.6; grade.uniforms.uSat.value = sea ? 1.04 : 1.2; grade.uniforms.uCon.value = sea ? .08 : .42;
+  if (id === 'forest') SUNF.copy(camT).setY(FH(camT.x, camT.z)); else SUNF.set(-6, 0, 18);
+  const { day, night } = applyLight(e, az);
+  if (id === 'forest') { scene.fog.density = thermalOn ? .0012 : .0012; scene.fog.color.setHSL(.075, .3, .72); }
+  if (thermalOn) { scene.background = STOPS[0]; sky.visible = false; scene.fog.color.copy(STOPS[0]); } else { scene.background = null; sky.visible = true; }
+  eLamps.forEach(l => { l.intensity = 260 * (1 - sst(-4, 6, e)); }); eWin.emissiveIntensity = 1.4 * (1 - sst(-4, 6, e));
+  /* stories */
+  const p = id === 'hero' ? .02 + u * .1 : id === 'port' ? lerp(.2, .58, u) : .1;
+  if (field === 'port') stage(p, t); else PER.g.visible = false;
+  if (id === 'energy') {
+    const k = sst(0, .4, u), x = lerp(-34, 8, k), z = lerp(8, 4.5, k); UGV.g.position.set(x, 0, z); UGV.g.rotation.y = k < 1 ? 0 : lerp(0, -1.2, sst(.4, .5, u));
+    UGV.off += Math.abs(x - UGV.last.x); UGV.set(UGV.off); UGV.last.set(x, 0, z); UGV.lid.rotation.y = t * 9;
+    UAV.g.position.set(Math.cos(t * .15) * 24, 18, Math.sin(t * .15) * 24); UAV.g.rotation.y = -t * .15 - 1.57; UAV.blades.forEach((b, i) => { b.rotation.y += (i % 2 ? 1 : -1) * 1.1; }); UAV.spot.intensity = 0;
+    HUM.g.position.set(-26, 0, -18); HUM.g.rotation.y = -Math.PI / 2; pose(HUM, t, 0);
+  }
+  if (id === 'air') {
+    const ph = t * .14, z = 42 + 14 * Math.cos(ph), sp = Math.abs(14 * Math.sin(ph) * .14), x = 3; UGV.g.position.set(x, 0, z); UGV.g.rotation.y = Math.sin(ph) > 0 ? Math.PI / 2 : -Math.PI / 2; UGV.off += sp * dt / 1.5; UGV.set(UGV.off); UGV.wheels.forEach(w => { w.rotation.z -= sp * dt / .3; }); UGV.lid.rotation.y = t * 9; UGV.last.set(x, 0, z);
+    UAV.g.position.set(-10 + Math.cos(t * .2) * 18, 22, z - 30 + Math.sin(t * .2) * 18); UAV.g.rotation.y = -t * .2 - 1.57; UAV.blades.forEach((b, i) => { b.rotation.y += (i % 2 ? 1 : -1) * 1.1; }); UAV.spot.intensity = 0;
+    HUM.g.position.set(-14, 0, -40); HUM.g.rotation.y = -Math.PI / 2; pose(HUM, t, 0, (t % 6) < 2 ? 1 : 0);
+    const jam = val(c, 'link') === 'cut'; linkAlive = lerp(linkAlive, jam ? 0 : 1, .08);
+    visRing.position.set(x, .05, z); gpsRing.position.set(x + (1 - linkAlive) * 3.5 + Math.sin(t * 1.7) * .3 * (1 - linkAlive), .06, z - (1 - linkAlive) * 1.2); gpsRing.visible = tGps.on = linkAlive < .9; tVis.on = true;
+    const tw = val(c, 'twin') === 'on' ? 1 : 0; gridU.uO.value = lerp(gridU.uO.value, .75 * tw, .08); airTwin.userData.m.opacity = lerp(airTwin.userData.m.opacity, .9 * tw, .08); airRed.l.material.uniforms.uO.value = lerp(airRed.l.material.uniforms.uO.value, .95 * tw, .08); airRed.l.material.uniforms.uT.value = t;
+  } else { tVis.on = tGps.on = false; }
+  if (id === 'forest') {
+    const MU = forest.userData.MU, map = val(c, 'layer') === 'map' ? 1 : 0, cov = sst(.04, .62, u);
+    MU.uO.value = lerp(MU.uO.value, map, .07); MU.uCov.value = cov; MU.uT.value = t;
+    forest.children.forEach(o => { if (o.isInstancedMesh) o.visible = MU.uO.value < .6; });
+    smoke(t, thermalOn || MU.uO.value > .6 ? 0 : 1); ember.emissiveIntensity = 2.2 + Math.sin(t * 7) * .6 + Math.sin(t * 13) * .4;
+    let ux, uz, uy; if (u < .62) { const [x, z, yw] = surveyAt(cov); ux = x; uz = z; UAV.g.rotation.y = yw; } else { const k = sst(.62, .72, u), [x, z] = surveyAt(1); ux = lerp(x, HOTP.x - 6, k); uz = lerp(z, HOTP.z + 10, k); UAV.g.rotation.y = lerp(0, -1.2, k); }
+    uy = Math.max(FH(ux, uz) + 38, 46) - sst(.62, .72, u) * 14; UAV.g.position.set(ux, uy, uz); UAV.g.rotation.z = 0; UAV.blades.forEach((b, i) => { b.rotation.y += (i % 2 ? 1 : -1) * 1.1; }); UAV.spot.intensity = 0;
+    const [gx, gz, gy] = along(TRACK, lerp(.08, .66, sst(.05, .95, u))); placeRover(UGV, gx, gz, gy, FH); const dd = Math.hypot(gx - UGV.last.x, gz - UGV.last.z); if (dd < 3) UGV.wheels.forEach(w => { w.rotation.z -= dd / .21; }); UGV.last.set(gx, 0, gz); UGV.lid.rotation.y = t * 9;
+    FU.uTime.value = t; mistU.uO.value = thermalOn || map ? 0 : .34 * (1 - sst(6, 16, e)) + .1; MIST.forEach(m => { m.visible = !thermalOn && MU.uO.value < .6; }); mistU.uCol.value.copy(scene.fog.color).lerp(tc.set(0xffffff), .25);
+    fireGlow.intensity = thermalOn || map ? 0 : 140 + Math.sin(t * 9) * 25 + Math.sin(t * 23) * 15;
+    hotDisc.visible = thermalOn && !map; EMB.forEach(e => { e.visible = !thermalOn; });
+    HUM.g.position.set(0, -50, 0);
+    tCov.on = !thermalOn && map < .5; if (tCov.on) { const s = 'UAV-1 · survey ' + Math.round(cov * 100) + '%'; if (tCov.el.textContent !== s) tCov.el.textContent = s; }
+    tFire.on = thermalOn || map > .5; tTrk.on = map > .5;
+  } else { tFire.on = tCov.on = tTrk.on = false; UGV.g.rotation.x = UGV.g.rotation.z = 0; UGV.wheels.forEach(w => { w.position.y = .145; }); }
+  droneDyn(dt);
+  tHot.on = id === 'energy' && sens === 'thermal'; tCold.on = tHot.on;
+  /* links (port and hero) */
+  const sig = (id === 'port' || id === 'hero') ? val(c, 'signal') : 'off';
+  const alive = sig === 'on' ? 1 : 0; linkAlive = id === 'air' ? linkAlive : lerp(linkAlive, alive, sig === 'on' ? .06 : .12);
+  const flick = id === 'air' ? 0 : (alive ? linkAlive : (linkAlive > .05 ? (Math.random() < .5 ? linkAlive : 0) : 0));
+  const N = [UGV.g.position, UAV.g.position, HUM.g.position]; let j = 0;
+  for (const s of SATS) for (const n of N) gps.set(j++, s, tv.copy(n).setY(n.y + 1.4)); gps.done();
+  N.forEach((n, i) => cloud.set(i, tv2.set(MAST.x, 30, MAST.z), tv.copy(n).setY(n.y + 1.2))); cloud.done();
+  peer.set(0, tv.copy(N[0]).setY(2), N[1]); peer.set(1, N[1], tv2.copy(N[2]).setY(1.6)); peer.set(2, tv.copy(N[0]).setY(2), tv2.copy(N[2]).setY(1.6)); peer.done();
+  for (const L of [gps, cloud, peer]) L.l.material.uniforms.uT.value = t;
+  gps.l.material.uniforms.uO.value = .32 * flick * (1 - night * .5); cloud.l.material.uniforms.uO.value = .38 * flick;
+  peer.l.material.uniforms.uO.value = field === 'port' && sig === 'cut' ? .9 * clamp(1 - linkAlive, 0, 1) * (id === 'port' ? 1 : .7) : 0;
+  red.l.material.uniforms.uO.value = 0; twin.userData.m.opacity = 0;
+  mastLamp.visible = Math.sin(t * 3) > 0;
+  /* camera */
+  const view = id === 'port' ? val(c, 'view') : 'overview';
+  if (id === 'port') keyAt(p); else keysAt(CAM[id], u);
+  if (id === 'forest') kp.y = Math.max(kp.y, FH(kp.x, kp.z) + 8);
+  if (view === 'robot') { const g = UGV.g, y = g.rotation.y; kp.set(g.position.x + Math.cos(y) * .8, .78, g.position.z - Math.sin(y) * .8); kt.set(g.position.x + Math.cos(y) * 30, 1.25, g.position.z - Math.sin(y) * 30); }
+  else if (view === 'drone') { const q = UAV.g.position, tg = PER.g.visible ? PER.g.position : UGV.g.position; kp.set(q.x - 2, q.y - .6, q.z - 4); kt.set(tg.x, tg.y + .8, tg.z); }
+  const jump = last !== c.id + view; last = c.id + view;
+  const k = !booted || (jump && (view !== 'overview' || still)) ? 1 : 1 - Math.exp(-dt * (view === 'overview' ? 3 : 8)); booted = true;
+  camP.lerp(kp, k); camT.lerp(kt, k);
+  const br = still || view !== 'overview' ? 0 : 1; cam.position.copy(camP).add(tv.set(Math.sin(t * .23) * .4 * br, Math.sin(t * .31) * .25 * br, 0)); cam.lookAt(camT);
+  water.material.uniforms.time.value += dt * .45;
+  bloom.strength = thermalOn ? .5 : lerp(.55, .18, day);
+  grade.uniforms.uT.value = t % 100; grade.uniforms.uGrain.value = lerp(.035, .016, day) + (view === 'robot' ? .03 : 0);
+  composer.render();
+  /* ui */
+  const W = innerWidth, H = innerHeight;
+  const ovOn = id === 'port' && view === 'robot'; setOvl(ovOn); overlays(ovOn, p, W, H);
+  if (FUSE) { const on = id === 'port' && u >= .56; FUSE.el.classList.toggle('on', on);
+    if (on) { let q = 1; FUSE.rows.forEach(r => { const inn = u >= r.at; r.el.classList.toggle('in', inn); r.b.style.setProperty('--v', inn ? r.v * 100 + '%' : '0%'); if (inn) q *= 1 - r.v; });
+      const f = 1 - q, s = f.toFixed(2); if (FUSE.out.textContent !== s) FUSE.out.textContent = s;
+      const lk = sig === 'on'; if (FUSE.lk !== lk) { FUSE.lk = lk; FUSE.marks.forEach((m, i) => { const ok = i === 2 || lk; m.textContent = ok ? '✓' : '✕'; m.className = ok ? 'y' : 'x'; }); }
+      const lab = u >= .8 ? 'Confirmed · told the fleet' : u >= .69 ? 'Person at the south gate' : 'Person? still checking'; if (FUSE.lab.textContent !== lab) FUSE.lab.textContent = lab; } }
+  c.caps.forEach(el => { const a = +el.dataset.a, b = +el.dataset.b, on = u >= a && u < b && c.rect.top < H * .5; el.classList.toggle('on', on); });
+  c.el.querySelectorAll('.seg').forEach(seg => { const v = val(c, seg.dataset.ctl); seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); });
+  const capOn = c.el.querySelector('.cap.on'), cr = capOn ? capOn.getBoundingClientRect() : null, loopEl = $('.loop'), lr = loopEl ? loopEl.getBoundingClientRect() : null;
+  for (const g of TAGS) {
+    let vis = g.on && g.ch === id;
+    if (vis) { if (g.src.isObject3D) g.src.getWorldPosition(tv); else tv.copy(g.src); tv.y += g.dy; tv.project(cam); vis = tv.z < 1 && Math.abs(tv.x) < 1 && Math.abs(tv.y) < 1 && (-tv.y * .5 + .5) * H < (W > 760 ? H - 140 : H * .5) && (-tv.y * .5 + .5) * H > 70; }
+    if (vis && cr) { const tx = (tv.x * .5 + .5) * W, ty = (-tv.y * .5 + .5) * H; if (tx < cr.right + 12 && ty > cr.top - 28 && ty < cr.bottom + 8) vis = false; }
+    g.el.style.display = vis ? 'block' : 'none';
+    if (vis) { const gw = g.w || (g.w = g.el.offsetWidth), ty = (-tv.y * .5 + .5) * H; let x = Math.min((tv.x * .5 + .5) * W, W - (W > 760 ? 330 : gw + 12));
+      if (lr && lr.width > 0 && ty > lr.top - 26 && ty < lr.bottom + 6 && x + gw > lr.left - 10 && x < lr.right) x = lr.left - 10 - gw; /* keep clear of the loop ring */
+      g.el.style.transform = `translate(${x.toFixed(1)}px,${ty.toFixed(1)}px)`; }
+  }
+  const bt = $('#boot'); if (bt && !bt.classList.contains('done')) { bt.classList.add('done'); setTimeout(() => bt.remove(), 700); }
+}
+window.__site = 1;
+frame();
+</script>
+<script>setTimeout(() => { const b = document.getElementById('boot'); if (b && !window.__site) b.remove(); }, 12000);</script>
+</body>
+</html>

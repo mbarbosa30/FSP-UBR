@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers static assets: `npx wrangler deploy` from this folder
+  "name": "fsp-3d",
+  "compatibility_date": "2026-12-03",
+  "assets": { "directory": "./dist" }
+}

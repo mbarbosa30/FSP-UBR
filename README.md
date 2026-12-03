@@ -1,1 +1,64 @@
-# FSP-UBR
+# FSP × UBR
+
+FSP (full-self patrolling) is a patrol-intelligence layer and browser-based 3D digital twin designed to work alongside the UB Robotics (UBR) stack. It adds scenarios, data contracts, training data and closed-loop gates, and replaces nothing UBR already runs.
+
+This is an independent project. It is not affiliated with or endorsed by UB Robotics.
+
+## What's here
+
+| Folder | Contents |
+| --- | --- |
+| `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
+| `site/` | The UBR concept website ("design concept · not the official site"). `src/` holds the sources, `dist/` the built page. |
+| `docs/` | The research report (`research-report.md`) and the notes behind it (`research-notes/`). |
+
+Live versions:
+- Simulator: https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT
+- Integration spec: https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s
+
+## Simulator
+
+Five site twins (port, substation, forest edge, airbase, training lab) with UGV, UAV and humanoid patrols, plus:
+
+- seeded domain randomisation (time of day, weather, clutter, wildlife, planted changes, sensor faults)
+- a ground-truth export: RGB, depth, semantic and instance masks, 2D/amodal/3D boxes, before/after change masks, KITTI-style LiDAR with labels, and a `load_fsp.py` loader
+- sensor models: LiDAR material physics, IMU, wheel odometry, GNSS with multipath, jamming and spoofing
+- a 2.45 GHz radio link budget with SINR tiers, relay and an on-board queue
+- ROS 2 over rosbridge: poses, LaserScan, IMU, odometry, NavSatFix, `/tf`, `/diagnostics`, events and `cmd_vel` (sim-in-the-loop)
+- versioned data contracts (`fsp.event/0.1`, `fsp.scenario/0.2`, `fsp.episode/0.1` and the sensor records)
+
+### Build and run
+
+```sh
+cd simulator
+npm install          # only needed for the tests (three, three-mesh-bvh)
+sh build.sh          # concatenates src/ into dist/main.js
+python3 -m http.server -d dist 8766
+```
+
+Open http://localhost:8766. three.js loads from jsDelivr.
+
+### Deploy to Cloudflare
+
+```sh
+cd simulator
+npx wrangler deploy  # uses wrangler.jsonc, serves dist/ as static assets
+```
+
+Or upload the contents of `simulator/dist/` at https://cloudflare.com/drop.
+
+### Connect a ROS 2 system
+
+```sh
+ros2 launch rosbridge_server rosbridge_websocket_launch.xml
+```
+
+Then connect from the simulator's Stack tab (default `ws://localhost:9090`). A rosbridge on another machine needs `wss://`; keep it behind authentication, because anyone who reaches it can drive the robot.
+
+## Concept website
+
+`site/dist/index.html` is self-contained apart from its fonts, images and HDR files. Rebuild with the `build5.sh` logic: `index5.html` with `widgets5.js` and `site5.js` inlined. The photos in `site/dist/img/` come from UBR's public pages; don't publish the site without UBR's permission.
+
+## Status
+
+Research findings and open questions for UBR are in `docs/research-report.md` and the integration spec. Facts about UBR in this repo should be confirmed with UBR before any public use.

@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UB Robotics · Physical AI for sites that take care of themselves · concept</title>
+<link rel="preload" href="fonts/ibm-plex-sans-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* VOICE: calm, exact, unhurried; few words, each one load-bearing
+   IDEA: "a site that guards itself", told as the patrol loop: Watch, Patrol, Fuse, Understand, Learn, Protect
+   PICTURE: three live fields (port at night, substation in thermal, airfield by day) between printed pages with UBR's own photographs
+   COLOUR and TYPE: bone #f3f0ea and night #07090a alternate; amber only where a machine is reasoning; IBM Plex Sans light, Plex Mono for readouts
+   LAYOUT: simulation chapters hold still while captions advance; each act has one thing to touch; a ring on the right is the loop and the map */
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:300;font-display:swap;src:url(fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
+:root{--bone:#f3f0ea;--night:#07090a;--ink:#121415;--inkd:#f1ede5;--mut:#50565b;--mutd:#9aa09d;--amb:#ffb000;--ok:#4fd07f;--bad:#ff5a4a;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;color-scheme:light dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;background:var(--night)}
+body{margin:0;font:300 17px/1.6 var(--f);color:var(--ink);background:var(--night);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit}
+img{display:block;max-width:100%}
+#film{position:fixed;inset:0;z-index:0}
+#film canvas{display:block;width:100%;height:100%}
+/* header, concept label, loop */
+.top{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:20px clamp(20px,4.5vw,64px);color:#f1ede5;text-shadow:0 1px 14px rgba(0,0,0,.45);transition:color .4s,text-shadow .4s;pointer-events:none}
+body.lt-top .top{color:#16181b;text-shadow:none}
+.top{--h1:rgba(7,9,10,.5);--h0:rgba(7,9,10,0)}
+.top::before{content:"";position:absolute;inset:0 0 -34px 0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,var(--h1) 30%,var(--h0));transition:opacity .4s}
+body.lt-top .top{--h1:rgba(243,240,234,.94);--h0:rgba(243,240,234,0)}
+body.dk-top .top{--h1:rgba(7,9,10,.94);--h0:rgba(7,9,10,0)}
+.top a{pointer-events:auto;text-decoration:none}
+.name{font:500 15px/1 var(--f);letter-spacing:.02em}
+.name small{font-weight:300;opacity:.7;margin-left:10px}
+.top .c{font:400 14px/1 var(--f);border-bottom:1px solid currentColor;padding-bottom:3px}
+.concept{position:fixed;left:clamp(14px,4.5vw - 6px,58px);bottom:10px;z-index:20;font:400 11.5px/1 var(--f);color:#f1ede5;background:rgba(7,9,10,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:5px 8px;border-radius:5px;transition:color .4s,background .4s;pointer-events:none;margin:0}
+body.lt-bot .concept{color:#3a3d42;background:rgba(243,240,234,.75)}
+.loop{position:fixed;right:clamp(14px,2.2vw,30px);top:50%;width:104px;height:104px;margin-top:-52px;z-index:20;color:#f1ede5;transition:color .4s}
+body.lt-mid .loop{color:#16181b}
+.loop::before{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--rb,rgba(7,9,10,.42));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .4s}
+body.lt-mid .loop{--rb:rgba(243,240,234,.72)}
+.loop svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.loop .trk{fill:none;stroke:currentColor;stroke-opacity:.18;stroke-width:1}
+.loop .arc{fill:none;stroke:var(--amb);stroke-width:1.5;stroke-dasharray:var(--p,0) 1;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dasharray .3s}
+.loop a{position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px;display:grid;place-items:center;transform:rotate(calc(var(--a) * 60deg)) translateY(-40px) rotate(calc(var(--a) * -60deg));text-decoration:none;border-radius:50%}
+.loop a::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.55;transition:all .3s}
+.loop a[aria-current=true]::before{width:9px;height:9px;opacity:1;background:var(--amb)}
+.loop a:hover::before{opacity:1}
+.loop a span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.loop .now{position:absolute;inset:26px;display:grid;place-content:center;text-align:center;margin:0;pointer-events:none}
+.loop .now b{font:400 15px/1 var(--fm)}
+.loop .now span{font:400 12px/1.2 var(--f);margin-top:4px;opacity:.9}
+/* simulation chapters */
+.sim{position:relative;z-index:1}
+.stick{position:sticky;top:0;height:100vh;overflow:hidden}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,rgba(7,9,10,.42),transparent 38%),linear-gradient(90deg,rgba(7,9,10,.66),rgba(7,9,10,.24) 40%,transparent 62%)}
+.sim.lite .shade{background:linear-gradient(90deg,rgba(243,240,234,.34),transparent 42%)}
+.sim.lite .cap{background:rgba(243,240,234,.78);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);padding:24px 26px 26px;margin-left:-26px;border-radius:14px;box-shadow:0 20px 50px -30px rgba(0,0,0,.35)}
+.cap{position:absolute;left:clamp(20px,5.5vw,84px);bottom:clamp(110px,18vh,190px);width:min(540px,calc(100vw - 40px));color:var(--inkd);opacity:0;transition:opacity .7s,transform .9s cubic-bezier(.2,.7,.2,1);transform:translateY(16px)}
+.cap.on{opacity:1;transform:none}
+.sim:not(.lite) .cap .k{text-shadow:0 1px 8px rgba(0,0,0,.85)}
+.sim.lite .cap{color:var(--ink)}
+.k{font:400 12.5px/1 var(--fm);opacity:.9;margin:0 0 16px;letter-spacing:.01em}
+.k em{font-style:normal;color:var(--amb);opacity:1;font-weight:600}
+.light .k em{color:#7d5200}.sim.lite .k em{color:#5f3e00}
+.cap h1{font:300 clamp(42px,5.2vw,78px)/1.0 var(--f);letter-spacing:-.03em;margin:0 0 20px;text-wrap:balance}
+.cap h2{font:300 clamp(36px,4.4vw,62px)/1.04 var(--f);letter-spacing:-.025em;margin:0 0 16px;text-wrap:balance}
+.cap p{margin:0;max-width:44ch;opacity:.9}
+/* commands */
+.dock{position:absolute;left:clamp(20px,5.5vw,84px);bottom:clamp(34px,6vh,56px);display:flex;gap:10px;flex-wrap:wrap;z-index:3}
+.seg{display:flex;padding:3px;border-radius:999px;background:rgba(10,12,13,.55);border:1px solid rgba(241,237,229,.16);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);width:max-content;max-width:100%}
+.sim.lite .seg,.light .seg{background:rgba(243,240,234,.6);border-color:rgba(18,20,21,.14)}
+.seg button{font:400 13px/1 var(--f);color:var(--inkd);background:transparent;border:0;border-radius:999px;min-height:38px;padding:0 15px;cursor:pointer;transition:background .25s,color .25s}
+.sim.lite .seg button,.light .seg button{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--inkd);color:#0b0c0d}
+.sim.lite .seg button[aria-pressed=true],.light .seg button[aria-pressed=true]{background:var(--ink);color:var(--bone)}
+.seg button i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;background:var(--ok);vertical-align:1px}
+.seg button.cut i{background:var(--bad)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--amb);outline-offset:3px}
+.scroll-hint{position:absolute;right:clamp(140px,11vw,170px);bottom:clamp(40px,6vh,60px);font:400 12px/1 var(--fm);color:var(--inkd);opacity:1;margin:0;padding:6px 9px;border-radius:5px;background:rgba(7,9,10,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.sim.lite .scroll-hint{color:var(--ink);background:rgba(243,240,234,.7)}
+/* robot view, fusion readout, tags */
+#ovl{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .5s}
+#ovl .fr{position:absolute;inset:76px 22px 110px}
+#ovl .fr i{position:absolute;width:26px;height:26px;border:1.5px solid rgba(241,237,229,.7)}
+#ovl .fr i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}#ovl .fr i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}#ovl .fr i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}#ovl .fr i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+#ovl .lab{position:absolute;right:40px;top:12px;font:400 12px/1 var(--fm);color:#f1ede5}
+#ovl .lab em{font-style:normal;color:var(--amb)}
+#pbox{position:absolute;border:1.5px solid var(--amb);display:none}
+#pbox.r b{left:auto;right:-1.5px}
+#pbox b{position:absolute;left:-1.5px;bottom:100%;margin-bottom:4px;font:400 12px/1 var(--fm);background:var(--amb);color:#140e00;padding:4px 6px;white-space:nowrap}
+#think{position:absolute;right:clamp(150px,11vw,180px);top:110px;width:min(360px,34vw);font:400 13px/1.45 var(--fm);color:#e2ded5}
+#think p{margin:0 0 8px;padding-left:12px;border-left:1px solid rgba(241,237,229,.25);opacity:.55}
+#think p.now{opacity:1;border-left-color:var(--amb)}
+.fuse{position:absolute;right:clamp(150px,11vw,180px);top:104px;width:min(372px,36vw);font:400 12.5px/1.3 var(--fm);color:#e9e5dc;background:rgba(7,9,10,.62);border:1px solid rgba(241,237,229,.12);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:10px;padding:14px 16px;opacity:0;transform:translateY(8px);transition:opacity .6s,transform .6s;pointer-events:none}
+.fuse.on{opacity:1;transform:none}
+.fuse h3{font:400 11.5px/1 var(--fm);margin:0 0 12px;opacity:.65;letter-spacing:.04em;text-transform:uppercase}
+.fuse .s{display:grid;grid-template-columns:1fr 92px 34px;gap:10px;align-items:center;padding:5px 0;opacity:.25;transition:opacity .5s}
+.fuse .s.in{opacity:1}
+.fuse .s i{height:3px;background:rgba(241,237,229,.15);position:relative;overflow:hidden}
+.fuse .s i b{position:absolute;inset:0 auto 0 0;width:var(--v,0);background:#e9e5dc;transition:width .8s}
+.fuse .s em{font-style:normal;text-align:right}
+.fuse .sig{display:flex;gap:14px;margin:10px 0 0;padding-top:10px;border-top:1px solid rgba(241,237,229,.12);opacity:.75}
+.fuse .sig .x{color:var(--bad)}.fuse .sig .y{color:var(--ok)}
+.fuse .out{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:baseline;margin-top:12px;padding:10px 12px;border-radius:6px;background:rgba(255,176,0,.1);border:1px solid rgba(255,176,0,.35);color:#ffd27a}
+.fuse .out b{font:400 22px/1 var(--fm);color:var(--amb)}
+#tags{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+.tag{position:absolute;left:0;top:0;display:none;font:400 12px/1.2 var(--fm);color:#f1ede5;background:rgba(7,9,10,.84);border-left:2px solid var(--amb);padding:6px 8px;white-space:nowrap}
+.tag.bad{border-left-color:var(--bad)}.tag.ok{border-left-color:var(--ok)}
+/* editorial pages */
+.page{position:relative;z-index:3;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:clamp(96px,14vh,160px) clamp(20px,5.5vw,84px)}
+@media (min-width:901px){.page{padding-right:clamp(150px,11vw,180px)}}
+.page>.wrap{width:100%}
+.page.light{background:var(--bone);color:var(--ink)}
+.page.dark{background:var(--night);color:var(--inkd)}
+.wrap{max-width:1200px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(18px,2.4vw,36px);align-items:end}
+.page h2{font:300 clamp(34px,4vw,56px)/1.05 var(--f);letter-spacing:-.025em;margin:0 0 22px;text-wrap:balance}
+.page p{margin:0 0 16px;max-width:52ch}
+.page .k{opacity:.6}
+.mut{color:var(--mut)}.dark .mut{color:var(--mutd)}
+.lead{font-size:19px}
+.rows{margin:28px 0 0;border-top:1px solid rgba(18,20,21,.14)}
+.rows div{display:grid;grid-template-columns:8.5em 1fr;gap:16px;padding:15px 0;border-bottom:1px solid rgba(18,20,21,.14)}
+.rows b{font-weight:500}
+.dark .rows,.dark .rows div{border-color:rgba(241,237,229,.14)}
+.ph{margin:0}
+.ph img{width:100%;height:100%;object-fit:cover}
+.ph figcaption{font-size:13px;margin-top:10px;color:var(--mut)}
+.dark .ph figcaption{color:var(--mutd)}
+.specs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-top:1px solid rgba(18,20,21,.14);margin-top:22px}
+.specs div{padding:16px 12px 0 0}
+.specs b{display:block;font:300 28px/1.05 var(--f);letter-spacing:-.02em}
+.specs span{font-size:13px;color:var(--mut);display:block;margin-top:6px;line-height:1.35}
+.monitor{background:#0b0d0e;border-radius:14px;padding:12px 12px 28px;box-shadow:0 40px 80px -40px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.06)}
+.monitor img{border-radius:4px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(18,20,21,.16);margin:0 0 clamp(40px,6vh,70px)}
+.stats div{padding:22px 16px 22px 0;border-bottom:1px solid rgba(18,20,21,.16)}
+.stats b{display:block;font:300 clamp(38px,4.2vw,56px)/1 var(--f);letter-spacing:-.03em}
+.stats span{display:block;font-size:14px;color:var(--mut);margin-top:10px;max-width:24ch}
+.notes{list-style:none;margin:0;padding:0;border-top:1px solid rgba(18,20,21,.14)}
+.notes li{border-bottom:1px solid rgba(18,20,21,.14)}
+.notes a{display:grid;grid-template-columns:7.5em 1fr;gap:14px;padding:14px 0;text-decoration:none}
+.notes a:hover b{text-decoration:underline}
+.notes time{font:400 12.5px/1.6 var(--fm);color:var(--mut)}
+.notes b{font-weight:400}
+/* act 02: the ladder */
+.ladder{margin-top:30px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:end;height:168px}
+.steps button{position:relative;height:calc(52px + var(--l) * 28px);border:0;border-radius:4px 4px 0 0;background:rgba(241,237,229,.07);color:var(--inkd);text-align:left;padding:10px 10px;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-start;transition:background .3s;font:inherit}
+.steps button::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:rgba(241,237,229,.25);transition:background .3s}
+.steps button b{font:400 12.5px/1 var(--fm)}
+.steps button span{font-size:13px;line-height:1.25;margin-top:6px;opacity:.75}
+.steps button[aria-checked=true]{background:rgba(255,176,0,.1)}
+.steps button[aria-checked=true]::before{background:var(--amb)}
+.lvd{border-top:1px solid rgba(241,237,229,.14);padding-top:22px;min-height:236px}
+.lvd h3{font:300 28px/1.1 var(--f);letter-spacing:-.02em;margin:0 0 10px}
+.lvd p{color:var(--mutd);margin:0 0 20px}
+.who{display:grid;grid-template-columns:9.5em 1fr;gap:14px;align-items:center;font-size:14px;margin-bottom:14px}
+.who .bar{height:6px;border-radius:3px;background:rgba(241,237,229,.12);display:flex;overflow:hidden}
+.who .bar i{display:block;height:100%;transition:width .6s cubic-bezier(.2,.7,.2,1)}
+.who .bar .h{background:#cfcac0}.who .bar .m{background:var(--amb)}
+.who small{grid-column:2;font:400 12px/1 var(--fm);color:var(--mutd)}
+.cutx{display:grid;grid-template-columns:9.5em 1fr;gap:14px;font-size:15px;align-items:baseline}
+.cutx span:first-child{font-size:14px;color:var(--mutd)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--bad);vertical-align:1px}
+.dot.ok{background:var(--ok)}.dot.amb{background:var(--amb)}
+/* act 04: context */
+.ctx{margin-top:26px;border:1px solid rgba(18,20,21,.12);border-radius:12px;padding:18px;background:rgba(255,255,255,.45)}
+.det{display:flex;align-items:center;gap:10px;font:400 13px/1.3 var(--fm);padding-bottom:14px;border-bottom:1px solid rgba(18,20,21,.1);margin-bottom:6px}
+.det i{width:10px;height:10px;border:1.5px solid #a86f00}
+.ctx .row{display:grid;grid-template-columns:6.5em 1fr;gap:12px;align-items:center;padding:7px 0}
+.ctx .row>span{font-size:14px;color:var(--mut)}
+.ctx .seg button{font-size:12.5px;min-height:34px;padding:0 12px}
+.verdict{margin-top:12px;padding:14px 16px;border-radius:8px;background:var(--ink);color:var(--bone);display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center}
+.verdict .lv{grid-row:span 2;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:400 14px/1 var(--fm);border:2px solid var(--c,var(--ok));color:var(--c,var(--ok));transition:all .4s}
+.verdict strong{font-weight:400;font-size:17px}
+.verdict em{font-style:normal;font-size:14px;color:#b7b4ad;line-height:1.4}
+/* act 05: what it learned */
+.learned{list-style:none;margin:22px 0 0;padding:14px 16px;background:#0b0d0e;color:#d9d5cc;border-radius:10px;font:400 12.5px/1.5 var(--fm)}
+.learned li{display:grid;grid-template-columns:6.5em 1fr auto;gap:10px;padding:5px 0;border-bottom:1px solid rgba(241,237,229,.07)}
+.learned li:last-child{border:0}
+.learned time{opacity:.5}
+.learned em{font-style:normal;color:var(--ok)}
+/* act 06: exposure */
+.ledger{margin-top:24px}
+.ledger dl{margin:20px 0 0;border-top:1px solid rgba(241,237,229,.14)}
+.ledger dl div{display:grid;grid-template-columns:9em 1fr;gap:14px;padding:12px 0;border-bottom:1px solid rgba(241,237,229,.14)}
+.ledger dt{font-size:14px;color:var(--mutd)}
+.ledger dd{margin:0;font-size:15px;transition:color .4s}
+.exposed .ledger dd{color:#ffb4ab}
+.map{position:relative;border-radius:12px;overflow:hidden;background:#0c0f10;border:1px solid rgba(241,237,229,.1);aspect-ratio:4/3}
+.map canvas{position:absolute;inset:0;width:100%;height:100%}
+.meter{position:absolute;left:16px;bottom:14px;right:16px;display:flex;justify-content:space-between;gap:12px;font:400 12.5px/1.3 var(--fm);color:#d9d5cc;pointer-events:none}
+.meter b{font-weight:400;color:var(--ok);font-size:20px;display:block;margin-top:4px;transition:color .4s}
+.exposed .meter b{color:var(--bad)}
+.mech{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:clamp(40px,7vh,70px);border-top:1px solid rgba(241,237,229,.14);counter-reset:m}
+.mech div{padding:18px 18px 0 0;font-size:14px;color:var(--mutd);line-height:1.45}
+.mech b{display:block;font:400 15px/1.2 var(--f);color:var(--inkd);margin-bottom:8px}
+.mech b::before{counter-increment:m;content:"0" counter(m);display:block;font:400 11.5px/1 var(--fm);color:var(--amb);margin-bottom:10px}
+.fine{font-size:13px;color:var(--mutd);margin-top:22px!important}
+.contact h2{font-size:clamp(44px,6vw,88px);line-height:1}
+.mail{display:inline-block;font:300 clamp(24px,3vw,40px)/1.2 var(--f);text-decoration:none;border-bottom:1px solid var(--amb);margin:10px 0 24px}
+footer{position:relative;z-index:3;background:var(--night);color:var(--mutd);padding:26px clamp(20px,5.5vw,84px);font-size:13px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-top:1px solid rgba(241,237,229,.1)}
+#boot{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:var(--night);color:var(--mutd);font:400 13px/1 var(--fm);transition:opacity .6s}
+#boot.done{opacity:0;pointer-events:none}
+/* why now: the stack */
+.why{display:grid;grid-template-columns:minmax(0,3.2fr) minmax(0,3.6fr) minmax(0,5fr);gap:clamp(18px,2.6vw,40px);align-items:center;margin-top:clamp(28px,5vh,56px)}
+.wl{list-style:none;margin:0;padding:0;border-top:1px solid rgba(18,20,21,.14);counter-reset:w}
+.wl button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:2.2em 1fr;width:100%;padding:11px 4px;border-bottom:1px solid rgba(18,20,21,.14);cursor:pointer;font-size:15.5px;transition:background .25s}
+.wl button span{font:400 12px/1.6 var(--fm);color:var(--mut)}
+.wl button[aria-selected=true]{background:rgba(255,176,0,.14)}
+.wl button[aria-selected=true] span{color:#7d5200}
+.wl button:focus-visible{outline:2px solid var(--amb);outline-offset:-2px}
+.iso{position:relative;height:420px;perspective:1400px}
+.iso .pl{position:absolute;left:50%;top:58%;width:230px;height:230px;margin:-115px;transform-style:preserve-3d;transform:rotateX(60deg) rotateZ(-42deg)}
+.slab{position:absolute;inset:0;border:1px solid rgba(18,20,21,.28);background:rgba(250,248,243,.78);transform:translateZ(calc(var(--i) * 30px));transition:transform .6s cubic-bezier(.2,.7,.2,1),background .35s,border-color .35s;font:400 11.5px/1.2 var(--fm);color:var(--mut);padding:10px;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.4) inset}
+.slab.on{background:rgba(255,190,60,.42);border-color:#a86f00;color:#4a3000;transform:translateZ(calc(var(--i) * 30px + 30px))}
+.slab.up{transform:translateZ(calc(var(--i) * 30px + 30px))}
+.wd{min-height:360px}
+.wd h3{font:300 30px/1.08 var(--f);letter-spacing:-.02em;margin:0 0 14px}
+.wd .chg{font-size:18px;margin:0 0 14px}
+.wd .ubr{border-left:2px solid var(--amb);padding-left:14px;color:var(--ink);margin:18px 0 12px}
+.wd .ubr b{display:block;font:400 12px/1.4 var(--fm);color:#7d5200;margin-bottom:4px}
+.wd figure{margin:14px 0 0}.wd img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.wd figcaption{font-size:12.5px;color:var(--mut);margin-top:6px}
+.src{font-size:12.5px;color:var(--mut);margin-top:14px!important;max-width:none!important}.dark .src{color:var(--mutd)}
+.src a{color:inherit}
+.ask{margin-top:clamp(40px,7vh,80px);padding-top:26px;border-top:1px solid rgba(18,20,21,.16)}
+.askg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.askg b{display:block;font:300 clamp(32px,3.4vw,48px)/1 var(--f);letter-spacing:-.02em;margin-bottom:10px}
+.askg span{font-size:14px;color:var(--mut);display:block;max-width:28ch}
+/* market: the atlas */
+.atlas{margin-top:clamp(30px,5vh,50px)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tabs button{font:400 14px/1 var(--f);color:var(--inkd);background:transparent;border:1px solid rgba(241,237,229,.18);border-radius:999px;padding:11px 16px;cursor:pointer;transition:all .25s}
+.tabs button[aria-selected=true]{background:var(--inkd);color:#0b0c0d;border-color:var(--inkd)}
+.pane{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(18px,3vw,44px);align-items:center;min-height:400px;border-top:1px solid rgba(241,237,229,.14);padding-top:26px}
+.pane h3{font:300 clamp(28px,3vw,40px)/1.08 var(--f);letter-spacing:-.02em;margin:0 0 14px}
+.pane ul{list-style:none;padding:0;margin:18px 0;border-top:1px solid rgba(241,237,229,.12)}
+.pane li{padding:10px 0;border-bottom:1px solid rgba(241,237,229,.12);font-size:15px;display:grid;grid-template-columns:7em 1fr;gap:12px}
+.pane li em{font-style:normal;font:400 12px/1.6 var(--fm);color:var(--amb)}
+.pane .val{font-size:17px}
+.pane figure{margin:0}.pane img{width:100%;aspect-ratio:1;object-fit:cover}
+.pane figcaption{font-size:12.5px;color:var(--mutd);margin-top:8px}
+.pane .live{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:14px;aspect-ratio:1;border:1px solid rgba(241,237,229,.12);border-radius:12px;padding:26px;background:radial-gradient(120% 80% at 70% 20%,rgba(255,176,0,.12),transparent 60%)}
+.pane .live b{font:300 clamp(40px,4.4vw,64px)/1 var(--f);letter-spacing:-.03em}
+.pane .live span{color:var(--mutd);font-size:15px;max-width:26ch}
+.go{font-size:15px;text-decoration:none;border-bottom:1px solid var(--amb);padding-bottom:2px}
+.mkt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:clamp(36px,6vh,64px);padding-top:24px;border-top:1px solid rgba(241,237,229,.14)}
+.mkt b{display:block;font:300 clamp(32px,3.4vw,48px)/1 var(--f);letter-spacing:-.02em;margin-bottom:10px}
+.mkt span{font-size:14px;color:var(--mutd);display:block;max-width:30ch}
+/* under the hood */
+.arch{margin-top:26px;display:grid;gap:6px}
+.ar{display:grid;grid-template-columns:10.5em 1fr;gap:14px;padding:13px 16px;border-radius:8px;background:rgba(18,20,21,.05);border:1px solid rgba(18,20,21,.08);font-size:14.5px;line-height:1.45}
+.ar b{font-weight:500}.ar span{color:var(--mut)}
+.ar.l1{background:var(--ink);color:var(--bone)}.ar.l1 span{color:#c9c5bc}.ar.l1 b{color:var(--amb)}
+.ar.l4{border-color:rgba(168,111,0,.5);background:rgba(255,176,0,.1)}
+.fine2{margin-top:22px!important}
+.fly{position:relative;max-width:620px;margin-left:auto}.fly svg{display:block;aspect-ratio:700/470}
+.dark .stats,.dark .stats div,.dark .notes,.dark .notes li{border-color:rgba(241,237,229,.14)}.dark .stats span,.dark .notes time{color:var(--mutd)}
+.fly svg{width:100%;height:100%;overflow:visible}
+.fly .lbl{font:500 18px var(--f);fill:var(--ink)}
+.fly .sub{font:400 15px var(--fm);fill:var(--mut)}
+.fly .ctr{font:300 27px var(--f);fill:var(--ink)}
+.fly .metrow{font:400 12.5px/1.4 var(--fm);color:#7d5200;text-align:center;margin:6px 0 0!important;max-width:none!important}
+/* type system: one eyebrow style, one rhythm, optical alignment of large titles */
+.k,.cap .k,.page .k{font:500 11.5px/1.35 var(--fm);letter-spacing:.09em;text-transform:uppercase;margin:0 0 18px;opacity:1;max-width:none}
+.page.light .k{color:var(--mut)}.page.dark .k{color:var(--mutd)}
+.cap .k{color:rgba(241,237,229,.88)}.sim.lite .cap .k{color:#3b4044}
+.k em{font-weight:500;letter-spacing:.06em}
+.cap h1{margin-bottom:22px}.cap h2{margin-bottom:18px}.page h2{margin-bottom:24px}
+.head2{align-items:start}.head2 h2{margin-bottom:0}.head2 .side{margin:.6em 0 0;font-size:18px;line-height:1.6;max-width:46ch}
+.wd .k,.pane .k,.ask .k{margin-bottom:14px}
+.ar b,.rows b,.ledger dt{letter-spacing:0}
+@media (max-width:900px){
+  .k,.cap .k,.page .k{font-size:11.5px;margin-bottom:14px;letter-spacing:.07em}
+  .cap h1{margin-bottom:16px}.cap h2{margin-bottom:14px}.page h2{margin-bottom:18px}
+  .head2 .side{margin-top:18px;font-size:17px}
+  .why{grid-template-columns:1fr}.iso{height:300px;order:-1;margin-top:20px}.iso .pl{width:170px;height:170px;margin:-85px;top:64%}.slab{transform:translateZ(calc(var(--i) * 20px))}.slab.on,.slab.up{transform:translateZ(calc(var(--i) * 20px + 20px))}.slab{font-size:0;padding:6px}.wd{min-height:0}
+  .askg,.mkt{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pane{grid-template-columns:1fr}.pane li{grid-template-columns:1fr;gap:2px}
+  .ar{grid-template-columns:1fr;gap:2px}
+  .fly{margin:0 auto}
+  .grid{grid-template-columns:1fr}
+  .grid>*{grid-column:auto!important}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .specs{grid-template-columns:repeat(2,minmax(0,1fr))}.specs div{padding-bottom:12px}
+  .mech{grid-template-columns:repeat(2,minmax(0,1fr))}.mech div{padding-bottom:18px}
+  .loop{top:9px;margin-top:0;right:96px;width:42px;height:42px}
+  .loop a{transform:rotate(calc(var(--a) * 60deg)) translateY(-16px) rotate(calc(var(--a) * -60deg));width:14px;height:14px;margin:-7px}
+  .loop svg{transform:scale(.8)}
+  .loop a::before{width:3px;height:3px}.loop a[aria-current=true]::before{width:6px;height:6px}
+  .loop .now{inset:8px}.loop .now b{font-size:11.5px}.loop::before{inset:9px}
+  body.lt-top .loop{--rb:rgba(243,240,234,.72)} body:not(.lt-top) .loop{--rb:rgba(7,9,10,.42)}.loop .now span{display:none}
+  body.lt-top .loop{color:#16181b}
+  body:not(.lt-top) .loop{color:#f1ede5}
+  .shade{background:linear-gradient(0deg,rgba(7,9,10,.9),rgba(7,9,10,.74) 40%,rgba(7,9,10,.3) 62%,transparent 82%)}
+  .sim.lite .shade{background:linear-gradient(0deg,rgba(243,240,234,.4),transparent 50%)}
+  .sim.lite .cap{margin-left:-14px;padding:18px 16px 20px;width:calc(100vw - 12px)}
+  .cap{bottom:150px}
+  .cap h1{font-size:40px}.cap h2{font-size:31px}.cap p{font-size:15.5px}
+  .dock{bottom:30px;right:20px}
+  .seg button{padding:0 12px;font-size:12.5px}
+  .scroll-hint{display:none}
+  #ovl .fr i:nth-child(3),#ovl .fr i:nth-child(4){display:none}
+  #think{left:20px;right:20px;width:auto;top:134px;font-size:12px}#think p:not(.now){display:none}
+  .fuse{left:20px;right:20px;width:auto;top:134px;padding:10px 12px;font-size:11.5px}
+  .fuse .s{grid-template-columns:1fr 60px 30px;padding:3px 0}.fuse h3{margin-bottom:6px}.fuse .out b{font-size:18px}
+  .rows div,.ledger dl div,.who,.cutx{grid-template-columns:1fr;gap:2px}
+  .who small{grid-column:1}
+  .notes a{grid-template-columns:1fr;gap:2px}
+  .steps{height:150px;gap:5px}.steps button{padding:8px 6px}.steps button span{font-size:11.5px}
+  .ctx .row{grid-template-columns:1fr;gap:4px}
+  .ctx .seg{width:100%}.ctx .seg button{flex:1;padding:0 8px}
+  .learned li{grid-template-columns:1fr auto}.learned time{grid-column:1/-1}
+  .concept{bottom:auto;top:46px}
+  .top::before{bottom:-58px}
+  body.lt-bot .concept{color:#f1ede5;background:rgba(7,9,10,.55)}
+  body.lt-top .concept{color:#3a3d42;background:rgba(243,240,234,.75)}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cap,.fuse{transition:none}}
+</style>
+</head>
+<body>
+<div id="boot">Preparing the fields…</div>
+<div id="film" aria-hidden="true"></div>
+<div id="tags" aria-hidden="true"></div>
+<div id="ovl" aria-hidden="true"><div class="fr"><i></i><i></i><i></i><i></i><span class="lab">UGV-1 · front camera · <em>offline</em></span></div><div id="pbox"><b></b></div><div id="think"></div></div>
+<header class="top"><a class="name" href="#top">UB Robotics<small>Full-self patrolling</small></a><a class="c" href="#contact">Talk to us</a></header>
+<p class="concept">Design concept · not the official site</p>
+<nav class="loop" aria-label="The patrol loop">
+  <svg viewBox="0 0 104 104" aria-hidden="true"><circle class="trk" cx="52" cy="52" r="40"/><circle class="arc" cx="52" cy="52" r="40" pathLength="1"/></svg>
+  <a href="#watch" data-act="1" style="--a:0"><span>01 Watch</span></a><a href="#patrol" data-act="2" style="--a:1"><span>02 Patrol</span></a><a href="#port" data-u=".64" data-act="3" style="--a:2"><span>03 Fuse</span></a><a href="#understand" data-act="4" style="--a:3"><span>04 Understand</span></a><a href="#learn" data-act="5" style="--a:4"><span>05 Learn</span></a><a href="#protect" data-act="6" style="--a:5"><span>06 Protect</span></a>
+  <p class="now" aria-hidden="true"><b>—</b><span>The loop</span></p>
+</nav>
+
+<main>
+  <section class="sim" id="top" data-ch="hero" data-act="0" style="height:180vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b="1"><p class="k">Physical AI · full-self patrolling</p><h1>A site that takes care of itself.</h1><p>UBR builds the brain, not the body. Rovers, drones, humanoids and the sensors already on the fence patrol, verify and look after critical sites as one team, on board, with or without a signal, while people stay in control.</p></div>
+    <div class="dock"><div class="seg" data-ctl="signal"><button data-v="on" aria-pressed="true"><i></i>Signal on</button><button data-v="cut" class="cut" aria-pressed="false"><i></i>Cut it</button></div></div>
+    <p class="scroll-hint">Scroll · the patrol loop</p></div></section>
+
+  <section class="page light" id="watch" data-act="1"><div class="wrap grid">
+    <div style="grid-column:1/span 6;align-self:center"><p class="k"><em>01</em> · Watch · site surveillance today</p><h2>Watching is not guarding.</h2><p class="lead">Most sites are watched by cameras nobody is looking at. The footage explains what happened; it rarely stops it.</p>
+      <div class="rows"><div><b>The moment</b><span>Video is reviewed after the fact. By then the fence is cut and the copper is gone.</span></div><div><b>The context</b><span>A camera sees a person. It cannot know whether that person belongs there tonight.</span></div><div><b>The signal</b><span>Jam the radio or cut the cable, and a remote-run system goes blind and still.</span></div></div>
+      <p style="margin-top:24px">Full-self patrolling turns the machines a site already has, and the ones it needs, into one team that acts in the moment, in context, with or without a link.</p></div>
+    <figure class="ph" style="grid-column:8/span 5;align-self:center"><img src="img/field.jpg" alt="Three people walking along a fenced path towards a glass hangar at an airfield" width="800" height="566" loading="lazy"><figcaption>A perimeter is a long line to watch. Field test near Berlin.</figcaption></figure>
+  </div></section>
+
+  <section class="page dark" id="patrol" data-act="2"><div class="wrap grid">
+    <div style="grid-column:1/span 7;align-self:center"><p class="k"><em>02</em> · Patrol · full-self patrolling</p><h2>Driving has levels. So does patrolling.</h2><p class="mut">Pick a level, then imagine the radio dies.</p>
+      <div class="ladder" id="ladder"><div class="steps" role="radiogroup" aria-label="Patrol autonomy level"></div><div class="lvd" aria-live="polite"></div></div></div>
+    <figure class="ph" style="grid-column:9/span 4;align-self:center"><img src="img/fleet.jpg" alt="A humanoid, a small ground robot and a yellow and red drone during testing in an empty hall" width="800" height="1067" loading="lazy"><figcaption>One brain across a humanoid, a ground robot and a drone</figcaption></figure>
+  </div></section>
+
+  <section class="sim" id="port" data-ch="port" data-act="2" style="height:440vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".24"><p class="k"><em>02</em> · Port · 21:12</p><h2>Then the signal dies.</h2><p>Jammed radio, spoofed GPS, a cut cable. Watch the links fall. A remote-driven robot would stop where it stands.</p></div>
+    <div class="cap" data-a=".24" data-b=".56"><p class="k"><em>02</em> · Port · 21:13 · UGV-1 camera</p><h2>A full-self patrol keeps thinking.</h2><p>Through UGV-1's own camera: motion at the gate that is not in its map of normal. It decides, by itself, that this needs a second look.</p></div>
+    <div class="cap" data-a=".56" data-b=".8"><p class="k"><em>03</em> · Fuse · 21:13 · UAV-1 above the gate</p><h2>Four weak signals, one strong fact.</h2><p>Camera, thermal, the fence's vibration sensor and the drone overhead each half-agree. Fused on board, they become one confident call that can explain itself.</p></div>
+    <div class="cap" data-a=".8" data-b="1.01"><p class="k"><em>03</em> · Port · 21:14 · peer mesh</p><h2>The fleet becomes one sensor.</h2><p>No base, no network: the robots share what they know peer to peer. The humanoid walks to the gate and speaks; the operator later gets one sentence, not a stream.</p></div>
+    <div class="fuse" aria-hidden="true"><h3>Fusion · on board UGV-1</h3>
+      <div class="s" data-at=".56" data-v=".62"><span>Camera · UGV-1</span><i><b></b></i><em>0.62</em></div>
+      <div class="s" data-at=".6" data-v=".71"><span>Thermal · UGV-1</span><i><b></b></i><em>0.71</em></div>
+      <div class="s" data-at=".64" data-v=".58"><span>Fence vibration · S2</span><i><b></b></i><em>0.58</em></div>
+      <div class="s" data-at=".69" data-v=".88"><span>Overhead · UAV-1</span><i><b></b></i><em>0.88</em></div>
+      <p class="sig"><span>GPS <b class="x">✕</b></span><span>Radio <b class="x">✕</b></span><span>Peer mesh <b class="y">✓</b></span></p>
+      <div class="out"><span>Person at the south gate</span><b>0.62</b></div></div>
+    <div class="dock"><div class="seg" data-ctl="view"><button data-v="overview">Overview</button><button data-v="robot">Robot</button><button data-v="drone">Drone</button></div><div class="seg" data-ctl="signal"><button data-v="on"><i></i>Signal</button><button data-v="cut" class="cut"><i></i>Cut</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="page light" id="understand" data-act="4"><div class="wrap grid">
+    <div style="grid-column:1/span 6;align-self:center"><p class="k"><em>04</em> · Understand · context awareness</p><h2>Context, not pixels.</h2><p>A person at a gate is not an event. A person at a gate after hours, with nobody expected, on a route never seen before, is. The brain weighs what it sees against what it knows about this place. Change the context:</p>
+      <div class="ctx" id="ctx"><div class="det"><i></i>Person · south gate · fused 0.99</div>
+        <div class="row"><span>Time</span><div class="seg" data-k="time"><button data-v="0">14:05 · shift change</button><button data-v="2">21:13 · after hours</button></div></div>
+        <div class="row"><span>Schedule</span><div class="seg" data-k="sched"><button data-v="0">Badge expected</button><button data-v="2">Nobody expected</button></div></div>
+        <div class="row"><span>History</span><div class="seg" data-k="hist"><button data-v="0">Walks here daily</button><button data-v="1">First time seen</button></div></div>
+        <div class="row"><span>Radio</span><div class="seg" data-k="rf"><button data-v="0">Normal</button><button data-v="1">Jammed nearby</button></div></div>
+        <div class="verdict" aria-live="polite"><span class="lv"></span><strong></strong><em></em></div></div></div>
+    <div style="grid-column:8/span 5;align-self:center"><figure class="ph"><img src="img/brain.jpg" alt="The UBR Brain, a black enclosure with a fan and yellow UBR letters, on a workbench" width="800" height="566" loading="lazy"><figcaption>The UBR Brain, where the judging happens</figcaption></figure>
+      <div class="specs"><div><b>8 GB</b><span>NVIDIA Jetson Orin Nano</span></div><div><b>≈4B</b><span>vision-language model</span></div><div><b>0</b><span>bytes sent to a cloud</span></div><div><b>≈3 days</b><span>of video and audio on board</span></div></div></div>
+  </div></section>
+
+  <section class="sim" id="energy" data-ch="energy" data-act="4" style="height:300vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".45"><p class="k"><em>04</em> · Multi-field · Substation · 02:40</p><h2>Same brain, another field.</h2><p>No retraining between sites. At a substation the patrol watches for copper theft and, on the same round, reads the equipment it passes.</p></div>
+    <div class="cap" data-a=".45" data-b="1.01"><p class="k"><em>04</em> · Substation · 02:41 · thermal</p><h2>Abnormal for this transformer, tonight.</h2><p>Bushing B on T2 runs 35 °C above its neighbours and above its own reading last week. Context turns a hot pixel into a maintenance ticket, not an alarm.</p></div>
+    <div class="dock"><div class="seg" data-ctl="sensor"><button data-v="camera">Visible</button><button data-v="thermal">Thermal</button></div><div class="seg" data-ctl="tod"><button data-v="night">Night</button><button data-v="day">Day</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="page light" id="learn" data-act="5"><div class="wrap grid">
+    <div style="grid-column:1/span 5;align-self:center"><p class="k"><em>05</em> · Learn · simulator and station</p><h2>Every night teaches the next.</h2><p>Each round leaves the brain a sharper map of normal for this site. The UBR Simulator replays the site's digital twin, attacks it, and turns every miss into tomorrow's route.</p><p class="mut">UBR Station shows the whole fleet to one operator. Their corrections become lessons too.</p>
+      <ul class="learned" aria-label="What the brain learned this week"><li><time>Mon 06:00</time><span>North gate opens for the day shift</span><em>normal</em></li><li><time>Tue 23:40</time><span>Wind over 30 km/h shakes fence S4</span><em>ignore</em></li><li><time>Wed 14:00</time><span>T2 west face +4 °C in afternoon sun</span><em>normal</em></li><li><time>Thu 02:10</time><span>Fox crossing sector 7, most nights</span><em>not a person</em></li></ul></div>
+    <figure class="ph" style="grid-column:6/span 7;align-self:center"><div class="monitor"><img src="img/station.jpg" alt="The UBR operator console with a fleet roster, an event list, a round map of a coastal city and a robot camera feed" width="800" height="428" loading="lazy"></div><figcaption>UBR Station: one operator, a mixed fleet, a coastal twin</figcaption></figure>
+  </div></section>
+
+  <section class="sim lite" id="airfield" data-ch="air" data-act="5" style="height:300vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".45"><p class="k"><em>05</em> · Airfield · 11:20 · GPS spoofed</p><h2>Trust the signals that agree.</h2><p>When GPS is spoofed, UGV-1 trusts what its eyes and the fence landmarks agree on. Red ring: where GPS claims it is. Amber: where it really is.</p></div>
+    <div class="cap" data-a=".45" data-b="1.01"><p class="k"><em>05</em> · Airfield · the twin</p><h2>Every gap, found first in the twin.</h2><p>The same perimeter in the UBR Simulator. Red lines are the attacks it tried overnight, so tomorrow's patrol already covers them on the real fence.</p></div>
+    <div class="dock"><div class="seg" data-ctl="link"><button data-v="on"><i></i>GPS</button><button data-v="cut" class="cut"><i></i>Spoof</button></div><div class="seg" data-ctl="twin"><button data-v="off">Site</button><button data-v="on">Twin</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="sim" id="forest" data-ch="forest" data-act="5" style="height:340vh"><div class="stick"><div class="shade"></div>
+    <div class="cap" data-a="0" data-b=".38"><p class="k"><em>05</em> · Forest edge · 06:12 · dawn survey</p><h2>Smoke before flame.</h2><p>Prevention is patrolling too. At dawn UAV-1 flies a survey line over pine and cork oak while UGV-1 takes the fire track. Something is smouldering, two kilometres from the nearest road.</p></div>
+    <div class="cap" data-a=".38" data-b=".68"><p class="k"><em>05</em> · Forest edge · 06:19 · thermal</p><h2>Thermal sees through smoke.</h2><p>The smoke hides the ground; heat does not. A patch of embers at 61 °C becomes a coordinate, a photo and a route for the first crew, before the wind picks up.</p></div>
+    <div class="cap" data-a=".68" data-b="1.01"><p class="k"><em>05</em> · Explore · the living map</p><h2>Every round leaves a better map.</h2><p>Contours, fuel, tracks and the hotspot, rebuilt from each survey. The same brain that guards a fence learns a landscape: for prevention, for planning, for whoever goes in next.</p></div>
+    <div class="dock"><div class="seg" data-ctl="sensor"><button data-v="camera">Visible</button><button data-v="thermal">Thermal</button></div><div class="seg" data-ctl="layer"><button data-v="terrain">Terrain</button><button data-v="map">Map</button></div></div>
+    <p class="scroll-hint">Scroll to advance</p></div></section>
+
+  <section class="page dark" id="protect" data-act="6"><div class="wrap">
+    <div class="grid" style="align-items:center">
+      <div style="grid-column:1/span 5"><p class="k"><em>06</em> · Protect · data exposure</p><h2>Guard the site, not the footage.</h2><p class="mut">A patrol that notices everything could expose everything. So the data follows the same rule as the robots: decide on site, and move only what matters.</p>
+        <div class="ledger"><div class="seg" id="mode"><button data-v="cloud">Typical cloud CCTV</button><button data-v="fsp" aria-pressed="true">Full-self patrol</button></div>
+          <dl><div><dt>Leaves the site</dt><dd data-cloud="≈1 TB of live video a day" data-fsp="Nothing. Events stay on site."></dd></div><div><dt>Identifiable</dt><dd data-cloud="Everyone who walks past a camera" data-fsp="No one by default. Faces and plates blurred at capture."></dd></div><div><dt>Kept</dt><dd data-cloud="Every frame, for weeks" data-fsp="The event: a crop, a sentence, a time. Raw video overwrites itself."></dd></div><div><dt>Device stolen</dt><dd data-cloud="A login to the whole archive" data-fsp="A sealed disk. Keys stay at the Station, revocable."></dd></div><div><dt>Open doors</dt><dd data-cloud="Always-on links to the internet" data-fsp="No inbound internet. A signed peer mesh."></dd></div></dl></div></div>
+      <div style="grid-column:7/span 6"><div class="map" id="map"><canvas aria-label="Animated map of how data moves on a site" role="img"></canvas><div class="meter"><span>Leaving the site<b id="out">0 B/s</b></span><span style="text-align:right">Identifiable people stored<b id="ids">0</b></span></div></div></div>
+    </div>
+    <div class="mech"><div><b>Sense on the robot</b>Camera, thermal, lidar, audio and radio are read where they are captured.</div><div><b>Understand on board</b>Pixels become a sentence: what, where, how sure.</div><div><b>Redact by default</b>Faces and plates are blurred before anything is stored.</div><div><b>Keep the event, drop the stream</b>Only the crop, the sentence and the time reach the Station.</div><div><b>Seal it</b>Encrypted at rest, signed per device, keys per site.</div><div><b>Let it expire</b>Buffers overwrite themselves. Every view is logged by name.</div></div>
+    <p class="fine">Figures are illustrative, for a site with 24 HD cameras. These are the design principles this concept explores.</p></div></section>
+
+  <section class="page light" id="why" data-act="7"><div class="wrap">
+    <p class="k">Why now · the frontier</p><div class="grid head2"><h2 style="grid-column:1/span 7">Seven layers moved at once.</h2>
+      <p class="lead mut side" style="grid-column:8/span 5">For thirty years, guarding a site meant cameras plus people. In the last three, every layer a patrol robot needs became good enough, cheap enough or necessary at the same time. UBR stacks them into one brain, specialised for places that must not fail.</p></div>
+    <div class="why" id="whyStack">
+      <ol class="wl" aria-label="The layers"></ol>
+      <div class="iso" aria-hidden="true"><div class="pl"></div></div>
+      <div class="wd" aria-live="polite"></div>
+    </div>
+    <div class="ask"><p class="k">And the world is asking</p>
+      <div class="askg"><div><b>321</b><span>suspected sabotage cases against infrastructure in Germany in 2025, recorded by the BKA</span></div><div><b>1.5%</b><span>of GDP NATO allies agreed to put into critical infrastructure and resilience by 2035</span></div><div><b>17 Jul 2026</b><span>the day EU states had to name their critical entities under the CER Directive</span></div><div><b>1.08M ha</b><span>burned in the EU in 2025, the worst wildfire season on record</span></div></div>
+      <p class="src">Sources: <a href="https://www.cleanenergywire.org/news/german-police-records-hundreds-sabotage-acts-against-critical-infrastructure-including-energy">BKA via Clean Energy Wire</a> · <a href="https://www.nato.int/cps/en/natohq/official_texts_236705.htm">NATO Hague Summit Declaration</a> · <a href="https://home-affairs.ec.europa.eu/policies/internal-security/counter-terrorism-and-radicalisation/protection/critical-infrastructure-resilience-eu-level_en">European Commission, CER Directive</a> · <a href="https://civil-protection-humanitarian-aid.ec.europa.eu/news-stories/news/record-number-wildfires-2025-calls-stronger-eu-action-2026-03-31_en">EFFIS / European Commission</a> · layer sources open with each layer</p></div>
+  </div></section>
+
+  <section class="page dark" id="market" data-act="8"><div class="wrap">
+    <p class="k">Where it works · the market</p><div class="grid head2"><h2 style="grid-column:1/span 7">One brain. Five ways a site looks after itself.</h2>
+      <p class="mut side" style="grid-column:8/span 5">Most of today's money pays for hours of guarding and for hardware. The value is moving to the layer that makes any machine a guard: judgement that runs on the robot, stays on site and improves every night.</p></div>
+    <div class="atlas" id="atlas"><div class="tabs" role="tablist" aria-label="Use cases"></div><div class="pane" role="tabpanel"></div></div>
+    <div class="mkt"><div><b>$17.8B</b><span>security robotics in 2025, heading for ≈$37.8B by 2031. Patrolling and surveillance is ~49% of it.</span></div><div><b>fastest</b><span>growing part of that spend is the software and AI stack, while hardware is still ~65% of it today.</span></div><div><b>≈2M</b><span>private security guards work in Europe. Recruiting them gets harder every year.</span></div><div><b>$20.7B</b><span>perimeter security in 2025: fences, PIDS, video, access, mostly without judgement.</span></div></div>
+    <p class="src">Sources: <a href="https://www.mordorintelligence.com/industry-reports/security-robots-market">Mordor Intelligence, Security Robots Market</a> · <a href="https://coess.org/newsroom.php">CoESS</a> · <a href="https://coredinate.de/en/blog/uk-security-workforce-shortage">UK SIA licence data via Coredinate</a> · <a href="https://www.marketsandmarkets.com/Market-Reports/perimeter-security-market-1311.html">MarketsandMarkets, Perimeter Security</a>. Market reports vary widely; these are single estimates, not forecasts we make.</p>
+  </div></section>
+
+  <section class="page light" id="stack" data-act="9"><div class="wrap">
+    <div class="grid" style="align-items:start">
+      <div style="grid-column:1/span 6"><p class="k">Under the hood</p><h2>Any body. One brain. A loop that improves itself.</h2><p>UBR does not build bodies; it makes them useful on a patrol. The same brain runs a four-wheel rover, a humanoid and a drone, connects to the fence sensors a site already owns, and reports into the software its operators already use.</p>
+        <div class="arch" aria-label="The UBR stack">
+          <div class="ar l0"><b>Bodies</b><span>UBR-001 rover · Jorge, humanoid · drones · fixed cameras and fence sensors</span></div>
+          <div class="ar l1"><b>UBR Brain</b><span>on the robot: perception, the site's map of normal, a ≈4B vision-language model, decisions, speech, a sealed event log</span></div>
+          <div class="ar l2"><b>Peer mesh</b><span>signed, store-and-forward; works with no GPS, no radio backhaul, no cloud</span></div>
+          <div class="ar l3"><b>UBR Station</b><span>on site: one operator, the whole fleet, every decision that touches a person</span></div>
+          <div class="ar l4"><b>UBR Simulator + FSP</b><span>the site's twin: seeded scenarios and rare events, labelled training data, sensor and radio models, red-teaming, signed updates</span></div></div>
+        <p class="fine2"><a class="go" href="#" id="fspLink">Open the full-self patrolling simulator →</a></p></div>
+      <div style="grid-column:7/span 6"><div class="fly" id="fly"></div>
+        <figure class="ph" style="margin-top:26px"><img src="img/bench.jpg" alt="UBR-001, a yellow and black four-wheeled rover, on a wooden floor connected to a 12 volt bench power supply and an antenna" width="800" height="1066" loading="lazy" style="aspect-ratio:4/3;object-position:50% 88%"><figcaption>UBR-001 on a 12 V bench supply in Berlin, the night before a live demo</figcaption></figure></div>
+    </div></div></section>
+
+  <section class="page dark" id="proof" data-act="10"><div class="wrap">
+    <p class="k">Field notes</p><h2 style="max-width:20ch">Built in the field, demoed live, honest about what fails.</h2>
+    <div class="stats"><div><b>1st</b><span>EUDIS Defence Hackathon 2026, Tekever track</span></div><div><b>60</b><span>places the robot named itself in 18 hours, with no labels</span></div><div><b>15</b><span>landmark votes to find itself after being moved</span></div><div><b>3 days</b><span>of memory kept on board</span></div></div>
+    <div class="grid" style="align-items:start">
+      <figure class="ph" style="grid-column:1/span 7"><img src="img/eudis.jpg" alt="The UBR team on stage receiving the award at the EUDIS Defence Hackathon 2026" width="800" height="534" loading="lazy"><figcaption>Leiria, October 2026: the fleet ran with no GPS and no network</figcaption></figure>
+      <div style="grid-column:8/span 5"><p class="mut">An NVIDIA Inception company. Every note says what worked and what did not, down to the duck robot whose balance still needs work.</p>
+        <ul class="notes"><li><a href="https://ubrobotics.com/field-notes/helsinki-and-warsaw-in-the-same-week"><time>23 Nov 2026</time><b>Helsinki and Warsaw in the same week</b></a></li><li><a href="https://ubrobotics.com/field-notes/web-summit-week-demo-or-die"><time>16 Nov 2026</time><b>Web Summit week: demo or die</b></a></li><li><a href="https://ubrobotics.com/field-notes/gtc-berlin-dia-do-exercito"><time>26 Oct 2026</time><b>From GTC Berlin to Dia do Exército</b></a></li><li><a href="https://ubrobotics.com/field-notes/eudis-defence-hackathon-leiria"><time>22 Oct 2026</time><b>We won EUDIS Portugal</b></a></li><li><a href="https://ubrobotics.com/field-notes/black-box-robot-that-noticed"><time>4 Aug 2026</time><b>Nobody was watching, that's the point</b></a></li></ul></div>
+      <figure class="ph" style="grid-column:1/span 4"><img src="img/ubr001.jpg" alt="Close-up of UBR-001's yellow nose with the UBR 001 marking" width="800" height="1066" loading="lazy" style="aspect-ratio:4/5"><figcaption>UBR-001 on the floor at Demo or Die #2, Lisbon</figcaption></figure>
+      <figure class="ph" style="grid-column:5/span 4"><img src="img/pato.jpg" alt="Pato, a small white and yellow duck-like walking robot, mid-step" width="800" height="1066" loading="lazy" style="aspect-ratio:4/5"><figcaption>Pato, walking in public for the first time</figcaption></figure>
+      <figure class="ph" style="grid-column:9/span 4"><img src="img/humanoid.jpg" alt="A team member walking with the humanoid robot, both in black UBR shirts" width="800" height="566" loading="lazy" style="aspect-ratio:4/5"><figcaption>The team and Jorge, its humanoid</figcaption></figure>
+    </div></div></section>
+
+  <section class="page light contact" id="contact" data-act="11"><div class="wrap">
+    <p class="k">Ports · energy · defence · forests · critical sites</p><h2>Let your site take care of itself.</h2><p class="mut" style="font-size:19px">Tell us about your site. We will build its twin, attack it, and show you a fleet that keeps it covered and keeps learning, online or not.</p>
+    <a class="mail" href="mailto:info@ubrobotics.com">info@ubrobotics.com</a><p><a href="https://ubrobotics.com/field-notes">Read the field notes</a></p></div></section>
+</main>
+<footer><span>Design concept for UB Robotics · not the official site</span><span>Photos and facts from ubrobotics.com</span></footer>
+
+<script>/*UI*/</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">/*SITE*/</script>
+<script>setTimeout(() => { const b = document.getElementById('boot'); if (b && !window.__site) b.remove(); }, 12000);</script>
+</body>
+</html>
