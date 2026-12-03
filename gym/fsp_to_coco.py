@@ -1,0 +1,70 @@
+"""Turn FSP dataset zips into a COCO detection dataset (the layout RF-DETR trains on).
+
+    python fsp_to_coco.py ~/fsp-data ~/fsp-coco
+
+Writes train/, valid/, test/ (about 85/10/5 %, split by capture so frames of one scene never straddle splits), each
+with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly. Boxes are the
+tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
+"""
+import hashlib, io, json, os, sys, zipfile
+
+KEEP = {6: "person", 5: "vehicle", 7: "robot", 12: "clutter", 13: "animal", 14: "anomaly"}
+CATS = list(KEEP.values())
+
+
+def split_of(name):
+    h = int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % 100
+    return "train" if h < 85 else "valid" if h < 95 else "test"
+
+
+def png_size(b):
+    return int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
+
+
+def main(src, dst, min_vis=0.15, min_px=4):
+    zips = sorted(os.path.join(src, f) for f in os.listdir(src) if f.endswith(".zip"))
+    if not zips:
+        sys.exit(f"no .zip files in {src}")
+    coco = {s: {"images": [], "annotations": [], "categories": [{"id": i, "name": n, "supercategory": "thing"} for i, n in enumerate(CATS)]} for s in ("train", "valid", "test")}
+    for s in coco:
+        os.makedirs(os.path.join(dst, s), exist_ok=True)
+    ann_id, counts = 1, {n: 0 for n in CATS}
+    for zp in zips:
+        stem = os.path.basename(zp)[:-4]
+        s = split_of(stem)
+        with zipfile.ZipFile(zp) as z:
+            frames = sorted({n.rsplit("/", 2)[-2] for n in z.namelist() if n.endswith("/boxes.json")})
+            root = z.namelist()[0].split("/")[0]
+            for fr in frames:
+                base = f"{root}/frames/{fr}/"
+                rgb = z.read(base + "rgb.png")
+                boxes = json.loads(z.read(base + "boxes.json"))["boxes"]
+                w, h = png_size(rgb)
+                img_id = len(coco[s]["images"]) + 1
+                fn = f"{stem}_{fr}.png"
+                with open(os.path.join(dst, s, fn), "wb") as f:
+                    f.write(rgb)
+                coco[s]["images"].append({"id": img_id, "file_name": fn, "width": w, "height": h})
+                for b in boxes:
+                    if b["class_id"] not in KEEP or (b.get("visibility") is not None and b["visibility"] < min_vis):
+                        continue
+                    x0, y0, x1, y1 = b["box2d"]
+                    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+                    if x1 - x0 < min_px or y1 - y0 < min_px:
+                        continue
+                    name = KEEP[b["class_id"]]
+                    coco[s]["annotations"].append({"id": ann_id, "image_id": img_id, "category_id": CATS.index(name), "bbox": [x0, y0, x1 - x0, y1 - y0],
+                                                   "area": (x1 - x0) * (y1 - y0), "iscrowd": 0})
+                    ann_id += 1
+                    counts[name] += 1
+    for s, d in coco.items():
+        with open(os.path.join(dst, s, "_annotations.coco.json"), "w") as f:
+            json.dump(d, f)
+    print({s: len(d["images"]) for s, d in coco.items()}, counts)
+    return counts
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    main(sys.argv[1], sys.argv[2])

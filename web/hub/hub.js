@@ -146,7 +146,7 @@ async function vDashboard() {
   const results = d.results; const shipModels = models.filter(m => m.card?.jetson && m.card.family === 'detector');
   const suiteModels = [...new Set(results.map(r => r.model_id))];
   const runDetail = running[0] ? (await api('/runs/' + running[0].id)).run : null;
-  return `<div class="eb">Physical-AI hub</div><h1>Robots, worlds and evidence, in one place.</h1><p class="sub">Every robot, twin, scenario, dataset and model has a card. Training runs stream their curves and the machines report their load. Benchmark suites turn trials into evidence with confidence intervals.</p>
+  return `<div class="eb">Gym</div><h1>Training, load and evidence.</h1><p class="sub">Runs stream their curves, machines report their load, and benchmark suites turn trials into evidence with confidence intervals.</p>
   <div class="kpis">
     <div class="kpi"><b>${models.length}</b><span>models</span></div>
     <div class="kpi"><b>${fmtN(frames)}</b><span>frames in ${datasets.length} datasets</span></div>

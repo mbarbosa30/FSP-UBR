@@ -10,7 +10,8 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 | --- | --- |
 | `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
 | `site/` | The UBR concept website ("design concept · not the official site"). `src/` holds the sources, `dist/` the built page. |
-| `web/` | What Cloudflare serves: the landing page at `/`, the simulator at `/sim/` and the huggingJorge hub at `/hub/`. |
+| `web/` | What Cloudflare serves: huggingJorge home at `/`, the hub and gym at `/hub/`, the simulator at `/sim/`, the FSP × UBR proposal at `/fsp/`. |
+| `gym/` | Train a patrol detector on the DGX in four steps: make data, convert, set up, train (see gym/README.md). |
 | `worker/`, `migrations/` | The huggingJorge API (Cloudflare Worker + D1). |
 | `runner/` | `hj.py` (log runs, metrics, results, cards) and `hj_agent.py` (machine load, approved jobs) for GPU machines. |
 | `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`) and the notes behind it (`research-notes/`). |

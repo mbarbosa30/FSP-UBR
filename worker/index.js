@@ -13,7 +13,7 @@ function eqConst(a, b) { if (!a || !b || a.length !== b.length) return false; le
 function bearer(req) { const h = req.headers.get('authorization') || ''; return h.startsWith('Bearer ') ? h.slice(7).trim() : ''; }
 function role(req, env) {
   const t = bearer(req);
-  if (t && eqConst(t, env.ADMIN_TOKEN || '')) return 'admin';
+  if (t && eqConst(t, env.ADMIN_TOKEN || env.RUNNER_TOKEN || '')) return 'admin';   // one token is enough: without ADMIN_TOKEN the runner token is admin too
   if (t && eqConst(t, env.RUNNER_TOKEN || '')) return 'runner';
   if (req.headers.get('cf-access-authenticated-user-email')) return 'member';   // set by Cloudflare Access
   return 'public';

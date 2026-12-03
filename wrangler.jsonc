@@ -12,6 +12,5 @@
   "vars": {
     "NODES_JSON": "[{\"id\":\"dgx-a\",\"name\":\"DGX A\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121},{\"id\":\"dgx-b\",\"name\":\"DGX B\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121}]"
   }
-  // After `npx wrangler d1 create hugging-jorge`, paste the binding it prints here, e.g.:
-  // ,"d1_databases": [{ "binding": "DB", "database_name": "hugging-jorge", "database_id": "<id>", "migrations_dir": "migrations" }]
+  ,"d1_databases": [{ "binding": "DB", "database_name": "hugging-jorge", "database_id": "e5fbfc31-ea16-46c5-80d5-37a0738de211", "migrations_dir": "migrations" }]
 }

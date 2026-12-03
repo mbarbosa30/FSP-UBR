@@ -6,9 +6,10 @@ training runs, machine load and benchmark evidence. It runs as one Cloudflare Wo
 
 | Path | What |
 | --- | --- |
-| `/` | FSP landing page (`web/index.html`) |
+| `/` | huggingJorge home (`web/index.html`) |
+| `/fsp/` | FSP × UBR proposal and landing page concept (`web/fsp/`) |
 | `/sim/` | FSP simulator (`web/sim/`) |
-| `/hub/` | huggingJorge: dashboard, explore, runs, benchmarks, compute, connect (`web/hub/`) |
+| `/hub/` | Hub (cards), Gym (training, benchmarks, compute), Connect (`web/hub/`) |
 | `/api/*` | the API (`worker/index.js`), backed by Cloudflare D1 |
 
 Until a D1 database is bound and holds at least one run, the API serves **public-safe demo data** and the hub shows a
@@ -20,35 +21,15 @@ Confidential twins, raw images and weights never leave the owner's machines. A r
 evaluates there and publishes only cards, fingerprints and numbers (curves, results, machine load). Keep site names,
 coordinates and file paths out of everything you publish.
 
-## One-time Cloudflare setup (about 15 minutes)
+## Setup status
 
-1. **Database.** From a clone of the repo:
-   ```sh
-   npx wrangler login
-   npx wrangler d1 create hugging-jorge
-   ```
-   Paste the `d1_databases` block it prints into `wrangler.jsonc` (the commented line shows where), with
-   `"binding": "DB"` and `"migrations_dir": "migrations"`. Then:
-   ```sh
-   npx wrangler d1 migrations apply hugging-jorge --remote
-   ```
-2. **Secrets.** Two random tokens, one for runners (write measurements) and one for admin (queue jobs, seed cards):
-   ```sh
-   openssl rand -hex 32 | npx wrangler secret put RUNNER_TOKEN
-   openssl rand -hex 32 | npx wrangler secret put ADMIN_TOKEN
-   ```
-   Keep the values in your password manager. They are never committed and never pasted into chats.
-3. **Deploys from GitHub.** Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Builds → Connect
-   repository `mbarbosa30/FSP-UBR`, branch `main`, build command empty, deploy command `npx wrangler deploy`.
-   Every push to `main` then redeploys. (Or deploy by hand: `npx wrangler deploy`.)
-4. **Seed the public cards** (robots, twins, scenarios, suite) once:
-   ```sh
-   curl -X POST https://fsp-ubr.marco-149.workers.dev/api/admin/seed-catalog -H "authorization: Bearer $ADMIN_TOKEN"
-   ```
-5. **Optional: restrict access.** Zero Trust → Access → Applications → add a self-hosted app for
-   `fsp-ubr.marco-149.workers.dev/hub*` and `/api/*` with an email policy for your team. Signed-in members also see
-   items and runs marked `private`. Runners still use their token (add a service-token bypass for `/api/ingest`,
-   `/api/jobs*` if you protect `/api/*`).
+- **Deploys:** the `fsp-ubr` Worker deploys automatically from GitHub on every push to `main`.
+- **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
+  cards; it is bound in `wrangler.jsonc`.
+- **The one thing left:** add a secret named `RUNNER_TOKEN` (Cloudflare dashboard → Workers & Pages → `fsp-ubr` →
+  Settings → Variables and Secrets → Add → type Secret; value from `openssl rand -hex 32`, kept in your password
+  manager). Machines use it to post measurements; without a separate `ADMIN_TOKEN` it also queues jobs.
+- **Optional:** Cloudflare Access on `/hub*` for your team (Zero Trust → Access → Applications).
 
 ## Connect a machine (DGX or any GPU box)
 
