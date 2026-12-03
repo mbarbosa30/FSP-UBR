@@ -3,6 +3,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const C = ['#ffb000', '#5cc8ff', '#4fd07f', '#c792ff', '#ff7a59', '#e8e36b', '#7ee0d0', '#f48fb1'];
+const LV = { measured: '#4fd07f', derived: '#5cc8ff', mapped: '#c792ff', assumed: '#ffb000', simulated: '#9aa09d', decided: '#f1ede5' };
 const TYPES = { robot: 'Robots', twin: 'Twins', scenario: 'Scenarios', dataset: 'Datasets', model: 'Models', suite: 'Suites' };
 const fmtN = n => n == null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(+(+n).toFixed(3));
 const pct = (v, d = 1) => v == null ? '–' : (v * 100).toFixed(d) + '%';
@@ -109,6 +110,7 @@ function sensorMount(card, w = 900, h = 240) {
 // ---------- pieces
 const card = (type, x) => `<a class="card" href="#/item/${type}/${encodeURIComponent(x.id)}"><span class="ty">${esc(type)}</span><h3>${esc(x.name)}</h3><span class="id">${esc(x.id)}</span><p>${esc(x.summary || '')}</p><div class="chips">${chipsFor(type, x).join('')}</div></a>`;
 function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility === 'private') o.push('<span class="chip priv">private</span>');
+  const na = Object.values(c.provenance || {}).filter(l => l === 'assumed').length; if (na) o.push(`<span class="chip" style="color:#ffb000">${na} assumed</span>`);
   if (type === 'dataset') { o.push(`<span class="chip">${fmtN(c.frames)} frames</span>`); if (c.source) o.push(`<span class="chip">${esc(c.source)}</span>`); if (c.size_gb) o.push(`<span class="chip">${c.size_gb} GB</span>`); }
   if (type === 'model') { if (c.family) o.push(`<span class="chip">${esc(c.family)}</span>`); if (c.map50 != null) o.push(`<span class="chip">mAP50 ${c.map50}</span>`); if (c.jetson) o.push(`<span class="chip">${c.jetson.latency_ms} ms ${esc(c.jetson.precision)}</span>`); }
   if (type === 'robot') { o.push(`<span class="chip">${esc(c.form)}</span>`); o.push(`<span class="chip">${(c.sensors || []).length} sensors</span>`); }
@@ -186,9 +188,12 @@ async function vItem(type, id) {
     extra = `<div class="panel s12"><div class="hd"><h2>Results by model</h2><span class="mono">pass rate with 95% interval</span></div>${ciBars(res)}</div>`; }
   if (type === 'suite') extra = `<div class="panel s12"><div class="hd"><h2>Scenarios</h2></div><div class="cards">${(await api('/items?type=scenario')).items.filter(s => (c.scenarios || []).includes(s.id)).map(s => card('scenario', s)).join('')}</div><div style="margin-top:14px"><a class="btn a" href="#/bench/${x.id}">Open leaderboard →</a></div></div>`;
   if (type === 'twin') extra = `<div class="panel s12"><div class="hd"><h2>Layers</h2><span class="mono">strongest first</span></div><div class="chips">${(c.layers || []).map(l => `<span class="chip">${esc(l)}</span>`).join('') || '<span class="dim">not listed</span>'}</div><div class="note">Confidential twins publish only this card and a fingerprint; their files stay on the owner's hardware, where runners test against them.</div></div>`;
-  const rows = Object.entries(c).filter(([k, v]) => typeof v !== 'object' || v === null).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  const pv = c.provenance || {};
+  const rows = Object.entries(c).filter(([k, v]) => k !== 'provenance' && (typeof v !== 'object' || v === null)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${pv[k] ? `<span title="${esc(pv[k])}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${LV[pv[k]] || '#9aa09d'};margin-right:8px"></span>` : ''}${esc(v)}${pv[k] ? ` <span class="dim mono" style="font-size:11px">${esc(pv[k])}</span>` : ''}</dd>`).join('');
+  const pvCount = Object.values(pv).reduce((a, l) => (a[l] = (a[l] || 0) + 1, a), {});
+  const pvBar = Object.keys(pvCount).length ? `<div class="legend" style="margin:0 0 14px">${Object.entries(pvCount).map(([l, n]) => `<span><i style="background:${LV[l] || '#9aa09d'}"></i>${n} ${esc(l)}</span>`).join('')}</div>` : '';
   return `<a class="back" href="#/explore/${type}">← ${TYPES[type]}</a><div class="eb">${esc(type)}${x.visibility === 'private' ? ' · private' : ''}</div><h1>${esc(x.name)}</h1><p class="sub"><span class="mono dim">${esc(x.id)}</span><br>${esc(x.summary || '')}</p>
-  <div class="grid g12"><div class="panel s5"><div class="hd"><h2>Card</h2><span class="mono">updated ${ago(x.updated)}</span></div><dl class="kv">${rows}</dl></div>
+  <div class="grid g12"><div class="panel s5"><div class="hd"><h2>Card</h2><span class="mono">updated ${ago(x.updated)}</span></div>${pvBar}<dl class="kv">${rows}</dl></div>
   <div class="panel s7"><div class="hd"><h2>Use it</h2><span class="mono">python · hj client</span></div><pre>from hj import Hub
 hub = Hub("https://${esc(location.host)}")
 ${type} = hub.get("${esc(type)}", "${esc(x.id)}")

@@ -92,6 +92,17 @@ Get the machine owner's approval before running the agent with jobs on shared ha
 | model | family, base, adapter or quantisation, training data, scores, on-robot latency and power |
 | suite | scenarios, metrics, evidence targets, gate rules |
 
+## Provenance: know what you know
+
+Any card may carry `provenance`, a map from a field name to where its value came from: `measured` (sensor, survey, field
+trial), `derived` (computed from measured data by a stated method), `mapped` (map or registry), `assumed` (placeholder
+until confirmed), `simulated` (from a twin) or `decided` (agreed with the owner). The hub marks each field and counts the
+assumptions on every card, so a simulated or assumed value is never read as a measured one.
+
+```json
+"provenance": { "radius_m": "assumed", "mount_h_m": "measured", "keep_out": "decided" }
+```
+
 ## Evidence
 
 Pass rates show two-sided 95% Clopper–Pearson intervals. A claim ("detection ≥ 95%") passes when the one-sided 95%

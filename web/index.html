@@ -12,43 +12,44 @@
 @font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-:root{--bg:#07090a;--p1:#0d1011;--p2:#131718;--line:rgba(241,237,229,.09);--line2:rgba(241,237,229,.17);--ink:#f1ede5;--mut:#9aa09d;--dim:#6c736f;--amb:#ffb000;--ok:#4fd07f;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace}
+:root{--bg:#f6f4ef;--p1:#ffffff;--p2:#efece5;--line:rgba(20,22,23,.08);--line2:rgba(20,22,23,.16);--ink:#15191a;--mut:#5d6562;--dim:#8a908d;--amb:#c77d00;--amb2:#ffb000;--ok:#1f8f4e;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--f);font-weight:300;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 .w{max-width:1120px;margin:0 auto;padding:0 28px}
-nav{position:sticky;top:0;z-index:10;background:rgba(7,9,10,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav{position:sticky;top:0;z-index:10;background:rgba(246,244,239,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 nav .w{display:flex;align-items:center;gap:26px;height:60px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:16px;letter-spacing:-.01em}.brand svg{width:26px;height:26px}.brand span{color:var(--amb)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:16px;letter-spacing:-.01em}.brand svg{width:26px;height:26px}.brand span span{color:var(--amb)}
 .links{display:flex;gap:22px;flex:1;overflow-x:auto;scrollbar-width:none}.links::-webkit-scrollbar{display:none}
-.links a{font-size:14px;color:var(--mut);white-space:nowrap}.links a:hover{color:var(--ink)}
-.pill{font:500 11px/1 var(--fm);letter-spacing:.08em;color:var(--mut);border:1px solid var(--line2);border-radius:999px;padding:7px 11px;white-space:nowrap}
-.hero{padding:clamp(80px,13vw,150px) 0 clamp(56px,8vw,90px);position:relative;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:-20% -10% auto auto;width:70%;height:140%;background:radial-gradient(closest-side,rgba(255,176,0,.10),transparent 70%);pointer-events:none}
-.hero .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 70% 30%,#000 10%,transparent 65%);-webkit-mask-image:radial-gradient(ellipse at 70% 30%,#000 10%,transparent 65%);opacity:.6;pointer-events:none}
+.links a{font-size:14px;color:var(--mut);white-space:nowrap;transition:color .2s}.links a:hover{color:var(--ink)}
+.pill{font:500 11px/1 var(--fm);letter-spacing:.08em;color:var(--mut);border:1px solid var(--line2);border-radius:999px;padding:7px 11px;white-space:nowrap;background:var(--p1)}
+.hero{padding:clamp(84px,13vw,150px) 0 clamp(56px,8vw,96px);position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-30% -15% auto auto;width:70%;height:150%;background:radial-gradient(closest-side,rgba(255,176,0,.16),transparent 72%);pointer-events:none}
+.hero .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 72% 30%,#000 8%,transparent 62%);-webkit-mask-image:radial-gradient(ellipse at 72% 30%,#000 8%,transparent 62%);pointer-events:none}
 .eb{font:500 12px var(--fm);letter-spacing:.16em;text-transform:uppercase;color:var(--amb);margin:0 0 22px;position:relative}
 h1{font-size:clamp(44px,7vw,84px);line-height:1;font-weight:500;letter-spacing:-.035em;margin:0;max-width:12ch;position:relative}
 h1 em{font-style:normal;color:var(--amb)}
 .lead{font-size:clamp(18px,1.9vw,21px);color:var(--mut);max-width:56ch;margin:26px 0 0;position:relative}
-.search{position:relative;margin-top:36px;max-width:560px;display:flex;align-items:center;gap:12px;background:var(--p1);border:1px solid var(--line2);border-radius:14px;padding:0 16px;height:54px}
-.search svg{flex:none;opacity:.6}.search input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:16px}
+.search{position:relative;margin-top:36px;max-width:560px;display:flex;align-items:center;gap:12px;background:var(--p1);border:1px solid var(--line2);border-radius:14px;padding:0 16px;height:54px;box-shadow:0 10px 30px -18px rgba(20,22,23,.25)}
+.search svg{flex:none;opacity:.55}.search input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:16px}
 .search kbd{font:400 11px var(--fm);color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:3px 6px}
 .stats{display:flex;flex-wrap:wrap;gap:34px;margin-top:40px;position:relative}
 .stats div b{display:block;font-size:26px;font-weight:500;letter-spacing:-.02em}.stats div span{font-size:13px;color:var(--mut)}
 section{padding:clamp(56px,9vw,100px) 0;border-top:1px solid var(--line)}
 h2{font-size:clamp(26px,3.4vw,38px);font-weight:500;letter-spacing:-.02em;line-height:1.1;margin:0 0 12px}
 .sub{color:var(--mut);max-width:58ch;margin:0 0 36px}
-.doors{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
-.door{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:250px;background:var(--p1);border:1px solid var(--line);border-radius:18px;padding:28px;overflow:hidden;transition:border-color .3s,transform .3s}
-.door:hover{border-color:var(--line2);transform:translateY(-2px)}
-.door .k{font:500 11px var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--amb)}
-.door h3{font-size:28px;font-weight:500;letter-spacing:-.02em;margin:10px 0 8px}
-.door p{color:var(--mut);margin:0;max-width:40ch;font-size:15.5px}
-.door .go{font:400 13px var(--fm);color:var(--ink);margin-top:22px;display:inline-flex;gap:8px;align-items:center}
+.doors{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.door{display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:box-shadow .35s,transform .35s,border-color .35s}
+.door:hover{transform:translateY(-3px);box-shadow:0 22px 44px -26px rgba(20,22,23,.35);border-color:var(--line2)}
+.door .ph{position:relative;aspect-ratio:16/8;overflow:hidden;background:#0b0d0e}
+.door .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .9s}
+.door:hover .ph img{transform:scale(1.04)}
+.door .ph .k{position:absolute;left:16px;top:14px;font:500 10.5px/1 var(--fm);letter-spacing:.14em;text-transform:uppercase;color:#f1ede5;background:rgba(7,9,10,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:999px;padding:7px 10px}
+.door .txt{padding:22px 24px 24px;display:flex;flex-direction:column;flex:1}
+.door h3{font-size:24px;font-weight:500;letter-spacing:-.02em;margin:0 0 6px}
+.door p{color:var(--mut);margin:0;font-size:15.5px;flex:1}
+.door .go{font:400 13px var(--fm);color:var(--ink);margin-top:18px;display:inline-flex;gap:8px;align-items:center}
 .door .go i{font-style:normal;color:var(--amb);transition:transform .3s}.door:hover .go i{transform:translateX(4px)}
-.door img{position:absolute;right:-6%;bottom:-8%;width:62%;opacity:.4;border-radius:12px;mask-image:linear-gradient(135deg,transparent 5%,#000 60%);-webkit-mask-image:linear-gradient(135deg,transparent 5%,#000 60%);transition:opacity .4s}
-.door:hover img{opacity:.6}
-.door .txt{position:relative;z-index:1}
 .trend{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
 .col h4{font:500 11px var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 12px;display:flex;justify-content:space-between}
 .col h4 a{color:var(--mut);letter-spacing:0;text-transform:none}
@@ -57,19 +58,24 @@ h2{font-size:clamp(26px,3.4vw,38px);font-weight:500;letter-spacing:-.02em;line-h
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .step{border-top:1px solid var(--line2);padding-top:18px}.step i{font:500 12px var(--fm);font-style:normal;color:var(--amb)}
 .step b{display:block;font-weight:500;font-size:19px;margin:8px 0 6px}.step p{color:var(--mut);margin:0;font-size:15px}
+.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
+.lv{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:16px}
+.lv b{display:flex;align-items:center;gap:8px;font-weight:500;font-size:15px}.lv b::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
+.lv p{margin:6px 0 0;color:var(--mut);font-size:13.5px;line-height:1.5}
 .quote{font-size:clamp(22px,2.6vw,30px);line-height:1.35;font-weight:300;max-width:30ch;letter-spacing:-.01em}
 .quote em{font-style:normal;color:var(--amb)}
 footer{border-top:1px solid var(--line);padding:30px 0 56px;color:var(--dim);font-size:13px}
 footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .rv{opacity:0;transform:translateY(18px);transition:opacity .8s,transform .8s}.rv.in{opacity:1;transform:none}
-@media (max-width:860px){.doors,.trend,.steps{grid-template-columns:1fr}.door{min-height:210px}}
-@media (max-width:600px){.w{padding:0 20px}.links{display:none}nav .w{justify-content:space-between}.search kbd{display:none}.stats{gap:24px}}
+@media (max-width:900px){.levels{grid-template-columns:1fr 1fr}}
+@media (max-width:860px){.doors,.trend,.steps{grid-template-columns:1fr}}
+@media (max-width:600px){.w{padding:0 20px}.links{display:none}nav .w{justify-content:space-between}.search kbd{display:none}.stats{gap:24px}.levels{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
 </style>
 </head>
 <body>
 <nav><div class="w">
-  <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><line x1="16" y1="3" x2="16" y2="8" stroke="#ffb000" stroke-width="1.6"/><circle cx="16" cy="3" r="1.6" fill="#ffb000"/><rect x="7" y="8" width="18" height="14" rx="5.5" fill="none" stroke="#ffb000" stroke-width="1.8"/><circle cx="12.6" cy="14.6" r="1.7" fill="#f1ede5"/><circle cx="19.4" cy="14.6" r="1.7" fill="#f1ede5"/><path d="M12.5 18.4q3.5 2.2 7 0" stroke="#f1ede5" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M7 19c-4 2-4 6-1 8.5M25 19c4 2 4 6 1 8.5" stroke="#ffb000" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span><b style="font-weight:600">hugging</b><span>Jorge</span></span></a>
+  <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><line x1="16" y1="3" x2="16" y2="8" stroke="#ffb000" stroke-width="1.6"/><circle cx="16" cy="3" r="1.6" fill="#ffb000"/><rect x="7" y="8" width="18" height="14" rx="5.5" fill="none" stroke="#ffb000" stroke-width="1.8"/><circle cx="12.6" cy="14.6" r="1.7" fill="#15191a"/><circle cx="19.4" cy="14.6" r="1.7" fill="#15191a"/><path d="M12.5 18.4q3.5 2.2 7 0" stroke="#15191a" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M7 19c-4 2-4 6-1 8.5M25 19c4 2 4 6 1 8.5" stroke="#ffb000" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span><b style="font-weight:600">hugging</b><span>Jorge</span></span></a>
   <div class="links"><a href="hub/#/explore">Hub</a><a href="hub/#/">Gym</a><a href="sim/">Simulation</a><a href="fsp/">UBR concept</a><a href="hub/#/docs">Connect</a></div>
   <span class="pill" id="st">physical AI</span>
 </div></nav>
@@ -78,17 +84,17 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   <p class="eb">The hub for physical AI</p>
   <h1>Robots, worlds and <em>evidence.</em></h1>
   <p class="lead">Share robots, simulated sites, scenarios, datasets and models in one standard format. Train in the gym, rehearse in simulation, and prove every claim with numbers, while confidential sites never leave their owners' machines.</p>
-  <form class="search" id="sf" role="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f1ede5" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="sq" placeholder="Search models, datasets, scenarios, robots…" aria-label="Search the hub"><kbd>↵</kbd></form>
+  <form class="search" id="sf" role="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15191a" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="sq" placeholder="Search models, datasets, scenarios, robots…" aria-label="Search the hub"><kbd>↵</kbd></form>
   <div class="stats" id="stats"></div>
 </div></header>
 
 <section><div class="w">
   <h2 class="rv">Four doors.</h2><p class="sub rv">One place for the cards, the training, the worlds they run in, and the first partner programme.</p>
   <div class="doors">
-    <a class="door rv" href="hub/#/explore"><img src="img/sub-lidar.jpg" alt=""><div class="txt"><span class="k">Hub</span><h3>Cards for everything</h3><p>Robots, twins, scenarios, datasets, models and benchmark suites, each described the same way so they fit together.</p></div><span class="go txt">Explore the hub <i>→</i></span></a>
-    <a class="door rv" href="hub/#/"><img src="img/sub-thermal.jpg" alt=""><div class="txt"><span class="k">Gym</span><h3>Train and measure</h3><p>Live training curves, machine load, model lineage and a leaderboard where every pass rate carries its confidence interval.</p></div><span class="go txt">Enter the gym <i>→</i></span></a>
-    <a class="door rv" href="sim/"><img src="img/port.jpg" alt=""><div class="txt"><span class="k">Simulation</span><h3>FSP environments</h3><p>Five patrol sites in the browser with every sense a robot has, seeded scenarios and exact labels for training.</p></div><span class="go txt">Open the simulator <i>→</i></span></a>
-    <a class="door rv" href="fsp/"><img src="img/concept.jpg" alt=""><div class="txt"><span class="k">UBR concept</span><h3>Full-self patrolling</h3><p>The FSP × UB Robotics proposal: mission, approach, training loop, model architecture and the landing page concept.</p></div><span class="go txt">See the proposal <i>→</i></span></a>
+    <a class="door rv" href="hub/#/explore"><div class="ph"><img src="img/sub-lidar.jpg" alt="" loading="lazy"><span class="k">Hub</span></div><div class="txt"><h3>Cards for everything</h3><p>Robots, simulated sites, scenarios, datasets, models and benchmark suites, each described the same way so they fit together.</p><span class="go">Explore the hub <i>→</i></span></div></a>
+    <a class="door rv" href="hub/#/"><div class="ph"><img src="img/sub-thermal.jpg" alt="" loading="lazy"><span class="k">Gym</span></div><div class="txt"><h3>Train and measure</h3><p>Live training curves, machine load, model lineage and a leaderboard where every pass rate carries its confidence interval.</p><span class="go">Enter the gym <i>→</i></span></div></a>
+    <a class="door rv" href="sim/"><div class="ph"><img src="img/port.jpg" alt="" loading="lazy"><span class="k">Simulation</span></div><div class="txt"><h3>FSP environments</h3><p>Five patrol sites in the browser with every sense a robot has, seeded scenarios and exact labels for training.</p><span class="go">Open the simulator <i>→</i></span></div></a>
+    <a class="door rv" href="fsp/"><div class="ph"><img src="img/concept.jpg" alt="" loading="lazy"><span class="k">UBR concept</span></div><div class="txt"><h3>Full-self patrolling</h3><p>The FSP × UB Robotics proposal: mission, approach, training loop, model architecture and the landing page concept.</p><span class="go">See the proposal <i>→</i></span></div></a>
   </div>
 </div></section>
 
@@ -107,6 +113,18 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 </div></section>
 
 <section><div class="w">
+  <h2 class="rv">Know what you know.</h2><p class="sub rv">Every value on a card says where it came from, so a simulated result is never mistaken for a measured one, and an assumption is never mistaken for a fact.</p>
+  <div class="levels rv">
+    <div class="lv" style="--c:#1f8f4e"><b>Measured</b><p>Read from a sensor or survey: LiDAR heights, field trials, a datasheet test.</p></div>
+    <div class="lv" style="--c:#2f7fd1"><b>Derived</b><p>Computed from measured data by a stated method, with its error.</p></div>
+    <div class="lv" style="--c:#7a5cc7"><b>Mapped</b><p>Taken from a map or registry: roads, gates, building outlines.</p></div>
+    <div class="lv" style="--c:#c77d00"><b>Assumed</b><p>A placeholder until confirmed: robot mass, detection range, a fence line.</p></div>
+    <div class="lv" style="--c:#8a908d"><b>Simulated</b><p>Produced by a twin. Trusted only as far as twin and field agree.</p></div>
+    <div class="lv" style="--c:#15191a"><b>Decided</b><p>A choice agreed with the owner, with its date: a keep-out rule, a speed limit.</p></div>
+  </div>
+</div></section>
+
+<section><div class="w">
   <p class="quote rv">The tests go to the data, <em>not the other way round.</em> Confidential twins stay where they are; only cards, fingerprints and numbers are published.</p>
 </div></section>
 
@@ -120,7 +138,7 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { rootMargin: '0px 0px -6% 0px' }) : null;
   document.querySelectorAll('.rv').forEach(e => io ? io.observe(e) : e.classList.add('in'));
   fetch('/api/summary').then(r => r.json()).then(d => {
-    const st = document.getElementById('st'); st.textContent = d.demo ? 'demo data' : 'live'; st.style.color = d.demo ? 'var(--amb)' : 'var(--ok)';
+    const st = document.getElementById('st'); st.textContent = d.demo ? 'demo data' : 'live'; st.style.color = d.demo ? 'var(--amb)' : 'var(--ok)'; st.style.borderColor = 'currentColor';
     const items = d.items || [], c = d.counts || {};
     const frames = items.filter(i => i.type === 'dataset').reduce((a, x) => a + ((x.card || {}).frames || 0), 0);
     document.getElementById('stats').innerHTML = [[c.model || 0, 'models'], [c.dataset || 0, 'datasets'], [c.twin || 0, 'simulated sites'], [c.scenario || 0, 'scenarios'], [(d.runs || []).filter(r => r.status === 'running').length, 'runs live']]

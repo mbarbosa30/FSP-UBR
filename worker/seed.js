@@ -11,7 +11,8 @@ const robots = [
     card: { form: 'wheeled', example: true, radius_m: 0.4, speed_mps: [1.0, 2.0], slope_max_deg: 15,
       sensors: [{ type: 'camera', model: 'RGB 1920×1080', mount_h_m: 0.6, hfov_deg: 90 }, { type: 'thermal', model: 'LWIR 640×512', mount_h_m: 0.65 },
         { type: 'lidar', model: '32-ch spinning', mount_h_m: 0.75, range_m: 95 }, { type: 'imu' }, { type: 'gnss' }, { type: 'wheel_odometry' }],
-      compute: { board: 'Jetson-class' }, radio: '2.4 GHz mesh' } },
+      compute: { board: 'Jetson-class' }, radio: '2.4 GHz mesh',
+      provenance: { form: 'decided', radius_m: 'assumed', slope_max_deg: 'assumed', radio: 'assumed', example: 'decided' } } },
   { id: 'fsp/quad-uav', name: 'Overwatch quadcopter (UAV)', summary: 'Orbits the fence line; short sorties with reserve.',
     card: { form: 'multirotor', example: true, speed_mps: 5, sensors: [{ type: 'camera', gimbal: true }, { type: 'thermal' }, { type: 'gnss' }],
       compute: { board: 'Jetson-class' } } },
@@ -23,7 +24,8 @@ const robots = [
 const sites = [['port', 'Coastal port'], ['substation', 'Substation'], ['forest-edge', 'Forest edge'], ['airbase', 'Airbase perimeter'], ['training-lab', 'Training lab']];
 const twins = sites.map(([k, n], i) => ({ id: `fsp/${k}`, name: n, summary: `FSP browser twin: ${n.toLowerCase()}.`,
   card: { renderer: ['three.js (browser)'], frame: 'site local: x east, y north, z up, metres', layers: ['terrain', 'structures', 'vegetation', 'actors', 'sensors'],
-    sensors_modelled: ['camera', 'thermal', 'night IR', 'lidar', 'imu', 'odometry', 'gnss', 'radio 2.45 GHz'], licence: 'proprietary (FSP)', classification: 'public', status: 'live in the FSP simulator' } }));
+    sensors_modelled: ['camera', 'thermal', 'night IR', 'lidar', 'imu', 'odometry', 'gnss', 'radio 2.45 GHz'], licence: 'proprietary (FSP)', classification: 'public', status: 'live in the FSP simulator',
+    provenance: { renderer: 'decided', frame: 'decided', status: 'simulated' } } }));
 twins.push({ id: 'fsp/synthetic-compound', name: 'Synthetic compound', summary: 'Planned: a made-up fenced compound for public benchmarks, with a patrol network and fence segments.',
   card: { renderer: ['three.js (browser)', 'USD (Isaac-ready)'], frame: 'site local', classification: 'public', licence: 'CC BY 4.0', status: 'planned' } });
 twins.push({ id: 'private/site-a', name: 'Private site A', visibility: 'private', summary: 'Customer twin. Only its fingerprint and metrics leave the customer hardware.',
