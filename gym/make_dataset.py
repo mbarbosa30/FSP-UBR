@@ -64,7 +64,7 @@ async def main():
             await page.goto(a.url)
             await page.wait_for_function("window.fspBatch && window.fspBatch.version >= 2", timeout=240000)
             if not await page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
-                print("[warn] no WebGL2 in this browser; try --gl egl / vulkan / swiftshader", file=sys.stderr)
+                raise SystemExit(f"no WebGL2 with --gl {a.gl}")
             beats = {}
             for bt in await page.evaluate("fspBatch.beats()"):
                 beats.setdefault(bt["site"], []).append(bt["id"])
@@ -73,7 +73,7 @@ async def main():
         async def worker(k):
             page, beats = await open_page()
             if k == 0:
-                print("renderer:", await page.evaluate("(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()"))
+                print(f"renderer ({a.gl}):", await page.evaluate("(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()"))
             while not q.empty():
                 site, sd = q.get_nowait()
                 if site not in beats:

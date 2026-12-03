@@ -30,8 +30,13 @@ mkdir -p "$DATA"
 if [ "${GEN:-}" = "here" ]; then
   say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
   "$PY" -c "import playwright" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q playwright
-  "$PY" -m playwright install chromium
-  "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "${GL:-egl}" --no-pairs
+  if ! "$PY" -m playwright install chromium; then
+    echo "Could not install the headless browser here. Make the captures on the Mac instead (see gym/README.md, step 1)."; exit 1
+  fi
+  for gl in ${GL:-egl vulkan swiftshader}; do   # first graphics backend that renders wins
+    if "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs; then break; fi
+    echo "[quickstart] rendering with $gl failed; trying the next backend"
+  done
 fi
 N=$(ls "$DATA"/*.zip 2>/dev/null | wc -l | tr -d ' ')
 if [ "$N" -lt 20 ]; then
@@ -51,4 +56,8 @@ say "training $SIZE for $EPOCHS epochs -> $OUT"
 
 say "scoring on the held-out split"
 "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID"
-say "done: $OUT (checkpoints, metrics.csv, eval.json)"
+say "done"
+echo "  results:      $OUT/eval.json   (score per class and per light/weather)"
+echo "  training log: $OUT/metrics.csv · $OUT/summary.json"
+echo "  checkpoints:  $OUT/*.pth"
+[ -n "${HJ_URL:-}" ] && echo "  on the hub:   $HJ_URL/hub/#/runs  and  $HJ_URL/hub/#/bench/fsp/detector-conditions-v0"
