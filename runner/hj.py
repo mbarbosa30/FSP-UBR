@@ -34,6 +34,8 @@ class Hub:
                     return json.loads(r.read() or b"{}")
             except urllib.error.HTTPError as e:
                 if e.code < 500:
+                    if e.code == 404 and method == "GET":
+                        return None
                     print(f"[hj] {method} {path}: {e.code} {e.read()[:200]!r}", file=sys.stderr)
                     return None
             except (urllib.error.URLError, socket.timeout, ConnectionError) as e:

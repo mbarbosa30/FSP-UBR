@@ -94,7 +94,10 @@ def main():
     from PIL import Image
     ckpt = find_ckpt(a.ckpt)
     Model = getattr(rfdetr, {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size])
-    model = Model(pretrain_weights=ckpt, trust_checkpoint=True)
+    try:
+        model = Model(pretrain_weights=ckpt, trust_checkpoint=True, num_classes=len(names))
+    except TypeError:
+        model = Model(pretrain_weights=ckpt, trust_checkpoint=True)
     try:
         model.optimize_for_inference()
     except Exception:

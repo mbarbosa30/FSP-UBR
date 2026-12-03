@@ -36,7 +36,7 @@ TORCH_ENV=<shared torch venv> bash ~/FSP-UBR/gym/quickstart.sh
 reattach with `tmux attach -t gym`. Knobs: `SIZE=nano|small|medium EPOCHS=… NAME=… MODEL_ID=…` (see the script header).
 `GEN=here` renders the captures on the DGX instead (headless Chrome over EGL; try `GL=vulkan` if that fails).
 
-What you get in `gym/runs/<name>/`: checkpoints, `metrics.csv`, `summary.json`, and `eval.json` with mAP50, recall per
+What you get in `~/fsp-runs/<date>-<name>/` (one folder per run): checkpoints, `metrics.csv`, `summary.json`, and `eval.json` with mAP50, recall per
 class and per time of day × weather, false alarms per image and milliseconds per image. In the Gym: the training curve
 live, and the leaderboard **Benchmarks → Detector by condition** with one row per class × condition.
 
@@ -45,7 +45,7 @@ Fine-tune from the synthetic checkpoint on UBR's own labelled frames, and compar
 real validation split. That comparison answers "does FSP data help?":
 ```sh
 python gym/train_detector.py --data <real-coco> --name "det-A real only" --epochs 30 --model-id hj/patrol-det-a
-python gym/train_detector.py --data <real-coco> --init gym/runs/det-b-synth-pre-train --name "det-B real fine-tune" --model-id hj/patrol-det-b
+python gym/train_detector.py --data <real-coco> --init ~/fsp-runs/<date>-det-b-synth-pre-train --name "det-B real fine-tune" --model-id hj/patrol-det-b
 ```
 (`--init` takes a checkpoint file or a run folder; with a folder it picks the best checkpoint.)
 

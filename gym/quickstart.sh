@@ -9,17 +9,17 @@
 # Run it inside tmux; it takes a while. With HJ_URL and HJ_RUNNER_TOKEN exported, curves and results show live in the Gym.
 #
 # Knobs (environment variables, all optional):
-#   DATA=~/fsp-data  COCO=~/fsp-coco  NAME="det-B synth pre-train"  SIZE=small  EPOCHS=40  BATCH=8  ACCUM=2
+#   DATA=~/fsp-data-v2  COCO=<DATA>-coco  OUT=~/fsp-runs/<date>-<name>  NAME="det-B synth pre-train"  SIZE=small  EPOCHS=40  BATCH=8  ACCUM=2
 #   MODEL_ID=hj/patrol-det-b  INIT=<checkpoint to fine-tune from>  GEN=here (render captures on this machine)
 #   SEEDS=1-60  FRAMES=8  WORKERS=4  GL=egl
 set -euo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/fsp-gym/bin/python"
-DATA="${DATA:-$HOME/fsp-data}"; COCO="${COCO:-$HOME/fsp-coco}"
+DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco}"
 NAME="${NAME:-det-B synth pre-train}"; SIZE="${SIZE:-small}"; EPOCHS="${EPOCHS:-40}"; BATCH="${BATCH:-8}"; ACCUM="${ACCUM:-2}"
 MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')"
-OUT="$GYM/runs/$SLUG"
+OUT="${OUT:-$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-$SLUG}"   # one folder per run, never overwritten
 
 say() { printf '\n\033[1m[quickstart] %s\033[0m\n' "$*"; }
 
@@ -27,6 +27,10 @@ if [ ! -x "$PY" ]; then say "setting up ~/fsp-gym"; sh "$GYM/setup.sh"; fi
 "$PY" -c "import rfdetr" 2>/dev/null || { say "installing RF-DETR"; "$HOME/fsp-gym/bin/pip" install -q "rfdetr[train,loggers]"; }
 
 mkdir -p "$DATA"
+if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then   # machine load to the Compute page while this runs
+  "$PY" "$GYM/../runner/hj_agent.py" --node "${HJ_NODE:-$(hostname)}" --no-jobs --every 30 >/dev/null 2>&1 &
+  AGENT=$!; trap 'kill $AGENT 2>/dev/null' EXIT
+fi
 if [ "${GEN:-}" = "here" ]; then
   say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
   "$PY" -c "import playwright" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q playwright

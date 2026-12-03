@@ -2,9 +2,9 @@
 # huggingJorge gym, first run in one line (run it inside tmux on the GPU machine):
 #   curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | bash
 # Downloads the gym scripts, finds the shared PyTorch, renders a small synthetic patrol dataset on this machine,
-# trains a small detector and scores it. Everything is saved under ~/fsp-gym-src/gym/runs/.
+# trains a small detector and scores it. Each run is saved in its own folder under ~/fsp-runs/.
 # Optional: export HJ_URL and HJ_RUNNER_TOKEN first to see the curve and scores live in the Gym.
-# Bigger run: SEEDS=1-60 SIZE=small EPOCHS=40 NAME="det-B synth pre-train" (same command).
+# Bigger run: FULL=1 (300 captures, RF-DETR small, 40 epochs; about 1.5 h on a DGX Spark).
 set -e
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
@@ -17,5 +17,8 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
-export GEN="${GEN:-here}" SEEDS="${SEEDS:-1-12}" SIZE="${SIZE:-nano}" EPOCHS="${EPOCHS:-12}" NAME="${NAME:-first run}" MODEL_ID="${MODEL_ID:-hj/patrol-det-first}"
+if [ -n "${FULL:-}" ]; then
+  export SEEDS="${SEEDS:-1-60}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-40}" NAME="${NAME:-det-B synth pre-train}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
+fi
+export GEN="${GEN:-here}" SEEDS="${SEEDS:-1-12}" SIZE="${SIZE:-nano}" EPOCHS="${EPOCHS:-12}" NAME="${NAME:-quick run}" MODEL_ID="${MODEL_ID:-hj/patrol-det-quick}"
 exec bash "$SRC/gym/quickstart.sh"

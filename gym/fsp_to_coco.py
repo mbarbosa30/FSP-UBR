@@ -2,7 +2,7 @@
 
     python fsp_to_coco.py ~/fsp-data ~/fsp-coco
 
-Writes train/, valid/, test/ (about 85/10/5 %, split by capture so frames of one scene never straddle splits), each
+Writes train/, valid/, test/ (about 80/10/10 %, split by capture so frames of one scene never straddle splits), each
 with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly, fence_damage (a planted
 change of kind fence_cut). Boxes are the tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
 Each split also gets _conditions.json (image file -> site, seed, time of day, weather) so eval_detector.py can score by condition.
@@ -15,7 +15,7 @@ CATS = list(KEEP.values()) + ["fence_damage"]
 
 def split_of(name):
     h = int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % 100
-    return "train" if h < 85 else "valid" if h < 95 else "test"
+    return "train" if h < 80 else "valid" if h < 90 else "test"
 
 
 def png_size(b):

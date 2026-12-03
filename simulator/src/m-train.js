@@ -53,7 +53,7 @@ function drSample(seed) {
     gnss: { sigma_m: f(.5 + r() * 1.5), multipath_m: f(r() * 5), outages: r() < .2 },
     imu: { gyro_bias_dps: f((r() - .5) * .8, 3), accel_bias_mps2: f((r() - .5) * .12, 3) },
     odom: { slip: f(.01 + r() * (weather === 'rain' ? .09 : .035), 3) },
-    clutter: 6 + Math.floor(r() * 11), animals: Math.floor(r() * 4), changes: 1 + Math.floor(r() * 3), place: Math.floor(r() * 4294967295) };
+    clutter: 6 + Math.floor(r() * 11), animals: Math.floor(r() * 4), changes: 1 + Math.floor(r() * 3), place: Math.floor(r() * 4294967295), people: r() < .2 ? 0 : 1 + Math.floor(r() * 4) };
 }
 /* ---------- props, wildlife and planted changes, built from primitives with real-world sizes ---------- */
 const drMat = (k, o) => mat('dr_' + k, o);
@@ -102,7 +102,7 @@ function animal(kind, r) {
 }
 function drClear() {
   for (const o of DR.dyn) { if (o.parent) o.parent.remove(o); }
-  DR.dyn = []; DR.animals = []; DR.changes = []; FENCE_HOLES.length = 0;
+  DR.dyn = []; DR.animals = []; DR.changes = []; DR.people = 0; FENCE_HOLES.length = 0;
 }
 const drRay = new T.Raycaster(); drRay.firstHitOnly = true;
 function surfAt(sc, x, z, y0 = 60) { if (!sc.bvh) return null; drRay.set(tv.set(x, y0, z), tv2.set(0, -1, 0)); drRay.far = 200; const h = drRay.intersectObject(sc.bvh, false)[0]; if (!h) return null; return { y: h.point.y, cls: sc.bvh.geometry.attributes.cls.getX(h.face.a), ny: h.face.normal.y }; }
@@ -116,6 +116,26 @@ function drPlace(sc, r, minD = 4, maxD = 40, sep = 1.6) {
     return new T.Vector3(x, sc.ground ? sc.ground(x, z) : g.y, z);
   }
   return null;
+}
+function drPerson(r, pose) {   /* a person of random build and clothing, posed; class 6 like the scripted actors */
+  const g = drGroup(6, .93), P = { parent: g }, H = (.88 + r() * .2) * (pose === 'crouch' ? .62 : 1), W = .9 + r() * .25;
+  const pick = a => a[Math.floor(r() * a.length)], jacket = pick([0x353b42, 0x1f2a44, 0x5a2e2a, 0x2f4a2f, 0xc9c43a, 0xd2d6da, 0x111214, 0x6b4f2a, 0xe07a1f]);
+  const trous = pick([0x2a2f36, 0x1b1f28, 0x3d3a33, 0x4a5560]), skin = pick([0xe0b8a0, 0xc69476, 0x8a6a58, 0x5c3e2e]);
+  const jk = drMat('pj' + jacket, { color: jacket, roughness: .85 }), cl = drMat('pt' + trous, { color: trous, roughness: .9 }), sk = drMat('ps' + skin, { color: skin, roughness: .7 });
+  const s = (r() - .5) * (pose === 'walk' ? 1.1 : .15), limb = (rad, l, m, x, y, rx) => { const q = new T.Group(); q.position.set(x, y, 0); q.rotation.x = rx; g.add(q); put(new T.CapsuleGeometry(rad, l, 6, 10).translate(0, -l / 2 - rad * .5, 0), m, 0, 0, 0, .9, { parent: q }); return q; };
+  if (pose === 'crouch') {
+    for (const x of [-.12, .12]) { const th = limb(.09, .42, cl, x * W, .55, -1.35); limb(.085, .42, cl, x * W, .52, .15).position.z = .38; }
+    put(new T.CapsuleGeometry(.2 * W, .4, 8, 14), jk, 0, .82, .12, .93, P).rotation.x = .55;
+    for (const x of [-.27, .27]) limb(.065, .48, jk, x * W, 1.02, -1.0);
+    put(new T.SphereGeometry(.12, 16, 12), sk, 0, 1.12, .34, .99, P);
+  } else {
+    limb(.085, .68, cl, -.11 * W, .9, s); limb(.085, .68, cl, .11 * W, .9, -s);
+    put(new T.CapsuleGeometry(.2 * W, .42, 8, 14), jk, 0, 1.25, 0, .93, P).scale.set(1, 1, .65);
+    limb(.065, .5, jk, -.29 * W, 1.5, -s * .8); limb(.065, .5, jk, .29 * W, 1.5, s * .8);
+    put(new T.SphereGeometry(.12, 16, 12), sk, 0, 1.74, 0, .99, P);
+    if (r() < .35) put(new T.SphereGeometry(.125, 14, 8, 0, 6.283, 0, 1.6), drMat('hood', { color: jacket, roughness: .9 }), 0, 1.76, 0, .9, P);
+  }
+  g.scale.setScalar(H); return g;
 }
 function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-35 m from the robot, panel set just inside the line */
   const o = R1.g.position, segs = FENCE_SEGS.filter(f => f.g === sc.group);
@@ -135,6 +155,11 @@ function drSpawn(P, sc) {
   const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) add(PROPS[pk[Math.floor(r() * pk.length)]](r), p); }
   if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const a = add(animal(['dog', 'fox', 'boar'][Math.floor(r() * 3)], r), p); a.userData.walk.home = p.clone(); DR.animals.push(a); }
   const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
+  for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, crouched at the fence, a few near the robot and many far */
+    const crouch = r() < .3, fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 4, 45, 1.2); if (!p) continue;
+    const g = add(drPerson(r, crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand'), p); if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
+    DR.people = (DR.people || 0) + 1;
+  }
   if (sensor === 'thermal') swapThermal(sc.group, true);
   DR.sc = sc; sc.bvhDirty = true;
 }
@@ -516,7 +541,7 @@ function trainLive() {
     `camera  rain ${P.camera.lens_rain} · dirt ${P.camera.lens_dirt} · flicker ${P.camera.led_flicker} · shutter ${P.camera.rolling_shutter}`,
     `lidar   σ ${P.lidar.range_sigma_m} m · dropout ${P.lidar.extra_dropout} · glass ${P.lidar.glass_pass_through}`,
     `gnss    σ ${P.gnss.sigma_m} m · multipath ${P.gnss.multipath_m} m${P.gnss.outages ? ' · outages' : ''}   imu bias ${P.imu.gyro_bias_dps} °/s`,
-    `scene   ${DR.dyn.length - DR.animals.length - DR.changes.length} props · ${DR.animals.length} animals · changes: ${DR.changes.map(c => c.kind).join(', ') || 'none'}`] : [tr({ en: 'No seed applied yet. The site is as designed.', pt: 'Ainda sem semente. O local está como foi desenhado.' })];
+    `scene   ${DR.dyn.length - DR.animals.length - DR.changes.length - (DR.people || 0)} props · ${DR.people || 0} people · ${DR.animals.length} animals · changes: ${DR.changes.map(c => c.kind).join(', ') || 'none'}`] : [tr({ en: 'No seed applied yet. The site is as designed.', pt: 'Ainda sem semente. O local está como foi desenhado.' })];
   const s = lines.join('\n'); if (v.sum.textContent !== s) v.sum.textContent = s;
   v.bc.disabled = GT.busy; v.bc.textContent = GT.busy ? (GT.prog || tr({ en: 'Capturing…', pt: 'A capturar…' })) : tr(TR.cap);
   v.bv.hidden = !GT.blob; if (GT.blob) v.bv.textContent = tr(TR.save) + ' ' + GT.name + ' · ' + fmtB(GT.blob.size);
