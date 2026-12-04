@@ -25,7 +25,7 @@ Architectures (per model, `arch`):
 A TensorRT plan only loads on the GPU architecture and TensorRT version it was built for: a plan built on a Jetson will
 not load on a DGX. Run plans on the device that built them, or compare the ONNX export on the DGX.
 """
-import argparse, hashlib, io, json, math, os, platform, re, sys, time
+import argparse, glob, hashlib, io, json, math, os, platform, re, sys, time
 from collections import defaultdict
 import numpy as np
 
@@ -292,16 +292,33 @@ def pick_heads(outs):
     return sq(outs[nb]), sq(outs[nl])
 
 
+
+def find_ckpt(path):
+    """A checkpoint file, or a run folder (same search order as eval_detector.py)."""
+    path = os.path.expanduser(path)
+    if os.path.isfile(path):
+        return path
+    if not os.path.isdir(path):
+        raise SystemExit(f"no checkpoint at {path}")
+    for pat in ("checkpoint_best_total.pth", "checkpoint_best_ema.pth", "checkpoint_best_regular.pth", "*best*.pth", "*best*.ckpt", "checkpoint*.pth", "*.ckpt", "*.pth"):
+        hits = sorted(glob.glob(os.path.join(path, "**", pat), recursive=True), key=os.path.getmtime)
+        if hits:
+            return hits[-1]
+    raise SystemExit(f"no checkpoint found under {path}")
+
 class DetModel:
     """One model: a runner plus an architecture. predict(frame) -> [(model class index, box px, score)] and its time in ms."""
 
     def __init__(self, name, spec, ap_conf):
         self.name, self.spec, self.ap_conf = name, spec, ap_conf
-        self.path, self.arch = os.path.expanduser(spec["path"]), spec.get("arch", "rfdetr")
+        raw_path, self.arch = os.path.expanduser(spec["path"]), spec.get("arch", "rfdetr")
+        if raw_path not in ("", "-", "dummy") and os.path.isdir(raw_path):
+            raw_path = find_ckpt(raw_path)
+        self.path = raw_path
         ext = os.path.splitext(self.path)[1].lower()
         self.backend = spec.get("backend") or {".onnx": "onnx", ".pth": "pth", ".ckpt": "pth", ".plan": "trt", ".engine": "trt"}.get(ext)
         if self.backend is None:
-            raise SystemExit(f"{name}: cannot tell the backend from {ext!r}; set backend: onnx|pth|trt|dummy")
+            raise SystemExit(f"{name}: cannot tell the backend from {ext!r}; set backend: onnx|pth|trt|dummy, or pass a run folder of .pth checkpoints")
         self.size, self.pth, self.runner, self.device = spec.get("size"), None, None, "cpu"
         if self.backend == "onnx":
             self.runner = OrtRunner(self.path)

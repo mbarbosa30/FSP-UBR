@@ -4,7 +4,7 @@ split: test
 conf: 0.35                  # one confidence for recall and false alarms, the same for every model
 models:
   - name: fsp-det-b-long                       # our checkpoint (RF-DETR, 7 classes)
-    path: ~/fsp-runs/<run>/checkpoint_best_total.pth
+    path: ~/fsp-runs/<run>   # a run folder, or the .pth itself
     rfdetr_size: small                         # nano | small | medium | base, as trained
     classmap: classmaps/ours-7.yaml
   - name: reference-rfdetr                     # a 10 class RF-DETR ONNX export. Input size comes from the graph (squash resize)
