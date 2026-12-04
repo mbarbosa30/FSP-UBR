@@ -28,6 +28,18 @@ the same boxes always give the same number.
 * version 1 was the earlier pair of separate copies. A score without `scorer.version` is v1 and the hub marks it **pending rescore**
   until `FIX_SCORES=1` replaces it
 
+### The 0.907 vs 0.856 mismatch (4 Dec)
+
+That gap was **not** the small-box bug. The small-box bug (hits on boxes shorter than 12 px counted as true positives while those
+boxes were left out of the ground-truth count) once produced mAP50 1.19 on an early run; it was already fixed, and the scorer now
+refuses any AP outside 0..1.
+
+The mismatch was an input-size bug in `compare.py`: it built `RFDETRSmall(pretrain_weights=...)` with no resolution, which in
+rfdetr 1.13 is the class default of 512 and does not read the checkpoint. `eval_detector.py` read the run's `config.json` and
+scored cams at 640 (0.9071). The parent was trained at 512, so both tools already agreed on it. `FIX_SCORES=1` on 4 Dec confirmed
+this: both tools now give 0.9071 at 640 for cams and 0.8534 at 512 for the parent, and those are the numbers that count.
+
+
 ### Intervals
 
 * one rate (found per class, per slice): Clopper-Pearson exact 95 %. The hub's JavaScript (`web/hub/stats.js`) and the gym's Python

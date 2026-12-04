@@ -18,6 +18,8 @@ At the end the best checkpoint, config and any .onnx are hashed, chained and sig
 and the attestation rides along in summary.json and the hub summary.
 """
 import argparse, json, os, re, signal, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quiet; quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE=1 keeps them
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
 
 

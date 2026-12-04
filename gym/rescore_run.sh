@@ -12,6 +12,11 @@
 #   4. posts the corrected scores. The old score of each stays on the hub, marked superseded; nothing is overwritten.
 # Needs the GPU, a minute or two per model. Nothing is retrained. Frames never leave this machine.
 set -uo pipefail
+# hide torch/rfdetr/transformers deprecation and compile noise; our [eval]/[fix]/[post] lines and real errors stay.
+# VERBOSE=1 restores everything. Python also applies gym/quiet.py when those scripts start.
+if [ "${VERBOSE:-}" != "1" ] && [ "${VERBOSE:-}" != "true" ] && [ "${VERBOSE:-}" != "yes" ]; then
+  export PYTHONWARNINGS="${PYTHONWARNINGS:-ignore:torch.jit.script is deprecated:FutureWarning,ignore:torch.jit.trace:FutureWarning,ignore:torch.jit.freeze is deprecated:FutureWarning,ignore:is_gradient_checkpointing is deprecated:FutureWarning,ignore:Use a size-specific:FutureWarning,ignore:The \`RFDETRLargeDeprecated\`:FutureWarning,ignore:size-specific segmentation:FutureWarning}"
+fi
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="${PY:-$HOME/fsp-gym/bin/python}"
 RUN="${RUN:-$(ls -dt "$HOME"/fsp-runs/*det-b-cams*/ 2>/dev/null | head -1)}"; RUN="${RUN%/}"

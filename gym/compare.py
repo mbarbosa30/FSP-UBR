@@ -29,6 +29,8 @@ not load on a DGX. Run plans on the device that built them, or compare the ONNX 
 import argparse, glob, hashlib, io, json, math, os, platform, re, sys, time
 from collections import defaultdict
 import numpy as np
+import quiet; quiet.apply()  # before rfdetr/torch: hide their warnings; VERBOSE=1 keeps them
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)

@@ -44,6 +44,7 @@ New in `eval.json` and on the hub (suite `fsp/detector-camera-v0`):
 * `size` and `resolution` the model was scored at. The input size comes from the run's `config.json` (written by
   `train_detector.py`), so a model trained at 640 is scored at 640 and old runs at their default.
 * `--no-publish` writes the file only (used for the baseline score of an earlier model on a new test split).
+* Input size is decided in `gym/rfdetr_load.py` (run `config.json`, then the checkpoint, then a warning). On 4 Dec `compare.py` scored the 640 cams run at the class default of 512 (0.856 vs 0.907). That was not the small-box bug. `FIX_SCORES=1` confirmed 0.9071 at 640 and 0.8534 at 512 for the parent.
 
 Height bins: 10-15, 15-20, 20-30, 30-45, 45-61 cm.
 

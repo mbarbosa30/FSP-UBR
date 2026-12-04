@@ -16,6 +16,8 @@ model.predict(). The mode that actually ran is returned in info["mode"]. Accurac
 only changes latency (a compiled path can differ from eager by float rounding).
 """
 import glob, json, os, sys, time
+import quiet as gym_quiet; gym_quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE=1 keeps them
+import glob, json, os, sys, time
 
 CKPT_PATTERNS = ("checkpoint_best_total.pth", "checkpoint_best_ema.pth", "checkpoint_best_regular.pth", "*best*.pth", "*best*.ckpt", "checkpoint*.pth", "*.ckpt", "*.pth")
 CLASSES = {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}
@@ -123,6 +125,7 @@ def load(ckpt, size="small", num_classes=None, resolution=0, optimize=True, trus
     if optimize:
         predict, info["mode"] = _optimize(model, quiet)
         if probe is not None and info["mode"] != "eager":
+            gym_quiet.hush_source_predict(model)   # else source predict logs "not optimized" even though we already compiled
             ok, info["parity"] = _same_output(predict, model.predict, probe)
             if not ok:
                 if not quiet:

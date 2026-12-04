@@ -24,6 +24,8 @@ suite fsp/detector-conditions-v0, publishes that suite's card, and updates the m
 Nothing but counts leaves the machine.
 """
 import argparse, glob, json, math, os, sys, time
+import quiet; quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE=1 keeps them
+import argparse, glob, json, math, os, sys, time
 from collections import defaultdict
 
 SUITE = "fsp/detector-conditions-v0"

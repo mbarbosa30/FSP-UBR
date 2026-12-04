@@ -17,6 +17,7 @@
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
 # FIELD=1 FIELD_DATA=<labelled real frames> MODELS="ours=<run>:classmaps/ours-7.yaml …" scores checkpoints on real frames
 #   locally (gym/field_eval.sh). Every number is FIELD; nothing is posted unless POST_FIELD=1 (private metrics only).
+# VERBOSE=1 keeps torch/rfdetr/transformers warnings (hidden by default; our [eval]/[fix]/[post] lines always print).
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
@@ -30,12 +31,17 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="a8f42831b9affe954d6bc23203be9cd92df0e0e8eac40f44d16f38a61558dc6f"
+GYM_SHA256="ca6b9bceaa13bcd6d4832f9283d004341862e1f7b56efa56f831f38e2a3bf55c"
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
 tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"
 if [ -n "${FETCH_ONLY:-}" ]; then echo "[gym] verified scripts unpacked in $SRC (nothing run)"; exit 0; fi   # curl … | SRC=~/fsp-gym-field FETCH_ONLY=1 bash
+# hide torch/rfdetr/transformers deprecation and compile noise; our [eval]/[fix]/[post] lines and real errors stay.
+# VERBOSE=1 restores everything. Python also applies gym/quiet.py when those scripts start.
+if [ "${VERBOSE:-}" != "1" ] && [ "${VERBOSE:-}" != "true" ] && [ "${VERBOSE:-}" != "yes" ]; then
+  export PYTHONWARNINGS="${PYTHONWARNINGS:-ignore:torch.jit.script is deprecated:FutureWarning,ignore:torch.jit.trace:FutureWarning,ignore:torch.jit.freeze is deprecated:FutureWarning,ignore:is_gradient_checkpointing is deprecated:FutureWarning,ignore:Use a size-specific:FutureWarning,ignore:The \`RFDETRLargeDeprecated\`:FutureWarning,ignore:size-specific segmentation:FutureWarning}"
+fi
 if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   for c in /data/shared/*/ /data/shared/*/*/ /data/shared/*/*/*/ "$HOME"/venvs/*/ "$HOME"/.venv/; do
     [ -x "${c}bin/python" ] && "${c}bin/python" -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>/dev/null && { TORCH_ENV="${c%/}"; break; }

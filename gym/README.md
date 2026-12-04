@@ -77,6 +77,8 @@ with no resolution, which gives the class default of 512 and does not read the c
 (0.856) while `eval_detector.py` scored it at its own 640 (0.907). The parent was trained at 512, so it agreed. Any .pth that
 was trained at another size and compared this way was scored too low, UBR's s640 checkpoints included.
 
+**Terminal noise.** torch, rfdetr and transformers warnings (jit deprecations, TracerWarnings, `loss_type=None`, and "Model is not optimized for inference" which fires on the source model even after `inference(compile)`) are hidden by default. Our `[eval]`/`[fix]`/`[post]` lines and real errors still print. `VERBOSE=1` restores everything.
+
 **Inference path.** `.pth` models run through `model.inference()` (rfdetr's optimized predictor) when it exists, checked against
 plain `predict` on the first test image, with a clean fallback (`--no-optimize` turns it off). The mode used is in `eval.json`
 and in the compare table. ONNX tries TensorRT, then CUDA, then CPU (`--ort-providers`), and the table shows what ran. All
