@@ -9,7 +9,12 @@
 set -e
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
-curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz | tar -xz -C "$SRC"
+# the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
+GYM_SHA256="67d430082968877595e83b0535faee8d7072aa1a86df1123264a48b667dcf558"
+TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
+GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
+[ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
+tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"
 if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   for c in /data/shared/*/ /data/shared/*/*/ /data/shared/*/*/*/ "$HOME"/venvs/*/ "$HOME"/.venv/; do
     [ -x "${c}bin/python" ] && "${c}bin/python" -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>/dev/null && { TORCH_ENV="${c%/}"; break; }

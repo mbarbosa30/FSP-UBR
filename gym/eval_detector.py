@@ -41,7 +41,7 @@ def match(gts, preds, thr_iou):
                     best, bi = v, i
         if bi >= 0:
             used[bi] = True
-        tp.append((c, s, bi >= 0))
+        tp.append((c, s, bi >= 0, bi))
     return used, tp
 
 
@@ -125,6 +125,14 @@ def main():
         by_img[g["image_id"]].append((g["category_id"], [x, y, x + w, y + h], h))
         dist_of[(g["image_id"], len(by_img[g["image_id"]]) - 1)] = dists.get(str(g["id"]))
     images = coco["images"][: a.limit or None]
+    import hashlib
+    def sha256(path):
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        return h.hexdigest()
+    test_sha = sha256(os.path.join(d, "_annotations.coco.json"))   # the test set's fingerprint: same hash, same test
 
     import rfdetr
     from PIL import Image
@@ -185,8 +193,9 @@ def main():
         p = [(c - off, b, s) for c, b, s in preds]
         # mAP over every prediction; small ground truth neither counts as a miss nor makes a hit a false alarm
         used, tp = match(gts + small, p, a.iou)
-        for c, s, ok in tp:
-            tps[c].append((s, ok))
+        for c, s, ok, gi in tp:   # a hit on a too-small box is neither right nor wrong: leave it out, as n_gt does
+            if gi < len(gts):
+                tps[c].append((s, ok))
         for c, _ in gts:
             n_gt[c] += 1
         # recall and false alarms at the working threshold
@@ -196,17 +205,20 @@ def main():
             trials[(names.get(c, str(c)), ck)] += 1; passes[(names.get(c, str(c)), ck)] += used[i]
             rb = (names.get(c, str(c)), band(dist_of.get((im["id"], big_idx[i]))), cd.get("tod") or "any")
             rtrials[rb] += 1; rpasses[rb] += used[i]
-        fa[ck] += sum(1 for c, s, ok in tp if not ok)
+        fa[ck] += sum(1 for c, s, ok, gi in tp if not ok)
         W, H = im["width"], im["height"]; nb = lambda b: [round(b[0] / W, 4), round(b[1] / H, 4), round(b[2] / W, 4), round(b[3] / H, 4)]
         shown = [x for x in p if x[2] >= a.conf]
         _, tpl = match(gts + small, shown, a.iou)
         frames_out.append({"file": im["file_name"], "cond": cd,
                            "gt": [[names.get(c, str(c)), *nb(b), dist_of.get((im["id"], big_idx[i])), bool(used[i])] for i, (c, b) in enumerate(gts)],
-                           "pred": [[names.get(c, str(c)), *nb(b), round(sc_, 3), bool(ok)] for (c, b, sc_), (_, _, ok) in zip(sorted(shown, key=lambda q: -q[2]), tpl)],
-                           "misses": sum(1 for u in used[:len(gts)] if not u), "false_alarms": sum(1 for _, _, ok in tpl if not ok)})
+                           "pred": [[names.get(c, str(c)), *nb(b), round(sc_, 3), bool(ok)] for (c, b, sc_), (_, _, ok, _gi) in zip(sorted(shown, key=lambda q: -q[2]), tpl)],
+                           "misses": sum(1 for u in used[:len(gts)] if not u), "false_alarms": sum(1 for _, _, ok, _gi in tpl if not ok)})
 
     aps = {names.get(c, str(c)): ap(tps[c], n_gt[c]) for c in names}
     aps = {k: v for k, v in aps.items() if v is not None}
+    bad = {k: v for k, v in aps.items() if not 0 <= v <= 1.000001}
+    if bad:
+        sys.exit(f"[eval] refusing to publish: AP outside 0..1 for {bad} (a scoring bug)")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
     rows = [{"class": cls, "condition": ck, "trials": trials[(cls, ck)], "passes": passes[(cls, ck)]} for cls, ck in sorted(trials)]
     tot = lambda cls: (sum(r["passes"] for r in rows if r["class"] == cls), sum(r["trials"] for r in rows if r["class"] == cls))
@@ -254,7 +266,8 @@ def main():
     indicators = {"calibration_error": round(ece, 3), "calibration_bins": bins, "robustness": robust, "worst_condition": worst, "best_condition": best,
                   "range50": range50, "avg_power_w": avg_w, "joules_per_image": round(avg_w * ms / 1000, 2) if avg_w else None, "train_images": train_images}
     print(f"[eval] calibration error {ece:.3f} · robustness {robust} (worst {worst}) · range50 {range50} · {avg_w} W")
-    out = {"checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
+    ckpt_sha = sha256(ckpt)
+    out = {"source": "synthetic", "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
     od = a.out or os.path.dirname(ckpt)
@@ -299,7 +312,7 @@ def main():
         card["architecture"] = {"family": "RF-DETR", "size": a.size, "backbone": "DINOv2 vision transformer", "decoder": "DETR queries", "params_m": params_m, "classes": list(names.values())}
         if os.environ.get("RECIPE"):
             card["recipe"] = os.environ["RECIPE"]
-        card.update({"eval": {"suite": SUITE, "indicators": indicators, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
+        card.update({"eval": {"suite": SUITE, "source": "synthetic", "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "indicators": indicators, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
                               "range_check": range_check, "run_id": a.run_id}})
         if replay_key:
             card["replay"] = replay_key

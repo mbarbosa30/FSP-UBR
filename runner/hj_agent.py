@@ -12,7 +12,7 @@ import argparse, json, os, re, shlex, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hj import Hub
 
-SAFE = re.compile(r"^[\w./:=,+-]{1,200}$")
+SAFE = re.compile(r"^[\w./:=,+-]{1,200}$")   # plus: no leading "-" (flag injection) and no ".." (path traversal), see build_cmd
 
 
 def gpu_sample():
@@ -50,7 +50,7 @@ def build_cmd(spec, params):
         if k not in allowed:
             raise ValueError(f"parameter {k!r} not allowed")
         v = str(v)
-        if not SAFE.match(v) or (allowed[k] != "*" and v not in [str(a) for a in allowed[k]]):
+        if not SAFE.match(v) or v.startswith("-") or ".." in v or v.startswith("/") or (allowed[k] != "*" and v not in [str(a) for a in allowed[k]]):
             raise ValueError(f"value {v!r} not allowed for {k}")
         vals[k] = v
     return [os.path.expanduser(part.format(**vals)) for part in spec["cmd"]]
@@ -78,7 +78,7 @@ def main():
                 if rc is None:
                     proc.terminate()
                 st = "done" if rc == 0 else "failed"
-                hub._req("POST", f"/api/jobs/{job['id']}/status", {"status": st, "note": f"exit {rc}"})
+                hub._req("POST", f"/api/jobs/{job['id']}/status", {"status": st, "note": f"exit {rc}", "node": a.node})
                 print(f"[hj-agent] job {job['id']} {st} (exit {rc})")
                 proc, job = None, None
         elif specs:
@@ -95,10 +95,10 @@ def main():
                     proc = subprocess.Popen(cmd, cwd=os.path.expanduser(spec.get("cwd", ".")), env=env,
                                             stdout=open(os.path.expanduser(spec.get("log", f"~/hj-{j['id']}.log")), "a"), stderr=subprocess.STDOUT)
                     job, deadline = j, now + 3600 * float(spec.get("timeout_h", 12))
-                    hub._req("POST", f"/api/jobs/{j['id']}/status", {"status": "running", "note": " ".join(shlex.quote(c) for c in cmd)[:400]})
+                    hub._req("POST", f"/api/jobs/{j['id']}/status", {"status": "running", "note": " ".join(shlex.quote(c) for c in cmd)[:400], "node": a.node})
                     print(f"[hj-agent] job {j['id']} started: {cmd}")
                 except Exception as e:
-                    hub._req("POST", f"/api/jobs/{j['id']}/status", {"status": "failed", "note": str(e)})
+                    hub._req("POST", f"/api/jobs/{j['id']}/status", {"status": "failed", "note": str(e), "node": a.node})
                     print(f"[hj-agent] job {j['id']} refused: {e}")
         time.sleep(20)
 

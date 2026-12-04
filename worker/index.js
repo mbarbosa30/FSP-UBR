@@ -11,11 +11,27 @@ const nowIso = () => new Date().toISOString();
 
 function eqConst(a, b) { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 function bearer(req) { const h = req.headers.get('authorization') || ''; return h.startsWith('Bearer ') ? h.slice(7).trim() : ''; }
-function role(req, env) {
+// Cloudflare Access: a member is someone whose signed Access token verifies against the team's keys and our app's audience.
+// A plain header is never trusted: the Worker is also reachable directly on workers.dev.
+let ACCESS_KEYS = null, ACCESS_KEYS_AT = 0;
+const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function accessMember(req, env) {
+  const jwt = req.headers.get('cf-access-jwt-assertion'); if (!jwt || !env.ACCESS_TEAM || !env.ACCESS_AUD) return false;
+  try {
+    const [h, p, sig] = jwt.split('.'); const head = JSON.parse(new TextDecoder().decode(b64u(h))), body = JSON.parse(new TextDecoder().decode(b64u(p)));
+    if (Date.now() - ACCESS_KEYS_AT > 3600e3 || !ACCESS_KEYS) { ACCESS_KEYS = (await (await fetch(`https://${env.ACCESS_TEAM}.cloudflareaccess.com/cdn-cgi/access/certs`)).json()).keys; ACCESS_KEYS_AT = Date.now(); }
+    const jwk = ACCESS_KEYS.find(k => k.kid === head.kid); if (!jwk || head.alg !== 'RS256') return false;
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64u(sig), new TextEncoder().encode(h + '.' + p));
+    const aud = [].concat(body.aud || []);
+    return ok && aud.includes(env.ACCESS_AUD) && body.exp * 1000 > Date.now();
+  } catch { return false; }
+}
+async function role(req, env) {
   const t = bearer(req);
-  if (t && eqConst(t, env.ADMIN_TOKEN || env.RUNNER_TOKEN || '')) return 'admin';   // one token is enough: without ADMIN_TOKEN the runner token is admin too
+  if (t && eqConst(t, env.ADMIN_TOKEN || '')) return 'admin';   // admin needs its own secret; the runner token never grants admin
   if (t && eqConst(t, env.RUNNER_TOKEN || '')) return 'runner';
-  if (req.headers.get('cf-access-authenticated-user-email')) return 'member';   // set by Cloudflare Access
+  if (await accessMember(req, env)) return 'member';
   return 'public';
 }
 const canSeePrivate = r => r !== 'public';
@@ -52,9 +68,11 @@ async function getRun(env, demo, r, id) {
   const series = {}; for (const m of results) (series[m.key] ||= []).push([m.step, m.value]);
   return { ...x, config: parse(x.config), summary: parse(x.summary), series };
 }
-async function getResults(env, demo, suite) {
+async function getResults(env, demo, suite, r = 'public') {
   if (demo) return DEMO.RESULTS.filter(x => !suite || x.suite_id === suite);
-  const q = suite ? env.DB.prepare('SELECT * FROM results WHERE suite_id = ? ORDER BY t').bind(suite) : env.DB.prepare('SELECT * FROM results ORDER BY t');
+  const sql = `SELECT res.* FROM results res LEFT JOIN runs u ON u.id = res.run_id LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
+    WHERE (? = 1 OR ((u.visibility IS NULL OR u.visibility = 'public') AND (i.visibility IS NULL OR i.visibility = 'public')))${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
+  const q = suite ? env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0, suite) : env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0);
   const { results } = await q.all(); return results.map(x => ({ ...x, extra: parse(x.extra) }));
 }
 async function getTelemetry(env, demo, hours) {
@@ -65,10 +83,11 @@ async function getTelemetry(env, demo, hours) {
   const cfg = parse(env.NODES_JSON, []);
   return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: results };
 }
-async function getJobs(env, demo) {
+async function getJobs(env, demo, r = 'public') {
   if (demo) return DEMO.JOBS;
   const { results } = await env.DB.prepare('SELECT * FROM jobs ORDER BY created DESC LIMIT 200').all();
-  return results.map(x => ({ ...x, params: parse(x.params) }));
+  // the public sees that work exists, not the commands or notes
+  return results.map(x => r === 'public' ? { id: x.id, type: x.type, status: x.status, node: x.node, created: x.created, updated: x.updated } : { ...x, params: parse(x.params) });
 }
 
 // ---------- writes (runner / admin)
@@ -82,8 +101,9 @@ async function ingest(env, body) {
   }
   if (k === 'run_start') {
     const r = body.run || {}; if (!r.id || !r.name) return err(400, 'run needs id and name');
-    await db.prepare('INSERT OR REPLACE INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(r.id, r.name, r.kind || 'train', r.visibility || 'private', r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', JSON.stringify(r.config || {}), '{}', r.started || t).run();
+    const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(r.id, r.name, r.kind || 'train', r.visibility || 'private', r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', JSON.stringify(r.config || {}), '{}', r.started || t).run().catch(e => ({ error: e }));
+    if (ins.error) return err(409, 'a run with this id already exists');
     return json({ ok: true });
   }
   if (k === 'metrics') {
@@ -119,7 +139,7 @@ async function ingest(env, body) {
 }
 
 async function route(req, env, url) {
-  const p = url.pathname.replace(/\/+$/, ''); const r = role(req, env); const m = req.method;
+  const p = url.pathname.replace(/\/+$/, ''); const r = await role(req, env); const m = req.method;
   if (p === '/api/health') return json({ ok: true, db: !!env.DB, time: nowIso() });
 
   if (p === '/api/admin/seed-catalog' && m === 'POST') {   // one-time: copy the descriptive public cards (robots, twins, scenarios, suites) into D1; no datasets, models or runs
@@ -133,7 +153,7 @@ async function route(req, env, url) {
   if (writes) {
     if (!env.DB) return err(503, 'no D1 database bound: see docs/huggingjorge.md');
     if (r !== 'runner' && r !== 'admin') return err(401, 'runner or admin token required');
-    let body = {}; if (m === 'POST') { try { body = await req.json(); } catch { return err(400, 'invalid JSON'); } }
+    let body = {}; if (m === 'POST') { const len = +(req.headers.get('content-length') || 0); if (len > 2_000_000) return err(413, 'body too large (2 MB max)'); try { const txt = await req.text(); if (txt.length > 2_000_000) return err(413, 'body too large (2 MB max)'); body = JSON.parse(txt); } catch { return err(400, 'invalid JSON'); } }
     if (p === '/api/ingest' && m === 'POST') return ingest(env, body);
     if (p === '/api/jobs' && m === 'POST') {
       if (r !== 'admin') return err(403, 'admin token required to queue jobs');
@@ -153,6 +173,8 @@ async function route(req, env, url) {
     if (mm && m === 'POST') {
       const st = body.status; if (!['running', 'done', 'failed', 'cancelled'].includes(st)) return err(400, 'bad status');
       if (st === 'cancelled' && r !== 'admin') return err(403, 'admin token required');
+      const job = await env.DB.prepare('SELECT node FROM jobs WHERE id = ?').bind(mm[1]).first(); if (!job) return err(404, 'no such job');
+      if (r !== 'admin' && job.node && body.node !== job.node) return err(403, 'only the machine that claimed this job can update it');
       await env.DB.prepare('UPDATE jobs SET status = ?, run_id = COALESCE(?, run_id), note = ?, updated = ? WHERE id = ?').bind(st, body.run_id || null, (body.note || '').slice(0, 500), nowIso(), mm[1]).run();
       return json({ ok: true });
     }
@@ -163,7 +185,7 @@ async function route(req, env, url) {
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
   if (p === '/api/summary') {
-    const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo), getTelemetry(env, demo, 72), getJobs(env, demo)]);
+    const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72), getJobs(env, demo)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
     return json({ ...meta, counts, runs: runs.slice(0, 12), jobs, nodes: tel.nodes, telemetry: tel.samples, results: res, items });
   }
@@ -173,9 +195,9 @@ async function route(req, env, url) {
   if (p === '/api/runs') return json({ ...meta, runs: await listRuns(env, demo, r) });
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
   if (mt) { const run = await getRun(env, demo, r, mt[1]); return run ? json({ ...meta, run }) : err(404, 'not found'); }
-  if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite')) });
+  if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72)) });
-  if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo) });
+  if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
   if (mt && env.DB) {
     const row = await env.DB.prepare('SELECT ctype, b64 FROM blobs WHERE key = ?').bind(mt[1]).first();

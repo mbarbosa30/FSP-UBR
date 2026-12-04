@@ -113,7 +113,7 @@ def main():
         except Exception:
             pass
         hours = (time.time() - t0) / 3600
-        summary = {"best_map50": round(best["map50"], 4), "best_map": round(best["map"], 4), "gpu_hours": round(hours, 2)}
+        summary = {"best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": "synthetic", "gpu_hours": round(hours, 2)}   # best_map50 kept for old readers
         json.dump({**summary, "run_id": run.id if run else None}, open(os.path.join(out, "summary.json"), "w"), indent=1)
         if run:
             run.finish("done" if ok else "failed", summary)

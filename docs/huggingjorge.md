@@ -26,9 +26,9 @@ coordinates and file paths out of everything you publish.
 - **Deploys:** the `fsp-ubr` Worker deploys automatically from GitHub on every push to `main`.
 - **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
   cards; it is bound in `wrangler.jsonc`.
-- **The one thing left:** add a secret named `RUNNER_TOKEN` (Cloudflare dashboard → Workers & Pages → `fsp-ubr` →
-  Settings → Variables and Secrets → Add → type Secret; value from `openssl rand -hex 32`, kept in your password
-  manager). Machines use it to post measurements; without a separate `ADMIN_TOKEN` it also queues jobs.
+- **Secrets (Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Variables and Secrets):** `RUNNER_TOKEN`
+  lets machines post measurements; `ADMIN_TOKEN` (a different value) queues and cancels jobs and seeds the catalogue.
+  The runner token never grants admin. Keep both in a password manager; rotate the runner token if it was ever shared.
 - **Optional:** Cloudflare Access on `/hub*` for your team (Zero Trust → Access → Applications).
 
 ## Connect a machine (DGX or any GPU box)
