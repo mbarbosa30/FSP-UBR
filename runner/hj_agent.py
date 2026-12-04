@@ -10,7 +10,7 @@ Standard library only; GPU stats come from nvidia-smi when present.
 """
 import argparse, json, os, re, shlex, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hj import Hub
+from hj import Hub, current_run
 
 SAFE = re.compile(r"^[\w./:=,+-]{1,200}$")   # plus: no leading "-" (flag injection) and no ".." (path traversal), see build_cmd
 
@@ -70,7 +70,8 @@ def main():
     while True:
         now = time.time()
         if now >= nxt:
-            hub.ingest({"kind": "telemetry", "sample": {"node": a.node, "run_id": (job or {}).get("run_id"), **gpu_sample()}})
+            rid = (job or {}).get("run_id") or current_run()   # a queued job's run, else the run train_detector.py announced
+            hub.ingest({"kind": "telemetry", "sample": {"node": a.node, "run_id": rid, **gpu_sample()}})
             nxt = now + a.every
         if proc is not None:
             rc = proc.poll()

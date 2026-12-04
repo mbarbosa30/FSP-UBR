@@ -40,9 +40,18 @@ def main():
     import rfdetr
     cls = {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size]
     Model = getattr(rfdetr, cls)
+    parent_run = None   # the hub run of the checkpoint we start from, for the model's lineage
     if a.init and os.path.isdir(a.init):
         from eval_detector import find_ckpt
+        init_dir = a.init
         a.init = find_ckpt(a.init); print(f"[gym] starting from {a.init}")
+    else:
+        init_dir = os.path.dirname(a.init) if a.init else None
+    if init_dir:
+        try:
+            parent_run = json.load(open(os.path.join(init_dir, "summary.json"))).get("run_id")
+        except Exception:
+            parent_run = None
     kw = {"resolution": a.resolution} if a.resolution else {}
     try:
         model = Model(pretrain_weights=a.init, trust_checkpoint=True, **kw) if a.init else Model(**kw)
@@ -54,7 +63,18 @@ def main():
     except Exception:
         res = a.resolution or None
     print(f"[gym] RF-DETR {a.size} at {res}x{res} input")
-    json.dump({"size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
+    try:
+        params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
+    except Exception:
+        params_m = None
+    split_counts = {}
+    for sp in ("train", "valid", "test"):
+        try:
+            split_counts[sp] = len(json.load(open(os.path.join(a.data, sp, "_annotations.coco.json")))["images"])
+        except Exception:
+            pass
+    json.dump({"name": a.name, "model_id": a.model_id, "dataset_id": a.dataset_id, "parent_run": parent_run, "params_m": params_m, "images": split_counts,
+               "size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
                "data": os.path.abspath(a.data), "init": os.path.abspath(a.init) if a.init else "coco", "max_minutes": a.max_minutes,
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
                "rfdetr": getattr(rfdetr, "__version__", None), "source": "synthetic"}, open(os.path.join(out, "config.json"), "w"), indent=1)
@@ -63,8 +83,10 @@ def main():
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         from hj import Hub
         hub = Hub()
-        cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco"}
-        run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private")
+        cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
+               "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run}
+        run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private",
+                            **({"parent_id": parent_run} if parent_run else {}))
         print(f"[gym] logging to huggingJorge as {run.id}")
 
     log = open(os.path.join(out, "hj_metrics.jsonl"), "a")
@@ -108,10 +130,13 @@ def main():
             loss = next((v for k, v in d.items() if k.startswith("train/loss")), None)
             if loss is not None:
                 vals["train/loss"] = loss
-            vals["time/epoch_min"] = (time.time() - t0) / 60 / (ep + 1)
-            log.write(json.dumps({"epoch": ep, **vals}) + "\n"); log.flush()
+            vals["time/epoch_min"] = (time.time() - t0) / 60 / (ep + 1)   # running average since the start, as before
+            now = time.time()
+            vals["time/elapsed_min"] = (now - t0) / 60
+            log.write(json.dumps({"epoch": ep, "t": now, **vals}) + "\n"); log.flush()
             if run:
-                run.log(ep, dict(list(vals.items())[:60]))
+                key = ("val/map50", "val/map", "train/loss", "time/epoch_min", "time/elapsed_min")   # headline keys first: the hub keeps 64 per epoch
+                run.log(ep, dict(([(k, vals[k]) for k in key if k in vals] + [(k, v) for k, v in vals.items() if k not in key])[:60]))
             sent.add(ep)
             print(f"[gym] epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}")
 
@@ -147,7 +172,7 @@ def main():
         except Exception:
             pass
         hours = (time.time() - t0) / 3600
-        summary = {"best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": "synthetic", "gpu_hours": round(hours, 2),
+        summary = {"ok": ok, "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": "synthetic", "gpu_hours": round(hours, 2),
                    "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"]}   # best_map50 kept for old readers
         json.dump({**summary, "run_id": run.id if run else None}, open(os.path.join(out, "summary.json"), "w"), indent=1)
         if run:

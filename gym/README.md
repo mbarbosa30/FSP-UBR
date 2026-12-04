@@ -53,6 +53,19 @@ curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | CAMS=1 bash
 ```
 Every score is SIM (rendered frames). Unknown camera values are ranges in the profile file, never guesses.
 
+## 3c · Post a run afterwards (`post_run.py`)
+
+A run trained without `HJ_URL` and `HJ_RUNNER_TOKEN` still writes everything locally. Post it later (safe to repeat; it
+skips epochs the hub already has):
+
+```bash
+export HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=...
+python3 gym/post_run.py ~/fsp-runs/<folder>            # or: curl -fsSL $HJ_URL/get/gym.sh | SRC=~/fsp-gym-post POST_RUN=~/fsp-runs/<folder> bash
+```
+
+It sends the curves, the final test score, the parent's baseline on the same test split, the dataset split counts and
+the summary. Machine load is only recorded live. `quickstart.sh` runs it at the end of every run with the token.
+
 ## 4 · Real data (planned; needs a site owner's go-ahead)
 Fine-tune from the synthetic checkpoint on a partner's own labelled frames, and compare with a real-only run on the same
 real validation split. That comparison answers "does FSP data help?":

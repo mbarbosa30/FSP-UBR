@@ -88,9 +88,9 @@ async function getRun(env, demo, r, id) {
   if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? pub(x) : null; }
   const x = await env.DB.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first();
   if (!x || !vis([x], r)[0]) return null;
-  const { results } = await env.DB.prepare('SELECT key, step, value FROM metrics WHERE run_id = ? ORDER BY key, step').bind(id).all();
-  const series = {}; for (const m of results) (series[m.key] ||= []).push([m.step, m.value]);
-  return pub({ ...x, config: parse(x.config), summary: parse(x.summary), series });
+  const { results } = await env.DB.prepare('SELECT key, step, value, t FROM metrics WHERE run_id = ? ORDER BY key, step').bind(id).all();
+  const series = {}, step_t = {}; for (const m of results) { (series[m.key] ||= []).push([m.step, m.value]); if (m.t != null && step_t[m.step] == null) step_t[m.step] = m.t; }
+  return pub({ ...x, config: parse(x.config), summary: parse(x.summary), series, step_t });   // step_t: unix seconds each epoch was logged
 }
 async function getResults(env, demo, suite, r = 'public') {
   if (demo) return DEMO.RESULTS.filter(x => !suite || x.suite_id === suite);
@@ -113,6 +113,47 @@ async function getTelemetryFull(env, demo, hours) {
   const ids = [...new Set(results.map(x => x.node))];
   const cfg = parse(env.NODES_JSON, []);
   return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: results };
+}
+async function getRunTelemetry(env, demo, r, id) {
+  const run = await getRun(env, demo, r, id); if (!run) return null;
+  if (demo) return { samples: [] };
+  const raw = await env.DB.prepare('SELECT node, started, ended FROM runs WHERE id = ?').bind(id).first();
+  const from = new Date(Date.parse(raw.started) - 120e3).toISOString(), to = new Date((raw.ended ? Date.parse(raw.ended) : Date.now()) + 120e3).toISOString();
+  const { results } = await env.DB.prepare('SELECT * FROM telemetry WHERE run_id = ? OR (node = ? AND t >= ? AND t <= ?) ORDER BY t LIMIT 5000').bind(id, raw.node || '', from, to).all();
+  return { from, to, samples: canSeePrivate(r) ? results : results.map(x => aliasRow(env, x)) };
+}
+// Scores per (run, test set) live in blobs under evals/<run_id>/<test-set-sha12>.json: the full eval.json plus who made it.
+// Only SIM scores from visible runs are served on the public API; FIELD scores and partner models never go to this hub.
+const EVAL_KEY = /^evals\/([\w.-]+)\/([\w.-]+)\.json$/;
+const camKeys = o => o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [String(k).split('|').map(z => CAM_ALIAS[z] || z).join('|'), v])) : o;
+function publicEval(e) {   // public-safe copy: generic camera names only, no local paths
+  const bc = e.by_camera || {}; const out = { ...e, by_camera: Object.fromEntries(Object.entries(bc).map(([k, v]) => [k, camKeys(v)])) };
+  delete out.checkpoint_path; delete out.data; return out;
+}
+function compactEval(e) {
+  const { rows, by_range, ...rest } = e; const I = { ...(e.indicators || {}) }; delete I.calibration_bins;
+  const cond = {}; for (const r of rows || []) { const c = (cond[r.condition] ||= { trials: 0, passes: 0 }); c.trials += r.trials; c.passes += r.passes; }
+  const cls = {}; for (const r of rows || []) { const c = (cls[r.class] ||= { trials: 0, passes: 0 }); c.trials += r.trials; c.passes += r.passes; }
+  const bc = {}; for (const [k, v] of Object.entries(e.by_camera || {})) bc[k] = Object.fromEntries(Object.entries(v || {}).map(([b, x]) => [b, { images: x.images, map50: x.map50, recall_all: x.recall_all }]));
+  return { ...rest, indicators: I, by_camera: bc, by_condition: cond, by_class: cls };
+}
+async function getEvals(env, demo, r, { run, sha, full }) {
+  if (demo || !env.DB) return [];
+  const like = run ? `evals/${run}/%` : 'evals/%';
+  const { results } = await env.DB.prepare('SELECT key, b64, t FROM blobs WHERE key LIKE ? ORDER BY t LIMIT 400').bind(like).all();
+  const ids = [...new Set(results.map(x => (x.key.match(EVAL_KEY) || [])[1]).filter(Boolean))]; if (!ids.length) return [];
+  const runs = {}; for (const id of ids) { const x = await env.DB.prepare('SELECT id, name, model_id, dataset_id, parent_id, visibility, status, started, ended FROM runs WHERE id = ?').bind(id).first(); if (x) runs[id] = x; }
+  const out = [];
+  for (const row of results) {
+    const m = row.key.match(EVAL_KEY); if (!m) continue; const ru = runs[m[1]]; if (!ru || !vis([ru], r)[0]) continue;
+    let e; try { e = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(row.b64), c => c.charCodeAt(0)))); } catch { continue; }
+    const field = String(e.label || '').toUpperCase() === 'FIELD' || (e.source && e.source !== 'synthetic');
+    if (field && !canSeePrivate(r)) continue;
+    if (sha && !String(e.test_set_sha256 || '').startsWith(sha)) continue;
+    const pe = canSeePrivate(r) ? e : publicEval(e);
+    out.push({ key: row.key, posted: row.t, run_id: m[1], run: { id: ru.id, name: ru.name, model_id: ru.model_id, dataset_id: ru.dataset_id, parent_id: ru.parent_id, status: ru.status }, eval: full ? pe : compactEval(pe) });
+  }
+  return out;
 }
 async function getJobs(env, demo, r = 'public') {
   if (demo) return canSeePrivate(r) ? DEMO.JOBS : DEMO.JOBS.map(x => aliasRow(env, x));
@@ -144,7 +185,9 @@ async function ingest(env, body) {
     if (rows.length) await db.batch(rows); return json({ ok: true, n: rows.length });
   }
   if (k === 'run_end') {
-    await db.prepare('UPDATE runs SET status = ?, summary = ?, ended = ? WHERE id = ?').bind(body.status || 'done', JSON.stringify(body.summary || {}), t, body.run_id).run();
+    const ended = typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;
+    const parent = typeof body.parent_id === 'string' && /^[\w.-]{1,80}$/.test(body.parent_id) ? body.parent_id : null;   // fills a missing lineage link, never rewrites one
+    await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', JSON.stringify(body.summary || {}), ended, parent, body.run_id).run();
     return json({ ok: true });
   }
   if (k === 'telemetry') {
@@ -224,6 +267,9 @@ async function route(req, env, url) {
   let mt = p.match(/^\/api\/items\/(\w+)\/(.+)$/);
   if (mt) { const it = await getItem(env, demo, r, mt[1], decodeURIComponent(mt[2])); return it ? json({ ...meta, item: it }) : err(404, 'not found'); }
   if (p === '/api/runs') return json({ ...meta, runs: await listRuns(env, demo, r) });
+  mt = p.match(/^\/api\/runs\/([\w.-]+)\/telemetry$/);
+  if (mt) { const x = await getRunTelemetry(env, demo, r, mt[1]); return x ? json({ ...meta, ...x }) : err(404, 'not found'); }
+  if (p === '/api/evals') return json({ ...meta, evals: await getEvals(env, demo, r, { run: (url.searchParams.get('run') || '').replace(/[^\w.-]/g, ''), sha: (url.searchParams.get('sha') || '').replace(/[^0-9a-f]/g, ''), full: url.searchParams.get('full') === '1' }) });
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
   if (mt) { const run = await getRun(env, demo, r, mt[1]); return run ? json({ ...meta, run }) : err(404, 'not found'); }
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
@@ -239,6 +285,8 @@ async function route(req, env, url) {
   if (mt && env.DB) {
     const row = await env.DB.prepare('SELECT ctype, b64 FROM blobs WHERE key = ?').bind(mt[1]).first();
     if (!row) return err(404, 'not found');
+    const ek = mt[1].match(EVAL_KEY);
+    if (ek) { const ev = (await getEvals(env, demo, r, { run: ek[1], full: true })).find(x => x.key === mt[1]); return ev ? json(ev.eval) : err(404, 'not found'); }
     const bin = Uint8Array.from(atob(row.b64), c => c.charCodeAt(0));
     return new Response(bin, { headers: { 'content-type': row.ctype, 'cache-control': 'public, max-age=86400' } });
   }

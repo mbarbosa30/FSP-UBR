@@ -13,6 +13,42 @@ Network errors are retried a few times and then dropped with a warning, so a hub
 """
 import json, os, socket, sys, time, urllib.error, urllib.request, uuid
 
+# The run this machine is training right now, so hj_agent.py can tag its load samples with it (it starts before the run exists).
+CURRENT_RUN = os.path.expanduser(os.environ.get("HJ_CURRENT_RUN_FILE", "~/.hj_current_run"))
+
+
+def _set_current(run_id, node):
+    try:
+        with open(CURRENT_RUN, "w") as f:
+            json.dump({"run_id": run_id, "node": node, "pid": os.getpid(), "t": time.time()}, f)
+    except OSError:
+        pass
+
+
+def _clear_current(run_id):
+    try:
+        with open(CURRENT_RUN) as f:
+            if json.load(f).get("run_id") != run_id:
+                return
+        os.remove(CURRENT_RUN)
+    except (OSError, ValueError):
+        pass
+
+
+def current_run(max_age_h=24):
+    """The run id another process on this machine is training, or None (stale or dead owner)."""
+    try:
+        with open(CURRENT_RUN) as f:
+            x = json.load(f)
+        if time.time() - float(x.get("t", 0)) > max_age_h * 3600:
+            return None
+        pid = int(x.get("pid") or 0)
+        if pid:
+            os.kill(pid, 0)   # raises if that process is gone
+        return x.get("run_id")
+    except (OSError, ValueError, TypeError):
+        return None
+
 
 class Hub:
     def __init__(self, url=None, token=None, timeout=10, retries=3):
@@ -63,9 +99,27 @@ class Hub:
     def start_run(self, name, kind="train", run_id=None, node=None, visibility="private", **refs):
         run_id = run_id or "run-" + uuid.uuid4().hex[:8]
         cfg = refs.pop("config", {})
-        self.ingest({"kind": "run_start", "run": {"id": run_id, "name": name, "kind": kind, "node": node or os.environ.get("HJ_NODE") or socket.gethostname(),
+        track = refs.pop("track", True)
+        node = node or os.environ.get("HJ_NODE") or socket.gethostname()
+        self.ingest({"kind": "run_start", "run": {"id": run_id, "name": name, "kind": kind, "node": node,
                                                   "visibility": visibility, "config": cfg, **refs}})
+        if track:
+            _set_current(run_id, node)
         return Run(self, run_id)
+
+    def run(self, run_id):
+        """The run as the hub has it (config, summary, series, step_t), or None."""
+        r = self._req("GET", f"/api/runs/{run_id}")
+        return r and r.get("run")
+
+    def post_eval(self, run_id, ev, role="final", for_run=None, tag=None):
+        """Publish one scored test (the eval.json eval_detector.py writes) for a run, keyed by its test set's fingerprint.
+        The hub draws per-class, per-camera, robustness and calibration charts from it and compares runs on the same test set."""
+        sha = (ev.get("test_set_sha256") or "nosha")[:12]
+        body = dict(ev, role=role, for_run=for_run, run_id=run_id, posted=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+        body.pop("checkpoint_path", None)
+        key = f"evals/{run_id}/{sha}" + (f"-{tag}" if tag else "") + ".json"
+        return self.blob(key, json.dumps(body, separators=(",", ":")).encode(), "application/json")
 
     def blob(self, key, data, ctype="image/jpeg"):
         """Publish a small file on purpose (synthetic sample frames, replay manifests). Served at /api/blob/<key>."""
@@ -85,8 +139,12 @@ class Run:
         clean = {k: float(v) for k, v in values.items() if isinstance(v, (int, float))}
         return self.hub.ingest({"kind": "metrics", "run_id": self.id, "step": int(step), "values": clean, "t": time.time()})
 
-    def finish(self, status="done", summary=None):
-        return self.hub.ingest({"kind": "run_end", "run_id": self.id, "status": status, "summary": summary or {}})
+    def finish(self, status="done", summary=None, ended=None):
+        _clear_current(self.id)
+        body = {"kind": "run_end", "run_id": self.id, "status": status, "summary": summary or {}}
+        if ended:
+            body["ended"] = ended
+        return self.hub.ingest(body)
 
     def __enter__(self):
         return self

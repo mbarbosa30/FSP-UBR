@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""Post a finished (or still running) training run folder to huggingJorge: for a run trained without HJ_RUNNER_TOKEN,
+or to add what an older script did not send. Standard library only; safe to run again (it skips what is already there).
+
+    export HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=...
+    python3 gym/post_run.py ~/fsp-runs/20261204-1701-det-b-cams-640 --name "det-B cams 640" \\
+        --model-id hj/patrol-det-b-cams --dataset-id fsp/patrol-synth-cams-v1
+
+What it sends (numbers only, never images, paths or weights):
+  * the run itself, if the hub does not have it (id from summary.json, else a fixed id made from the folder name),
+    with its config, start time (config.json) and end time (summary.json), and its parent run for the lineage
+  * one metrics row per epoch from hj_metrics.jsonl (or metrics.csv), skipping epochs the hub already has
+  * <run>/eval.json as the run's final test score (SIM), plus the suite results and model card if the run was
+    trained without the token (or with --republish)
+  * <run>/baseline-*/eval.json: the parent model scored on the same test split, filed under the parent's run so the
+    hub shows new vs parent on the same images
+  * any other <run>/*/eval.json (re-scores), filed under this run
+  * the dataset card's split counts (images per split, camera profile and height bin), merged into the dataset card
+  * the run's summary (best epoch, test score, delta against the parent) and status
+Machine load cannot be backfilled: it is only recorded while hj_agent.py runs (quickstart.sh starts it with the token).
+--dry-run prints what would be sent and sends nothing.
+"""
+import argparse, csv, datetime, glob, hashlib, json, os, socket, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "runner")); sys.path.insert(0, HERE)
+CAM_ALIAS = {"ubr001": "low-025-rgbd"}   # older captures used a partner-specific camera name; the hub only ever shows the generic one
+
+
+def iso(ts):
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def load(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def epochs_from(run_dir):
+    """{epoch: {key: value, 't': unix seconds or None}} from hj_metrics.jsonl (last line per epoch wins), else metrics.csv."""
+    out = {}
+    p = os.path.join(run_dir, "hj_metrics.jsonl")
+    if os.path.exists(p):
+        for line in open(p):
+            try:
+                x = json.loads(line)
+            except ValueError:
+                continue
+            if "epoch" in x:
+                out[int(x.pop("epoch"))] = x
+        if out:
+            return out
+    p = os.path.join(run_dir, "metrics.csv")
+    if os.path.exists(p):
+        with open(p, newline="") as f:
+            for r in csv.DictReader(f):
+                ep = r.get("epoch")
+                if ep in (None, ""):
+                    continue
+                d = out.setdefault(int(float(ep)), {})
+                for k, v in r.items():
+                    try:
+                        if v not in (None, "") and k not in ("epoch", "step") and "/" in k and ("loss" in k or "mAP" in k or "lr" in k):
+                            d[k] = float(v)
+                    except ValueError:
+                        pass
+        for d in out.values():
+            if d.get("val/ema_mAP_50", d.get("val/mAP_50")) is not None:
+                d["val/map50"] = d.get("val/ema_mAP_50", d.get("val/mAP_50"))
+            if d.get("val/ema_mAP_50_95", d.get("val/mAP_50_95")) is not None:
+                d["val/map"] = d.get("val/ema_mAP_50_95", d.get("val/mAP_50_95"))
+            loss = next((v for k, v in d.items() if k.startswith("train/loss")), None)
+            if loss is not None:
+                d["train/loss"] = loss
+    return out
+
+
+def safe_dataset_stats(card):
+    """The public part of fsp_to_coco.py's dataset_card.json: counts and fingerprints, no local paths or capture names."""
+    alias = lambda d: {CAM_ALIAS.get(k, k): v for k, v in (d or {}).items()}
+    keep = {k: card.get(k) for k in ("schema", "label", "made", "classes", "filters", "split_rule", "images", "boxes", "manifest_sha256", "camera_profiles_sha256") if card.get(k) is not None}
+    keep["by_profile"] = {s: alias(v) for s, v in (card.get("by_profile") or {}).items()}
+    keep["by_height_bin"] = card.get("by_height_bin") or {}
+    keep["source"] = "synthetic"
+    return keep
+
+
+# folder slug -> (run name, model id, dataset id) as web/get/gym.sh names them, for folders whose config.json predates those fields
+RECIPES = [("det-b-cams", ("det-B cams 640", "hj/patrol-det-b-cams", "fsp/patrol-synth-cams-v1")), ("det-b-synth-long", ("det-B synth long", "hj/patrol-det-b-long", "fsp/patrol-synth-v1")),
+           ("det-b-synth-pre-train", ("det-B synth pre-train", "hj/patrol-det-b", "fsp/patrol-synth-v1")), ("quick-run", ("quick run", "hj/patrol-det-quick", "fsp/patrol-synth-v1"))]
+
+
+def find_run_id(run_dir_name):
+    for base in (os.path.expanduser("~/fsp-runs"), os.path.expanduser("~/fsp-gym-src/gym/runs")):
+        x = load(os.path.join(base, run_dir_name, "summary.json"))
+        if x and x.get("run_id"):
+            return x["run_id"]
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run_dir")
+    ap.add_argument("--name", default=os.environ.get("NAME"), help="run name (default: config.json, $NAME, else the folder name)")
+    ap.add_argument("--model-id", default=os.environ.get("MODEL_ID"))
+    ap.add_argument("--dataset-id", default=os.environ.get("DATASET_ID"))
+    ap.add_argument("--node", default=os.environ.get("HJ_NODE") or socket.gethostname())
+    ap.add_argument("--private", action="store_true", help="new run visible to members only (default public, as quickstart.sh does)")
+    ap.add_argument("--republish", action="store_true", help="post suite results and the model card even if the run already had a hub id")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    run_dir = os.path.abspath(os.path.expanduser(a.run_dir))
+    cfg = load(os.path.join(run_dir, "config.json"), {})
+    if not cfg:
+        sys.exit(f"[post] no config.json in {run_dir}: not a train_detector.py run folder")
+    summ_path = os.path.join(run_dir, "summary.json")
+    summ = load(summ_path)
+    base = os.path.basename(run_dir)
+    slug = base.split("-", 2)[-1] if base[:8].isdigit() else base
+    guess = next((v for k, v in RECIPES if k in slug), (slug, "hj/patrol-det", "fsp/patrol-synth-v1"))
+    name = a.name or cfg.get("name") or guess[0]
+    model_id = a.model_id or cfg.get("model_id") or guess[1]
+    dataset_id = a.dataset_id or cfg.get("dataset_id") or guess[2]
+    run_id = (summ or {}).get("run_id") or cfg.get("run_id") or "run-" + hashlib.sha1(("fsp-run:" + base).encode()).hexdigest()[:8]
+    t_start = (summ or {}).get("started_unix") or os.path.getmtime(os.path.join(run_dir, "config.json"))
+    parent_dir = os.path.dirname(cfg["init"]) if cfg.get("init") and cfg["init"] != "coco" else None
+    parent_run = cfg.get("parent_run") or (load(os.path.join(parent_dir, "summary.json"), {}) or {}).get("run_id") if parent_dir else cfg.get("parent_run")
+    eps = epochs_from(run_dir)
+    print(f"[post] {base}: run {run_id} · {name} · {model_id} · {len(eps)} epochs · parent {parent_run or '-'} · {'finished' if summ else 'still training'}")
+
+    if a.dry_run:
+        class Dry:
+            def __getattr__(self, k):
+                return lambda *x, **kw: print(f"[dry] {k}", *[str(v)[:140] for v in x], *[f"{kk}={str(vv)[:80]}" for kk, vv in kw.items()]) or None
+        hub = Dry()
+        hub.run = lambda rid: None
+        hub.get = lambda t, i: None
+    else:
+        from hj import Hub
+        if not (os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN")):
+            sys.exit("[post] set HJ_URL and HJ_RUNNER_TOKEN first")
+        hub = Hub()
+
+    have = hub.run(run_id)
+    created = have is None
+    if created:
+        rcfg = {k: cfg.get(k) for k in ("size", "resolution", "max_minutes", "epochs", "batch", "grad_accum", "lr", "params_m", "images") if cfg.get(k) is not None}
+        rcfg.update({"init": os.path.basename(cfg["init"]) if cfg.get("init") and cfg["init"] != "coco" else "coco", "family": "RF-DETR", "parent_run": parent_run, "backfilled": True})
+        hub.start_run(name, kind="train", run_id=run_id, node=a.node, visibility="private" if a.private else "public", model_id=model_id, dataset_id=dataset_id,
+                      config=rcfg, started=iso(t_start), track=False, **({"parent_id": parent_run} if parent_run else {}))
+        print(f"[post] created run {run_id} (started {iso(t_start)})")
+    have_steps = {p[0] for v in ((have or {}).get("series") or {}).values() for p in v}
+    sent = 0
+    for ep in sorted(eps):
+        if ep in have_steps:
+            continue
+        d = dict(eps[ep]); t = d.pop("t", None)
+        if t is None and d.get("time/epoch_min") is not None:
+            t = t_start + d["time/epoch_min"] * 60 * (ep + 1)   # the average so far times epochs done: when this epoch ended
+        key = ("val/map50", "val/map", "train/loss", "time/epoch_min", "time/elapsed_min")
+        vals = dict(([(k, d[k]) for k in key if k in d] + [(k, v) for k, v in d.items() if k not in key])[:60])
+        vals = {k: float(v) for k, v in vals.items() if isinstance(v, (int, float))}
+        hub.ingest({"kind": "metrics", "run_id": run_id, "step": int(ep), "values": vals, "t": t})
+        sent += 1
+    print(f"[post] {sent} epochs sent ({len(have_steps)} were already there)")
+
+    # scores: this run's final eval, the parent's baseline on the same split, any re-scores
+    import eval_detector
+    final = load(os.path.join(run_dir, "eval.json"))
+    heads = {}
+    if final:
+        final["model_id"] = model_id
+        if created or a.republish:
+            eval_detector.publish_hub(hub, final, model_id, run_id, recipe=os.environ.get("RECIPE"))
+        else:
+            hub.post_eval(run_id, final, role="final")
+        heads["test_map50"] = final.get("map50"); heads["test_set_sha256"] = final.get("test_set_sha256")
+        print(f"[post] final eval: mAP50 {final.get('map50')} on {final.get('images')} test images (SIM)")
+    for p in sorted(glob.glob(os.path.join(run_dir, "*", "eval.json"))):
+        sub = os.path.basename(os.path.dirname(p)); ev = load(p)
+        if not ev:
+            continue
+        if sub.startswith("baseline-"):
+            pname = sub[len("baseline-"):]
+            pid = find_run_id(pname) or (parent_run if parent_dir and os.path.basename(parent_dir) == pname else None)
+            ev["model_id"] = None
+            if pid:
+                hub.post_eval(pid, ev, role="baseline", for_run=run_id)
+            else:
+                hub.post_eval(run_id, ev, role="baseline", for_run=run_id, tag="baseline")
+            heads["baseline_map50"] = ev.get("map50"); heads["baseline_run"] = pid
+            if final and final.get("map50") is not None and ev.get("map50") is not None and final.get("test_set_sha256") == ev.get("test_set_sha256"):
+                heads["delta_vs_parent_map50"] = round(final["map50"] - ev["map50"], 4)
+            print(f"[post] baseline {pname}: mAP50 {ev.get('map50')} on the same split (SIM) -> run {pid or run_id}")
+        else:
+            ev["model_id"] = model_id
+            hub.post_eval(run_id, ev, role="rescore", tag=None if not final or ev.get("test_set_sha256") != final.get("test_set_sha256") else sub[:40])
+            print(f"[post] re-score {sub}: mAP50 {ev.get('map50')} (SIM)")
+
+    # dataset card: split counts by camera profile and height bin
+    dc_path = cfg.get("dataset_card") or (os.path.join(cfg["data"], "dataset_card.json") if cfg.get("data") else None)
+    dc = load(dc_path) if dc_path else None
+    if dc:
+        item = hub.get("dataset", dataset_id) or {}
+        card = dict(item.get("card") or {"source": "synthetic", "classes": dc.get("classes")})
+        card["splits"] = safe_dataset_stats(dc)
+        hub.publish("dataset", dataset_id, item.get("name") or dataset_id.split("/")[-1], card, summary=item.get("summary") or "Synthetic (SIM) patrol frames with exact labels.",
+                    visibility=item.get("visibility") or "public")
+        print(f"[post] dataset card {dataset_id}: split counts {dc.get('images')}")
+
+    # summary and status
+    if eps:
+        best_ep = max(eps, key=lambda e: eps[e].get("val/map50", -1))
+        heads.update({"best_epoch": best_ep, "best_val_map50": round(eps[best_ep].get("val/map50", 0), 4), "best_map50": round(eps[best_ep].get("val/map50", 0), 4),
+                      "best_val_map": round(max(e.get("val/map", 0) for e in eps.values()), 4), "epochs_done": len(eps)})
+    heads = {k: v for k, v in heads.items() if v is not None}
+    if summ:
+        body = {**{k: v for k, v in summ.items() if k not in ("run_id",) and v is not None}, **heads}
+        if have and have.get("status") not in (None, "running"):
+            st, ended = have["status"], have.get("ended")
+        else:
+            st, ended = ("done" if summ.get("ok", (summ.get("epochs_done") or len(eps)) > 0) else "failed"), iso(os.path.getmtime(summ_path))
+        hub.ingest({"kind": "run_end", "run_id": run_id, "status": st, "summary": body, **({"ended": ended} if ended else {}), **({"parent_id": parent_run} if parent_run else {})})
+        print(f"[post] run {run_id} {st}")
+        if not a.dry_run and not summ.get("run_id"):
+            summ["run_id"] = run_id   # so a later re-score or re-post finds the same hub run
+            json.dump(summ, open(summ_path, "w"), indent=1)
+    else:
+        print("[post] no summary.json yet: the run is still training. Run this again when it ends to post the rest.")
+    url = os.environ.get("HJ_URL", "").rstrip("/")
+    print(f"[post] done: {url}/hub/#/run/{run_id}")
+
+
+if __name__ == "__main__":
+    main()

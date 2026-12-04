@@ -233,7 +233,8 @@ def main():
     trials, passes, fa, n_img, tps, n_gt = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(list), defaultdict(int)
     rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
     cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
-    cam_keys = lambda cd: [("profile", cd.get("profile") or "unknown"), ("hbin", cd.get("hbin") or "unknown")]
+    cam_keys = lambda cd: [("profile", cd.get("profile") or "unknown"), ("hbin", cd.get("hbin") or "unknown"),
+                           ("profile_hbin", f"{cd.get('profile') or 'unknown'}|{cd.get('hbin') or 'unknown'}")]   # joint cell, for the hub's heatmap
     for im, preds in raw:
         cd = conds.get(im["file_name"], {})
         ck = f"{cd.get('tod') or 'any'}-{cd.get('weather') or 'any'}"
@@ -279,7 +280,7 @@ def main():
     if bad:
         sys.exit(f"[eval] refusing to publish: AP outside 0..1 for {bad} (a scoring bug)")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
-    by_camera = {"profile": {}, "hbin": {}}   # mAP50 and recall with exact 95 % intervals per camera profile and lens-height bin
+    by_camera = {"profile": {}, "hbin": {}, "profile_hbin": {}}   # mAP50 and recall with exact 95 % intervals per camera profile and lens-height bin
     for key in sorted(cam_img):
         kind, val = key
         aps_ = {names.get(c, str(c)): ap(cam_tps[(key, c)], cam_ngt[(key, c)]) for c in names}
@@ -345,7 +346,11 @@ def main():
                   "range50": range50, "avg_power_w": avg_w, "joules_per_image": round(avg_w * ms / 1000, 2) if avg_w else None, "train_images": train_images}
     print(f"[eval] calibration error {ece:.3f} · robustness {robust} (worst {worst}) · range50 {range50} · {avg_w} W")
     ckpt_sha = sha256(ckpt)
-    out = {"source": "synthetic", "label": "SIM", "size": a.size, "resolution": res, "min_px": a.min_px, "by_camera": by_camera,
+    try:
+        params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
+    except Exception:
+        params_m = None
+    out = {"source": "synthetic", "label": "SIM", "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
@@ -359,56 +364,66 @@ def main():
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
         from hj import Hub
         hub = Hub()
+        replay_key = publish_replay(hub, a, d, frames_out, names) if a.replay and frames_out else None
+        publish_hub(hub, out, a.model_id, a.run_id, replay_key=replay_key)
+
+
+def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, results=True):
+    """Post one eval.json to the hub: suite results per (class, condition), per distance and per camera, the model card's
+    headline, and the whole eval as evals/<run_id>/<test-set-sha>.json for the run page and the comparison view.
+    Used by this script and by post_run.py (backfill). Only counts and scores leave the machine; every number is SIM."""
+    names = {i: c for i, c in enumerate(list(out.get("recall") or {}) or list(out.get("ap50") or {}))}
+    conf, res = out.get("conf"), out.get("resolution")
+    rows, by_range, by_camera = out.get("rows") or [], out.get("by_range") or [], out.get("by_camera") or {}
+    if results:
         hub.publish("suite", SUITE, "Detector by condition", {
             "metric": "recall at IoU 0.5 per class, per time of day x weather", "target": 0.95, "source": "held-out synthetic FSP frames",
-            "classes": list(names.values()), "conditions": sorted(n_img), "conf": a.conf, "min_px": a.min_px,
+            "classes": list(names.values()), "conditions": sorted(out.get("false_alarms_per_image") or {}), "conf": conf, "min_px": out.get("min_px"),
             "note": "synthetic only until real field frames are added; field numbers decide deployment"},
             summary="How often the patrol detector finds each class in each light and weather, with confidence intervals.")
         for r in rows:
-            hub.result(SUITE, f"{r['class']}@{r['condition']}", a.model_id, r["trials"], r["passes"], run_id=a.run_id,
-                       fa_per_image=out["false_alarms_per_image"].get(r["condition"]), conf=a.conf)
+            hub.result(SUITE, f"{r['class']}@{r['condition']}", model_id, r["trials"], r["passes"], run_id=run_id,
+                       fa_per_image=(out.get("false_alarms_per_image") or {}).get(r["condition"]), conf=conf)
         hub.publish("suite", RANGE_SUITE, "Detector by distance", {
             "metric": "recall at IoU 0.5 per class, per distance from the camera and time of day", "target": 0.95, "source": "held-out synthetic FSP frames",
-            "bands": [band(b[0]) for b in BANDS], "claims": list(range_check), "note": "the robot's claimed ranges (30 m by day, 15 m at night) are assumed until measured"},
+            "bands": [band(b[0]) for b in BANDS], "claims": list(out.get("range_check") or {}), "note": "the robot's claimed ranges (30 m by day, 15 m at night) are assumed until measured"},
             summary="How far away the patrol detector still finds each class, by day and by night.")
         agg = defaultdict(lambda: [0, 0])
         for r in by_range:
             if r["band"] != "?":
                 k = (r["class"], r["band"], "night" if r["tod"] in ("night", "dusk") else "day"); agg[k][0] += r["trials"]; agg[k][1] += r["passes"]
         for (c, b, t), (n, k) in sorted(agg.items()):
-            hub.result(RANGE_SUITE, f"{c}@{b}·{t}", a.model_id, n, k, run_id=a.run_id)
-        if any(v for v in by_camera["hbin"].values()):
+            hub.result(RANGE_SUITE, f"{c}@{b}·{t}", model_id, n, k, run_id=run_id)
+        if any(v for v in (by_camera.get("hbin") or {}).values()):
             hub.publish("suite", CAMERA_SUITE, "Detector by camera", {
                 "metric": "recall at IoU 0.5 per class, per camera profile and per lens-height bin, with Clopper-Pearson 95 % intervals",
-                "target": 0.95, "source": "held-out synthetic FSP frames (SIM)", "conf": a.conf, "resolution": res,
-                "profiles": sorted(by_camera["profile"]), "height_bins": sorted(by_camera["hbin"]),
+                "target": 0.95, "source": "held-out synthetic FSP frames (SIM)", "conf": conf, "resolution": res,
+                "profiles": sorted(by_camera.get("profile") or {}), "height_bins": sorted(by_camera.get("hbin") or {}),
                 "note": "camera heights, pitch and field of view are sampled from ranges in gym/camera_profiles.json; none is a measurement"},
                 summary="How the patrol detector holds up when the camera sits lower or higher, from 10 to 60 cm.")
             for kind in ("profile", "hbin"):
-                for val, v in by_camera[kind].items():
+                for val, v in (by_camera.get(kind) or {}).items():
                     for cls, r_ in v["recall"].items():
-                        hub.result(CAMERA_SUITE, f"{cls}@{kind}:{val}", a.model_id, r_["trials"], r_["passes"], run_id=a.run_id, conf=a.conf, map50=v["map50"])
-        replay_key = None
-        if a.replay and frames_out:
-            replay_key = publish_replay(hub, a, d, frames_out, names)
-        try:
-            card = (hub.get("model", a.model_id) or {}).get("card") or {}
-        except Exception:
-            card = {}
-        try:
-            params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
-        except Exception:
-            params_m = None
-        card["architecture"] = {"family": "RF-DETR", "size": a.size, "backbone": "DINOv2 vision transformer", "decoder": "DETR queries", "params_m": params_m, "classes": list(names.values())}
-        if os.environ.get("RECIPE"):
-            card["recipe"] = os.environ["RECIPE"]
-        card.update({"eval": {"suite": SUITE, "source": "synthetic", "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "indicators": indicators, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
-                              "range_check": range_check, "run_id": a.run_id, "resolution": res, "size": a.size, "label": "SIM",
-                              "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()} for k, d_ in by_camera.items()}}})
-        if replay_key:
-            card["replay"] = replay_key
-        hub.publish("model", a.model_id, a.model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {map50:.2f} on held-out synthetic frames")
-        print(f"[eval] posted {len(rows)} results to {SUITE}")
+                        hub.result(CAMERA_SUITE, f"{cls}@{kind}:{val}", model_id, r_["trials"], r_["passes"], run_id=run_id, conf=conf, map50=v["map50"])
+    try:
+        card = (hub.get("model", model_id) or {}).get("card") or {}
+    except Exception:
+        card = {}
+    card["architecture"] = {"family": "RF-DETR", "size": out.get("size"), "backbone": "DINOv2 vision transformer", "decoder": "DETR queries",
+                            "params_m": out.get("params_m") or (card.get("architecture") or {}).get("params_m"), "input_px": res, "classes": list(names.values())}
+    if recipe or os.environ.get("RECIPE"):
+        card["recipe"] = recipe or os.environ["RECIPE"]
+    card.update({"eval": {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
+                          "indicators": out.get("indicators"), "map50": out.get("map50"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
+                          "range_check": out.get("range_check"), "run_id": run_id, "resolution": res, "size": out.get("size"), "label": "SIM",
+                          "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()}
+                                        for k, d_ in by_camera.items() if k in ("profile", "hbin")}}})
+    if replay_key:
+        card["replay"] = replay_key
+    hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {out.get('map50', 0):.2f} on held-out synthetic frames (SIM)")
+    if run_id:
+        hub.post_eval(run_id, out, role="final")
+    print(f"[eval] posted {len(rows) if results else 0} results to {SUITE}" + (f" and the full eval to run {run_id}" if run_id else ""))
 
 
 if __name__ == "__main__":

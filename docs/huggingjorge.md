@@ -77,9 +77,11 @@ Get the machine owner's approval before running the agent with jobs on shared ha
 | GET | `/api/health` | none | status, whether D1 is bound |
 | GET | `/api/summary` | none | counts, recent runs, jobs, nodes, telemetry, results, items |
 | GET | `/api/items?type=` · `/api/items/:type/:id` | none | cards (private ones only for Access members or tokens) |
-| GET | `/api/runs` · `/api/runs/:id` | none | runs; one run with its metric series |
+| GET | `/api/runs` · `/api/runs/:id` | none | runs; one run with its metric series and `step_t` (when each epoch was logged) |
+| GET | `/api/runs/:id/telemetry` | none | machine load for one run: samples tagged with it, or from its node inside its time window |
+| GET | `/api/evals?run=&sha=&full=1` | none | scored tests (eval.json) per run and test set; compact unless `full=1`; SIM only for the public, FIELD never public |
 | GET | `/api/results?suite=` · `/api/telemetry?hours=` · `/api/jobs` | none | evidence, machine load, queue |
-| POST | `/api/ingest` | runner | `kind`: `item`, `run_start`, `metrics`, `run_end`, `telemetry`, `result` |
+| POST | `/api/ingest` | runner | `kind`: `item`, `run_start`, `metrics`, `run_end` (merges the summary; optional `ended`, `parent_id` fills a missing link), `telemetry`, `result`, `blob` (evals go to `evals/<run_id>/<test-set-sha12>.json`) |
 | POST | `/api/jobs` | admin | queue a job of an allowed type |
 | POST | `/api/jobs/next` · `/api/jobs/:id/status` | runner | claim a job; report its status |
 | POST | `/api/admin/seed-catalog` | admin | copy the public robot/twin/scenario/suite cards into D1 |
@@ -134,3 +136,19 @@ A recipe fixes the architecture, the data, the epochs and the tests, so runs fro
 ### Evaluation design
 
 Every model is scored on held-out data it never trained on, and every number is found ÷ tried with a Clopper–Pearson interval. The five levels: per frame (class × light × weather), distance (against the robot's claimed ranges), unseen site, closed-loop patrol scenarios (T1–T7), field trials. Only field numbers decide deployment.
+
+## Run analytics and comparisons
+
+- **Run page** (`/hub/#/run/<id>`): validation mAP50, mAP75 and mAP 50 to 95 per epoch with the best epoch, training loss and its parts,
+  minutes per epoch, learning rate, elapsed time against the `max_minutes` cap with an ETA, and the machine's GPU busy,
+  power, memory, temperature and disk for the run's window. Derived: kWh (GPU board power integrated), GPU hours,
+  images per second, best epoch and the drop from best to last epoch. Then the test score: AP50 per class, recall per
+  class, per camera profile and per lens height with Clopper-Pearson 95 % intervals, a profile x height heatmap,
+  recall per condition (robustness), a calibration diagram and range, each against the parent model scored on the same
+  test images, with Newcombe 95 % intervals on the change. Then the architecture, lineage and dataset split counts.
+- **Compare** (`/hub/#/compare`): every model scored on the same test images (same `test_set_sha256`), side by side.
+- Load samples carry the run id: `hj.py` writes `~/.hj_current_run` when a run starts and `hj_agent.py` tags samples with it.
+  Older samples are matched by machine and time window.
+- `gym/post_run.py <run folder>` posts a run trained without the token (or what older scripts did not send). No D1
+  migration is needed: evals live in the existing `blobs` table.
+- Everything on this public hub is SIM. Field or partner models are compared only in the members-only viewer, never here.

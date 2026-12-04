@@ -9,11 +9,13 @@
 #   fine-tunes the long model at 640x640 with a 70 min training cap, scores per camera profile and height bin, and
 #   re-scores the two small early models on one shared test set.
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
+# POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
+#   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="836ee4ad748f2d86e9b0d78b3fe9ea9374fcd6a6271d7c5e142679c1cd4fd523"
+GYM_SHA256="166e45a7276f16beeb0c4266781d63d394c8999af6e9a58e1332f38e4d5cf687"
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
@@ -44,6 +46,11 @@ if [ -n "${CAMS:-}" ]; then   # ~2 h on one DGX Spark: camera profiles, 640 inpu
 fi
 if [ -n "${FULL:-}" ]; then
   export SEEDS="${SEEDS:-1-60}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-40}" NAME="${NAME:-det-B synth pre-train}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
+fi
+if [ -n "${POST_RUN:-}" ]; then
+  export RECIPE="${RECIPE:-$([ -n "${CAMS:-}" ] && echo cams || ([ -n "${LONG:-}" ] && echo long) || echo "")}"
+  PYB="$HOME/fsp-gym/bin/python"; [ -x "$PYB" ] || PYB=python3
+  exec "$PYB" "$SRC/gym/post_run.py" "$POST_RUN" ${NAME:+--name "$NAME"} ${MODEL_ID:+--model-id "$MODEL_ID"} ${DATASET_ID:+--dataset-id "$DATASET_ID"}
 fi
 export RECIPE="${RECIPE:-$([ -n "${TEST_SITE:-}" ] && echo unseen || ([ -n "${LONG:-}" ] && echo long) || ([ -n "${CAMS:-}" ] && echo cams) || ([ -n "${FULL:-}" ] && echo full) || echo quick)}"
 export GEN="${GEN:-here}" SEEDS="${SEEDS:-1-12}" SIZE="${SIZE:-nano}" EPOCHS="${EPOCHS:-12}" NAME="${NAME:-quick run}" MODEL_ID="${MODEL_ID:-hj/patrol-det-quick}"

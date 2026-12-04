@@ -124,7 +124,7 @@ function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility ==
   return o; }
 const statusEl = s => `<span class="st ${esc(s)}">${esc(s)}</span>`;
 function runsTable(runs, d) {
-  return `<div class="tw"><table><tr><th>Run</th><th>Status</th><th>Kind</th><th>Model</th><th>Node</th><th>Started</th><th>Time</th><th title="Best validation mAP50 during training, synthetic">Best val</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><b style="font-weight:500">${esc(r.name)}</b><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mut">${esc(r.kind)}</td><td class="mut">${esc(r.model_id || '–')}</td><td class="mono mut">${esc(r.node || '–')}</td><td class="mut">${ago(r.started)}</td><td class="mono">${dur(r.started, r.ended)}</td><td class="mono">${r.summary?.best_map50 != null ? 'val ' + m50(r.summary.best_map50) : r.summary?.trials ? r.summary.trials + ' trials' : '–'}</td></tr>`).join('')}</table></div>`;
+  return `<div class="tw"><table><tr><th>Run</th><th>Status</th><th>Kind</th><th>Model</th><th>Node</th><th>Started</th><th>Time</th><th title="Best validation mAP50 during training, synthetic">Best val</th><th title="mAP50 on the held-out test split after training, synthetic">Test (SIM)</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><b style="font-weight:500">${esc(r.name)}</b><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mut">${esc(r.kind)}</td><td class="mut">${esc(r.model_id || '–')}</td><td class="mono mut">${esc(r.node || '–')}</td><td class="mut">${ago(r.started)}</td><td class="mono">${dur(r.started, r.ended)}</td><td class="mono">${r.summary?.best_map50 != null ? 'val ' + m50(r.summary.best_map50) : r.summary?.trials ? r.summary.trials + ' trials' : '–'}</td><td class="mono">${r.summary?.test_map50 != null ? m50(r.summary.test_map50) + (r.summary.delta_vs_parent_map50 != null ? ` <span style="color:${r.summary.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${r.summary.delta_vs_parent_map50 >= 0 ? '+' : ''}${(r.summary.delta_vs_parent_map50 * 100).toFixed(1)}</span>` : '') : '–'}</td></tr>`).join('')}</table></div>`;
 }
 function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
   if (!tel.length) return `<div class="empty">No machine is reporting right now.</div>`;
@@ -265,31 +265,7 @@ function ciBars(res, w = 640) {
   return `<svg class="ch" viewBox="0 0 ${w} ${res.length * rowh + 20}">${g}</svg>`;
 }
 async function vRuns() { const d = await api('/runs'); setMode(d); return `<div class="eb">Runs</div><h1>Training, evaluation and render runs</h1><p class="sub">Each run records its config, its curves, the node it ran on and what it produced.</p><div class="panel">${runsTable(d.runs)}</div>`; }
-async function vRun(id) {
-  const d = await api('/runs/' + id); setMode(d); const r = d.run; const tel = await api('/telemetry'); const s = r.series || {};
-  const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now(); const samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3);
-  const main = ['train/loss', 'val/map50'].filter(k => s[k]);
-  const lossParts = Object.keys(s).filter(k => k.startsWith('train/loss_') && !k.endsWith('_aux'));
-  const valAll = ['val/mAP_50', 'val/mAP_75', 'val/mAP_50_95'].filter(k => s[k]);
-  const lr = ['train/lr'].filter(k => s[k]);
-  const avg = k => { const v = samp.filter(x => x[k] != null); return v.length ? v.reduce((a, x) => a + x[k], 0) / v.length : null; }; const kwh = avg('power_w') != null ? avg('power_w') * (t1 - t0) / 3600e3 / 1000 : null;
-  const model = r.model_id ? await api('/items/model/' + r.model_id).catch(() => null) : null; const ev = model?.item?.card?.eval;
-  const partName = { 'train/loss_ce': 'class (what it is)', 'train/loss_bbox': 'box position', 'train/loss_giou': 'box overlap' };
-  return `<a class="back" href="#/gym">← Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)}</h1><p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · took ${dur(r.started, r.ended)}${r.parent_id ? ` · continues <a href="#/run/${r.parent_id}" style="color:var(--amb)">${esc(r.parent_id)}</a>` : ''}${model?.item?.card?.replay ? ` · <a href="#/evaluate/watch/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">watch the model →</a>` : ''}</p>
-  <div class="kpis">
-    <div class="kpi" title="Best validation mAP50 during training (0–1)"><b>${m50(r.summary?.best_map50)}</b><span>best validation score (synthetic)</span></div>
-    <div class="kpi" title="mAP50 on the held-out test images after training"><b>${m50(ev?.map50)}</b><span>test score (synthetic)</span></div>
-    <div class="kpi" title="Average GPU utilisation while the run was going"><b>${avg('gpu_util') != null ? avg('gpu_util').toFixed(0) + '%' : '–'}</b><span>GPU busy</span></div>
-    <div class="kpi" title="Energy, from the machine's power readings"><b>${kwh != null ? kwh.toFixed(2) : '–'}</b><span>kWh used</span></div>
-    <div class="kpi" title="Passes over the training images"><b>${s['train/loss'] ? s['train/loss'].length : '–'}</b><span>epochs</span></div>
-    <div class="kpi"><b>${r.model_id ? esc(r.model_id.split('/')[1]) : '–'}</b><span>model</span></div></div>
-  <div class="grid g12">${main.map(k => panel('s6', metricName(k), metricHow(k), lineChart({ series: [{ name: metricName(k), color: k.includes('val') ? C[2] : C[0], pts: s[k] }], xlab: 'epoch', yfmt: k.includes('map') ? v => v.toFixed(2) : fmtN, area: true }), s[k].length + ' points')).join('')}
-  ${valAll.length ? panel('s6', 'Validation scores, loose to strict', 'mAP50 counts a box as right when it overlaps the true one by half; mAP75 asks for three quarters; mAP 50–95 averages all levels. The gap between them shows how tight the boxes are.', lineChart({ series: valAll.map((k, i) => ({ name: k.replace('val/', '').replace('_', ' '), color: C[i + 1], pts: s[k] })), xlab: 'epoch', yfmt: v => v.toFixed(2) })) : ''}
-  ${lossParts.length ? panel('s6', 'What the loss is made of', 'The training loss split into its parts: naming the object correctly, placing the box, and box overlap. All should fall.', lineChart({ series: lossParts.map((k, i) => ({ name: partName[k] || k.replace('train/', ''), color: C[i + 3], pts: s[k] })), xlab: 'epoch', yfmt: v => v.toFixed(2) })) : ''}
-  ${lr.length ? panel('s6', 'Learning rate', 'How big each learning step is. It usually warms up, then decays so the model settles.', lineChart({ series: [{ name: 'learning rate', color: C[1], pts: s['train/lr'] }], h: 170, xlab: 'epoch', yfmt: v => v.toExponential(0) })) : ''}
-  ${panel('s6', 'Machine load during the run', 'GPU busy (%) and power draw while this run was going. Low GPU use usually means the run waited on data.', samp.length ? lineChart({ series: [{ name: 'GPU busy %', color: C[1], pts: samp.map(x => [Date.parse(x.t), x.gpu_util]) }, { name: 'power, % of 240 W', color: C[4], pts: samp.map(x => [Date.parse(x.t), (x.power_w || 0) / 2.4]) }], h: 180, ylo: 0, yhi: 100, xfmt: v => { const t = new Date(v); return t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0'); }, yfmt: v => v.toFixed(0) }) : '<div class="empty">No load reports during this run</div>')}
-  ${panel('s6', 'Settings', 'The settings this run used, so it can be repeated exactly.', `<pre>${esc(JSON.stringify(r.config, null, 2))}</pre>`, esc(r.dataset_id || ''))}</div>`;
-}
+// vRun (the run page) and vCompare live in analytics.js
 async function vBench(suite) {
   const d = await api('/results?suite=' + encodeURIComponent(suite)); setMode(d); const res = d.results; const scen = (await api('/items?type=scenario')).items; const suites = (await api('/items?type=suite')).items; const me = suites.find(x => x.id === suite);
   const models = [...new Set(res.map(r => r.model_id))]; const sids = [...new Set(res.map(r => r.scenario_id))]; const nm = id => (scen.find(s => s.id === id) || {}).name || id, known = id => scen.some(s => s.id === id);
@@ -487,6 +463,7 @@ async function render(top = true) {
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : await vTrain();
     else if (a === 'run') html = await vRun(rest[0]);
+    else if (a === 'compare') html = await vCompare(rest[0]);
     else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : rest.length ? await vBench(rest.join('/')) : await vEvaluate();
     else if (a === 'machines') html = await vCompute();
     else if (a === 'start') html = vDocs();

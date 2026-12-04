@@ -15,7 +15,7 @@
 #   PROFILES=ugv-a,ugv-b,sweep (camera profiles from gym/camera_profiles.json, 10 to 60 cm; default: the one legacy camera)
 #   RES=640 (train and score at this input size)  MAX_MIN=70 (stop training at this wall-clock cap, then score what exists)
 #   EXTRA=~/fsp-data-v2 EXTRA_SEEDS=1-60 (mix in older captures)  TEST_PROFILE=ugv-a (hold a camera profile out of training)
-#   BASELINE=auto|<run folder> (score an earlier model on this test set first, locally, nothing posted; auto = latest long run)
+#   BASELINE=auto|<run folder> (score an earlier model on this test set first; posted with the run at the end when the token is set; auto = latest long run)
 #   INIT=auto (fine-tune from the latest long run)  RESCORE_SMALL=1 (re-score the two small early models at the end)
 #   DATASET_ID=fsp/patrol-synth-v1 (the hub's dataset card)
 set -euo pipefail
@@ -37,9 +37,12 @@ if [ ! -x "$PY" ]; then say "setting up ~/fsp-gym"; sh "$GYM/setup.sh"; fi
 "$PY" -c "import rfdetr" 2>/dev/null || { say "installing RF-DETR"; "$HOME/fsp-gym/bin/pip" install -q "rfdetr[train,loggers]"; }
 
 mkdir -p "$DATA"
-if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then   # machine load to the Compute page while this runs
+if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then   # machine load to the Compute page while this runs, tagged with the run
   "$PY" "$GYM/../runner/hj_agent.py" --node "${HJ_NODE:-$(hostname)}" --no-jobs --every 30 >/dev/null 2>&1 &
   AGENT=$!; trap 'kill $AGENT 2>/dev/null' EXIT
+else
+  say "HJ_URL and HJ_RUNNER_TOKEN are not set: this run will NOT show on the hub (it still trains and scores locally)"
+  echo "  to post it afterwards: export both, then  python3 $GYM/post_run.py $OUT"
 fi
 if [ "${GEN:-}" = "here" ]; then
   say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
@@ -67,7 +70,7 @@ rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-
   ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"}
 
 if [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ]; then
-  say "baseline: scoring $(basename "$BASELINE") on this test split (local only, nothing posted)"
+  say "baseline: scoring $(basename "$BASELINE") on this test split (posted with the run at the end, for new vs parent)"
   "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$BASELINE" --size "$SIZE" --model-id baseline --no-publish --replay 0 \
     --out "$OUT/baseline-$(basename "$BASELINE")" || echo "[quickstart] baseline scoring failed; carrying on"
 fi
@@ -81,11 +84,15 @@ say "scoring on the held-out split"
 RUN_ID=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$OUT/summary.json" 2>/dev/null || true)
 "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID" ${RUN_ID:+--run-id "$RUN_ID"}
 if [ -n "${RESCORE_SMALL:-}" ]; then say "re-scoring the two small early models on one shared test set"; PY="$PY" bash "$GYM/rescore.sh" || true; fi
+if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then   # the parent's baseline score, dataset split counts and the run summary
+  say "posting the baseline, dataset card and summary to the hub"
+  "$PY" "$GYM/post_run.py" "$OUT" --name "$NAME" --model-id "$MODEL_ID" --dataset-id "$DATASET_ID" || echo "[quickstart] posting failed; rerun: python3 $GYM/post_run.py $OUT"
+fi
 say "done"
 echo "  results:      $OUT/eval.json   (score per class and per light/weather)"
 echo "  training log: $OUT/metrics.csv · $OUT/summary.json"
 echo "  checkpoints:  $OUT/*.pth"
 if [ -n "${HJ_URL:-}" ]; then
   echo "  watch it:     $HJ_URL/hub/#/watch/$MODEL_ID"
-  echo "  on the hub:   $HJ_URL/hub/#/runs  and  $HJ_URL/hub/#/bench/fsp/detector-conditions-v0"
+  echo "  on the hub:   $HJ_URL/hub/#/runs  and  $HJ_URL/hub/#/compare"
 fi
