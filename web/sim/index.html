@@ -8,6 +8,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
 /* VOICE: quiet, precise, defence-grade; a briefing that lets the scene do the talking
    IDEA: a live digital twin on an operator's glass console, one site at a time
    PICTURE: the full-bleed 3D site, with robots, sensors and events shown working inside it

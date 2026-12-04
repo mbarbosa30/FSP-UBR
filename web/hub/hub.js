@@ -3,7 +3,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const C = ['#ffb000', '#5cc8ff', '#4fd07f', '#c792ff', '#ff7a59', '#e8e36b', '#7ee0d0', '#f48fb1'];
-const LV = { measured: '#4fd07f', derived: '#5cc8ff', mapped: '#c792ff', assumed: '#ffb000', simulated: '#9aa09d', decided: '#f1ede5' };
+const LV = { measured: '#4fd07f', derived: '#5cc8ff', mapped: '#c792ff', assumed: '#ffb000', simulated: '#9aa09d', decided: '#ece8e0' };
 const TYPES = { robot: 'Robots', twin: 'Twins', scenario: 'Scenarios', dataset: 'Datasets', model: 'Models', suite: 'Suites' };
 const fmtN = n => n == null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(+(+n).toFixed(3));
 const pct = (v, d = 1) => v == null ? '–' : (v * 100).toFixed(d) + '%';
@@ -489,7 +489,7 @@ async function render(top = true) {
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
-    app.innerHTML = html; if (top) window.scrollTo(0, 0); if (a === 'evaluate' && rest[0] === 'watch') watchBind();
+    app.innerHTML = html; if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
 }

@@ -7,17 +7,21 @@
 <meta name="description" content="A full stack for physical AI in safety, prevention and protection: robot bodies and brains, sensing and fusion, autonomy, fleets, worlds, data, training and evidence, open to every builder.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='8' width='20' height='16' rx='6' fill='%23ffb000'/%3E%3C/svg%3E">
 <style>
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
 @font-face{font-family:'IBM Plex Sans';font-weight:300;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Sans';font-weight:400;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(../fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-:root{--bg:#f6f4ef;--p1:#fff;--p2:#efece5;--line:rgba(20,22,23,.08);--line2:rgba(20,22,23,.16);--ink:#15191a;--mut:#5d6562;--dim:#6a716e;--amb:#9c6300;--amb2:#ffb000;--ok:#18794a;--blu:#2f7fd1;--vio:#7a5cc7;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,monospace}
+:root{--bg:#f3f1ec;--p1:#fbfaf7;--p2:#ebe8e1;--line:rgba(20,22,23,.10);--line2:rgba(20,22,23,.19);--ink:#1a1e1f;--mut:#545c59;--dim:#616865;--amb:#9a6100;--amb2:#ffb000;--ok:#18794a;--blu:#2f7fd1;--vio:#7a5cc7;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,monospace}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--f);font-weight:300;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--f);font-weight:400;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 .w{max-width:1160px;margin:0 auto;padding:0 28px}
-nav{position:sticky;top:0;z-index:10;background:rgba(246,244,239,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav{position:sticky;top:0;z-index:10;background:rgba(243,241,236,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 nav .w{display:flex;align-items:center;gap:26px;height:60px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:16px;letter-spacing:-.01em}.brand svg{width:26px;height:26px}.brand span span{color:var(--amb)}
 .links{display:flex;gap:22px;flex:1;overflow-x:auto;scrollbar-width:none}.links::-webkit-scrollbar{display:none}
@@ -162,7 +166,7 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 <body>
 <nav><div class="w">
   <a class="brand" href="../"><svg viewBox="0 0 32 32" aria-hidden="true"><line x1="16" y1="3" x2="16" y2="8" stroke="#ffb000" stroke-width="1.6"/><circle cx="16" cy="3" r="1.6" fill="#ffb000"/><rect x="7" y="8" width="18" height="14" rx="5.5" fill="none" stroke="#ffb000" stroke-width="1.8"/><circle cx="12.6" cy="14.6" r="1.7" fill="#15191a"/><circle cx="19.4" cy="14.6" r="1.7" fill="#15191a"/><path d="M12.5 18.4q3.5 2.2 7 0" stroke="#15191a" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M7 19c-4 2-4 6-1 8.5M25 19c4 2 4 6 1 8.5" stroke="#ffb000" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span><b style="font-weight:600">hugging</b><span>Jorge</span></span></a>
-  <div class="links"><a href="./" class="on">Ecosystem</a><a href="../hub/#/explore">Hub</a><a href="../hub/#/">Gym</a><a href="../hub/#/watch">Watch</a><a href="../sim/">Simulation</a><a href="../fsp/">UBR concept</a><a href="../hub/#/docs">Connect</a></div>
+  <div class="links"><a href="../ecosystem/" class="on">Ecosystem</a><a href="../hub/#/explore">Explore</a><a href="../hub/#/train">Train</a><a href="../hub/#/evaluate">Evaluate</a><a href="../sim/">Simulation</a><a href="../fsp/">UBR concept</a><a href="../hub/#/start">Start</a></div>
 </div></nav>
 
 <header class="hero"><div class="w">
@@ -503,7 +507,7 @@ const steps = [['Detect', 'something changes'], ['Verify', 'a second look'], ['D
 const lanes = [['Fixed sentinel', '#5d6562', [0, 1]], ['Small ground rover', '#c77d00', [0, 1, 4]], ['Aerial drone', '#7a5cc7', [1, 3]], ['Quadruped', '#2f7fd1', [1, 3]], ['Humanoid', '#1f8f4e', [3]], ['Command post', '#15191a', [2, 3, 4]]];
 const acts = { '0-0': 'radar track at the fence', '0-1': 'PTZ zooms on the track', '1-0': 'sees a cut in the fence', '1-1': 'closes in, takes depth', '1-4': 'frames saved, labelled', '2-1': 'overflies in under a minute', '2-3': 'follows, lights, speaks', '3-1': 'checks behind the fence', '3-3': 'holds position at the gap', '4-3': 'guides staff to safety', '5-2': 'operator sees fused evidence', '5-3': 'calls security, logs incident', '5-4': 'joins the next training run' };
 (() => { const lw = 170, cw = 190, rh = 46, top = 54, W = lw + steps.length * cw, H = top + lanes.length * rh + 8; let g = '';
-  steps.forEach(([a, b], j) => { const x = lw + j * cw; g += `<text x="${x + 10}" y="20" style="font:500 14px var(--f);fill:var(--ink)">${j + 1} · ${a}</text><text x="${x + 10}" y="38" style="font:300 12px var(--f);fill:var(--dim)">${b}</text>`; if (j) g += `<line x1="${x}" x2="${x}" y1="${top - 6}" y2="${H}" stroke="var(--line)"/>`; });
+  steps.forEach(([a, b], j) => { const x = lw + j * cw; g += `<text x="${x + 10}" y="20" style="font:500 14px var(--f);fill:var(--ink)">${j + 1} · ${a}</text><text x="${x + 10}" y="38" style="font:400 12px var(--f);fill:var(--dim)">${b}</text>`; if (j) g += `<line x1="${x}" x2="${x}" y1="${top - 6}" y2="${H}" stroke="var(--line)"/>`; });
   lanes.forEach(([n, c, on], i) => { const y = top + i * rh; g += `<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><circle cx="8" cy="${y + rh / 2}" r="4" fill="${c}"/><text x="20" y="${y + rh / 2 + 4}" style="font:400 13px var(--f);fill:var(--ink)">${n}</text>`;
     on.forEach(j => { const t = acts[i + '-' + j]; g += `<rect x="${lw + j * cw + 8}" y="${y + 8}" width="${cw - 16}" height="${rh - 16}" rx="8" fill="${c}" opacity=".12"/><text x="${lw + j * cw + 18}" y="${y + rh / 2 + 4}" style="font:400 12px var(--f);fill:var(--ink)">${esc(t)}</text>`; }); });
   g += `<path d="M ${lw + 20} ${H - 2} H ${W - 20}" stroke="var(--amb)" stroke-width="1.5" marker-end="url(#ar)" fill="none" opacity=".6"/>`;
@@ -535,9 +539,9 @@ function drawMissions() {
 }
 drawMissions();
 (() => { const items = [['Monitor', 'health, battery, sensors'], ['Cover', 'neighbours take over routes'], ['Repair', 'dock, clean, swap, flag'], ['Update', 'models tested in sim first'], ['Review', 'people see the fleet state']];
-  const cx = 290, cy = 150, R = 100; let g = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--line2)" stroke-dasharray="3 5"/><circle cx="${cx}" cy="${cy}" r="44" fill="var(--p2)"/><text x="${cx}" y="${cy - 2}" text-anchor="middle" style="font:500 13px var(--f);fill:var(--ink)">the site</text><text x="${cx}" y="${cy + 15}" text-anchor="middle" style="font:300 11.5px var(--f);fill:var(--mut)">and its fleet</text>`;
+  const cx = 290, cy = 150, R = 100; let g = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--line2)" stroke-dasharray="3 5"/><circle cx="${cx}" cy="${cy}" r="44" fill="var(--p2)"/><text x="${cx}" y="${cy - 2}" text-anchor="middle" style="font:500 13px var(--f);fill:var(--ink)">the site</text><text x="${cx}" y="${cy + 15}" text-anchor="middle" style="font:400 11.5px var(--f);fill:var(--mut)">and its fleet</text>`;
   items.forEach(([a, b], i) => { const t = -Math.PI / 2 + i * 2 * Math.PI / items.length, x = cx + R * Math.cos(t), y = cy + R * Math.sin(t), right = Math.cos(t) >= -.1;
-    g += `<circle cx="${x}" cy="${y}" r="7" fill="${i === 3 ? 'var(--amb2)' : 'var(--ink)'}"/><text x="${x + (right ? 14 : -14)}" y="${y - 2}" text-anchor="${right ? 'start' : 'end'}" style="font:500 13.5px var(--f);fill:var(--ink)">${a}</text><text x="${x + (right ? 14 : -14)}" y="${y + 14}" text-anchor="${right ? 'start' : 'end'}" style="font:300 12px var(--f);fill:var(--mut)">${b}</text>`; });
+    g += `<circle cx="${x}" cy="${y}" r="7" fill="${i === 3 ? 'var(--amb2)' : 'var(--ink)'}"/><text x="${x + (right ? 14 : -14)}" y="${y - 2}" text-anchor="${right ? 'start' : 'end'}" style="font:500 13.5px var(--f);fill:var(--ink)">${a}</text><text x="${x + (right ? 14 : -14)}" y="${y + 14}" text-anchor="${right ? 'start' : 'end'}" style="font:400 12px var(--f);fill:var(--mut)">${b}</text>`; });
   $('#selfloop').innerHTML = `<svg viewBox="0 0 580 300" style="width:100%;max-width:620px" role="img" aria-label="Self-care loop: monitor, cover, repair, update, review">${g}</svg>`; })();
 
 /* ---------- 04 fusion pipeline */
@@ -545,9 +549,9 @@ drawMissions();
   const stg = [['Sync', 'one clock'], ['Calibrate', 'one map, metres'], ['Detect', 'with confidence'], ['Associate', 'one object, one track'], ['Event', 'one sighting format']];
   const W = 1080, H = 300, x0 = 20, sw = 150, gx = 210; let g = '';
   sens.forEach(([a, b], i) => { const y = 24 + i * 54; g += `<rect x="${x0}" y="${y}" width="${sw}" height="40" rx="9" fill="var(--p2)"/><text x="${x0 + 12}" y="${y + 18}" style="font:500 13px var(--f);fill:var(--ink)">${a}</text><text x="${x0 + 12}" y="${y + 33}" style="font:400 11px var(--fm);fill:var(--dim)">${b}</text><path d="M ${x0 + sw} ${y + 20} C ${x0 + sw + 40} ${y + 20}, ${gx - 30} ${H / 2}, ${gx} ${H / 2}" stroke="var(--line2)" fill="none"/>`; });
-  stg.forEach(([a, b], j) => { const x = gx + j * 150; g += `<rect x="${x}" y="${H / 2 - 34}" width="130" height="68" rx="12" fill="var(--p1)" stroke="var(--line2)"/><text x="${x + 14}" y="${H / 2 - 8}" style="font:500 14px var(--f);fill:var(--ink)">${j + 1} · ${a}</text><text x="${x + 14}" y="${H / 2 + 12}" style="font:300 11.5px var(--f);fill:var(--mut)">${b}</text>${j < stg.length - 1 ? `<line x1="${x + 130}" x2="${x + 150}" y1="${H / 2}" y2="${H / 2}" stroke="var(--amb)" stroke-width="1.5"/>` : ''}`; });
-  const ex = gx + stg.length * 150 - 20; g += `<line x1="${ex}" x2="${ex + 30}" y1="${H / 2}" y2="${H / 2}" stroke="var(--amb)" stroke-width="1.5"/><circle cx="${ex + 44}" cy="${H / 2}" r="14" fill="var(--amb2)"/><text x="${ex + 44}" y="${H / 2 + 34}" text-anchor="middle" style="font:500 12px var(--f);fill:var(--ink)">alert</text><text x="${ex + 44}" y="${H / 2 + 50}" text-anchor="middle" style="font:300 11px var(--f);fill:var(--dim)">with evidence</text>`;
-  g += `<text x="${gx}" y="${H - 18}" style="font:300 12px var(--f);fill:var(--mut)">Every stage keeps the uncertainty: an event says what was seen, where, when, by which sensors, how sure, and which frames prove it.</text>`;
+  stg.forEach(([a, b], j) => { const x = gx + j * 150; g += `<rect x="${x}" y="${H / 2 - 34}" width="130" height="68" rx="12" fill="var(--p1)" stroke="var(--line2)"/><text x="${x + 14}" y="${H / 2 - 8}" style="font:500 14px var(--f);fill:var(--ink)">${j + 1} · ${a}</text><text x="${x + 14}" y="${H / 2 + 12}" style="font:400 11.5px var(--f);fill:var(--mut)">${b}</text>${j < stg.length - 1 ? `<line x1="${x + 130}" x2="${x + 150}" y1="${H / 2}" y2="${H / 2}" stroke="var(--amb)" stroke-width="1.5"/>` : ''}`; });
+  const ex = gx + stg.length * 150 - 20; g += `<line x1="${ex}" x2="${ex + 30}" y1="${H / 2}" y2="${H / 2}" stroke="var(--amb)" stroke-width="1.5"/><circle cx="${ex + 44}" cy="${H / 2}" r="14" fill="var(--amb2)"/><text x="${ex + 44}" y="${H / 2 + 34}" text-anchor="middle" style="font:500 12px var(--f);fill:var(--ink)">alert</text><text x="${ex + 44}" y="${H / 2 + 50}" text-anchor="middle" style="font:400 11px var(--f);fill:var(--dim)">with evidence</text>`;
+  g += `<text x="${gx}" y="${H - 18}" style="font:400 12px var(--f);fill:var(--mut)">Every stage keeps the uncertainty: an event says what was seen, where, when, by which sensors, how sure, and which frames prove it.</text>`;
   $('#fuse').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="min-width:900px;width:100%">${g}</svg>`; })();
 
 /* ---------- 05 future */
@@ -631,7 +635,7 @@ $('#entry').innerHTML = [
 
 /* ---------- 06b commons: architecture + flywheel */
 (() => { const W = 1080, H = 350; let g = '';
-  const box = (x, y, w, h, t, sub, fill = 'var(--p1)', stroke = 'var(--line2)') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}" stroke="${stroke}"/><text x="${x + 16}" y="${y + 26}" style="font:500 14px var(--f);fill:var(--ink)">${t}</text>${sub.map((l, i) => `<text x="${x + 16}" y="${y + 46 + i * 17}" style="font:300 12px var(--f);fill:var(--mut)">${l}</text>`).join('')}`;
+  const box = (x, y, w, h, t, sub, fill = 'var(--p1)', stroke = 'var(--line2)') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}" stroke="${stroke}"/><text x="${x + 16}" y="${y + 26}" style="font:500 14px var(--f);fill:var(--ink)">${t}</text>${sub.map((l, i) => `<text x="${x + 16}" y="${y + 46 + i * 17}" style="font:400 12px var(--f);fill:var(--mut)">${l}</text>`).join('')}`;
   g += box(20, 110, 230, 120, 'People', ['browse cards and leaderboards', 'watch runs live', 'request gated data']);
   g += box(400, 70, 280, 200, 'The hub', ['cards and provenance', 'runs, results, evidence', 'job queue and allow-list', 'small edge hosting:', 'about $10 a month to start'], 'var(--p2)', 'var(--ink)');
   [['Team GPU machine', 'trains on its own data'], ['Partner GPU machine', 'reproduces results'], ['Site owner machine', 'private twin stays here']].forEach(([t, sub], i) => { g += box(830, 22 + i * 100, 230, 82, t, [sub]); });
@@ -645,7 +649,7 @@ $('#entry').innerHTML = [
     const m = (a + b) / 2, x2 = cx + R * Math.cos(b - .32), y2 = cy + R * Math.sin(b - .32), x1 = cx + R * Math.cos(a + .32), y1 = cy + R * Math.sin(a + .32);
     g += `<path d="M ${x1} ${y1} A ${R} ${R} 0 0 1 ${x2} ${y2}" fill="none" stroke="var(--amb)" stroke-width="1.6" marker-end="url(#ar3)"/>`;
     const right = Math.cos(a) > .1, left = Math.cos(a) < -.1; g += `<circle cx="${x}" cy="${y}" r="6" fill="var(--ink)"/><text x="${x + (right ? 14 : left ? -14 : 0)}" y="${y + (Math.abs(Math.cos(a)) <= .1 ? -14 : 5)}" text-anchor="${right ? 'start' : left ? 'end' : 'middle'}" style="font:500 13.5px var(--f);fill:var(--ink)">${t}</text>`; });
-  g += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" style="font:500 14px var(--f);fill:var(--ink)">the flywheel</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" style="font:300 12px var(--f);fill:var(--mut)">each turn makes joining</text><text x="${cx}" y="${cy + 30}" text-anchor="middle" style="font:300 12px var(--f);fill:var(--mut)">more worth it</text>`;
+  g += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" style="font:500 14px var(--f);fill:var(--ink)">the flywheel</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" style="font:400 12px var(--f);fill:var(--mut)">each turn makes joining</text><text x="${cx}" y="${cy + 30}" text-anchor="middle" style="font:400 12px var(--f);fill:var(--mut)">more worth it</text>`;
   $('#fly').innerHTML = `<svg viewBox="0 0 520 330" class="fly" role="img" aria-label="Community flywheel"><defs><marker id="ar3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="var(--amb)"/></marker></defs>${g}</svg>`; })();
 
 /* ---------- 07 value table */
