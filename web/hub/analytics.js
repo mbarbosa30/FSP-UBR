@@ -3,12 +3,7 @@
 // helpers (api, esc, panel, lineChart, cp, pct, fmtN...) at call time. Every number says SIM or FIELD; this public hub
 // only ever receives SIM scores. Charts are hand-drawn SVG with role="img" and a text label.
 
-// ---------- small stats
-function wilson(k, n, z = 1.959964) { if (!n) return [0, 1]; const p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [Math.max(0, c - h), Math.min(1, c + h)]; }
-function newcombe(k1, n1, k2, n2) {   // 95 % interval for the difference of two rates (new minus reference), Newcombe's hybrid score method
-  const p1 = k1 / n1, p2 = k2 / n2, [l1, u1] = wilson(k1, n1), [l2, u2] = wilson(k2, n2), d = p1 - p2;
-  return [d - Math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), d + Math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)];
-}
+// ---------- small stats: wilson and newcombe live in stats.js
 const pts = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1);
 const sig = ci => ci[0] > 0 ? 'better' : ci[1] < 0 ? 'worse' : 'no clear change';
 const sigCol = ci => ci[0] > 0 ? 'var(--ok)' : ci[1] < 0 ? 'var(--bad)' : 'var(--mut)';
@@ -46,7 +41,7 @@ const sum = a => a.reduce((x, y) => x + y, 0);
 
 // ---------- charts
 function forest(rows, { w = 640, lo = 0, hi = 1, fmt = v => pct(v, 0), names = ['this run', 'reference'], lw: lw0 } = {}) {   // rows: [{label, a:[p,lo,hi,n], b:[p,lo,hi,n]?, note}]
-  if (MOB()) w = Math.min(w, 420); if (!rows.length) return '<div class="empty">No data</div>';
+  if (MOB()) w = Math.min(w, MW()); if (!rows.length) return '<div class="empty">No data</div>';
   const lw = lw0 || (MOB() ? 110 : 150), rw = MOB() ? 0 : 150, rowh = 30, X = scale(lo, hi, lw, w - rw - 10); let g = '';
   for (const v of ticks(lo, hi, 4)) g += `<line class="gd" x1="${X(v)}" x2="${X(v)}" y1="0" y2="${rows.length * rowh}"/><text x="${X(v)}" y="${rows.length * rowh + 14}" text-anchor="middle">${esc(fmt(v))}</text>`;
   rows.forEach((r, i) => { const y = i * rowh + rowh / 2;
@@ -57,7 +52,7 @@ function forest(rows, { w = 640, lo = 0, hi = 1, fmt = v => pct(v, 0), names = [
   return `<svg class="ch" viewBox="0 0 ${w} ${rows.length * rowh + 20}">${g}</svg>` + (rows.some(r => r.b) ? legend([[names[0], C[2]], [names[1], C[1]]]) : '');
 }
 function pairBars(rows, { w = 640, fmt = v => v.toFixed(2), names = ['this run', 'reference'] } = {}) {   // rows: [{label, a, b}]
-  if (MOB()) w = Math.min(w, 420); if (!rows.length) return '<div class="empty">No data</div>';
+  if (MOB()) w = Math.min(w, MW()); if (!rows.length) return '<div class="empty">No data</div>';
   const lw = 110, bh = 10, rowh = 30, max = Math.max(1e-9, ...rows.flatMap(r => [r.a ?? 0, r.b ?? 0])), X = scale(0, max, lw, w - 90); let g = '';
   rows.forEach((r, i) => { const y = i * rowh + 4; g += `<text x="${lw - 8}" y="${y + 14}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text>`;
     if (r.a != null) g += `<rect x="${lw}" y="${y}" width="${Math.max(1, X(r.a) - lw)}" height="${bh}" rx="2" fill="${C[2]}" data-tip="${esc(r.label)} · ${esc(names[0])}: ${esc(fmt(r.a))}"/>`;
@@ -67,7 +62,7 @@ function pairBars(rows, { w = 640, fmt = v => v.toFixed(2), names = ['this run',
   return `<svg class="ch" viewBox="0 0 ${w} ${rows.length * rowh + 4}">${g}</svg>` + (rows.some(r => r.b != null) ? legend([[names[0], C[2]], [names[1], C[1]]]) : '');
 }
 function grid2(rows, cols, val, { fmt = v => v.toFixed(2), tip = () => '', w = 640, diverge = false } = {}) {   // heatmap that allows empty cells
-  if (MOB()) w = Math.min(w, 420);
+  if (MOB()) w = Math.min(w, MW());
   const lw = Math.min(170, 18 + 8.4 * Math.max(4, ...rows.map(r => String(r).length))), hh = 36, cw = Math.min(96, (w - lw) / Math.max(1, cols.length)), ch = 30; let g = '';
   const vals = rows.flatMap(r => cols.map(c => val(r, c))).filter(v => v != null); const mx = Math.max(1e-9, ...vals.map(Math.abs)), mn = Math.min(...vals, 0);
   cols.forEach((c, j) => { const x = lw + j * cw + cw / 2, fit = Math.max(3, Math.floor(cw / 8.4)), t = String(c); let l1 = t, l2 = '';
@@ -80,7 +75,7 @@ function grid2(rows, cols, val, { fmt = v => v.toFixed(2), tip = () => '', w = 6
       g += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="${col}" opacity="${a.toFixed(2)}" data-tip="${esc(r)} · ${esc(c)}: ${esc(fmt(v))}${esc(tip(r, c))}"/><text x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" style="fill:${a > 0.55 ? '#140e00' : 'var(--ink)'}">${esc(fmt(v))}</text>`; }); });
   return `<svg class="ch" viewBox="0 0 ${lw + cols.length * cw} ${hh + rows.length * ch}">${g}</svg>`;
 }
-function reliability(bins, w = 600) {   // calibration: predicted confidence against the share that was right, dot area = predictions
+function reliability(bins, w = MOB() ? MW() : 600) {   // calibration: predicted confidence against the share that was right, dot area = predictions
   if (!bins?.length) return '<div class="empty">No calibration bins in this eval</div>';
   const h = w * 0.5, P = { l: 40, r: 10, t: 10, b: 30 }, X = scale(0, 1, P.l, w - P.r), Y = scale(0, 1, h - P.b, P.t), mx = Math.max(...bins.map(b => b[3])); let g = '';
   for (const v of [0, .25, .5, .75, 1]) g += `<line class="gd" x1="${P.l}" x2="${w - P.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${P.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text><text x="${X(v)}" y="${h - 12}" text-anchor="middle">${v * 100}%</text>`;
@@ -112,41 +107,112 @@ const overall = e => { const v = Object.values(classRecall(e)); return [sum(v.ma
 const ciRow = (k, n) => n ? [k / n, ...cp(k, n), n] : null;
 const camRow = x => x?.recall_all?.trials ? [x.recall_all.recall, x.recall_all.ci95?.[0], x.recall_all.ci95?.[1], x.recall_all.trials] : null;
 
-function evalPanels(ev, ref, refName) {   // everything a scored test says, against the parent on the same images when there is one
+// ---------- readable pieces: folds, ghost bars, the three questions
+const scorerV = e => +(e?.scorer?.version ?? e?.scorer_version ?? 1);
+const isSim = e => String(e?.label || 'SIM').toUpperCase() !== 'FIELD';
+// An eval made before gym/detscore.py (5c0be90) used the older scorer. Its numbers stay visible but are marked until the rescore replaces them.
+const PENDING_WHY = 'Scored with the first scorer (v1, before the shared gym/detscore.py). The re-score with scorer v2 (FIX_SCORES=1 on the gym machine) will replace this number. Treat it as provisional until then.';
+const pendingTag = e => e && isSim(e) && scorerV(e) < 2 ? `<span class="lab warn" title="${esc(PENDING_WHY)}">pending rescore</span>` : '';
+const fold = (title, hint, body, open = false) => `<details class="fold"${open ? ' open' : ''}><summary><span>${title}</span><em>${hint}</em></summary><div class="fb">${body}</div></details>`;
+const more = (n, body) => `<details class="more"><summary>Show all ${n}</summary>${body}</details>`;
+function ghostBars(rows, { fmt = v => v.toFixed(2), names = ['this run', 'parent'], label = 'values' } = {}) {   // small sorted bars, worst first; the parent is a pale ghost behind
+  rows = rows.filter(r => r.a != null).sort((x, y) => x.a - y.a); if (!rows.length) return '<div class="empty">No data</div>';
+  const aria = `${label}, worst first: ` + rows.map(r => `${r.label} ${fmt(r.a)}${r.b != null ? ` (${names[1]} ${fmt(r.b)})` : ''}`).join('; ');
+  return `<div class="gb" role="img" aria-label="${esc(aria)}">${rows.map(r => { const d = r.b != null ? r.a - r.b : null;
+    return `<div class="gr"><span class="gl">${esc(r.label)}</span><span class="gt">${r.b != null ? `<i style="width:${(Math.min(1, r.b) * 100).toFixed(1)}%" data-tip="${esc(names[1])}: ${esc(fmt(r.b))}"></i>` : ''}<b style="width:${(Math.min(1, r.a) * 100).toFixed(1)}%" data-tip="${esc(r.label)} · ${esc(names[0])}: ${esc(fmt(r.a))}"></b></span><span class="gv">${esc(fmt(r.a))}${d != null ? `<em class="${d > 0.005 ? 'up' : d < -0.005 ? 'dn' : ''}">${pts(d)} pts</em>` : ''}</span></div>`; }).join('')}</div>` +
+    (rows.some(r => r.b != null) ? legend([[names[0], C[2]], [names[1] + ' (ghost)', 'rgba(92,200,255,.45)']]) : '');
+}
+// slices: [{key,label,a:[p,lo,hi,n],b,note,noteCol,sig}] -> only the ones whose change against the parent excludes zero, with "show all"
+function sliceBlock(rows, nm, hasRef, opts = {}) {
+  if (!rows.length) return '';
+  const f = r => alt(forest(r, { names: nm }), opts.alt || 'Recall per slice');
+  if (!hasRef) { const worst = rows.slice().sort((x, y) => (x.a?.[0] ?? 2) - (y.a?.[0] ?? 2)).slice(0, 5); return `<p class="how">No parent on the same test images, so no changes to show. The ${worst.length} lowest slices:</p>${f(worst)}${rows.length > worst.length ? more(rows.length, f(rows)) : ''}`; }
+  const sg = rows.filter(r => r.sig); const body = sg.length ? f(sg) : '<p class="how" style="margin:0">No slice changed clearly against the parent: every change interval includes zero.</p>';
+  return `${body}${rows.length > sg.length ? more(rows.length, f(rows) + (opts.table ? opts.table : '')) : ''}`;
+}
+// worst slices by recall at the working confidence; slices under 30 objects are too small to rank
+function failSlices(ev, R) {
+  const out = [], add = (kind, label, k, n, rr) => { if (n >= 30 && !/unknown|^any/.test(label)) { const p = k / n, [lo, hi] = cp(k, n), d = rr?.[1] ? newcombe(k, n, rr[0], rr[1]) : null; out.push({ kind, label, k, n, p, lo, hi, rp: rr?.[1] ? rr[0] / rr[1] : null, d }); } };
+  const rc = R ? classRecall(R) : {}, rcond = R ? condRecall(R) : {};
+  for (const [c, [k, n]] of Object.entries(classRecall(ev))) add('class', c.replace('_', ' '), k, n, rc[c]);
+  for (const [kind, nameK] of [['profile', 'camera'], ['hbin', 'lens height']]) for (const [key, v] of Object.entries(ev.by_camera?.[kind] || {})) { const x = v.recall_all, y = R?.by_camera?.[kind]?.[key]?.recall_all; if (x?.trials) add(nameK, key, x.passes, x.trials, y?.trials ? [y.passes, y.trials] : null); }
+  for (const [c, [k, n]] of Object.entries(condRecall(ev))) add('condition', c.replace('-', ' · '), k, n, rcond[c]);
+  return out.sort((a, b) => a.p - b.p).slice(0, 3);
+}
+// Q1: is this run better than its parent?
+function qParent(fin, ref, refName, r) {
+  if (!fin) return { word: '–', cls: '', body: r.status === 'running' ? 'Not scored yet. The test score appears a few minutes after training ends.' : 'No test score posted for this run yet.' };
+  const tag = `${SIMB} ${pendingTag(fin)}`;
+  if (!r.parent_id && !ref) return { word: 'No parent', cls: '', body: `Trained from ${esc(r.config?.init && r.config.init !== 'coco' ? r.config.init : 'COCO pre-trained weights')}, so there is nothing to compare with. Test mAP50 <b>${(+fin.map50).toFixed(3)}</b> on ${fmtN(fin.images)} test images. ${tag}` };
+  if (!ref) return { word: 'Unknown', cls: '', body: `The parent was not scored on the same test images, so a fair change cannot be shown. Test mAP50 <b>${(+fin.map50).toFixed(3)}</b> on ${fmtN(fin.images)} images. ${tag}` };
+  const [k, n] = overall(fin), [rk, rn] = overall(ref), d = newcombe(k, n, rk, rn), dm = fin.map50 - ref.map50;
+  const word = !d ? 'Unknown' : d[0] > 0 && dm >= 0 ? 'Yes' : d[1] < 0 && dm <= 0 ? 'No' : d[0] > 0 || d[1] < 0 ? 'Mixed' : 'Not clearly';
+  const verdictTxt = !d ? '' : d[0] > 0 ? 'The interval is above zero, so the gain is not noise.' : d[1] < 0 ? 'The interval is below zero, so it got worse.' : 'The interval includes zero, so this test cannot tell the two apart.';
+  return { word, cls: word === 'Yes' ? 'ok' : word === 'No' ? 'bad' : 'mid', body: `mAP50 <b>${(+fin.map50).toFixed(3)}</b> against ${(+ref.map50).toFixed(3)} for ${esc(refName)}: <b>${pts(dm)} pts</b>. mAP has no interval yet.</p><p style="margin-top:8px">Found at confidence ${fin.conf ?? ''}: ${pct(k / n)} against ${pct(rk / rn)}, <b>${pts(d[2])} pts</b>, 95% CI ${pts(d[0])} to ${pts(d[1])}. ${verdictTxt}</p><p class="dim" style="margin-top:8px;font-size:14px">${SIMB} ${fmtN(fin.images)} test images, ${fmtN(n)} objects. The interval treats the two models as independent, so it is cautious. ${pendingTag(fin)}` };
+}
+// Q3: did the machine behave? one line, with a verdict colour
+function qMachine(r, samp, t0, t1, epDone) {
+  const c = r.config || {}, s = r.summary || {}, win = samp.filter(x => { const t = Date.parse(x.t); return t >= t0 && t <= t1; });
+  const avg = k => { const v = win.filter(x => x[k] != null).map(x => x[k]); return v.length ? sum(v) / v.length : null; };
+  const gpu = avg('gpu_util'), w = avg('power_w'), peakT = win.some(x => x.temp_c != null) ? Math.max(...win.filter(x => x.temp_c != null).map(x => x.temp_c)) : null;
+  const el = (t1 - t0) / 60e3, cap = +c.max_minutes || 0, plan = c.epochs || null, bits = [];
+  if (gpu != null) bits.push(`GPU ${gpu.toFixed(0)}% busy`); if (w != null) bits.push(w.toFixed(0) + ' W'); if (peakT != null) bits.push(`peak ${peakT}°C`);
+  bits.push(cap ? `${el.toFixed(0)} of ${cap} min cap (${(100 * el / cap).toFixed(0)}%)` : `${el.toFixed(0)} min`); if (plan) bits.push(`${epDone} of ${plan} epochs`);
+  let word = 'Yes', cls = 'ok', why = '';
+  if (r.status === 'failed') { word = 'No'; cls = 'bad'; why = `The run failed after ${epDone} epochs.`; }
+  else if (r.status === 'running') { word = 'So far'; cls = 'mid'; why = 'Still running.'; }
+  else if (s.time_capped) { word = 'Mostly'; cls = 'mid'; why = 'The time cap stopped training before the planned epochs.'; }
+  else if (!win.length) { word = 'Unknown'; cls = 'mid'; why = 'No machine readings for this run (they are only recorded while hj_agent runs with the token).'; }
+  else if (peakT != null && peakT >= 85) { word = 'Hot'; cls = 'mid'; why = 'GPU temperature reached 85°C or more; the card may have throttled.'; }
+  else if (gpu != null && gpu < 50) { word = 'Idle GPU'; cls = 'mid'; why = 'The GPU was under half busy: data loading or the CPU was probably the limit.'; }
+  else if (plan && epDone < plan) { word = 'Short'; cls = 'mid'; why = 'Fewer epochs finished than planned.'; }
+  return { word, cls, body: `${bits.join(' · ')}.${why ? ' ' + why : ''}${win.length ? `<span class="dim" style="display:block;margin-top:6px">${win.length} readings, about every 40 s. Power is the GPU board only.</span>` : ''}`, gpu, w, peakT, win };
+}
+
+// ---------- eval detail (an eval is the eval.json eval_detector.py writes), against the parent on the same images when there is one
+function evalDetail(ev, ref, refName) {
   const same = ref && ref.test_set_sha256 && ref.test_set_sha256 === ev.test_set_sha256; const R = same ? ref : null; const nm = ['this model', refName || 'parent'];
   const I = ev.indicators || {}, [k, n] = overall(ev), [rk, rn] = R ? overall(R) : [0, 0];
   const dOver = R && rn ? newcombe(k, n, rk, rn) : null;
   const tiles = [
-    ['test mAP50', (+ev.map50).toFixed(3), R ? `${pts(ev.map50 - R.map50)} pts vs ${esc(nm[1])}` : `${fmtN(ev.images)} test images`, R ? (ev.map50 >= R.map50 ? 'var(--ok)' : 'var(--bad)') : null],
-    ['recall at conf ' + (ev.conf ?? ''), n ? pct(k / n) : '–', dOver ? `${pts(dOver[0] + (dOver[1] - dOver[0]) / 2)} pts, 95% CI ${pts(dOver[0])} to ${pts(dOver[1])}: ${sig(dOver)}` : `${k} of ${n} objects`, dOver ? sigCol(dOver) : null],
-    ['calibration gap', I.calibration_error != null ? (I.calibration_error * 100).toFixed(1) + ' pts' : '–', R?.indicators?.calibration_error != null ? `${esc(nm[1])}: ${(R.indicators.calibration_error * 100).toFixed(1)} pts` : 'lower is more honest'],
-    ['robustness', I.robustness != null ? pct(I.robustness, 0) : '–', I.worst_condition ? `worst ${esc(I.worst_condition)}${R?.indicators?.robustness != null ? ` · ${esc(nm[1])} ${pct(R.indicators.robustness, 0)}` : ''}` : ''],
+    ['test mAP50', (+ev.map50).toFixed(3), R ? `${pts(ev.map50 - R.map50)} pts vs ${esc(nm[1])} (no interval)` : `${fmtN(ev.images)} test images`, R ? (ev.map50 >= R.map50 ? 'var(--ok)' : 'var(--bad)') : null],
+    ['found at conf ' + (ev.conf ?? ''), n ? pct(k / n) : '–', dOver ? `${pts(dOver[2])} pts, 95% CI ${pts(dOver[0])} to ${pts(dOver[1])}: ${sig(dOver)}` : `${k} of ${n} objects`, dOver ? sigCol(dOver) : null],
+    ['calibration gap', I.calibration_error != null ? (I.calibration_error * 100).toFixed(1) + ' pts' : '–', (R?.indicators?.calibration_error != null ? `${esc(nm[1])}: ${(R.indicators.calibration_error * 100).toFixed(1)} pts · ` : '') + 'expected calibration error over all predictions; lower is more honest'],
+    ['robustness', I.robustness != null ? pct(I.robustness, 0) : '–', (I.worst_condition ? `worst ${esc(I.worst_condition)}${R?.indicators?.robustness != null ? ` · ${esc(nm[1])} ${pct(R.indicators.robustness, 0)}` : ''} · ` : '') + 'worst over best condition recall; noisy when a condition has few objects'],
     ['time per image', ev.ms_per_image != null ? ev.ms_per_image + ' ms' : '–', `at ${ev.resolution || '?'} px, HOST (the training machine, not a Jetson)${ev.inference?.mode && ev.inference.mode !== 'eager' ? ', ' + esc(ev.inference.mode) : ''}`],
-    ['energy per image', I.joules_per_image != null ? I.joules_per_image + ' J' : '–', I.avg_power_w != null ? `${I.avg_power_w} W while scoring` : ''],
+    ['energy per image', I.joules_per_image != null ? I.joules_per_image + ' J' : '–', I.avg_power_w != null ? `${I.avg_power_w} W GPU board while scoring, HOST` : ''],
   ].map(([a, b, c, col]) => `<div class="ind"><b style="color:${col || 'var(--ink)'}">${b}</b><span class="n">${a}</span><span class="h">${c}</span></div>`).join('');
   const classes = [...new Set([...Object.keys(ev.ap50 || {}), ...Object.keys(R?.ap50 || {})])];
   const cr = classRecall(ev), rcr = R ? classRecall(R) : {};
   const recRows = classes.filter(c => cr[c]?.[1]).map(c => { const [a, b] = cr[c], rr = rcr[c]; const d = rr?.[1] ? newcombe(a, b, rr[0], rr[1]) : null;
-    return { label: c.replace('_', ' '), a: ciRow(a, b), b: rr?.[1] ? ciRow(rr[0], rr[1]) : null, note: d ? `${pts((a / b) - rr[0] / rr[1])} [${pts(d[0])}, ${pts(d[1])}]` : `${a}/${b}`, noteCol: d ? sigCol(d) : null }; });
+    return { label: c.replace('_', ' '), a: ciRow(a, b), b: rr?.[1] ? ciRow(rr[0], rr[1]) : null, note: d ? `${pts(d[2])} [${pts(d[0])}, ${pts(d[1])}]` : `${a}/${b}`, noteCol: d ? sigCol(d) : null }; });
   const cam = kind => { const A = ev.by_camera?.[kind] || {}, B = R?.by_camera?.[kind] || {}; const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].sort((x, y) => (parseInt(x) || 0) - (parseInt(y) || 0) || x.localeCompare(y));
     return keys.map(key => { const a = A[key], b = B[key]; const d = a?.recall_all?.trials && b?.recall_all?.trials ? newcombe(a.recall_all.passes, a.recall_all.trials, b.recall_all.passes, b.recall_all.trials) : null;
-      return { key, label: key, a: camRow(a), b: camRow(b), map50: [a?.map50, b?.map50], images: a?.images, note: d ? `${pts(a.recall_all.recall - b.recall_all.recall)} [${pts(d[0])}, ${pts(d[1])}]` : a ? `n=${a.recall_all?.trials}` : '', noteCol: d ? sigCol(d) : null }; }); };
+      return { key, label: key, a: camRow(a), b: camRow(b), map50: [a?.map50, b?.map50], images: a?.images, sig: d ? (d[0] > 0 ? 1 : d[1] < 0 ? -1 : 0) : null, note: d ? `${pts(d[2])} [${pts(d[0])}, ${pts(d[1])}]` : a ? `n=${a.recall_all?.trials}` : '', noteCol: d ? sigCol(d) : null }; }); };
   const prof = cam('profile'), hb = cam('hbin');
+  const sg = rows => rows.map(r => ({ ...r, sig: r.sig === 0 ? null : r.sig }));
   const ph = ev.by_camera?.profile_hbin || {}; const phR = [...new Set(Object.keys(ph).map(x => x.split('|')[0]))].sort(), phC = [...new Set(Object.keys(ph).map(x => x.split('|')[1]))].sort((x, y) => (parseInt(x) || 0) - (parseInt(y) || 0));
   const cond = condRecall(ev), rcond = R ? condRecall(R) : {}; const condKeys = Object.keys(cond).filter(c => cond[c][1] >= 10).sort((x, y) => cond[x][0] / cond[x][1] - cond[y][0] / cond[y][1]);
+  const condRows = condKeys.map(c => { const d = rcond[c]?.[1] ? newcombe(cond[c][0], cond[c][1], rcond[c][0], rcond[c][1]) : null; return { label: c.replace('-', ' · '), a: ciRow(...cond[c]), b: rcond[c]?.[1] ? ciRow(...rcond[c]) : null, note: d ? `${pts(d[2])} [${pts(d[0])}, ${pts(d[1])}]` : `${cond[c][0]}/${cond[c][1]}`, noteCol: d ? sigCol(d) : c === I.worst_condition ? 'var(--bad)' : null, sig: d ? (d[0] > 0 ? 1 : d[1] < 0 ? -1 : null) : null }; });
   const rc = Object.entries(ev.range_check || {}).map(([lab, v]) => { const r = R?.range_check?.[lab]; return { label: lab, a: v.trials ? ciRow(v.passes, v.trials) : null, b: r?.trials ? ciRow(r.passes, r.trials) : null, note: `${v.passes}/${v.trials}` }; });
   const r50 = Object.entries(I.range50 || {});
-  const scope = `${fmtN(ev.images)} held-out ${esc(ev.split || 'test')} images · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 10))}</span>${same ? ` · ${esc(nm[1])} scored on the same images` : ref ? ' · the parent was scored on a different test set, so no deltas' : ''}`;
-  return `<div class="panel s12"><div class="hd"><h2>Test score ${labTag(ev)}</h2><span class="mono">${scope}</span></div><div class="inds">${tiles}</div></div>
-  ${panel('s6', 'Score per class (AP50) ' + SIMB, `Average precision at IoU 0.5 per class${R ? `, against ${esc(nm[1])} on the same images; the number in brackets is the change` : ''}.`, alt(pairBars(classes.map(c => ({ label: c.replace('_', ' '), a: ev.ap50?.[c], b: R?.ap50?.[c] })), { names: nm }), 'AP50 per class'))}
-  ${panel('s6', 'Found per class, with 95% intervals ' + SIMB, `Share of objects found at confidence ${ev.conf ?? ''}. Bars are exact Clopper-Pearson intervals.${R ? ' Right column: change in points with a Newcombe 95% interval; green or red only when the interval excludes zero.' : ''}`, alt(forest(recRows, { names: nm }), 'Recall per class with confidence intervals'))}
-  ${prof.length ? panel('s6', 'By camera profile ' + SIMB, 'Recall with its 95% interval per robot camera profile. mAP50 per profile in the tooltip table below.', alt(forest(prof, { names: nm }), 'Recall per camera profile') + camTable(prof, nm)) : ''}
-  ${hb.length ? panel('s6', 'By lens height ' + SIMB, 'Same, per lens-height bin from 10 to 61 cm. Few objects in a bin means a wide interval: it proves little either way.', alt(forest(hb, { names: nm }), 'Recall per lens height bin') + camTable(hb, nm)) : ''}
-  ${phR.length ? panel('s6', 'Profile x lens height ' + SIMB, 'mAP50 in each cell where both exist; hover for images and recall. Empty cells: that camera never sits at that height.', alt(grid2(phR, phC, (r, c) => ph[r + '|' + c]?.map50 ?? null, { tip: (r, c) => { const x = ph[r + '|' + c]; return x ? ` · ${x.images} images · recall ${pct(x.recall_all?.recall)} (n=${x.recall_all?.trials})` : ''; } }), 'mAP50 by camera profile and lens height')) : (prof.length ? panel('s6', 'Profile x lens height ' + SIMB, 'Appears for runs scored with the current scoring script, which keeps the joint cells.', '<div class="empty">Not in this eval</div>') : '')}
-  ${condKeys.length ? panel('s6', 'Robustness by condition ' + SIMB, `Recall per time of day and weather, worst first. Robustness = worst / best = ${I.robustness != null ? pct(I.robustness, 0) : '–'}.`, alt(forest(condKeys.map(c => ({ label: c.replace('-', ' · '), a: ciRow(...cond[c]), b: rcond[c]?.[1] ? ciRow(...rcond[c]) : null, note: `${cond[c][0]}/${cond[c][1]}`, noteCol: c === I.worst_condition ? 'var(--bad)' : null })), { names: nm }), 'Recall by condition')) : ''}
-  ${panel('s6', 'Calibration ' + SIMB, 'Each dot: predictions grouped by stated confidence. On the dashed line, 80% sure means right 80% of the time. Below it: overconfident.', reliability(I.calibration_bins))}
-  ${rc.length || r50.length ? panel('s6', 'Range ' + SIMB, 'Found inside the robot\'s claimed ranges (claims assumed until measured), and the distance where recall first drops below one in two.', (rc.length ? alt(forest(rc, { names: nm, lw: MOB() ? 150 : 220 }), 'Recall within claimed ranges') : '') + (r50.length ? `<div class="tw"><table><tr><th>class · light</th><th>range50</th>${R ? `<th>${esc(nm[1])}</th>` : ''}</tr>${r50.map(([k, v]) => `<tr><td>${esc(k.replace('_', ' '))}</td><td class="mono">${esc(v)}</td>${R ? `<td class="mono mut">${esc(R.indicators?.range50?.[k] || '–')}</td>` : ''}</tr>`).join('')}</table></div>` : '')) : ''}`;
+  const scope = `${fmtN(ev.images)} held-out ${esc(ev.split || 'test')} images · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 10))}</span> · scorer v${scorerV(ev)}${same ? ` · ${esc(nm[1])} scored on the same images` : ref ? ' · the parent was scored on a different test set, so no deltas' : ''}`;
+  const method = '<p class="how">Intervals: Clopper-Pearson (exact) for one rate, Newcombe hybrid-score for the change between two rates. Objects are counted as independent and the two models as unpaired, so changes are cautious and every interval is a little too narrow for objects that share an image. mAP50 has no interval yet (it needs per-image scores).</p>';
+  const f1 = fold('Test score in detail ' + labTag(ev), 'tiles, score per class, found per class', `<p class="how mono">${scope}</p><div class="inds">${tiles}</div>${method}<div class="grid g12" style="margin-top:14px">
+    ${panel('s6', 'Score per class (AP50), worst first', `Average precision at IoU 0.5${R ? `. Pale ghost bar: ${esc(nm[1])} on the same images; the number is the change in points` : ''}.`, ghostBars(classes.map(c => ({ label: c.replace('_', ' '), a: ev.ap50?.[c], b: R?.ap50?.[c] })), { names: nm, label: 'AP50 per class' }))}
+    ${panel('s6', 'Found per class, with 95% intervals', `Share of objects found at confidence ${ev.conf ?? ''}; bars are Clopper-Pearson.${R ? ' Right column: change in points with its Newcombe interval; green or red only when the interval excludes zero.' : ''}`, alt(forest(recRows, { names: nm }), 'Recall per class with confidence intervals'))}</div>`);
+  const sliceNote = R ? 'Only slices whose change against the parent excludes zero are drawn.' : 'Recall with its 95% interval.';
+  const f2 = prof.length || hb.length ? fold('Camera profile and lens height ' + labTag(ev), 'only the slices that clearly changed', `<div class="grid g12">
+    ${prof.length ? panel('s6', 'By camera profile', `${sliceNote} Each camera profile is one robot camera setup.`, sliceBlock(sg(prof), nm, !!R, { alt: 'Recall per camera profile', table: camTable(prof, nm) })) : ''}
+    ${hb.length ? panel('s6', 'By lens height', `${sliceNote} Bins from 10 to 61 cm; few objects in a bin means a wide interval.`, sliceBlock(sg(hb), nm, !!R, { alt: 'Recall per lens height bin', table: camTable(hb, nm) })) : ''}
+    ${phR.length ? panel('s12', 'Profile x lens height', 'mAP50 in each cell where both exist; hover for images and recall. Empty cells: that camera never sits at that height.', alt(grid2(phR, phC, (r, c) => ph[r + '|' + c]?.map50 ?? null, { tip: (r, c) => { const x = ph[r + '|' + c]; return x ? ` · ${x.images} images · recall ${pct(x.recall_all?.recall)} (n=${x.recall_all?.trials})` : ''; } }), 'mAP50 by camera profile and lens height')) : ''}</div>`) : '';
+  const f3 = fold('Conditions, range and calibration ' + labTag(ev), 'weather and light, distance, honesty of confidence', `<div class="grid g12">
+    ${condRows.length ? panel('s6', 'Robustness by condition', `Recall per time of day and weather, worst first. ${R ? 'Only conditions that changed clearly are drawn first; ' : ''}Robustness = worst / best = ${I.robustness != null ? pct(I.robustness, 0) : '–'}.`, sliceBlock(condRows, nm, !!R, { alt: 'Recall by condition' })) : ''}
+    ${panel('s6', 'Calibration', 'Each dot: predictions grouped by stated confidence. On the dashed line, 80% sure means right 80% of the time. Below it: overconfident.', reliability(I.calibration_bins))}
+    ${rc.length || r50.length ? panel('s6', 'Range', 'Found inside the robot\'s claimed ranges (claims assumed until measured), and the distance where recall first drops below one in two.', (rc.length ? alt(forest(rc, { names: nm, lw: MOB() ? 150 : 220 }), 'Recall within claimed ranges') : '') + (r50.length ? `<div class="tw"><table><tr><th>class · light</th><th>range50</th>${R ? `<th>${esc(nm[1])}</th>` : ''}</tr>${r50.map(([k, v]) => `<tr><td>${esc(k.replace('_', ' '))}</td><td class="mono">${esc(v)}</td>${R ? `<td class="mono mut">${esc(R.indicators?.range50?.[k] || '–')}</td>` : ''}</tr>`).join('')}</table></div>` : '')) : ''}</div>`);
+  return f1 + f2 + f3;
 }
+
 function camTable(rows, nm) {
   return `<div class="tw" style="margin-top:8px"><table><tr><th>slice</th><th>images</th><th>mAP50</th>${rows.some(r => r.map50[1] != null) ? `<th>${esc(nm[1])}</th><th>change</th>` : ''}</tr>${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="mono">${r.images ?? '–'}</td><td class="mono">${r.map50[0] != null ? (+r.map50[0]).toFixed(3) : '–'}</td>${rows.some(x => x.map50[1] != null) ? `<td class="mono mut">${r.map50[1] != null ? (+r.map50[1]).toFixed(3) : '–'}</td><td class="mono" style="color:${r.map50[0] != null && r.map50[1] != null ? (r.map50[0] >= r.map50[1] ? 'var(--ok)' : 'var(--bad)') : 'var(--mut)'}">${r.map50[0] != null && r.map50[1] != null ? pts(r.map50[0] - r.map50[1]) + ' pts' : '–'}</td>` : ''}</tr>`).join('')}</table></div>`;
 }
@@ -164,11 +230,12 @@ async function archPanel(r, model, dataset, chain) {
   if (sp) { const splits = Object.keys(sp.images || {}); const tbl = (title, o) => { const keys = [...new Set(splits.flatMap(s => Object.keys(o?.[s] || {})))].sort((x, y) => (parseInt(x) || 0) - (parseInt(y) || 0) || x.localeCompare(y));
       return `<div class="tw"><table><tr><th>${title}</th>${splits.map(s => `<th>${esc(s)}</th>`).join('')}</tr>${keys.map(k => `<tr><td>${esc(k)}</td>${splits.map(s => `<td class="mono">${(o[s]?.[k] ?? 0).toLocaleString('en')}</td>`).join('')}</tr>`).join('')}<tr><td class="mut">all images</td>${splits.map(s => `<td class="mono mut">${(sp.images[s] ?? 0).toLocaleString('en')}</td>`).join('')}</tr></table></div>`; };
     data = `${tbl('camera profile', sp.by_profile)}<div style="height:10px"></div>${tbl('lens height', sp.by_height_bin)}<div class="note">${esc(sp.label || 'SIM: rendered frames, exact labels')}. Split rule: ${esc(sp.split_rule || '–')}. Manifest fingerprints: ${Object.entries(sp.manifest_sha256 || {}).map(([s, h]) => `${esc(s)} <span class="mono">${esc(String(h).slice(0, 10))}</span>`).join(' · ')}.</div>`; }
+  const splitTotal = sp?.images ? sum(Object.values(sp.images)) : 0, cardFrames = dataset?.card?.frames, mism = splitTotal && cardFrames && splitTotal !== cardFrames;
   return panel('s6', 'Model architecture and lineage', 'What was trained, from what, at which input size and budget. Lineage follows each run back to the checkpoint it started from.', `<dl class="kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${lin}`) +
-    panel('s6', 'Data it learned from ' + SIMB, `Images per split by camera profile and lens height${dataset ? `, from the <a href="#/item/dataset/${encodeURIComponent(dataset.id)}" style="color:var(--amb)">dataset card</a>` : ''}. Boxes per class: ${sp?.boxes ? Object.entries(sp.boxes).map(([k, v]) => `${esc(k.replace('_', ' '))} ${fmtN(v)}`).join(', ') : '–'}.`, data);
+    panel('s6', 'Data it learned from ' + SIMB, `Images per split by camera profile and lens height${dataset ? `, from the <a href="#/item/dataset/${encodeURIComponent(dataset.id)}" style="color:var(--amb)">dataset card</a>` : ''}. Boxes per class: ${sp?.boxes ? Object.entries(sp.boxes).map(([k, v]) => `${esc(k.replace('_', ' '))} ${fmtN(v)}`).join(', ') : '–'}.${mism ? ` The splits add up to <b>${fmtN(splitTotal)}</b> images; the dataset card header says ${fmtN(cardFrames)} frames rendered. The splits are what was trained and scored on, and the splits include low-025-rgbd frames that the card header does not count.` : ''}`, data);
 }
 
-// ---------- the run page
+// ---------- the run page: three answers on top, everything else folded
 async function vRun(id) {
   const d = await api('/runs/' + id); setMode(d); const r = d.run, s = r.series || {}, c = r.config || {};
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
@@ -181,6 +248,7 @@ async function vRun(id) {
   if (fin?.test_set_sha256) { const same = await api(`/evals?sha=${fin.test_set_sha256.slice(0, 12)}&full=1`).then(x => x.evals.filter(y => !y.eval.superseded_by)).catch(() => []);
     const pick = same.find(x => x.run_id === r.parent_id) || same.find(x => x.eval.role === 'baseline' && x.eval.for_run === id) || same.find(x => x.eval.role === 'baseline' && x.run_id === id);
     if (pick) { ref = pick.eval; refName = pick.run_id === id ? 'parent (baseline)' : pick.run.name; } }
+  const R = ref && fin && ref.test_set_sha256 === fin.test_set_sha256 ? ref : null;
   // curves and derived numbers
   const v50 = s['val/map50'] || s['val/ema_mAP_50'] || [], vmap = s['val/map'] || s['val/ema_mAP_50_95'] || [], v75 = s['val/ema_mAP_75'] || s['val/mAP_75'] || [], loss = s['train/loss'] || [];
   const best = v50.length ? v50.reduce((a, b) => b[1] > a[1] ? b : a) : null, last = v50.at(-1);
@@ -191,47 +259,57 @@ async function vRun(id) {
   const sane = a => a.filter(p => p[1] > 0 && p[1] < 10 * (med(a) || 1e9));
   perEp = sane(perEp); if (perEp.length < Math.min(2, fromAvg.length) || (fromAvg.length > perEp.length + 1)) perEp = sane(fromAvg);
   const epMin = perEp.length ? sum(perEp.slice(-3).map(p => p[1])) / perEp.slice(-3).length : avgSeries.at(-1)?.[1];
-  const kwh = (() => { const xs = samp.filter(x => x.power_w != null); let e = 0; for (let i = 1; i < xs.length; i++) { const dt = Math.min(300, (Date.parse(xs[i].t) - Date.parse(xs[i - 1].t)) / 1000); e += xs[i].power_w * dt; } return xs.length > 1 ? e / 3.6e6 : null; })();
-  const gpuAvg = samp.filter(x => x.gpu_util != null).length ? sum(samp.filter(x => x.gpu_util != null).map(x => x.gpu_util)) / samp.filter(x => x.gpu_util != null).length : null;
+  const epDone = v50.length || loss.length || 0;
+  // machine numbers use the run window only; the fetched readings include two minutes either side
+  const win = samp.filter(x => { const t = Date.parse(x.t); return t >= t0 && t <= t1; });
+  const kwh = (() => { const xs = win.filter(x => x.power_w != null); let e = 0; for (let i = 1; i < xs.length; i++) { const dt = Math.min(300, (Date.parse(xs[i].t) - Date.parse(xs[i - 1].t)) / 1000); e += xs[i].power_w * dt; } return xs.length > 1 ? e / 3.6e6 : null; })();
   const hours = (t1 - t0) / 3600e3, trainImgs = c.images?.train || dataset?.card?.splits?.images?.train || fin?.indicators?.train_images || model?.card?.eval?.indicators?.train_images || null;
   const ips = trainImgs && epMin ? trainImgs / (epMin * 60) : null;
-  const plateau = best && last ? best[1] - last[1] : null;
-  const gain3 = v50.length > 3 ? v50.at(-1)[1] - v50.at(-4)[1] : null;
+  const plateau = best && last ? best[1] - last[1] : null, gain3 = v50.length > 3 ? v50.at(-1)[1] - v50.at(-4)[1] : null;
   // telemetry charts with epoch ticks
   const ts = samp.map(x => Date.parse(x.t)), tlo = Math.min(...ts), thi = Math.max(...ts);
   const epochBands = steps.filter(k => st[k] * 1000 > tlo && st[k] * 1000 < thi).map(k => ({ x0: st[k] * 1000 - Math.max(4e3, (thi - tlo) / 400), x1: st[k] * 1000 + Math.max(4e3, (thi - tlo) / 400), color: '#ece8e0', label: `epoch ${k} logged` }));
-  const tchart = (key, name, fmt, col, yhi) => alt(lineChart({ series: [{ name, color: col, pts: samp.filter(x => x[key] != null).map(x => [Date.parse(x.t), x[key]]) }], w: 420, h: 170, ylo: 0, yhi, xfmt: hhmm, yfmt: fmt, area: true, bands: epochBands }), `${name} during the run`);
-  const TEL = [['gpu_util', 'GPU busy', v => v.toFixed(0) + '%', C[1], 100], ['power_w', 'Power', v => v.toFixed(0) + ' W', C[4]], ['mem_gb', 'Memory in use', v => v.toFixed(0) + ' GB', C[3]], ['temp_c', 'GPU temperature', v => v.toFixed(0) + '°C', C[5]], ['disk_used_pct', 'Disk used', v => v.toFixed(0) + '%', C[6], 100]];
+  const tchart = (key, name, fmt, col, yhi) => alt(lineChart({ series: [{ name, color: col, pts: samp.filter(x => x[key] != null).map(x => [Date.parse(x.t), x[key]]) }], w: 420, h: 170, ylo: 0, yhi, xfmt: hhmm, yfmt: fmt, area: true, bands: epochBands, gap: 300e3 }), `${name} during the run`);
+  const TEL = [['gpu_util', 'GPU busy', v => v.toFixed(0) + '%', C[1], 100], ['power_w', 'GPU board power', v => v.toFixed(0) + ' W', C[4]], ['mem_gb', 'Memory in use (shared with the CPU)', v => v.toFixed(0) + ' GB', C[3]], ['temp_c', 'GPU temperature', v => v.toFixed(0) + '°C', C[5]], ['disk_used_pct', 'Disk used', v => v.toFixed(0) + '%', C[6], 100]];
   const tagged = samp.filter(x => x.run_id === id).length;
-  const kpi = (v, l, t = '') => `<div class="kpi" title="${esc(t)}"><b>${v}</b><span>${l}</span></div>`;
-  const evTop = fin ? `${(+fin.map50).toFixed(3)}${ref && ref.test_set_sha256 === fin.test_set_sha256 ? `<i style="color:${fin.map50 >= ref.map50 ? 'var(--ok)' : 'var(--bad)'}">${pts(fin.map50 - ref.map50)}</i>` : ''}` : '–';
   const lossParts = Object.keys(s).filter(k => k.startsWith('train/loss_') && !k.endsWith('_aux')), partName = { 'train/loss_ce': 'class (what it is)', 'train/loss_bbox': 'box position', 'train/loss_giou': 'box overlap' };
   const sigRun = await signBadge(r.summary?.attestation, 'training artefacts'), sigEval = fin ? await signBadge(fin.attestation, 'test score') : '';
-  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:13px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
+  // the three answers
+  const q1 = qParent(fin, ref, refName, r), fails = fin ? failSlices(fin, R) : [], q3 = qMachine(r, samp, t0, t1, epDone);
+  const failList = !fin ? '<span class="dim">No test score yet.</span>' : fails.length ? `<ol class="fails">${fails.map(f => `<li><b>${esc(f.label)}</b> <span class="dim">${esc(f.kind)}</span><span class="mono"> found ${pct(f.p, 0)}</span> <span class="dim">(95% CI ${pct(f.lo, 0)} to ${pct(f.hi, 0)}, ${fmtN(f.n)} objects)</span>${f.d ? ` <span class="mono" style="color:${sigCol(f.d)}">${f.d[0] > 0 || f.d[1] < 0 ? pts(f.d[2]) + ' pts vs parent' : 'no clear change vs parent'}</span>` : ''}</li>`).join('')}</ol><span class="dim" style="display:block;margin-top:6px">Lowest recall at confidence ${fin.conf ?? ''}. Slices under 30 objects are not ranked. ${SIMB}</span>` : '<span class="dim">No slice with 30 or more objects.</span>';
+  const trio = `<div class="trio">
+    <section class="q ${q1.cls}" aria-labelledby="q1"><h2 id="q1">Better than its parent?</h2><div class="qa">${q1.word}</div><p>${q1.body}</p></section>
+    <section class="q" aria-labelledby="q2"><h2 id="q2">Where does it fail?</h2><div class="qa sm">${fin && fails[0] ? esc(fails[0].label) : '–'}</div>${failList}</section>
+    <section class="q ${q3.cls}" aria-labelledby="q3"><h2 id="q3">Did the machine behave?</h2><div class="qa">${q3.word}</div><p>${q3.body}</p></section></div>`;
+  const curves = `<div class="grid g12">
+    ${panel('s6', 'Validation score per epoch ' + SIMB, `mAP50 (loose), mAP75 and mAP 50 to 95 (strict) on the validation split, not the test split. Best mAP50 ${best ? (+best[1]).toFixed(3) + ' at epoch ' + best[0] : '–'}${plateau != null && plateau > 0.002 ? `; the last epoch is ${(plateau * 100).toFixed(1)} pts below the best, so later epochs did not help` : ''}${gain3 != null ? `; last 3 epochs ${pts(gain3)} pts` : ''}.`,
+      alt(lineChart({ series: [{ name: 'mAP50', color: C[2], pts: v50 }, { name: 'mAP75', color: C[1], pts: v75 }, { name: 'mAP 50 to 95', color: C[3], pts: vmap }].filter(x => x.pts.length), xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(2), h: 210, bands: best ? [{ x0: best[0] - 0.15, x1: best[0] + 0.15, color: '#4fd07f', label: 'best epoch ' + best[0] }] : [] }), 'Validation mAP per epoch'))}
+    ${panel('s6', 'Training loss', 'How wrong the model still is on its training images (the sum of its parts). It should fall, then flatten. Not comparable between runs with different settings.', alt(lineChart({ series: [{ name: 'total', color: C[0], pts: loss }, ...lossParts.map((k, i) => ({ name: partName[k] || k.replace('train/', ''), color: C[i + 3], pts: s[k], dash: true }))].filter(x => x.pts?.length), xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(2), h: 210 }), 'Training loss per epoch'))}
+    ${panel('s6', 'Minutes per epoch', 'Wall time of each epoch including its validation pass. A jump usually means the machine was shared or data loading slowed.', alt(lineChart({ series: [{ name: 'minutes', color: C[5], pts: perEp }], xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(1), h: 170, ylo: 0, area: true }), 'Minutes per epoch'))}
+    ${panel('s6', 'Learning rate', 'Step size per epoch (the head and the backbone can differ).', alt(lineChart({ series: [{ name: 'lr', color: C[1], pts: s['train/lr'] || [] }, { name: 'lr min', color: C[6], pts: s['train/lr_min'] || [], dash: true }].filter(x => x.pts.length), xfmt: v => 'ep ' + v, yfmt: v => v.toExponential(0), h: 170 }), 'Learning rate per epoch'))}</div>`;
+  const avgOf = k => win.some(x => x[k] != null) ? sum(win.filter(x => x[k] != null).map(x => x[k])) / win.filter(x => x[k] != null).length : null, maxOf = k => win.some(x => x[k] != null) ? Math.max(...win.filter(x => x[k] != null).map(x => x[k])) : null;
+  const facts = [['epochs done', `${epDone} of ${c.epochs ?? '?'}`], ['per epoch (last 3)', epMin ? epMin.toFixed(1) + ' min' : '–'], ['training images per second', ips ? ips.toFixed(1) + ' (includes the validation pass)' : '–'], ['wall time', hours.toFixed(2) + ' h on one GPU'], ['energy', kwh != null ? kwh.toFixed(3) + ' kWh, GPU board only' : '–'], ['average power', avgOf('power_w') != null ? avgOf('power_w').toFixed(1) + ' W' : '–'], ['peak temperature', maxOf('temp_c') != null ? maxOf('temp_c') + '°C' : '–'], ['peak memory', maxOf('mem_gb') != null ? maxOf('mem_gb').toFixed(1) + ' GB' : '–']];
+  const machine = `${panel('s12', 'Time budget', 'Elapsed time against the cap. When the cap hits, training stops cleanly and the best checkpoint so far is scored.', capBar(r, epMin) || '<div class="empty">No time cap or epoch timing for this run</div>', c.max_minutes ? c.max_minutes + ' min cap' : '')}
+    <div class="panel s12" style="margin-top:14px"><div class="hd"><h2>Machine during this run</h2><span class="mono">${samp.length} readings · ${tagged ? tagged + ' tagged with this run' : 'matched by machine and time window'}</span></div><p class="how">Readings about every 40 s while the run was going; times are your local clock. Thin light lines mark when each epoch was logged.${samp.length ? '' : ' None in this window: load is only recorded while quickstart.sh runs with the token.'}</p>
+    <div class="grid g12" style="gap:12px">${TEL.map(([k, n, f, col, yhi]) => `<div class="s4"><div class="mono mut" style="font-size:14px;margin-bottom:4px">${n}</div>${tchart(k, n, f, col, yhi)}</div>`).join('')}<div class="s4"><div class="mono mut" style="font-size:14px;margin-bottom:4px">Run facts</div><dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div></div></div>`;
+  const supPanel = sup.length ? panel('s12', 'Superseded score', 'An earlier score of this run, replaced after the scoring code was corrected. Kept for the record; the score above is the one that counts.', `<div class="mono">${sup.map(x => `mAP50 ${(+x.eval.map50).toFixed(3)} (scorer v${x.eval.scorer?.version || 1}) replaced by ${(+x.eval.superseded_by.map50).toFixed(3)} (scorer v${x.eval.superseded_by.scorer_version}), ${esc(String(x.eval.superseded_by.at || '').slice(0, 10))}`).join('<br>')}</div>`) : '';
+  const arch = await archPanel(r, model, dataset, chain);
+  const noScore = panel('s12', 'Test score ' + SIMB, 'Scored on the held-out test split when training ends (per class, per camera profile and lens height with 95% intervals, robustness, calibration, range, energy).', `<div class="empty">${r.status === 'running' ? 'Appears a few minutes after training ends.' : 'No test score posted for this run yet.'}</div>`);
+  const pend = fin ? pendingTag(fin) : '';
+  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${pend} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:14px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
   <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/compare${fin?.test_set_sha256 ? '/' + fin.test_set_sha256.slice(0, 12) : ''}" style="color:var(--amb)">compare models &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
-  <div class="kpis kpis8">
-    ${kpi(best ? (+best[1]).toFixed(3) : '–', `best val mAP50 ${best ? '· epoch ' + best[0] : ''}`, 'Best validation mAP50 during training (SIM, validation split)')}
-    ${kpi(evTop, `test mAP50${ref ? ' vs parent' : ''}`, 'mAP50 on the held-out test split after training (SIM); the small number is the change against the parent on the same images')}
-    ${kpi(`${v50.length || loss.length || 0}<small> / ${c.epochs ?? '?'}</small>`, 'epochs done', 'Validation passes logged so far against the planned epochs')}
-    ${kpi(epMin ? epMin.toFixed(1) + '<small> min</small>' : '–', 'per epoch (last 3)', 'Wall time per epoch, from when each epoch was logged')}
-    ${kpi(ips ? ips.toFixed(1) : '–', 'images / s trained', 'Training images per epoch divided by the epoch time')}
-    ${kpi(kwh != null ? kwh.toFixed(2) : '–', 'kWh (GPU board)', 'Integrated GPU power readings in the run window; the whole machine draws more')}
-    ${kpi(hours.toFixed(2), 'GPU hours', 'Wall time on one GPU')}
-    ${kpi(gpuAvg != null ? gpuAvg.toFixed(0) + '%' : '–', 'GPU busy (avg)', 'Average GPU utilisation in the run window')}</div>
-  <div class="grid g12">
-  ${panel('s12', 'Time budget', 'Elapsed time against the cap. When the cap hits, training stops cleanly and the best checkpoint so far is scored.', capBar(r, epMin) || '<div class="empty">No time cap or epoch timing for this run</div>', c.max_minutes ? c.max_minutes + ' min cap' : '')}
-  ${panel('s6', 'Validation score per epoch ' + SIMB, `mAP50 (loose), mAP75 and mAP 50 to 95 (strict) on the validation split. Best mAP50 ${best ? (+best[1]).toFixed(3) + ' at epoch ' + best[0] : '–'}${plateau != null && plateau > 0.002 ? `; the last epoch is ${(plateau * 100).toFixed(1)} pts below the best, a sign of plateau or overfitting` : ''}${gain3 != null ? `; last 3 epochs ${pts(gain3)} pts` : ''}.`,
-    alt(lineChart({ series: [{ name: 'mAP50', color: C[2], pts: v50 }, { name: 'mAP75', color: C[1], pts: v75 }, { name: 'mAP 50 to 95', color: C[3], pts: vmap }].filter(x => x.pts.length), xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(2), h: 210, bands: best ? [{ x0: best[0] - 0.15, x1: best[0] + 0.15, color: '#4fd07f', label: 'best epoch ' + best[0] }] : [] }), 'Validation mAP per epoch'))}
-  ${panel('s6', 'Training loss', 'How wrong the model still is on its training images, total and by part. It should fall, then flatten.', alt(lineChart({ series: [{ name: 'total', color: C[0], pts: loss }, ...lossParts.map((k, i) => ({ name: partName[k] || k.replace('train/', ''), color: C[i + 3], pts: s[k], dash: true }))].filter(x => x.pts?.length), xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(2), h: 210 }), 'Training loss per epoch'))}
-  ${panel('s6', 'Minutes per epoch', 'Wall time of each epoch. A jump usually means the machine was shared or data loading slowed.', alt(lineChart({ series: [{ name: 'minutes', color: C[5], pts: perEp }], xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(1), h: 170, ylo: 0, area: true }), 'Minutes per epoch'))}
-  ${panel('s6', 'Learning rate', 'Step size per epoch (the head and the backbone can differ).', alt(lineChart({ series: [{ name: 'lr', color: C[1], pts: s['train/lr'] || [] }, { name: 'lr min', color: C[6], pts: s['train/lr_min'] || [], dash: true }].filter(x => x.pts.length), xfmt: v => 'ep ' + v, yfmt: v => v.toExponential(0), h: 170 }), 'Learning rate per epoch'))}
-  <div class="panel s12"><div class="hd"><h2>Machine during this run</h2><span class="mono">${samp.length} samples · ${tagged ? tagged + ' tagged with this run' : 'matched by machine and time window'}</span></div><p class="how">Readings every 30 s from the GPU machine while the run was going. Thin light lines mark when each epoch was logged.${samp.length ? '' : ' None in this window: load is only recorded while quickstart.sh runs with the token.'}</p>
-    <div class="grid g12" style="gap:12px">${TEL.map(([k, n, f, col, yhi]) => `<div class="s4"><div class="mono mut" style="font-size:13px;margin-bottom:4px">${n}</div>${tchart(k, n, f, col, yhi)}</div>`).join('')}<div class="s4"><div class="mono mut" style="font-size:13px;margin-bottom:4px">Summary</div><dl class="kv"><dt>energy</dt><dd>${kwh != null ? kwh.toFixed(3) + ' kWh' : '–'}</dd><dt>avg power</dt><dd>${samp.some(x => x.power_w != null) ? (sum(samp.filter(x => x.power_w != null).map(x => x.power_w)) / samp.filter(x => x.power_w != null).length).toFixed(1) + ' W' : '–'}</dd><dt>peak temp</dt><dd>${samp.some(x => x.temp_c != null) ? Math.max(...samp.filter(x => x.temp_c != null).map(x => x.temp_c)) + '°C' : '–'}</dd><dt>peak memory</dt><dd>${samp.some(x => x.mem_gb != null) ? Math.max(...samp.filter(x => x.mem_gb != null).map(x => x.mem_gb)).toFixed(1) + ' GB' : '–'}</dd><dt>kWh per val pt</dt><dd>${kwh && best && v50.length > 1 && best[1] > v50[0][1] ? (kwh / ((best[1] - v50[0][1]) * 100)).toFixed(3) : '–'}</dd></dl></div></div></div>
-  ${sup.length ? panel('s12', 'Superseded score', 'An earlier score of this run, replaced after the scoring code was corrected. Kept for the record; the score above is the one that counts.', `<div class="mono">${sup.map(x => `mAP50 ${(+x.eval.map50).toFixed(3)} (scorer v${x.eval.scorer?.version || 1}) replaced by ${(+x.eval.superseded_by.map50).toFixed(3)} (scorer v${x.eval.superseded_by.scorer_version}), ${esc(String(x.eval.superseded_by.at || '').slice(0, 10))}`).join('<br>')}</div>`) : ''}
-  ${fin ? evalPanels(fin, ref, refName) : panel('s12', 'Test score ' + SIMB, 'Scored on the held-out test split when training ends (per class, per camera profile and lens height with 95% intervals, robustness, calibration, range, energy).', `<div class="empty">${r.status === 'running' ? 'Appears a few minutes after training ends.' : 'No test score posted for this run yet.'}</div>`)}
-  ${await archPanel(r, model, dataset, chain)}
-  ${panel('s12', 'Settings', 'Exactly what this run used, so it can be repeated.', `<pre>${esc(JSON.stringify(c, null, 2))}</pre>`, esc(r.dataset_id || ''))}</div>`;
+  ${pend ? `<p class="hub-note"><b>Provisional score.</b> ${esc(PENDING_WHY)}</p>` : ''}
+  ${trio}
+  <div class="folds">
+  ${fin ? evalDetail(fin, ref, refName) : `<div class="grid g12">${noScore}</div>`}
+  ${fold('Learning curves ' + SIMB, 'validation score, loss, time per epoch, learning rate', curves)}
+  ${fold('Machine and time budget', 'GPU, power, memory, temperature, time against the cap', machine)}
+  ${fold('Model, data and lineage ' + SIMB, 'architecture, split counts, parent chain', `<div class="grid g12">${arch}</div>`)}
+  ${fold('Settings', 'exactly what this run used', `<pre>${esc(JSON.stringify(c, null, 2))}</pre>`)}
+  ${supPanel ? fold('Superseded scores', 'kept for the record', `<div class="grid g12">${supPanel}</div>`) : ''}
+  </div>`;
 }
+
 
 // ---------- comparison: models scored on the same test images
 async function vCompare(shaSel) {
@@ -250,23 +328,28 @@ async function vCompare(shaSel) {
     const [rk, rn] = overall(ref.eval);
     const lab = new Map(); G.forEach(x => { let l = String(x.run.name).slice(0, 20) + (x.eval.role === 'baseline' ? ' (base)' : ''); if ([...lab.values()].includes(l)) l += ' ' + x.run_id.slice(4, 10); lab.set(x, l); });
     const byLab = new Map([...lab].map(([x, l]) => [l, x])), L = x => lab.get(x), X_ = l => byLab.get(l);
-    const tbl = `<div class="tw"><table><tr><th>model · run</th><th>label</th><th>mAP50</th><th>vs ref</th><th>recall (95% CI)</th><th>recall vs ref (95% CI)</th><th>calib. gap</th><th>robustness</th><th>ms / img</th><th>J / img</th></tr>${G.map(x => { const e = x.eval, [k, n] = overall(e), ci = cp(k, n), isRef = x === ref, d = !isRef && rn && n ? newcombe(k, n, rk, rn) : null;
-      return `<tr><td><a href="#/run/${esc(x.run_id)}" style="color:var(--ink);border-bottom:1px dotted var(--line2)">${esc(nameOf(x))}</a><div class="dim mono" style="font-size:12px">${esc(short(x.run.model_id || e.model_id || ''))} · ${esc(e.size || '')} @ ${esc(e.resolution || '?')} px</div></td><td>${labTag(e)}</td><td class="mono">${(+e.map50).toFixed(3)}</td><td class="mono" style="color:${isRef ? 'var(--mut)' : e.map50 >= ref.eval.map50 ? 'var(--ok)' : 'var(--bad)'}">${isRef ? 'reference' : pts(e.map50 - ref.eval.map50) + ' pts'}</td><td class="mono">${n ? `${pct(k / n)} <span class="dim">${pct(ci[0])} to ${pct(ci[1])}</span>` : '–'}</td><td class="mono" style="color:${d ? sigCol(d) : 'var(--mut)'}">${d ? `${pts(k / n - rk / rn)} [${pts(d[0])}, ${pts(d[1])}]` : isRef ? '–' : ''}</td><td class="mono">${e.indicators?.calibration_error != null ? (e.indicators.calibration_error * 100).toFixed(1) + ' pts' : '–'}</td><td class="mono">${e.indicators?.robustness != null ? pct(e.indicators.robustness, 0) : '–'}<div class="dim" style="font-size:12px">${esc(e.indicators?.worst_condition || '')}</div></td><td class="mono">${e.ms_per_image ?? '–'}</td><td class="mono">${e.indicators?.joules_per_image ?? '–'}</td></tr>`; }).join('')}</table></div>`;
+    const rowsOf = x => { const e = x.eval, [k, n] = overall(e), ci = cp(k, n), isRef = x === ref, d = !isRef && rn && n ? newcombe(k, n, rk, rn) : null; return { x, e, k, n, ci, isRef, d }; };
+    const RR = G.map(rowsOf);
+    const tbl = `<div class="tw"><table><tr><th>model · run</th><th>label</th><th>mAP50</th><th>vs ref</th><th>found (95% CI)</th><th>found vs ref (95% CI)</th></tr>${RR.map(({ x, e, k, n, ci, isRef, d }) =>
+      `<tr><td><a href="#/run/${esc(x.run_id)}" style="color:var(--ink);border-bottom:1px dotted var(--line2)">${esc(nameOf(x))}</a><div class="dim mono" style="font-size:14px">${esc(short(x.run.model_id || e.model_id || ''))} · ${esc(e.size || '')} @ ${esc(e.resolution || '?')} px</div></td><td>${labTag(e)} ${pendingTag(e)}</td><td class="mono">${(+e.map50).toFixed(3)}</td><td class="mono" style="color:${isRef ? 'var(--mut)' : e.map50 >= ref.eval.map50 ? 'var(--ok)' : 'var(--bad)'}">${isRef ? 'reference' : pts(e.map50 - ref.eval.map50) + ' pts'}</td><td class="mono">${n ? `${pct(k / n)} <span class="dim">${pct(ci[0])} to ${pct(ci[1])}</span>` : '–'}</td><td class="mono" style="color:${d ? sigCol(d) : 'var(--mut)'}">${d ? `${pts(d[2])} [${pts(d[0])}, ${pts(d[1])}]` : isRef ? '–' : ''}</td></tr>`).join('')}</table></div>`;
+    const tbl2 = `<div class="tw"><table><tr><th>model · run</th><th>calibration gap</th><th>robustness</th><th>time / image (HOST)</th><th>energy / image (HOST)</th></tr>${RR.map(({ x, e }) => `<tr><td>${esc(nameOf(x))}</td><td class="mono">${e.indicators?.calibration_error != null ? (e.indicators.calibration_error * 100).toFixed(1) + ' pts' : '–'}</td><td class="mono">${e.indicators?.robustness != null ? pct(e.indicators.robustness, 0) : '–'}<span class="dim"> ${esc(e.indicators?.worst_condition || '')}</span></td><td class="mono">${e.ms_per_image != null ? e.ms_per_image + ' ms' : '–'}</td><td class="mono">${e.indicators?.joules_per_image != null ? e.indicators.joules_per_image + ' J' : '–'}</td></tr>`).join('')}</table></div>`;
     const recallForest = alt(forest(G.map(x => { const [k, n] = overall(x.eval); return { label: L(x), a: n ? ciRow(k, n) : null, note: `n=${n}` }; }), { lw: MOB() ? 150 : 200, lo: Math.max(0, Math.min(...G.map(x => { const [k, n] = overall(x.eval); return n ? cp(k, n)[0] : 1; })) - 0.05), hi: 1, names: ['recall'] }), 'Overall recall per model with 95% intervals');
     const apGrid = alt(grid2(G.map(L), classes.map(c => c.replace('_', ' ')), (r, c) => X_(r)?.eval.ap50?.[c.replace(' ', '_')] ?? null), 'AP50 per class and model');
     const camGrid = (kind, keys, what) => keys.length ? alt(grid2(G.map(L), keys, (r, c) => X_(r)?.eval.by_camera?.[kind]?.[c]?.map50 ?? null, { tip: (r, c) => { const v = X_(r)?.eval.by_camera?.[kind]?.[c]; return v ? ` · ${v.images} images · recall ${pct(v.recall_all?.recall)} (95% CI ${pct(v.recall_all?.ci95?.[0])} to ${pct(v.recall_all?.ci95?.[1])}, n=${v.recall_all?.trials})` : ''; } }), 'mAP50 per ' + what + ' per model') : '';
     const profGrid = camGrid('profile', profs, 'camera profile') + (hbs.length ? '<div style="height:12px"></div>' + camGrid('hbin', hbs, 'lens height') : '');
     const deltaGrid = G.length > 1 ? alt(grid2(G.filter(x => x !== ref).map(L), classes.map(c => c.replace('_', ' ')), (r, c) => { const a = X_(r)?.eval.ap50?.[c.replace(' ', '_')], b = ref.eval.ap50?.[c.replace(' ', '_')]; return a != null && b != null ? a - b : null; }, { diverge: true, fmt: v => pts(v) }), 'Change in AP50 per class against the reference') : '';
     const e0 = G[0].eval;
-    body = `${panel('s12', `Same test images ${SIMB}`, `${fmtN(e0.images)} held-out ${esc(e0.split || 'test')} images, fingerprint <span class="mono">${esc(String(sel).slice(0, 12))}</span>. Same images, same matching rules (IoU ${e0.iou ?? 0.5}, confidence ${e0.conf ?? ''}), so these rows compare fairly. Reference: <b>${esc(nameOf(ref))}</b>. Recall changes carry Newcombe 95% intervals: green or red only when the interval excludes zero.`, tbl)}
-      ${panel('s6', 'Recall with 95% intervals ' + SIMB, 'All objects at the working confidence, exact Clopper-Pearson intervals. Overlapping bars: the test cannot tell these models apart.', recallForest)}
-      ${panel('s6', 'AP50 per class ' + SIMB, 'Each cell is one model on one class. Brighter is higher.', apGrid)}
-      ${deltaGrid ? panel('s6', 'Change per class against the reference ' + SIMB, 'AP50 points gained (green) or lost (red) per class.', deltaGrid) : ''}
-      ${profGrid ? panel('s6', 'By camera profile and lens height ' + SIMB, 'mAP50 per camera profile, then per lens-height bin. Hover for recall with its interval.', profGrid) : ''}`;
+    const anyPend = G.some(x => scorerV(x.eval) < 2);
+    body = `${panel('s12', `Same test images ${SIMB}`, `${fmtN(e0.images)} held-out ${esc(e0.split || 'test')} images, fingerprint <span class="mono">${esc(String(sel).slice(0, 12))}</span>. Same images, same matching rules (IoU ${e0.iou ?? 0.5}, confidence ${e0.conf ?? ''}), so these rows compare fairly. Reference: <b>${esc(nameOf(ref))}</b>. Changes in "found" carry Newcombe 95% intervals: green or red only when the interval excludes zero. mAP50 has no interval yet.${anyPend ? ' <b>Rows marked pending rescore come from the first scorer (v1) and are provisional.</b>' : ''}`, tbl)}
+      ${panel('s12', 'Found, with 95% intervals ' + SIMB, 'All objects at the working confidence, exact Clopper-Pearson intervals. Overlapping bars: the test cannot tell these models apart.', `<div style="max-width:760px">${recallForest}</div>`)}
+      <div class="s12">${fold('Per class and per camera ' + SIMB, 'AP50 grids, change per class, camera profile, lens height', `<div class="grid g12">${panel('s6', 'AP50 per class', 'Each cell is one model on one class. Brighter is higher.', apGrid)}
+        ${deltaGrid ? panel('s6', 'Change per class against the reference', 'AP50 points gained (green) or lost (red) per class. No interval: AP needs per-image scores.', deltaGrid) : ''}
+        ${profGrid ? panel('s12', 'By camera profile and lens height', 'mAP50 per camera profile, then per lens-height bin. Hover for recall with its interval.', profGrid) : ''}</div>`)}
+      ${fold('Calibration, robustness and cost', 'all HOST numbers: the training machine, not a Jetson', tbl2)}</div>`;
   }
   const shaOf = e => String(e.test_set_sha256 || '').slice(0, 12);
-  const cards = `<div class="tw"><table><tr><th>model</th><th>label</th><th>test mAP50</th><th>test images</th><th>test set</th><th>size @ input</th><th>run</th></tr>${cardRows.map(({ m, e }) => `<tr><td><a href="#/item/model/${encodeURIComponent(m.id)}" style="color:var(--ink);border-bottom:1px dotted var(--line2)">${esc(m.name)}</a></td><td>${labTag(e)} ${sigTag(e.attestation, null, 'test score')}</td><td class="mono">${m50(e.map50)}</td><td class="mono">${fmtN(e.images)}</td><td class="mono">${shaOf(e) ? `<a href="#/compare/${esc(shaOf(e))}" style="color:var(--amb)">${esc(shaOf(e).slice(0, 8))}</a>` : '<span class="dim">older script</span>'}</td><td class="mono">${esc(m.card?.architecture?.size || e.size || '–')} @ ${esc(e.resolution || m.card?.architecture?.input_px || 'default')}</td><td class="mono">${e.run_id ? `<a href="#/run/${esc(e.run_id)}" style="color:var(--amb)">${esc(e.run_id)}</a>` : '–'}</td></tr>`).join('')}</table></div>`;
-  return `<div class="eb">Compare</div><h1>Models side by side ${SIMB}</h1><p class="sub">Scores only compare on the same test images. Pick a test set; every row in it was scored on identical frames with the same rules. All numbers on this public hub are SIM (held-out rendered frames). Field results are not published here.</p>
+  const cards = `<div class="tw"><table><tr><th>model</th><th>label</th><th>test mAP50</th><th>test images</th><th>test set</th><th>size @ input</th><th>run</th></tr>${cardRows.map(({ m, e }) => `<tr><td><a href="#/item/model/${encodeURIComponent(m.id)}" style="color:var(--ink);border-bottom:1px dotted var(--line2)">${esc(m.name)}</a></td><td>${labTag(e)} ${pendingTag(e)} ${sigTag(e.attestation, null, 'test score')}</td><td class="mono">${m50(e.map50)}</td><td class="mono">${fmtN(e.images)}</td><td class="mono">${shaOf(e) ? `<a href="#/compare/${esc(shaOf(e))}" style="color:var(--amb)">${esc(shaOf(e).slice(0, 8))}</a>` : '<span class="dim">older script</span>'}</td><td class="mono">${esc(m.card?.architecture?.size || e.size || '–')} @ ${esc(e.resolution || m.card?.architecture?.input_px || 'default')}</td><td class="mono">${e.run_id ? `<a href="#/run/${esc(e.run_id)}" style="color:var(--amb)">${esc(e.run_id)}</a>` : '–'}</td></tr>`).join('')}</table></div>`;
+  return `<div class="eb">Compare</div><h1>Models side by side ${SIMB}</h1><p class="sub">Scores only compare on the same test images. Pick a test set; every row in it was scored on identical frames with the same rules. All numbers on this public hub are SIM (held-out rendered frames). Field results are not published here. <a href="#/evaluate" style="color:var(--amb)">How we evaluate →</a></p>
   ${keys.length > 1 ? `<div class="seg" role="tablist" aria-label="Test sets">${keys.map(k => `<a href="#/compare/${esc(k.slice(0, 12))}" class="${k === sel ? 'on' : ''}" role="tab" aria-selected="${k === sel}">${esc(groups[k][0].eval.images)} images · ${esc(k.slice(0, 8))} · ${groups[k].length} scores</a>`).join('')}</div>` : ''}
   <div class="grid g12">${body || panel('s12', 'No shared scores yet', 'Scores land here when a run is scored with the current scripts (eval_detector.py with the token, or post_run.py afterwards).', '<div class="empty">Nothing to compare yet</div>')}
   ${panel('s12', 'Latest score on each model card ' + SIMB, 'Headline numbers as each card has them. Rows on different test sets are not comparable: follow the test-set link to see models scored on the same images.', cards)}</div>`;

@@ -101,7 +101,11 @@ async function getResults(env, demo, suite, r = 'public') {
   const sql = `SELECT res.* FROM results res LEFT JOIN runs u ON u.id = res.run_id LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
     WHERE (? = 1 OR ((u.visibility IS NULL OR u.visibility = 'public') AND (i.visibility IS NULL OR i.visibility = 'public')))${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
   const q = suite ? env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0, suite) : env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0);
-  const { results } = await q.all(); return results.map(x => ({ ...x, extra: parse(x.extra) }));
+  const { results } = await q.all();
+  // The same cell (suite, scenario, model) is posted again whenever a run is re-scored or backfilled, and the table only ever appends.
+  // Rows come oldest first, so the latest post wins; counting both would double the trials and mix two different test sets.
+  const latest = new Map(); for (const x of results) latest.set(x.suite_id + '\u0001' + x.scenario_id + '\u0001' + x.model_id, x);
+  return [...latest.values()].map(x => ({ ...x, extra: parse(x.extra) }));
 }
 async function getTelemetry(env, demo, hours, r = 'public') {
   if (!canSeePrivate(r)) {   // public: same data, machine ids replaced by aliases

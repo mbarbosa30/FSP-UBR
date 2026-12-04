@@ -43,4 +43,11 @@ let [, it] = await call('/api/items?type=dataset'); ok(!it.items.some(x => x.id 
 raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, started, status) VALUES ('run-old', 'old', 'eval', 'public', '{}', '{\"label\":\"FIELD\"}', '2026-01-01', 'done')").run();
 [, pub] = await call('/api/runs'); ok(!pub.runs.some(r => r.id === 'run-old'), 'a FIELD row stored public before this change is still hidden');
 ok((await call('/api/runs/run-old'))[0] === 404, '... also by id');
+// the results table only appends: a re-scored cell must count once (latest post), not twice
+await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-clear', model_id: 'm/a', run_id: 'run-sim1', trials: 1, passes: 0 } });
+await new Promise(r => setTimeout(r, 5));
+await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-clear', model_id: 'm/a', run_id: 'run-sim1', trials: 22, passes: 11 } });
+await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-clear', model_id: 'm/b', run_id: 'run-sim1', trials: 5, passes: 5 } });
+let [, rs] = await call('/api/results?suite=s1');
+ok(rs.results.length === 2 && rs.results.find(x => x.model_id === 'm/a').trials === 22, 're-posted result cell counts once, latest post wins');
 process.exit(bad ? 1 : 0);

@@ -16,18 +16,7 @@ const cache = {};
 async function api(p) { if (cache[p]) return cache[p]; const r = await fetch('/api' + p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); const j = await r.json(); return (cache[p] = j); }
 function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge live'; b.textContent = 'Live'; b.title = 'Connected to the registry database'; } }
 
-// ---------- stats: Clopper–Pearson interval and zero-failure evidence
-function betacf(a, b, x) { let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < 1e-30) d = 1e-30; d = 1 / d; let h = d;
-  for (let m = 1; m <= 200; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < 1e-30) d = 1e-30; c = 1 + aa / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d; h *= d * c;
-    aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < 1e-30) d = 1e-30; c = 1 + aa / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-12) break; } return h; }
-function lgamma(z) { const g = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let x = z, y = z, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (const c of g) s += c / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
-function ibeta(x, a, b) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
-  return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b; }
-function invb(p, a, b) { let lo = 0, hi = 1; for (let i = 0; i < 64; i++) { const m = (lo + hi) / 2; ibeta(m, a, b) < p ? lo = m : hi = m; } return (lo + hi) / 2; }
-function cp(k, n, al = 0.05) { if (!n) return [0, 1]; return [k === 0 ? 0 : invb(al / 2, k, n - k + 1), k === n ? 1 : invb(1 - al / 2, k + 1, n - k)]; }
-const zeroFail = (target, al = 0.05) => Math.ceil(Math.log(al) / Math.log(target));   // 0.95 → 59, 0.99 → 299
-const lower1 = (k, n, al = 0.05) => k === 0 || !n ? 0 : invb(al, k, n - k + 1);           // one-sided 95% lower bound: the claim test
-function verdict(k, n, target) { const [, hi] = cp(k, n); const lo = lower1(k, n); if (lo >= target - 1e-9) return ['proven', 'var(--ok)']; if (hi < target) return ['below target', 'var(--bad)']; return ['needs more tries', 'var(--amb)']; }
+// stats (Clopper-Pearson, Wilson, Newcombe, zero-failure) live in stats.js, loaded before this file
 
 // ---------- tooltips
 const tip = $('#tip');
@@ -38,9 +27,10 @@ document.addEventListener('touchstart', () => { tip.style.opacity = 0; }, { pass
 // ---------- charts
 function scale(d0, d1, r0, r1) { const k = d1 === d0 ? 0 : (r1 - r0) / (d1 - d0); return v => r0 + (v - d0) * k; }
 function ticks(a, b, n = 4) { if (a === b) return [a]; const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const st = [1, 2, 2.5, 5, 10].map(m => m * s).find(x => (b - a) / x <= n) || s * 10; const o = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(10)); return o; }
-const MOB = () => innerWidth < 720;   // narrow screens: draw charts narrower so their text stays readable
-function lineChart({ series, w = 640, h = 220, yfmt = fmtN, xfmt = v => v, ylo, yhi, xlab = '', area = false, bands = [] }) {
-  if (MOB()) { h = Math.max(150, Math.round(h * Math.min(1, 420 / w) * 1.35)); w = Math.min(w, 420); }
+const MOB = () => innerWidth < 720;
+const MW = () => Math.max(280, Math.min(420, innerWidth - 96));   // chart width on narrow screens: about the width of its box, so SVG text is not shrunk   // narrow screens: draw charts narrower so their text stays readable
+function lineChart({ series, w = 640, h = 220, yfmt = fmtN, xfmt = v => v, ylo, yhi, xlab = '', area = false, bands = [], gap = 0 }) {   // gap: ms; a hole in the data longer than this breaks the line instead of drawing a made-up slope
+  if (MOB()) { h = Math.max(150, Math.round(h * Math.min(1, MW() / w) * 1.35)); w = Math.min(w, MW()); }
   const pts = series.flatMap(s => s.pts); if (!pts.length) return '<div class="empty">No data yet</div>';
   const P = { l: 44, r: 10, t: 10, b: 26 }; let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0]));
   let y0 = ylo ?? Math.min(...pts.map(p => p[1])), y1 = yhi ?? Math.max(...pts.map(p => p[1])); if (y0 === y1) { y0 -= 1; y1 += 1; } const pad = (y1 - y0) * 0.06; if (ylo == null) y0 -= pad; if (yhi == null) y1 += pad;
@@ -49,8 +39,9 @@ function lineChart({ series, w = 640, h = 220, yfmt = fmtN, xfmt = v => v, ylo, 
   for (const v of ticks(y0, y1)) g += `<line class="gd" x1="${P.l}" x2="${w - P.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${P.l - 6}" y="${Y(v) + 3.5}" text-anchor="end">${esc(yfmt(v))}</text>`;
   const xt = ticks(x0, x1, 5); for (const v of xt) g += `<text x="${X(v)}" y="${h - 8}" text-anchor="middle">${esc(xfmt(v))}</text>`;
   if (xlab) g += `<text x="${w - P.r}" y="${h - 8}" text-anchor="end" style="fill:var(--mut)">${esc(xlab)}</text>`;
-  series.forEach((s, i) => { const col = s.color || C[i % C.length]; const d = s.pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
-    if (area && s.pts.length) g += `<path d="${d}L${X(s.pts.at(-1)[0])} ${h - P.b}L${X(s.pts[0][0])} ${h - P.b}Z" fill="${col}" opacity=".12"/>`;
+  series.forEach((s, i) => { const col = s.color || C[i % C.length]; const segs = []; s.pts.forEach((p, j) => { if (!j || (gap && p[0] - s.pts[j - 1][0] > gap)) segs.push([]); segs.at(-1).push(p); });
+    const d = segs.map(sg => sg.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('')).join('');
+    if (area) for (const sg of segs) g += `<path d="${sg.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('')}L${X(sg.at(-1)[0])} ${h - P.b}L${X(sg[0][0])} ${h - P.b}Z" fill="${col}" opacity=".12"/>`;
     g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${s.width || 1.8}" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="4 4"' : ''}/>`;
     const last = s.pts.at(-1); if (last) g += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="3" fill="${col}" data-tip="${esc(s.name)}: ${esc(yfmt(last[1]))}"/>`; });
   g += `<line class="ax" x1="${P.l}" x2="${w - P.r}" y1="${h - P.b}" y2="${h - P.b}"/>`;
@@ -67,12 +58,13 @@ function heatmap(rows, cols, grid, { w = 460, fmt = fmtN, title = '' } = {}) {
   return `<svg class="ch" viewBox="0 0 ${W} ${Hh}">${g}</svg>`;
 }
 function barsH(entries, { w = 420, fmt = fmtN, color = C[1] } = {}) {
-  const max = Math.max(...entries.map(e => e[1]), 1), lw = 104, bh = 20; let g = '';
+  if (MOB()) w = Math.min(w, MW());
+  const max = Math.max(...entries.map(e => e[1]), 1), lw = Math.min(230, Math.max(104, Math.round(8.6 * Math.max(...entries.map(e => String(e[0]).length)) + 14))), bh = 20; let g = '';
   entries.forEach(([k, v, col], i) => { const y = i * (bh + 6), bw = (w - lw - 52) * v / max; g += `<text x="${lw - 8}" y="${y + 14}" text-anchor="end">${esc(k)}</text><rect x="${lw}" y="${y + 2}" width="${Math.max(1, bw)}" height="${bh - 4}" rx="3" fill="${col || color}" data-tip="${esc(k)}: ${esc(fmt(v))}"/><text x="${lw + bw + 6}" y="${y + 14}" style="fill:var(--ink)">${esc(fmt(v))}</text>`; });
   return `<svg class="ch" viewBox="0 0 ${w} ${entries.length * (bh + 6)}">${g}</svg>`;
 }
 function scatter(points, { w = 520, h = 260, xlab = '', ylab = '', xfmt = fmtN, yfmt = fmtN, logX = false, diag = false } = {}) {
-  if (MOB()) w = Math.min(w, 420);
+  if (MOB()) w = Math.min(w, MW());
   if (!points.length) return '<div class="empty">No data yet</div>';
   const P = { l: 46, r: 24, t: 14, b: 34 }; const tx = v => logX ? Math.log10(v) : v; const xs = points.map(p => tx(p.x)), ys = points.map(p => p.y);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); const px = (x1 - x0 || 1) * .12, py = (y1 - y0 || .1) * .15; x0 -= px; x1 += px; y0 -= py; y1 += py;
@@ -100,7 +92,7 @@ function lineage(models, w = 640) {
 }
 // robot side view: sensor mount heights and fields of view
 function sensorMount(card, w = 900, h = 240) {
-  if (MOB()) w = Math.min(w, 520);
+  if (MOB()) w = Math.min(w, MW());
   const s = (card.sensors || []).filter(x => x.mount_h_m); const top = Math.max(1.4, ...s.map(x => x.mount_h_m + .2), card.height_m || 0); const Y = scale(0, top, h - 24, 12); const X0 = 70;
   let g = `<line class="ax" x1="20" x2="${w - 10}" y1="${Y(0)}" y2="${Y(0)}"/><text x="${w - 10}" y="${Y(0) + 16}" text-anchor="end">ground</text>`;
   for (const v of ticks(0, top, 4)) g += `<text x="16" y="${Y(v) + 3.5}" text-anchor="end">${v} m</text><line class="gd" x1="20" x2="${w - 10}" y1="${Y(v)}" y2="${Y(v)}"/>`;
@@ -108,7 +100,7 @@ function sensorMount(card, w = 900, h = 240) {
   g += `<rect x="${X0 - 26}" y="${Y(bodyH)}" width="52" height="${Y(0) - Y(bodyH)}" rx="6" fill="var(--p3)" stroke="var(--line2)"/>`;
   s.forEach((x, i) => { const col = C[i % C.length], y = Y(x.mount_h_m), half = (x.hfov_deg || 60) / 2 * Math.PI / 180 * 0.18, L = w - X0 - 40;
     g += `<path d="M${X0 + 26} ${y}L${X0 + 26 + L} ${y - L * Math.tan(half)}L${X0 + 26 + L} ${y + L * Math.tan(half)}Z" fill="${col}" opacity=".07"/><circle cx="${X0 + 26}" cy="${y}" r="4" fill="${col}" data-tip="${esc(x.type)} ${esc(x.model || '')} at ${x.mount_h_m} m"/><text x="${X0 + 44 + i * 150}" y="${y - 8}" style="fill:${col}">${esc(x.type)} · ${x.mount_h_m} m</text>`; });
-  return `<svg class="ch" viewBox="0 0 ${w} ${h}">${g}</svg>`;
+  return `<div class="tw"><svg class="ch" viewBox="0 0 ${w} ${h}" style="min-width:560px">${g}</svg></div>`;
 }
 
 // ---------- pieces
@@ -116,7 +108,7 @@ const card = (type, x) => `<a class="card" href="#/item/${type}/${encodeURICompo
 function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility === 'private') o.push('<span class="chip priv">private</span>');
   const na = Object.values(c.provenance || {}).filter(l => l === 'assumed').length; if (na) o.push(`<span class="chip" style="color:#ffb000">${na} assumed</span>`);
   if (type === 'dataset') { o.push(`<span class="chip">${fmtN(c.frames)} frames</span>`); if (c.source) o.push(`<span class="chip">${esc(c.source)}</span>`); if (c.size_gb) o.push(`<span class="chip">${c.size_gb} GB</span>`); }
-  if (type === 'model') { if (c.family) o.push(`<span class="chip">${esc(c.family)}</span>`); const mv = c.map50 ?? c.eval?.map50; if (mv != null) o.push(`<span class="chip" title="synthetic test set">sim mAP50 ${m50(mv)}</span>`); if (c.jetson) o.push(`<span class="chip">${c.jetson.latency_ms} ms ${esc(c.jetson.precision)}</span>`); }
+  if (type === 'model') { if (c.family) o.push(`<span class="chip">${esc(c.family)}</span>`); const mv = c.map50 ?? c.eval?.map50; if (mv != null) { const e = c.eval || {}; o.push(`<span class="chip" title="synthetic test set${e.images ? ': ' + e.images + ' images, ' + String(e.test_set_sha256 || '').slice(0, 8) : ''}. Scores on different test sets are not comparable.">sim mAP50 ${m50(mv)}${e.images ? ' · ' + fmtN(e.images) + ' img' : ''}</span>`); if (e.map50 != null) o.push(pendingTag(e).replace('class="lab warn"', 'class="chip lab warn"')); } if (c.jetson) o.push(`<span class="chip">${c.jetson.latency_ms} ms ${esc(c.jetson.precision)}</span>`); }
   if (type === 'robot') { o.push(`<span class="chip">${esc(c.form)}</span>`); o.push(`<span class="chip">${(c.sensors || []).length} sensors</span>`); }
   if (type === 'twin') (c.renderer || []).forEach(r => o.push(`<span class="chip">${esc(r)}</span>`));
   if (type === 'scenario') o.push(`<span class="chip">${esc(c.expected_finding || '')}</span>`);
@@ -124,7 +116,7 @@ function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility ==
   return o; }
 const statusEl = s => `<span class="st ${esc(s)}">${esc(s)}</span>`;
 function runsTable(runs, d) {
-  return `<div class="tw"><table><tr><th>Run</th><th>Status</th><th>Kind</th><th>Model</th><th>Node</th><th>Started</th><th>Time</th><th title="Best validation mAP50 during training, synthetic">Best val</th><th title="mAP50 on the held-out test split after training, synthetic">Test (SIM)</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><b style="font-weight:500">${esc(r.name)}</b><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mut">${esc(r.kind)}</td><td class="mut">${esc(r.model_id || '–')}</td><td class="mono mut">${esc(r.node || '–')}</td><td class="mut">${ago(r.started)}</td><td class="mono">${dur(r.started, r.ended)}</td><td class="mono">${r.summary?.best_map50 != null ? 'val ' + m50(r.summary.best_map50) : r.summary?.trials ? r.summary.trials + ' trials' : '–'}</td><td class="mono">${r.summary?.test_map50 != null ? m50(r.summary.test_map50) + (r.summary.delta_vs_parent_map50 != null ? ` <span style="color:${r.summary.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${r.summary.delta_vs_parent_map50 >= 0 ? '+' : ''}${(r.summary.delta_vs_parent_map50 * 100).toFixed(1)}</span>` : '') : '–'}</td></tr>`).join('')}</table></div>`;
+  return `<div class="tw"><table><tr><th>Run</th><th>Status</th><th>Kind</th><th>Model</th><th>Node</th><th>Started</th><th>Time</th><th title="Best validation mAP50 during training, synthetic">Best val</th><th title="mAP50 on the held-out test split after training, synthetic. The change is against the parent on the same test images, in mAP50 points.">Test (SIM)</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><b style="font-weight:500">${esc(r.name)}</b><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mut">${esc(r.kind)}</td><td class="mut">${esc(r.model_id || '–')}</td><td class="mono mut">${esc(r.node || '–')}</td><td class="mut">${ago(r.started)}</td><td class="mono">${dur(r.started, r.ended)}</td><td class="mono">${r.summary?.best_map50 != null && r.summary?.epochs_done !== 0 ? 'val ' + m50(r.summary.best_map50) : r.summary?.trials ? r.summary.trials + ' trials' : '–'}</td><td class="mono">${r.summary?.test_map50 != null ? m50(r.summary.test_map50) + (r.summary.delta_vs_parent_map50 != null ? ` <span style="color:${r.summary.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${r.summary.delta_vs_parent_map50 >= 0 ? '+' : ''}${(r.summary.delta_vs_parent_map50 * 100).toFixed(1)} pts</span>` : '') + ((r.summary.scorer_version || 1) < 2 ? ' <span class="lab warn" title="' + esc(PENDING_WHY) + '">pending rescore</span>' : '') : '–'}</td></tr>`).join('')}</table></div>`;
 }
 function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
   if (!tel.length) return `<div class="empty">No machine is reporting right now.</div>`;
@@ -133,12 +125,13 @@ function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
   const bands = runs.filter(r => r.started).map(r => ({ x0: Date.parse(r.started), x1: r.ended ? Date.parse(r.ended) : Date.now(), color: runCol[r.id], label: `${r.name} on ${r.node}` }));
   const ts = tel.map(x => Date.parse(x.t)), span = ts.length ? Math.max(...ts) - Math.min(...ts) : 0;
   const fmtT = v => { const d = new Date(v); return d.getHours().toString().padStart(2, '0') + ':' + (span < 6 * 3600e3 ? d.getMinutes().toString().padStart(2, '0') : '00'); };
-  return lineChart({ series, h, w, xfmt: fmtT, yfmt: key === 'gpu_util' ? v => v + '%' : key === 'power_w' ? v => v + ' W' : key === 'mem_gb' ? v => v + ' GB' : v => v + '°', ylo: 0, yhi: key === 'gpu_util' ? 100 : undefined, bands, area: true });
+  return lineChart({ series, h, w, xfmt: fmtT, yfmt: key === 'gpu_util' ? v => v + '%' : key === 'power_w' ? v => v + ' W' : key === 'mem_gb' ? v => v + ' GB' : v => v + '°', ylo: 0, yhi: key === 'gpu_util' ? 100 : undefined, bands, area: true, gap: 15 * 60e3 });
 }
 // every score says where it comes from; a value outside 0..1 is a scoring bug, never shown as a result
 const m50 = v => v == null ? '–' : v > 1 ? '<span style="color:var(--bad)" title="Outside 0–1: produced by a scoring bug, fixed. Re-score this model.">invalid</span>' : (+v).toFixed(2);
 // ---------- plain words: every panel says what it shows and how to read it
 const panel = (cls, title, how, body, right = '') => `<div class="panel ${cls}"><div class="hd"><h2>${title}</h2>${right ? `<span class="mono">${right}</span>` : ''}</div>${how ? `<p class="how">${how}</p>` : ''}${body}</div>`;
+const sum3 = o => Object.values(o || {}).reduce((x, y) => x + y, 0);
 const nice = id => { const m = String(id).match(/^([\w ]+)@(.+)$/); if (!m) return id; return `${m[1].replace('_', ' ')} · ${m[2].replace(/-/g, ' ').replace('·', ' · ')}`; };
 const sid = id => { const t = String(id).split('/').pop(); const m = t.match(/^(t\d+|c\d+)-(.*)$/); return m ? [m[1].toUpperCase(), m[2].replace(/-/g, ' ')] : [nice(id), '']; };
 const METRIC = {
@@ -157,6 +150,11 @@ function evidenceRows(results, model, target = 0.95) {
     return `<div class="evrow"><span>${esc(a)} <span class="dim">${esc(b)}</span></span><div class="meter" data-tip="${r.passes} of ${r.trials} found · 95% range ${pct(lo)}–${pct(hi)} · to show ≥${target * 100}% with no misses takes ${need} tries"><b class="${v === 'proven' ? 'ok' : ''}" style="width:${(prog * 100).toFixed(0)}%;background:${col}"></b></div><span class="mono" style="font-size:12px;color:${col}">${r.passes}/${r.trials} · ${v}</span></div>`; }).join('');
 }
 
+function evidenceSummary(results, model, target = 0.95) {   // one line: how many cells are proven, below target or need more tries
+  const rows = results.filter(r => r.model_id === model && !String(r.scenario_id).includes('/c1') && r.trials > 0), n = { proven: 0, 'below target': 0, 'needs more tries': 0 };
+  for (const r of rows) n[verdict(r.passes, r.trials, target)[0]]++;
+  return rows.length ? `<p style="margin:0 0 10px"><b>${rows.length}</b> cells (an object kind in one light, weather or distance): <span style="color:var(--ok)">${n.proven} proven</span> · <span style="color:var(--bad)">${n['below target']} below target</span> · <span style="color:var(--amb)">${n['needs more tries']} need more tries</span>. Proving ${Math.round(target * 100)}% with no misses takes ${zeroFail(target)} tries, and most cells here have far fewer.</p>` : '';
+}
 // ---------- views
 async function latestReplay(models) {
   const m = models.find(x => x.card?.replay); if (!m) return null;
@@ -169,7 +167,7 @@ async function vDashboard(pipe = '') {
   const running = d.runs.filter(r => r.status === 'running'), latest = running[0] || d.runs.find(r => r.kind === 'train') || d.runs[0];
   const gpuH = d.runs.reduce((a, r) => a + (r.ended ? (Date.parse(r.ended) - Date.parse(r.started)) / 3600e3 : 0), 0);
   const frames = datasets.reduce((a, x) => a + (x.card?.frames || 0), 0);
-  const results = d.results; const evm = models.find(m => m.card?.eval); const ev = evm?.card?.eval;
+  const results = d.results; const evm = d.runs.map(r => models.find(m => m.card?.eval?.run_id === r.id)).find(Boolean) || models.find(m => m.card?.eval); const ev = evm?.card?.eval;   // the model of the newest scored run, not the card edited last
   const suiteModels = [...new Set(results.map(r => r.model_id))]; const evModel = evm?.id && suiteModels.includes(evm.id) ? evm.id : suiteModels.at(-1);
   const runDetail = latest ? (await api('/runs/' + latest.id)).run : null; const rp = await latestReplay(models);
   const ds = datasets.find(x => x.card?.coverage) || datasets[0]; const shipModels = models.filter(m => m.card?.jetson && m.card.family === 'detector');
@@ -184,15 +182,15 @@ async function vDashboard(pipe = '') {
     ${panel('s7', runDetail ? (running.length ? 'Training now: ' : 'Latest run: ') + esc(runDetail.name) : 'Latest run', 'Top: the training loss, how wrong the model still is (should fall). Bottom: the validation score on images it never trained on (should rise). One step on the x-axis is one pass over the training images.',
       runDetail ? lineChart({ series: [{ name: 'training loss', pts: runDetail.series['train/loss'] || [] }], w: 640, h: 150, xlab: 'epoch', area: true }) + lineChart({ series: [{ name: 'validation score', color: C[2], pts: runDetail.series['val/map50'] || [] }], w: 640, h: 130, yfmt: v => v.toFixed(2), xlab: 'epoch' }) + `<a class="btn" href="#/run/${runDetail.id}" style="margin-top:10px">Open run →</a>` : '<div class="empty">No runs yet</div>', runDetail ? statusEl(runDetail.status) : '')}
     ${panel('s5', 'What the latest model finds', `Share of objects it found in the test images, by kind of object. Green ≥ 90 %, amber ≥ 60 %, red below. ${ev ? `Measured on ${ev.images} test images.` : ''}`,
-      recall.length ? barsH(recall, { w: 460, fmt: v => pct(v, 0) }) + `<div class="note">${esc(evm.id)} · synthetic test mAP50 ${m50(ev.map50)} · ${ev.ms_per_image} ms per image on the DGX</div>` : '<div class="empty">Appears after a run is scored</div>')}
+      recall.length ? barsH(recall, { w: 460, fmt: v => pct(v, 0) }) + `<div class="note">${esc(evm.id)} · synthetic test mAP50 ${m50(ev.map50)} · ${ev.ms_per_image} ms per image (HOST: the training machine, not a robot computer) · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 8))}</span> ${pendingTag(ev)}</div>` : '<div class="empty">Appears after a run is scored</div>')}
     ${panel('s5', 'Watch the model', 'Sample test images from the robot camera with the model\'s boxes on top: green = found, red dashed = missed, amber = false alarm.',
       f0 ? `<a href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" class="thumb"><img src="/api/blob/${esc(f0.key)}" alt="Simulated test frame with the detector's boxes">${overlay(f0)}</a><a class="btn a" href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" style="margin-top:10px">Play ${rp.man.frames.length} frames →</a>` : '<div class="empty">Appears after a run is scored with sample frames</div>')}
     ${panel('s7', 'How far it sees', 'Found / tried for the robot\'s claimed detection ranges (30 m by day, 15 m at night: assumed until measured on the robot). Bars show the 95 % range of the true rate.',
       rc.length ? ciRows(rc.map(([k, v]) => ({ label: k, k: v.passes, n: v.trials }))) : '<div class="empty">Appears after a run is scored</div>')}
-    ${panel('s7', 'Evidence toward ≥ 95 % detection', 'Each row is one kind of object in one light and weather. The bar fills as tests accumulate: proving ≥ 95 % with no misses takes 59 tries. "Proven" only when even the cautious estimate clears 95 %.',
-      evidenceRows(results, evModel), esc(evModel || ''))}
+    ${panel('s7', 'Evidence toward ≥ 95 % detection ' + SIMB, 'Each cell is one kind of object in one light, weather or distance band, from the model\'s own test set. "Proven" only when even the cautious one-sided 95% estimate clears 95%. A re-scored cell counts once (the latest post).',
+      evidenceSummary(results, evModel) + fold('All cells', 'one bar each', evidenceRows(results, evModel)), esc(evModel || ''))}
     ${panel('s5', 'Training data', 'What the models learn from. All synthetic: rendered by the simulator with exact labels.',
-      ds ? (ds.card?.coverage ? heatmap(ds.card.coverage.weather, ds.card.coverage.tod, ds.card.coverage.weather.map((_, wi) => ds.card.coverage.tod.map((__, ti) => ds.card.coverage.grid[ti][wi])), { title: 'frames' }) : `<dl class="kv"><dt>images</dt><dd>${fmtN(ds.card?.frames)}</dd><dt>scenes</dt><dd>${fmtN(ds.card?.captures)}</dd><dt>sites</dt><dd>${esc((ds.card?.sites || []).join(', '))}</dd><dt>camera</dt><dd>${esc(ds.card?.camera || '')}</dd><dt>conditions</dt><dd style="white-space:normal">${esc(ds.card?.conditions || '')}</dd></dl>`) +
+      ds ? (ds.card?.coverage ? heatmap(ds.card.coverage.weather, ds.card.coverage.tod, ds.card.coverage.weather.map((_, wi) => ds.card.coverage.tod.map((__, ti) => ds.card.coverage.grid[ti][wi])), { title: 'frames' }) : `<dl class="kv"><dt>images</dt><dd>${ds.card?.splits?.images ? fmtN(sum3(ds.card.splits.images)) + ' (train, valid and test splits)' : fmtN(ds.card?.frames) + ' frames rendered'}</dd><dt>scenes</dt><dd>${fmtN(ds.card?.captures)}</dd><dt>sites</dt><dd>${esc((ds.card?.sites || []).join(', '))}</dd><dt>camera</dt><dd>${esc(ds.card?.camera || '')}</dd><dt>conditions</dt><dd style="white-space:normal">${esc(ds.card?.conditions || '')}</dd></dl>`) +
         (ds.card?.classes && !Array.isArray(ds.card.classes) ? `<div style="margin-top:14px">${barsH(Object.entries(ds.card.classes).sort((a, b) => b[1] - a[1]), { w: 420 })}</div>` : '') : '<div class="empty">No dataset yet</div>', esc(ds?.id || ''))}
     ${panel('s12', 'Machine load', 'How busy each GPU machine is (0–100 %). Shaded bands mark when a run was using it; hover them for the run name.', computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 220, 1300), 'last 72 h')}
     ${shipModels.length ? panel('s6', 'Accuracy vs on-robot cost', 'Right = slower on the robot, up = better at night, bigger bubble = more power.', scatter(shipModels.map((m, i) => ({ x: m.card.jetson.latency_ms, y: m.card.map50_night ?? m.card.map50, r: 4 + m.card.jetson.power_w * 0.7, label: m.name.replace('Patrol detector ', 'det-'), tip: `${m.name}<br>night mAP50 ${m.card.map50_night} · ${m.card.jetson.latency_ms} ms · ${m.card.jetson.power_w} W`, color: C[i] })), { xlab: 'latency ms', ylab: 'night mAP50', yfmt: v => v.toFixed(2), h: 230 })) : ''}
@@ -202,11 +200,11 @@ async function vDashboard(pipe = '') {
   </div>`;
 }
 function ciRows(rows, target = .95) {   // [{label, k, n}] → bar per row: dot = measured rate, band = 95 % range
-  const w = MOB() ? 420 : 640, lw = MOB() ? 150 : 210, rowh = 34, X = scale(0, 1, lw, w - 60); let g = '';
+  const w = MOB() ? MW() : 640, lw = MOB() ? 150 : 210, rowh = 34, X = scale(0, 1, lw, w - 110); let g = '';
   for (const v of [0, .5, .9, 1]) g += `<line class="gd" x1="${X(v)}" x2="${X(v)}" y1="0" y2="${rows.length * rowh}"/><text x="${X(v)}" y="${rows.length * rowh + 14}" text-anchor="middle">${v * 100}%</text>`;
   rows.forEach((r, i) => { const y = i * rowh + rowh / 2; if (!r.n) { g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text><text x="${lw}" y="${y + 4}" class="dim">no such objects in the test images</text>`; return; }
     const [lo, hi] = cp(r.k, r.n), p = r.k / r.n, col = verdict(r.k, r.n, target)[1];
-    g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text><line x1="${X(lo)}" x2="${X(hi)}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="7" stroke-linecap="round" opacity=".35"/><circle cx="${X(p)}" cy="${y}" r="5" fill="${col}" data-tip="${r.k} of ${r.n} found · ${pct(p)} · 95% range ${pct(lo)}–${pct(hi)}"/><text x="${w - 84}" y="${y + 4}">${r.k}/${r.n}</text>`; });
+    g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text><line x1="${X(lo)}" x2="${X(hi)}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="7" stroke-linecap="round" opacity=".35"/><circle cx="${X(p)}" cy="${y}" r="5" fill="${col}" data-tip="${r.k} of ${r.n} found · ${pct(p)} · 95% range ${pct(lo)}–${pct(hi)}"/><text x="${w - 96}" y="${y + 4}">${r.k}/${r.n}</text>`; });
   return `<svg class="ch" viewBox="0 0 ${w} ${rows.length * rowh + 20}">${g}</svg>`;
 }
 function overlay(f, { labels = false } = {}) {   // boxes over a replay frame: green found, red dashed missed, amber false alarm
@@ -237,7 +235,7 @@ async function vItem(type, id) {
     const top = (rc ? panel('s12', 'Architecture', `${esc(c.architecture?.family || rc.arch)} ${esc(c.architecture?.size || '')}${c.architecture?.params_m ? ' · ' + c.architecture.params_m + ' M parameters' : ''}${c.architecture?.input_px ? ' · trained at ' + c.architecture.input_px + ' px' : ''}. Recipe: <a href="#/gym/recipe/${rc.id}" style="color:var(--amb)">${esc(rc.name)}</a>.`, archFlow(rc)) : '') +
       (ev.map50 != null ? panel('s12', 'Indicators', 'Beyond the headline score: is it honest about its confidence, does it hold up in bad conditions, how far does it see, what does each answer cost?', indicatorTiles(ev)) : '') +
       (run ? panel('s6', 'How it trained', 'Validation score per epoch on images it never trained on.', lineChart({ series: [{ name: 'validation score', color: C[2], pts: run.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) }) + `<a class="btn" href="#/run/${run.id}" style="margin-top:8px">Training run →</a>`) : '') +
-      (rec.length ? panel('s6', 'What it finds', `Share of objects found in ${ev.images} test images, by class. Synthetic test score (mAP50) ${m50(ev.map50)}; ${ev.ms_per_image} ms per image on the DGX.`, barsH(rec, { fmt: v => pct(v, 0) })) : '') +
+      (rec.length ? panel('s6', 'What it finds', `Share of objects found in ${ev.images} test images, by class. Synthetic test score (mAP50) ${m50(ev.map50)}; ${ev.ms_per_image} ms per image on the training machine (HOST, not a robot computer).`, barsH(rec, { fmt: v => pct(v, 0) })) : '') +
       (rpFrame ? panel('s6', 'Watch it', 'Test frames with its boxes: green found, red missed, amber false alarm.', `<a class="thumb" href="#/evaluate/watch/${encodeURIComponent(x.id)}"><img src="/api/blob/${esc(rpFrame.key)}" alt="Simulated test frame with the detector's boxes">${overlay(rpFrame)}</a>`) : '') +
       (ev.range_check ? panel('s6', 'How far it sees', 'Found / tried inside the robot\'s claimed ranges (assumed until measured).', ciRows(Object.entries(ev.range_check).map(([k, v]) => ({ label: k, k: v.passes, n: v.trials })))) : '');
     extra = top + `<div class="panel s7"><div class="hd"><h2>Lineage</h2></div>${lineage(all)}</div><div class="panel s5"><div class="hd"><h2>On the robot</h2></div>${c.jetson ? `<dl class="kv"><dt>board</dt><dd>${esc(c.jetson.board)}</dd><dt>precision</dt><dd>${esc(c.jetson.precision)}</dd><dt>latency</dt><dd>${c.jetson.latency_ms} ms</dd><dt>power</dt><dd>${c.jetson.power_w} W</dd></dl>` : '<div class="empty">No on-robot build measured yet</div>'}</div>` +
@@ -284,13 +282,13 @@ async function vCompute() {
   const HOW = { gpu_util: ['GPU busy', 'Share of time the GPU was computing. Near 100 % during training is good; low means it waited on data.'],
     mem_gb: ['Memory in use', 'Memory the machine is using, in GB. The machine shares its memory between CPU and GPU.'],
     power_w: ['Power draw', 'Electrical power in watts. Multiply by hours for energy.'], temp_c: ['Temperature', 'GPU temperature in °C. Sustained readings above about 85 °C would slow it down.'] };
-  const hrs = runs.filter(r => r.started).map((r, i) => [r.name, +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), C[i % C.length]]);
+  const hrs = runs.filter(r => r.started).map((r, i) => [r.name + (runs.filter(q => q.name === r.name).length > 1 ? ' ' + r.id.slice(4, 8) : ''), +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), C[i % C.length]]);
   const kwh = n => { const xs = d.samples.filter(x => x.node === n.id && Date.parse(x.t) > Date.now() - 864e5).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); let e = 0;
     for (let i = 1; i < xs.length; i++) { const dt = Math.min(300, (Date.parse(xs[i].t) - Date.parse(xs[i - 1].t)) / 1000); e += (xs[i].power_w || 0) * dt; } return e / 3.6e6; };
-  return `<div class="eb">Compute</div><h1>Machines and load</h1><p class="sub">Each GPU machine reports how busy it is while it trains (every 30 s during a run). Shaded bands show which run was using it. Empty charts just mean no machine is reporting right now.</p>
-  <div class="grid g12">${d.nodes.length ? d.nodes.map(n => { const l = last(n); return panel('s6', esc(n.name || n.id), `Last report ${l.t ? ago(l.t) : '–'}.`, `<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:0"><div class="kpi"><b>${r0(l.gpu_util)}%</b><span>GPU busy</span></div><div class="kpi"><b>${r0(l.mem_gb)}</b><span>GB of ${n.mem_total_gb || '?'}</span></div><div class="kpi"><b>${r0(l.power_w)} W</b><span>power</span></div><div class="kpi"><b>${r0(l.temp_c)}°</b><span>temperature</span></div></div><div class="note" style="margin-top:12px">Energy in the last 24 h: <b>${kwh(n).toFixed(2)} kWh</b> · status: ${l.t && Date.now() - Date.parse(l.t) < 15 * 60e3 ? '<span style="color:var(--ok)">working</span>' : 'idle or offline'}</div>`, esc(n.hw || '')); }).join('') : panel('s12', 'No machine reporting', 'Machines report while a run is going. Start one with the one-line command on the Connect page.', '')}
+  return `<div class="eb">Compute</div><h1>Machines and load</h1><p class="sub">Each GPU machine reports how busy it is while it trains (about every 40 s during a run). Shaded bands show which run was using it. A gap in a line means nothing was reporting then, not that the machine was idle. Times are your local clock.</p>
+  <div class="grid g12">${d.nodes.length ? d.nodes.map(n => { const l = last(n); return panel('s6', esc(n.name || n.id), `Last report ${l.t ? ago(l.t) : '–'}.`, `<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:0"><div class="kpi"><b>${r0(l.gpu_util)}%</b><span>GPU busy</span></div><div class="kpi"><b>${r0(l.mem_gb)}</b><span>GB of ${n.mem_total_gb || '?'}</span></div><div class="kpi"><b>${r0(l.power_w)} W</b><span>power</span></div><div class="kpi"><b>${r0(l.temp_c)}°</b><span>temperature</span></div></div><div class="note" style="margin-top:12px">Energy in the last 24 h while reporting: <b>${kwh(n).toFixed(2)} kWh</b> (GPU board only) · status: ${l.t && Date.now() - Date.parse(l.t) < 15 * 60e3 ? '<span style="color:var(--ok)">working</span>' : 'idle or offline'}</div>`, esc(n.hw || '')); }).join('') : panel('s12', 'No machine reporting', 'Machines report while a run is going. Start one with the one-line command on the Connect page.', '')}
   ${Object.entries(HOW).map(([k, [t, how]]) => panel('s6', t, how, computeTimeline(d.samples, d.nodes, runs, k, 180), '72 h')).join('')}
-  ${panel('s12', 'Time per run', 'How long each run held a machine, in hours.', hrs.length ? barsH(hrs, { w: 1000, fmt: v => v + ' h' }) : '<div class="empty">No runs yet</div>')}</div>`;
+  ${panel('s12', 'Time per run', 'Wall-clock hours each run held a machine, from start to end (a failed run shows how long it lasted).', hrs.length ? barsH(hrs, { w: 1000, fmt: v => v + ' h' }) : '<div class="empty">No runs yet</div>')}</div>`;
 }
 function vDocs() {
   return `<div class="eb">Start</div><h1>Start training, connect a machine, publish a card</h1><p class="sub">A runner on your own hardware posts cards, run curves, results and machine load. Raw data, confidential twins and weights never leave it.</p>
@@ -337,7 +335,7 @@ async function vWatch(id) {
     <div class="pctl"><button class="btn" id="pv">◀</button><button class="btn a" id="pp">▶ Play</button><button class="btn" id="nx">▶︎▶︎</button><input type="range" id="sl" min="0" value="0"><span class="mono" id="pn"></span>
     <select id="pf" class="btn"><option value="all">all frames</option><option value="err">with mistakes</option><option value="miss">with misses</option><option value="fa">with false alarms</option><option value="person">with people</option><option value="fence_damage">with fence damage</option><option value="night">night or dusk</option></select></div></div>
     <div class="panel s4"><div class="hd"><h2>This frame</h2></div><div id="pi"></div></div>
-    ${panel('s12', 'Model at a glance', 'Overall numbers for this model on the whole test set.', `<dl class="kv"><dt>synthetic test mAP50</dt><dd>${m50(ev.map50)}</dd><dt>test images</dt><dd>${ev.images ?? '–'}</dd><dt>speed on the DGX</dt><dd>${ev.ms_per_image ?? '–'} ms per image</dd><dt>found, by class</dt><dd style="white-space:normal">${Object.entries(ev.recall || {}).filter(([, v]) => v != null).map(([k, v]) => `${esc(k.replace('_', ' '))} ${pct(v, 0)}`).join(' · ')}</dd></dl>${ev.run_id ? `<a class="btn" href="#/run/${ev.run_id}" style="margin-top:10px">Training run →</a>` : ''}`)}</div>`;
+    ${panel('s12', 'Model at a glance', 'Overall numbers for this model on the whole test set.', `<dl class="kv"><dt>synthetic test mAP50</dt><dd>${m50(ev.map50)} ${pendingTag(ev)}</dd><dt>test images</dt><dd>${ev.images ?? '–'} · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 8)) || 'older script'}</span> · scorer v${scorerV(ev)}</dd><dt>speed (HOST)</dt><dd>${ev.ms_per_image ?? '–'} ms per image</dd><dt>found, by class</dt><dd style="white-space:normal">${Object.entries(ev.recall || {}).filter(([, v]) => v != null).map(([k, v]) => `${esc(k.replace('_', ' '))} ${pct(v, 0)}`).join(' · ')}</dd></dl>${ev.run_id ? `<a class="btn" href="#/run/${ev.run_id}" style="margin-top:10px">Training run →</a>` : ''}`)}</div>`;
 }
 const WATCH = { frames: [], i: 0, filter: 'all', timer: null };
 function watchList() { const f = WATCH.filter, F = WATCH.frames; return F.map((x, i) => [x, i]).filter(([x]) => f === 'all' || (f === 'err' && (x.misses || x.false_alarms)) || (f === 'miss' && x.misses) || (f === 'fa' && x.false_alarms) || (f === 'night' && ['night', 'dusk'].includes(x.cond?.tod)) || ((f === 'person' || f === 'fence_damage') && x.gt.some(g => g[0] === f))).map(([, i]) => i); }
@@ -374,9 +372,13 @@ function indicatorTiles(ev) {
   if (ev.ms_per_image) t.push(tile(ev.ms_per_image + ' ms', 'Time per image', 'On the training machine; the robot computer will be slower.'));
   return t.length ? `<div class="inds">${t.join('')}</div>` : '<div class="empty">Appears when a run is scored with the current scoring script</div>';
 }
-function scaling(models) {   // score against training images, one point per scored model
-  const pts = models.filter(m => m.card?.eval?.map50 != null && m.card.eval.indicators?.train_images).map((m, i) => ({ x: m.card.eval.indicators.train_images, y: m.card.eval.map50, r: 6, label: m.name, tip: `${esc(m.name)}<br>${fmtN(m.card.eval.indicators.train_images)} images · mAP50 ${m.card.eval.map50}`, color: C[i % C.length] }));
-  return pts.length ? scatter(pts, { xlab: 'training images (log)', ylab: 'test mAP50', logX: true, yfmt: v => v.toFixed(2), h: 240 }) : '<div class="empty">Appears once runs are scored with the current scoring script</div>';
+function scaling(models) {   // score against training images, one point per scored model, only models scored on the same test images
+  const ok = models.filter(m => m.card?.eval?.map50 != null && m.card.eval.indicators?.train_images && m.card.eval.test_set_sha256);
+  const bySet = {}; for (const m of ok) (bySet[m.card.eval.test_set_sha256] ||= []).push(m);
+  const best = Object.values(bySet).sort((x, y) => new Set(y.map(m => m.card.eval.indicators.train_images)).size - new Set(x.map(m => m.card.eval.indicators.train_images)).size || y.length - x.length)[0] || [];
+  if (new Set(best.map(m => m.card.eval.indicators.train_images)).size < 3) return `<div class="empty">Needs 3 or more models trained on different amounts of data and scored on the same test images. Today the scored models either share one training size or sit on different test sets, so a curve would mislead. It appears when the data-scaling runs are done.</div>`;
+  const pts = best.map((m, i) => ({ x: m.card.eval.indicators.train_images, y: m.card.eval.map50, r: 6, label: m.name, tip: `${esc(m.name)}<br>${fmtN(m.card.eval.indicators.train_images)} images · mAP50 ${m.card.eval.map50}`, color: C[i % C.length] }));
+  return scatter(pts, { xlab: 'training images (log)', ylab: 'test mAP50 (one test set)', logX: true, yfmt: v => v.toFixed(2), h: 240 });
 }
 
 // ---------- recipes: what the GPU machines can train, as architectures with data, budget and the tests they must pass
@@ -401,17 +403,18 @@ function archFlow(r) {   // the model as a pipeline, input to sighting
     policy: [['Fleet state', 'positions, battery, freshness'], ['Policy', 'trained in simulation'], ['Assignments', 'who goes where'], ['Navigation', 'deterministic, safe'], ['Coverage', 'measured per segment']] }[r.family];
   const W = 1160, gap = 26, bw = (W - gap * (steps.length - 1)) / steps.length; let g = '';
   steps.forEach(([a, b], i) => { const x = i * (bw + gap); g += `<rect x="${x}" y="10" width="${bw}" height="62" rx="10" fill="var(--p2)" stroke="${i === 1 || (r.family === 'detector' && i === 2) ? FAM[r.family] : 'var(--line2)'}"/><text x="${x + 12}" y="34" style="fill:var(--ink);font:500 12.5px var(--f)">${esc(a)}</text><text x="${x + 12}" y="54" style="fill:var(--mut);font:400 12px var(--f)">${esc(b)}</text>${i < steps.length - 1 ? `<line x1="${x + bw}" x2="${x + bw + gap}" y1="41" y2="41" stroke="${FAM[r.family]}" stroke-width="1.5"/>` : ''}`; });
-  return `<div class="tw"><svg class="ch" viewBox="0 0 ${W} 84" style="min-width:760px">${g}</svg></div>`;
+  return `<div class="tw"><svg class="ch" viewBox="0 0 ${W} 84" style="min-width:980px">${g}</svg></div>`;
 }
 const recStatus = s => `<span class="mono" style="font-size:12px;color:${s === 'ready' ? 'var(--ok)' : s === 'planned' ? 'var(--dim)' : 'var(--amb)'}">● ${s}</span>`;
 function recipeCard(r) { return `<a class="card" href="#/gym/recipe/${r.id}" style="border-top:2px solid ${FAM[r.family]}"><div class="t"><b>${esc(r.name)}</b>${recStatus(r.status)}</div><div class="mut" style="font-size:13px;margin:4px 0 8px">${esc(r.arch)}</div><div class="mono" style="font-size:12px;color:var(--dim)">${esc(r.data)} · ${esc(r.time)}</div></a>`; }
 
 async function vPipeline() {   // the strip at the top of the overview: where each stage stands, and what to do next
   const d = await api('/summary'); const ds = d.items.filter(i => i.type === 'dataset'), ms = d.items.filter(i => i.type === 'model');
-  const frames = ds.reduce((a, x) => a + (x.card?.frames || 0), 0), running = d.runs.filter(r => r.status === 'running'), tested = d.results.reduce((a, r) => a + r.trials, 0);
+  const frames = ds.reduce((a, x) => a + (x.card?.frames || 0), 0), running = d.runs.filter(r => r.status === 'running'), tested = d.results.length;
   const live = d.nodes.filter(n => d.telemetry.some(x => x.node === n.id && Date.now() - Date.parse(x.t) < 15 * 60e3)).length || (running.length ? 1 : 0);
   const onRobot = ms.filter(m => m.card?.jetson).length;
-  const st = [['Data', fmtN(frames), 'training images', '#/explore/dataset', frames > 0], ['Train', running.length ? running.length + ' live' : d.runs.length, running.length ? 'running now' : 'runs', '#/gym', d.runs.length > 0], ['Evaluate', fmtN(tested), 'objects tested', '#/evaluate', tested > 0], ['Machines', live, 'reporting now', '#/machines', live > 0], ['On the robot', onRobot, 'builds measured', '#/explore/model', onRobot > 0]];
+  const scored = ms.filter(m => m.card?.eval?.map50 != null), sets = new Set(scored.map(m => m.card.eval.test_set_sha256).filter(Boolean)).size;
+  const st = [['Data', fmtN(frames), 'SIM frames rendered', '#/explore/dataset', frames > 0], ['Train', running.length ? running.length + ' live' : d.runs.length, running.length ? 'running now' : 'runs', '#/gym', d.runs.length > 0], ['Evaluate', scored.length, `models scored on ${sets || '?'} SIM test set${sets === 1 ? '' : 's'}`, '#/evaluate', scored.length > 0], ['Machines', live, 'reporting now', '#/machines', live > 0], ['On the robot', onRobot, 'builds measured', '#/explore/model', onRobot > 0]];
   const next = !frames ? 'Render training images: Start → one line on a GPU machine.' : running.length ? `Training “${running[0].name}”: watch it in the Gym.` : !tested ? 'Score the latest model: Evaluate.' : !onRobot ? 'Next: export the best model to the robot computer and measure latency and watts.' : 'Next: field trials.';
   return `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
 }
@@ -437,13 +440,22 @@ async function vRecipe(id) {
   ${panel('s6', 'Tests it must pass', 'Every model from this recipe is scored the same way, so results line up on the leaderboards.', `<ul class="plain">${r.evals.map(e => `<li>${esc(e)}</li>`).join('')}</ul><a class="btn" href="#/evaluate" style="margin-top:8px">Leaderboards →</a>`)}
   ${ms.length ? panel('s12', 'Models from this recipe', '', `<div class="cards">${ms.map(m => card('model', m)).join('')}</div>`) : ''}</div>`;
 }
+function howWeEvaluate(models) {
+  const sets = {}; for (const m of models) { const e = m.card?.eval; if (e?.test_set_sha256) { const s = (sets[e.test_set_sha256] ||= { n: e.images, m: [] }); s.m.push(m.name); } }
+  const rows = Object.entries(sets).map(([h, s]) => `<tr><td class="mono">${esc(h.slice(0, 8))}</td><td class="mono">${fmtN(s.n)}</td><td>${esc(s.m.join(', '))}</td></tr>`).join('');
+  const miss = [['1', 'Field set', 'Real, labelled frames from a robot camera, one camera profile at a time. Nothing a simulator score says can replace it. Waiting on frames and labels from a robot owner.'], ['2', 'Unseen site', 'Train on some sites, test on one held out whole (make_dataset --test-site). The gym supports it; no run yet.'], ['3', 'Latency on the Jetson', 'Every time per image here is HOST (the training machine). The robot computer needs its own number: TensorRT or ONNX on a Jetson-class board.'], ['4', 'False alarms per hour', 'Stored per image and condition today. Needs hours of empty patrol footage to turn into alerts per hour.'], ['5', 'Calibration', 'Expected calibration error exists over all predictions. Missing: per class, and on field frames, where it matters.'], ['6', 'Weather and night', 'Conditions are scored, but several cells have under 30 objects. Needs more renders per cell, then field night footage.'], ['7', 'Interval for mAP', 'Recall has exact intervals; mAP50 has none. Needs a per-image bootstrap, stored with each score.']];
+  return fold('How we evaluate', 'what is scored, how, and what is still missing', `<div class="grid g12">
+    ${panel('s6', 'What exists today ' + SIMB, 'Every number on this hub is SIM (rendered frames with exact labels). FIELD results are not published here.', `<dl class="kv"><dt>SIM test split</dt><dd style="white-space:normal">Held-out captures, chosen by sha1 of the capture name (10 % of captures), so frames of one scene never straddle train and test. Identified by a test-set fingerprint (sha256 of its annotation file).</dd><dt>slices</dt><dd style="white-space:normal">per class, camera profile, lens-height bin, time of day and weather, distance band</dd><dt>FIELD</dt><dd><b>none yet</b></dd></dl>${rows ? `<div class="tw" style="margin-top:12px"><table><tr><th>test set</th><th>images</th><th>models scored on it</th></tr>${rows}</table></div><p class="how" style="margin-top:8px">Scores on different test sets are never compared.</p>` : ''}`)}
+    ${panel('s6', 'The scorer ' + SIMB, 'One file for every score: gym/detscore.py (version 2). The model comparison and the hub use the same code, so the same boxes always give the same number.', `<dl class="kv"><dt>hit</dt><dd style="white-space:normal">same class, IoU of 0.5 or more, each true box used once, highest confidence first</dd><dt>too small</dt><dd style="white-space:normal">true boxes shorter than 12 px are neither a miss nor a way to hit</dd><dt>mAP50</dt><dd style="white-space:normal">all-point average precision per class, averaged over classes that have true boxes</dd><dt>found, false alarms</dt><dd style="white-space:normal">at one working confidence (0.35)</dd><dt>guard</dt><dd style="white-space:normal">a score outside 0 to 1 stops the run from posting</dd><dt>intervals</dt><dd style="white-space:normal">Clopper-Pearson for a rate, Newcombe for a change between two rates, both tested against scipy and statsmodels</dd></dl>`)}
+    ${panel('s12', 'What is missing, in the order we would add it', 'Field first: a simulator win says little about a real site until a field set confirms it.', `<div class="tw"><table><tr><th>#</th><th>test</th><th>why and what it needs</th></tr>${miss.map(([n, t, w]) => `<tr><td class="mono">${n}</td><td><b style="font-weight:500">${t}</b></td><td style="white-space:normal;min-width:260px">${w}</td></tr>`).join('')}</table></div><p class="how" style="margin-top:10px">Details and the reasoning: docs/evals.md in the repository.</p>`)}</div>`, true);
+}
 async function vEvaluate() {
   const suites = (await api('/items?type=suite')); setMode(suites); const res = (await api('/results')).results; const models = (await api('/items?type=model')).items;
   const lv = [['Per frame', 'Did it find each object? By class, light and weather.', 'fsp/detector-conditions-v0', true], ['Distance', 'How far away does it still see? Checked against the robot\'s claimed ranges.', 'fsp/detector-range-v0', true], ['Unseen site', 'Does it work at a site it never trained on? Recipe: Unseen site.', null, true], ['Closed loop', 'Patrol scenarios T1–T7 in the simulator: did the fleet catch it, how fast, how many false alarms?', 'fsp/threat-suite-v0', false], ['Field', 'The same scenarios staged on a real site; the only numbers that decide deployment.', null, false]];
   const n = sid => res.filter(r => r.suite_id === sid).reduce((a, r) => a + r.trials, 0);
   const rp = models.filter(m => m.card?.replay);
   return `<div class="eb">Evaluate</div><h1>Tests, leaderboards and replays.</h1><p class="sub">Models climb five levels of testing, each harder to pass and closer to the real world. Every cell shows found ÷ tried with its 95 % range, so a small test can never look like proof.</p>
-  <div class="grid g12">${panel('s12', 'Five levels of evidence', 'Green dots have results; grey are set up but waiting for a model or a site.', `<div class="levels5">${lv.map(([a, b, sid, on], i) => `<a ${sid ? `href="#/evaluate/${sid}"` : i === 2 ? 'href="#/gym/recipe/unseen"' : ''} class="${on && sid && n(sid) ? 'on' : ''}"><i>${i + 1}</i><b>${a}</b><span>${b}</span>${sid ? `<em>${fmtN(n(sid))} tried</em>` : ''}</a>`).join('')}</div>`)}
+  <div class="grid g12"><div class="s12" id="how-we-evaluate">${howWeEvaluate(models)}</div>${panel('s12', 'Five levels of evidence', 'Green dots have results; grey are set up but waiting for a model or a site.', `<div class="levels5">${lv.map(([a, b, sid, on], i) => `<a ${sid ? `href="#/evaluate/${sid}"` : i === 2 ? 'href="#/gym/recipe/unseen"' : ''} class="${on && sid && n(sid) ? 'on' : ''}"><i>${i + 1}</i><b>${a}</b><span>${b}</span>${sid ? `<em>${fmtN(n(sid))} tries, all models</em>` : ''}</a>`).join('')}</div>`)}
   ${panel('s7', 'Leaderboards', 'One per test suite. Open one to compare models row by row.', `<div class="cards">${suites.items.map(x => card('suite', x).replace('href="#/item/suite/' + encodeURIComponent(x.id) + '"', 'href="#/evaluate/' + x.id + '"')).join('')}</div>`)}
   ${panel('s12', 'Learning from data', 'Each dot is a scored model: how much its test score rose with more training images. Where the dots flatten, more of the same data stops helping and new kinds of data are needed.', scaling(models))}
   ${panel('s5', 'Watch a model', 'Test frames with the model\'s boxes: green found, red missed, amber false alarm.', rp.length ? rp.map(m => `<a class="btn" href="#/evaluate/watch/${encodeURIComponent(m.id)}" style="margin:0 6px 6px 0">${esc(m.name)}</a>`).join('') : '<div class="empty">Appears after a run is scored</div>')}</div>`;
