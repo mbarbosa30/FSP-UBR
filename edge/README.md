@@ -22,4 +22,4 @@ Pieces (each is a module with a `python -m edge.<name>` entry point where it mak
 | `uploader` | priority queue, per-link policy (no clip over LTE or LoRa), daily budget, resumable transfer to private storage |
 | `ota` | signed bundles, A/B slots, atomic switch, health check, automatic rollback, staged rings |
 
-Configuration is one YAML file ([config.example.yaml](config.example.yaml)); an unknown key is an error. The stub detector and reference are test fixtures: they find coloured boxes in the synthetic scene and say nothing about any model.
+Configuration is one YAML file ([config.example.yaml](config.example.yaml)); an unknown key is an error. Camera and mount height are a selectable profile, because they are not final (Francisco, 4 Dec 2026 chat): `zed2i-19cm` (ZED 2i, lens 19 cm from the ground, left eye 672x376, MJPEG `/clean` on port 8090) and `realsense-tbd` (every field null until the model and height are confirmed). Unknown fields stay null; nothing is filled in with a guessed value. The stub detector and reference are test fixtures: they find coloured boxes in the synthetic scene and say nothing about any model.

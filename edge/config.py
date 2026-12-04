@@ -24,8 +24,34 @@ DEFAULTS: dict = {
         "camera_info_topic": None,
         "events_topic": None,     # JSON in std_msgs/String, can carry {"weather": "rain"}
     },
-    "camera_info": {              # used when no camera_info topic: unknown for UBR units, see open questions
+    "camera_info": {              # fallback when no profile is selected and no camera_info topic
         "frame_id": "camera", "width": 0, "height": 0, "fx": 0.0, "fy": 0.0, "cx": 0.0, "cy": 0.0,
+    },
+    "camera": {
+        "profile": None,          # zed2i-19cm | realsense-tbd | a name you add under profiles
+        "profiles": {
+            # ZED 2i at 19 cm: Francisco, 4 Dec 2026 chat. Repo 0.15 m on UGV-001-3 was copied
+            # from UGV-001-1 and not measured on this unit. Pitch and intrinsics stay null.
+            "zed2i-19cm": {
+                "model": "ZED 2i",
+                "height_cm": 19,
+                "pitch_deg": None,
+                "width": 672,
+                "height": 376,
+                "eye": "left",
+                "stream": {"kind": "mjpeg", "path": "/clean", "port": 8090},
+                "fx": None, "fy": None, "cx": None, "cy": None,
+                "frame_id": "camera",
+            },
+            # Second rig: Francisco, 4 Dec 2026 chat (similar rover, smaller wheels, a RealSense,
+            # different height, not final). robot-brain says UGV-001-1 has a D455 at 0.15 m;
+            # that is not copied in. Every field stays null until they confirm model and height.
+            "realsense-tbd": {
+                "model": None, "height_cm": None, "pitch_deg": None,
+                "width": None, "height": None, "eye": None, "stream": None,
+                "fx": None, "fy": None, "cx": None, "cy": None, "frame_id": None,
+            },
+        },
     },
     "detector": {
         "kind": "stub",           # stub | onnx
@@ -122,7 +148,7 @@ DEFAULTS: dict = {
 }
 
 
-FREE_FORM = {"triggers.near_threshold.thresholds", "triggers.ood.reference", "source.context", "uploader.budget_mb_per_day", "reference.stub_rename", "detector.stub_rename"}
+FREE_FORM = {"triggers.near_threshold.thresholds", "triggers.ood.reference", "source.context", "uploader.budget_mb_per_day", "reference.stub_rename", "detector.stub_rename", "camera.profiles"}
 
 
 def _merge(base: dict, over: dict, path: str = "") -> dict:
@@ -156,3 +182,32 @@ def get(cfg: dict, dotted: str, default: Any = None) -> Any:
             return default
         cur = cur[part]
     return cur
+
+CAMERA_PROFILE_FIELDS = (
+    "model", "height_cm", "pitch_deg", "width", "height",
+    "eye", "stream", "fx", "fy", "cx", "cy", "frame_id",
+)
+
+
+def empty_camera_profile() -> dict:
+    """Every rig field, all null. Unknown values stay null; nothing is guessed."""
+    return {k: None for k in CAMERA_PROFILE_FIELDS}
+
+
+def resolved_profile(cfg: dict, name: str | None = None) -> dict:
+    """The named camera profile with every field present. Missing keys are null, never inherited
+    from another profile. An empty or unset name returns the all-null profile."""
+    cam = cfg.get("camera") or {}
+    name = cam.get("profile") if name is None else name
+    out = empty_camera_profile()
+    if not name:
+        return out
+    raw = (cam.get("profiles") or {}).get(name)
+    if raw is None:
+        raise ValueError(f"unknown camera profile: {name}")
+    if not isinstance(raw, dict):
+        raise ValueError(f"camera profile {name!r} must be a mapping")
+    for k in CAMERA_PROFILE_FIELDS:
+        if k in raw:
+            out[k] = raw[k]
+    return out

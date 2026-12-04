@@ -20,7 +20,7 @@ aux:                         # read-only side data that goes into the clips
   camera_info_topic: null
   events_topic: null         # std_msgs/String with JSON, may carry {"weather": "rain"}
 
-camera_info:                 # used when there is no camera_info topic. Unknown for UBR units: see the open questions.
+camera_info:                 # fallback when no profile is selected and no camera_info topic is available
   frame_id: camera
   width: 0
   height: 0
@@ -28,6 +28,44 @@ camera_info:                 # used when there is no camera_info topic. Unknown 
   fy: 0.0
   cx: 0.0
   cy: 0.0
+
+camera:
+  profile: null                # zed2i-19cm | realsense-tbd | a name you add under profiles. null = not a robot run.
+  profiles:
+    # ZED 2i at 19 cm: Francisco, 4 Dec 2026 chat. The repo's 0.15 m on UGV-001-3 was copied
+    # from UGV-001-1's D455 and was not measured on this unit; we use 19 cm. Pitch and
+    # intrinsics stay null (not measured / no factory calibration in the repo).
+    # Left eye 672x376, MJPEG /clean on port 8090. Cameras and height are not final:
+    # a second identical ZED 2i rover is being built (Francisco, 4 Dec 2026 chat).
+    zed2i-19cm:
+      model: "ZED 2i"
+      height_cm: 19
+      pitch_deg: null
+      width: 672
+      height: 376
+      eye: left
+      stream: {kind: mjpeg, path: /clean, port: 8090}
+      fx: null
+      fy: null
+      cx: null
+      cy: null
+      frame_id: camera
+    # Similar rover with smaller wheels, a RealSense, different height, not final
+    # (Francisco, 4 Dec 2026 chat). robot-brain says UGV-001-1 has a D455 measured at
+    # 0.15 m; that is not copied in. Every field stays null until they confirm.
+    realsense-tbd:
+      model: null
+      height_cm: null
+      pitch_deg: null
+      width: null
+      height: null
+      eye: null
+      stream: null
+      fx: null
+      fy: null
+      cx: null
+      cy: null
+      frame_id: null
 
 detector:
   kind: stub                 # stub (finds the synthetic colours; a test fixture) | onnx

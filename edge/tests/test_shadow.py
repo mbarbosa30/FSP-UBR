@@ -307,3 +307,54 @@ def test_refuses_to_start_without_a_signing_key(cfg, tmp_path):
     cfg["signing"].update(key_dir=str(tmp_path / "nokeys"), generate_if_missing=False)
     with pytest.raises(SystemExit, match="no signing key"):
         build(cfg, source=SyntheticSource())
+
+
+def test_realsense_tbd_unknown_fields_stay_null():
+    from edge import config as C
+    c = C.load(os.path.join(ROOT, "edge", "config.example.yaml"))
+    p = C.resolved_profile(c, "realsense-tbd")
+    assert set(p) == set(C.CAMERA_PROFILE_FIELDS)
+    for k, v in p.items():
+        assert v is None, f"{k} should stay null, got {v!r}"
+    # nothing defaulted to a guessed model, height, resolution or stream
+    assert p["model"] is None and p["height_cm"] is None and p["pitch_deg"] is None
+    assert p["width"] is None and p["height"] is None and p["eye"] is None
+    assert p["stream"] is None and p["fx"] is p["fy"] is p["cx"] is p["cy"] is None
+    assert p["frame_id"] is None
+    blob = repr(p)
+    assert "D455" not in blob and "0.15" not in blob and "ZED" not in blob
+    assert "8090" not in blob and "672" not in blob and "376" not in blob
+
+
+def test_zed2i_19cm_uses_francisco_height_and_leaves_unmeasured_fields_null():
+    from edge import config as C
+    c = C.load(os.path.join(ROOT, "edge", "config.example.yaml"))
+    p = C.resolved_profile(c, "zed2i-19cm")
+    assert p["model"] == "ZED 2i" and p["height_cm"] == 19
+    assert p["width"] == 672 and p["height"] == 376 and p["eye"] == "left"
+    assert p["stream"] == {"kind": "mjpeg", "path": "/clean", "port": 8090}
+    # pitch  -0.3 and height 0.15 m in the repo were copied from UGV-001-1; do not use them
+    assert p["pitch_deg"] is None
+    assert p["fx"] is p["fy"] is p["cx"] is p["cy"] is None
+    assert p["height_cm"] != 15
+
+
+def test_selecting_realsense_tbd_does_not_inherit_zed_values():
+    from edge import config as C
+    c = C.load(os.path.join(ROOT, "edge", "config.example.yaml"), {"camera": {"profile": "realsense-tbd"}})
+    p = C.resolved_profile(c)
+    assert p == C.empty_camera_profile()
+    # a partial override replaces that profile wholesale and fills the rest with null, not with ZED values
+    c2 = C.load(None, {"camera": {"profiles": {"realsense-tbd": {"model": "D455"}}}})
+    p2 = C.resolved_profile(c2, "realsense-tbd")
+    assert p2["model"] == "D455"
+    for k, v in p2.items():
+        if k != "model":
+            assert v is None, f"{k} leaked a default: {v!r}"
+
+
+def test_unknown_camera_profile_is_an_error():
+    from edge import config as C
+    c = C.load(None, {"camera": {"profile": "made-up"}})
+    with pytest.raises(ValueError, match="unknown camera profile"):
+        C.resolved_profile(c)
