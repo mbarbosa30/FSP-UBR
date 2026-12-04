@@ -1,0 +1,19 @@
+# Example for compare.py. Copy it, fill in the paths, keep the copy out of git if it names a model that is not ours.
+data: ~/fsp-coco            # COCO folder from fsp_to_coco.py (its test split is used)
+split: test
+conf: 0.35                  # one confidence for recall and false alarms, the same for every model
+models:
+  - name: fsp-det-b-long                       # our checkpoint (RF-DETR, 7 classes)
+    path: ~/fsp-runs/<run>/checkpoint_best_total.pth
+    rfdetr_size: small                         # nano | small | medium | base, as trained
+    classmap: classmaps/ours-7.yaml
+  - name: reference-rfdetr                     # a 10 class RF-DETR ONNX export. Input size comes from the graph (squash resize)
+    path: /private/models/reference.onnx
+    arch: rfdetr
+    classmap: classmaps/local/reference-10.yaml   # made by classmaps/import_classes.py, git ignored
+  - name: reference-yolo                       # a COCO-80 YOLO ONNX export (letterbox, grey 114)
+    path: /private/models/yolo.onnx
+    arch: yolo
+    classmap: classmaps/coco80-to-fsp7.yaml
+  # A TensorRT plan only loads on the GPU and TensorRT version that built it (a Jetson plan will not load on a DGX):
+  # - {name: reference-trt, path: /on/the/jetson/reference.plan, arch: rfdetr, classmap: classmaps/local/reference-10.yaml}

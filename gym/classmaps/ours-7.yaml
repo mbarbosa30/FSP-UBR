@@ -1,0 +1,21 @@
+# Our FSP detectors (fsp_to_coco.py order). class_offset: auto picks 0, 1 or -1 by agreement with the ground truth, like eval_detector.py.
+schema: fsp.classmap/0.1
+status: our own detector classes, identity map
+arch: rfdetr
+class_offset: auto
+model_classes:
+- person
+- vehicle
+- robot
+- clutter
+- animal
+- anomaly
+- fence_damage
+map:
+  person: person
+  vehicle: vehicle
+  robot: robot
+  clutter: clutter
+  animal: animal
+  anomaly: anomaly
+  fence_damage: fence_damage

@@ -4,3 +4,11 @@ node_modules/
 shots/
 *.zip
 __pycache__/
+gym/classmaps/local/
+gym/compare-out/
+compare-out/
+*.onnx
+*.plan
+*.engine
+*.pth
+*.pt

@@ -3,7 +3,7 @@
 # then pin its SHA-256 inside web/get/gym.sh so the GPU machine refuses any other bundle.
 set -e
 cd "$(dirname "$0")/.."
-tar --sort=name --mtime='2026-01-01 00:00Z' --owner=0 --group=0 --numeric-owner --exclude='__pycache__' --exclude='runs' -cf - gym runner/hj.py runner/hj_agent.py runner/jobs.example.json | gzip -n > web/get/fsp-gym.tar.gz
+tar --sort=name --mtime='2026-01-01 00:00Z' --owner=0 --group=0 --numeric-owner --exclude='__pycache__' --exclude='runs' --exclude='gym/classmaps/local' --exclude='gym/compare-out' -cf - gym runner/hj.py runner/hj_agent.py runner/jobs.example.json | gzip -n > web/get/fsp-gym.tar.gz
 SUM=$(sha256sum web/get/fsp-gym.tar.gz | cut -d' ' -f1)
 sed -i "s/^GYM_SHA256=\"[0-9a-f]*\"/GYM_SHA256=\"$SUM\"/" web/get/gym.sh
 echo "$SUM  fsp-gym.tar.gz" > web/get/fsp-gym.tar.gz.sha256

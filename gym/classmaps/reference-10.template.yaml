@@ -1,0 +1,31 @@
+# Template for a 10-class RF-DETR reference model. compare.py refuses to run while any name is UNKNOWN.
+# Do not fill this in from memory: run classmaps/import_classes.py to read it from a profile file, and keep the result under classmaps/local/ (git ignored).
+# class_offset 0 means output channel i is model_classes[i]; channels past the list are ignored.
+# map: name -> one of our 7 classes, or null to ignore that class. deployed_conf (optional): per-class thresholds of the deployed model.
+schema: fsp.classmap/0.1
+status: 'TEMPLATE: class list unknown until read from the model''s own metadata or deployment profile'
+arch: rfdetr
+class_offset: 0
+model_classes:
+- UNKNOWN_0
+- UNKNOWN_1
+- UNKNOWN_2
+- UNKNOWN_3
+- UNKNOWN_4
+- UNKNOWN_5
+- UNKNOWN_6
+- UNKNOWN_7
+- UNKNOWN_8
+- UNKNOWN_9
+map:
+  UNKNOWN_0: null
+  UNKNOWN_1: null
+  UNKNOWN_2: null
+  UNKNOWN_3: null
+  UNKNOWN_4: null
+  UNKNOWN_5: null
+  UNKNOWN_6: null
+  UNKNOWN_7: null
+  UNKNOWN_8: null
+  UNKNOWN_9: null
+deployed_conf: {}

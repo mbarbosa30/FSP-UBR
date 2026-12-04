@@ -1,0 +1,18 @@
+{
+ "schema": "fsp.compare-profiles/0.1",
+ "note": "Used only when an image has no profile name. Prefer the name already stored on the image in _manifest.jsonl or _conditions.json (ugv-a, ugv-b, sweep, or a legacy name such as low-025-rgbd). Height-only fallback applies only to uniquely identifiable fixed-height profiles, never to range profiles (ugv-a, ugv-b, sweep). Height bin labels match gym/cameras.height_bin: 10-15cm, 15-20cm, 20-30cm, 30-45cm, 45-61cm.",
+ "nominal_h": {
+  "low-025-rgbd": 0.25,
+  "tall-060": 0.6,
+  "fsp": 0.52
+ },
+ "height_tolerance_m": 0.04,
+ "height_bins_m": [
+  0.1,
+  0.15,
+  0.2,
+  0.3,
+  0.45,
+  0.61
+ ]
+}

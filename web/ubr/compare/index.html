@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private · Detector replay · SIM</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<style>
+:root{--night:#111416;--n2:#171b1d;--line:rgba(236,232,224,.14);--bone:#ece8e0;--mut:#a7ada9;--amb:#ffb000}
+*{box-sizing:border-box}body{margin:0;background:var(--night);color:var(--bone);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:14px 22px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+h1{font-size:17px;margin:0;font-weight:600}.tag{font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;background:var(--amb);color:#140e00;padding:5px 8px;border-radius:4px}
+main{padding:18px 22px;max-width:1280px;margin:0 auto}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+button,select,label.f{background:var(--n2);color:var(--bone);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font:inherit;min-height:40px;cursor:pointer}
+button:hover,select:hover{border-color:var(--bone)}
+.sw{display:inline-flex;align-items:center;gap:7px}.sw i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.stage{position:relative;display:inline-block;max-width:100%;border:1px solid var(--line)}
+.stage img,.stage canvas{display:block;max-width:100%;height:auto}.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.meta{color:var(--mut);font-size:14px;margin:10px 0}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px}
+.card{background:var(--n2);border:1px solid var(--line);border-radius:8px;padding:12px}.card h2{font-size:14px;margin:0 0 6px}
+.card ul{margin:0;padding-left:18px;color:var(--mut);font:13px/1.5 ui-monospace,Menlo,monospace}
+.note{color:var(--mut);font-size:14px;max-width:70ch}#drop{border:1px dashed var(--line);border-radius:8px;padding:34px;text-align:center}
+</style>
+</head>
+<body>
+<header><h1>Detector replay, side by side</h1><span class="tag">SIM</span><span class="meta" style="margin:0">synthetic frames only. Private page. Nothing here is field data.</span></header>
+<main>
+<div id="drop"><p class="note">Load the <code>frames.json</code> written by <code>gym/compare.py --dump-frames N</code>. It is read in this browser tab and not uploaded anywhere. Keep that file private: it holds detections from the compared models.</p>
+<label class="f">Choose frames.json <input id="file" type="file" accept=".json,application/json" hidden></label></div>
+<div id="app" hidden>
+<div class="bar" id="bar"></div>
+<div class="stage" id="stage"><img id="im" alt="synthetic frame"><canvas id="cv"></canvas></div>
+<p class="meta" id="meta"></p>
+<div class="cols" id="cols"></div>
+<p class="note">Frames are ordered where the models disagree most first (or evenly spread, depending on how the file was made). Arrow keys step through frames, space plays. Boxes are drawn at the confidence the report used. A dashed white box is ground truth. A model's own class name is shown when it differs from the dataset class.</p>
+</div>
+</main>
+<script>
+const COL=['#ffb000','#38c8ff','#ff6fb5','#7ee07e','#c9a0ff'];
+let D=null,fr=[],i=0,on={},gtOn=true,timer=null;
+const $=id=>document.getElementById(id),im=$('im'),cv=$('cv');
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{init(JSON.parse(r.result))}catch(x){alert('not a frames.json: '+x.message)}};r.readAsText(f)};
+function el(t,a,c){const e=document.createElement(t);Object.assign(e,a||{});(c||[]).forEach(x=>e.append(x));return e}
+function init(d){
+  if(d.schema!=='fsp.compare-frames/0.1')return alert('unexpected schema '+d.schema);
+  D=d;fr=d.frames;i=0;d.models.forEach(m=>on[m.name]=true);$('drop').hidden=true;$('app').hidden=false;
+  const bar=$('bar');bar.innerHTML='';
+  const prev=el('button',{textContent:'Prev',onclick:()=>step(-1)}),next=el('button',{textContent:'Next',onclick:()=>step(1)}),play=el('button',{textContent:'Play',onclick:()=>{if(timer){clearInterval(timer);timer=null;play.textContent='Play'}else{timer=setInterval(()=>step(1),900);play.textContent='Pause'}}});
+  bar.append(prev,next,play);
+  const profs=[...new Set(fr.map(f=>f.profile))];const seqs=[...new Set(fr.map(f=>f.seq))];
+  const sp=el('select',{onchange:()=>{filter()}},[el('option',{value:'',textContent:'all camera profiles'}),...profs.map(p=>el('option',{value:p,textContent:p}))]);sp.id='sp';
+  const ss=el('select',{onchange:()=>{filter()}},[el('option',{value:'',textContent:'all sequences ('+seqs.length+')'}),...seqs.map(p=>el('option',{value:p,textContent:p}))]);ss.id='ss';
+  bar.append(sp,ss);
+  D.models.forEach((m,k)=>{const cb=el('input',{type:'checkbox',checked:true,onchange:e=>{on[m.name]=e.target.checked;draw()}});bar.append(el('label',{className:'sw f'},[cb,el('i',{style:'background:'+COL[k%COL.length]}),m.name]))});
+  const g=el('input',{type:'checkbox',checked:true,onchange:e=>{gtOn=e.target.checked;draw()}});bar.append(el('label',{className:'sw f'},[g,'ground truth']));
+  show();
+}
+let all=null;function filter(){all=all||D.frames;const p=$('sp').value,s=$('ss').value;fr=all.filter(f=>(!p||f.profile===p)&&(!s||f.seq===s));i=0;show()}
+function step(n){if(!fr.length)return;i=(i+n+fr.length)%fr.length;show()}
+document.onkeydown=e=>{if(!D)return;if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(e.key===' '){e.preventDefault();step(1)}};
+function show(){if(!fr.length){$('meta').textContent='no frames match';return}const f=fr[i];im.onload=draw;im.src=f.img;
+  $('meta').textContent=`SIM · frame ${i+1}/${fr.length} · ${f.file} · camera ${f.profile}${f.cam_h!=null?' at '+f.cam_h+' m':''} · ${f.cond.tod||''} ${f.cond.weather||''}`;
+  const cols=$('cols');cols.innerHTML='';D.models.forEach((m,k)=>{const L=(f.models[m.name]||[]).slice().sort((a,b)=>b.s-a.s);
+    cols.append(el('div',{className:'card'},[el('h2',{textContent:`${m.name}: ${L.length} detections`,style:'color:'+COL[k%COL.length]}),el('ul',{},L.slice(0,12).map(d=>el('li',{textContent:`${d.c}${d.raw!==d.c?' ('+d.raw+')':''} ${d.s.toFixed(2)}`})))]))});
+  cols.append(el('div',{className:'card'},[el('h2',{textContent:`ground truth: ${f.gt.length} boxes`}),el('ul',{},f.gt.slice(0,12).map(g=>el('li',{textContent:g.c+(g.small?' (too small to score)':'')})))]))}
+function draw(){if(!fr.length)return;const f=fr[i],W=im.naturalWidth,H=im.naturalHeight;if(!W)return;cv.width=W;cv.height=H;const c=cv.getContext('2d'),s=f.scale;c.clearRect(0,0,W,H);c.lineWidth=Math.max(2,W/320);c.font=Math.max(11,W/55)+'px sans-serif';
+  if(gtOn){c.strokeStyle='#fff';c.setLineDash([6,4]);f.gt.forEach(g=>{const b=g.b;c.strokeRect(b[0]*s,b[1]*s,(b[2]-b[0])*s,(b[3]-b[1])*s)});c.setLineDash([])}
+  D.models.forEach((m,k)=>{if(!on[m.name])return;const col=COL[k%COL.length];c.strokeStyle=col;c.fillStyle=col;(f.models[m.name]||[]).forEach(d=>{const b=d.b,off=k*3;c.strokeRect(b[0]*s+off,b[1]*s+off,(b[2]-b[0])*s,(b[3]-b[1])*s);c.fillText(d.c+' '+d.s.toFixed(2),b[0]*s+off+2,b[1]*s+off-3)})})}
+</script>
+</body>
+</html>

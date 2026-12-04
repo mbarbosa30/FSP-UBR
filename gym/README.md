@@ -63,3 +63,23 @@ python gym/train_detector.py --data <real-coco> --init ~/fsp-runs/<date>-det-b-s
 (`--init` takes a checkpoint file or a run folder; with a folder it picks the best checkpoint.)
 
 Without the HJ_ variables every script still runs and writes its files locally.
+
+## 5 · Compare detectors (sim only)
+`compare.py` scores N detectors on the same held-out synthetic frames and writes `compare.json` + `compare.md`. Every number is labelled
+SIM. Latency is measured on the machine you run it on and labelled HOST, so it says nothing about a Jetson.
+```sh
+python gym/compare.py --config gym/compare.models.example.yaml --out ~/fsp-runs/compare-1 --dump-frames 80
+```
+It reports mAP50 per model (over its own classes and over the classes every model can name), AP50 and recall per class with
+Clopper-Pearson 95% intervals, false alarms per image, and all of that by camera profile (`ugv-a`, `ugv-b`, `sweep`, plus
+legacy names such as `low-025-rgbd`) and by camera height bin (`10-15cm` … `45-61cm`, the same labels as `eval_detector.py`).
+Profile, height and height bin come from `_manifest.jsonl` (preferred) or `_conditions.json` (`profile`, `cam_h`, `hbin`),
+or from `--meta file.json`. Images with neither stay out of the bins and are counted in the notes.
+
+Class maps (`classmaps/*.yaml`) say which output channel is which class and how it maps onto our 7. A template with `UNKNOWN`
+names is refused. Use `classmaps/import_classes.py` to read a model's list from its own profile file; the result goes under
+`classmaps/local/`, which is git ignored. The map onto our classes is a proposal until the model owner confirms it.
+
+`--dump-frames N` also writes `frames.json` (thumbnails and boxes of every model). Open `web/ubr/compare/index.html` (served only
+through the gated `/ubr/` path, or from disk) and load that file in the browser to flip through frames with each model in its own
+colour. Keep `frames.json` and the model files private. `compare_smoke.py` is the CPU smoke test (no real model needed).
