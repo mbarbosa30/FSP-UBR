@@ -9,6 +9,9 @@ Standard library only. Usage:
     run.finish(summary={"best_map50": best})
 
 Only numbers, names and configs are sent. Never pass images, paths to confidential data, or site coordinates.
+FIELD (real robot data): Hub(source="FIELD"), start_run(..., source="FIELD") or FSP_SOURCE=FIELD makes every run and card
+private and makes blob() refuse images, so frames of a real site cannot be posted by mistake; the hub enforces the same.
+Results can carry an attestation (gym/provenance.py: manifest sha256, ed25519 signature, public key) for the signed badge.
 Network errors are retried a few times and then dropped with a warning, so a hub outage never stops training.
 """
 import json, os, socket, sys, time, urllib.error, urllib.request, uuid
@@ -50,8 +53,17 @@ def current_run(max_age_h=24):
         return None
 
 
+def _is_field(x):
+    return str(x or "").upper() == "FIELD"
+
+
+class FieldDataError(PermissionError):
+    """Raised when something would post FIELD frames or images."""
+
+
 class Hub:
-    def __init__(self, url=None, token=None, timeout=10, retries=3):
+    def __init__(self, url=None, token=None, timeout=10, retries=3, source=None):
+        self.field = _is_field(source) or _is_field(os.environ.get("FSP_SOURCE"))
         self.url = (url or os.environ.get("HJ_URL", "")).rstrip("/")
         self.token = token or os.environ.get("HJ_RUNNER_TOKEN", "")
         self.timeout, self.retries = timeout, retries
@@ -94,11 +106,17 @@ class Hub:
         return self._req("POST", "/api/ingest", body)
 
     def publish(self, type_, id_, name, card, summary="", visibility="public"):
+        if self.field or _is_field((card or {}).get("source")) or _is_field((card or {}).get("label")):
+            visibility = "private"; card = dict(card or {}, label="FIELD")
         return self.ingest({"kind": "item", "item": {"type": type_, "id": id_, "name": name, "card": card, "summary": summary, "visibility": visibility}})
 
-    def start_run(self, name, kind="train", run_id=None, node=None, visibility="private", **refs):
+    def start_run(self, name, kind="train", run_id=None, node=None, visibility="private", source=None, **refs):
         run_id = run_id or "run-" + uuid.uuid4().hex[:8]
         cfg = refs.pop("config", {})
+        if _is_field(source) or _is_field(cfg.get("source")) or _is_field(cfg.get("label")):
+            self.field = True
+        if self.field:   # real robot data: members only, whatever the caller asked for
+            visibility = "private"; cfg = dict(cfg, source="field", label="FIELD")
         track = refs.pop("track", True)
         node = node or os.environ.get("HJ_NODE") or socket.gethostname()
         self.ingest({"kind": "run_start", "run": {"id": run_id, "name": name, "kind": kind, "node": node,
@@ -117,13 +135,18 @@ class Hub:
         The hub draws per-class, per-camera, robustness and calibration charts from it and compares runs on the same test set."""
         sha = (ev.get("test_set_sha256") or "nosha")[:12]
         body = dict(ev, role=role, for_run=for_run, run_id=run_id, posted=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-        body.pop("checkpoint_path", None)
+        body.pop("checkpoint_path", None); body.pop("data", None)
+        if self.field or _is_field(ev.get("label")) or ev.get("source") == "field":
+            body.update(label="FIELD", source="field"); body.pop("frames", None)
         key = f"evals/{run_id}/{sha}" + (f"-{tag}" if tag else "") + ".json"
         return self.blob(key, json.dumps(body, separators=(",", ":")).encode(), "application/json")
 
     def blob(self, key, data, ctype="image/jpeg"):
-        """Publish a small file on purpose (synthetic sample frames, replay manifests). Served at /api/blob/<key>."""
+        """Publish a small file on purpose (synthetic sample frames, replay manifests). Served at /api/blob/<key>.
+        Refused for FIELD: no frame, crop or replay of real robot data ever leaves the machine."""
         import base64
+        if self.field and (not ctype.startswith("application/json") or key.startswith("replays/")):
+            raise FieldDataError(f"FIELD data: refusing to post {key} ({ctype}); only metrics may leave this machine")
         return self.ingest({"kind": "blob", "blob": {"key": key, "ctype": ctype, "b64": base64.b64encode(data).decode()}})
 
     def result(self, suite_id, scenario_id, model_id, trials, passes, run_id=None, **extra):

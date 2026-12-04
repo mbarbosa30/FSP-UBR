@@ -54,7 +54,11 @@ async function source(env) {
   try { const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM runs').first(); return { demo: !r || r.n === 0 }; }
   catch { return { demo: true, note: 'D1 bound but not migrated' }; }
 }
-const vis = (rows, r) => rows.filter(x => (x.visibility || 'public') === 'public' || canSeePrivate(r));
+// FIELD (real robot data) is never public: a row whose config, summary or card says FIELD is hidden from the public
+// even if it was stored public, and ingest() stores it private in the first place.
+const isField = o => { const x = typeof o === 'string' ? parse(o, null) : o; return !!x && typeof x === 'object' && (String(x.label || '').toUpperCase() === 'FIELD' || String(x.source || '').toLowerCase() === 'field'); };
+const fieldRow = x => isField(x) || isField(x.config) || isField(x.summary) || isField(x.card);
+const vis = (rows, r) => rows.filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
 
 // A dataset card written before the camera profiles were renamed says 'ubr001'; the public sees the generic profile name for the same lens.
 const CAM_ALIAS = { ubr001: 'low-025-rgbd' };
@@ -168,13 +172,13 @@ async function ingest(env, body) {
   if (k === 'item') {
     const it = body.item || {}; if (!TYPES.includes(it.type) || !it.id || !it.name) return err(400, 'item needs type, id, name');
     await db.prepare('INSERT INTO items (type, id, name, visibility, summary, card, updated) VALUES (?,?,?,?,?,?,?) ON CONFLICT(type, id) DO UPDATE SET name=excluded.name, visibility=excluded.visibility, summary=excluded.summary, card=excluded.card, updated=excluded.updated')
-      .bind(it.type, it.id, it.name, it.visibility || 'public', it.summary || '', JSON.stringify(it.card || {}), t).run();
+      .bind(it.type, it.id, it.name, isField(it.card) ? 'private' : (it.visibility || 'public'), it.summary || '', JSON.stringify(it.card || {}), t).run();
     return json({ ok: true });
   }
   if (k === 'run_start') {
     const r = body.run || {}; if (!r.id || !r.name) return err(400, 'run needs id and name');
     const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(r.id, r.name, r.kind || 'train', r.visibility || 'private', r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', JSON.stringify(r.config || {}), '{}', r.started || t).run().catch(e => ({ error: e }));
+      .bind(r.id, r.name, r.kind || 'train', isField(r) || isField(r.config) ? 'private' : (r.visibility || 'private'), r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', JSON.stringify(r.config || {}), '{}', r.started || t).run().catch(e => ({ error: e }));
     if (ins.error) return err(409, 'a run with this id already exists');
     return json({ ok: true });
   }
@@ -188,6 +192,7 @@ async function ingest(env, body) {
     const ended = typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;
     const parent = typeof body.parent_id === 'string' && /^[\w.-]{1,80}$/.test(body.parent_id) ? body.parent_id : null;   // fills a missing lineage link, never rewrites one
     await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', JSON.stringify(body.summary || {}), ended, parent, body.run_id).run();
+    if (isField(body.summary)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(body.run_id).run();
     return json({ ok: true });
   }
   if (k === 'telemetry') {
@@ -206,6 +211,19 @@ async function ingest(env, body) {
     const b = body.blob || {}; if (!/^[a-z0-9][a-z0-9/_.-]{1,200}$/.test(b.key || '') || b.key.includes('..')) return err(400, 'blob needs a key like replays/run-1/f001.jpg');
     if (!['image/jpeg', 'image/png', 'application/json'].includes(b.ctype)) return err(400, 'ctype must be image/jpeg, image/png or application/json');
     if (typeof b.b64 !== 'string' || b.b64.length > 1_500_000) return err(413, 'blob too large (1 MB max)');
+    // FIELD: frames never come here. An image or replay tagged FIELD, or filed under a FIELD run, is refused; a FIELD score makes its run private.
+    if (b.ctype !== 'application/json' || b.key.startsWith('replays/')) {
+      if (isField(b)) return err(403, 'FIELD data: frames and replays are not accepted, only metrics');
+      for (const seg of b.key.split('/').filter(z => /^run-[\w.-]{1,60}$/.test(z))) {
+        const ru = await db.prepare('SELECT config, summary FROM runs WHERE id = ?').bind(seg).first();
+        if (ru && fieldRow(ru)) return err(403, 'FIELD run: frames and replays are not accepted, only metrics');
+      }
+    }
+    const ek = b.key.match(EVAL_KEY);
+    if (ek && b.ctype === 'application/json') {
+      let e = null; try { e = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.b64), c => c.charCodeAt(0)))); } catch { /* not JSON: stored as is */ }
+      if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(ek[1]).run();
+    }
     await db.prepare('INSERT OR REPLACE INTO blobs (key, ctype, b64, size, t) VALUES (?,?,?,?,?)').bind(b.key, b.ctype, b.b64, Math.round(b.b64.length * .75), t).run();
     return json({ ok: true, key: b.key });
   }

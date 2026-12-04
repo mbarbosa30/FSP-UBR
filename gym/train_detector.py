@@ -11,6 +11,11 @@ are set, and only numbers are sent. Metrics are always written to <out>/hj_metri
 multiple of patch size x windows (32 for nano/small/medium). --max-minutes stops training cleanly at a wall-clock cap
 (the checkpoints written so far are kept and scored), so a run fits a time budget whatever the machine's speed.
 <out>/config.json records size, resolution, data and init, and eval_detector.py reads it to score at the same size.
+
+SIM or FIELD comes from the dataset card (gym/field.py). A FIELD dataset (real robot frames) needs its permission fields
+filled in before it is trained on, and its run is always private on the hub (only numbers are sent, never frames).
+At the end the best checkpoint, config and any .onnx are hashed, chained and signed (gym/provenance.py, gym/sign.py)
+and the attestation rides along in summary.json and the hub summary.
 """
 import argparse, json, os, re, signal, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
@@ -33,6 +38,13 @@ def main():
     ap.add_argument("--dataset-id", default="fsp/patrol-synth-v1")
     ap.add_argument("--public", action="store_true", help="make the run visible without sign-in")
     a = ap.parse_args()
+    import field
+    label, source = field.label_of(a.data), field.source_of(a.data)
+    if label == "FIELD":
+        field.require_permission(a.data, "train on")
+        if a.public:
+            print("[gym] FIELD dataset: the run stays private on the hub (--public ignored)")
+        a.public = False
     slug = re.sub(r"[^a-z0-9]+", "-", a.name.lower()).strip("-")
     out = a.out or os.path.join("runs", slug)
     os.makedirs(out, exist_ok=True)
@@ -77,15 +89,15 @@ def main():
                "size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
                "data": os.path.abspath(a.data), "init": os.path.abspath(a.init) if a.init else "coco", "max_minutes": a.max_minutes,
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
-               "rfdetr": getattr(rfdetr, "__version__", None), "source": "synthetic"}, open(os.path.join(out, "config.json"), "w"), indent=1)
+               "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label}, open(os.path.join(out, "config.json"), "w"), indent=1)
 
     run = None
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         from hj import Hub
         hub = Hub()
         cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
-               "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run}
-        run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private",
+               "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label}
+        run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private", source=label,
                             **({"parent_id": parent_run} if parent_run else {}))
         print(f"[gym] logging to huggingJorge as {run.id}")
 
@@ -172,8 +184,18 @@ def main():
         except Exception:
             pass
         hours = (time.time() - t0) / 3600
-        summary = {"ok": ok, "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": "synthetic", "gpu_hours": round(hours, 2),
+        summary = {"ok": ok, "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": source, "label": label, "gpu_hours": round(hours, 2),
                    "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"]}   # best_map50 kept for old readers
+        try:   # content hashes, hash chain and (with ~/.fsp/signing.key) a signature; never stops a run
+            import glob as _glob, provenance
+            from eval_detector import find_ckpt
+            best_ck = find_ckpt(out) if _glob.glob(os.path.join(out, "*.pth")) else None
+            prods = [p for p in [best_ck, os.path.join(out, "config.json")] + sorted(_glob.glob(os.path.join(out, "*.onnx"))) if p]
+            mats = [os.path.join(a.data, sp, "_annotations.coco.json") for sp in ("train", "valid")] + [os.path.join(a.data, "dataset_card.json")]
+            summary["attestation"] = provenance.attest(out, "train", prods, mats, label=label)
+            print(f"[gym] artefacts hashed{' and signed' if summary['attestation']['signed'] else ''}: manifest {summary['attestation']['manifest_sha256'][:16]}")
+        except Exception as e:
+            print(f"[gym] provenance skipped: {e}")
         json.dump({**summary, "run_id": run.id if run else None}, open(os.path.join(out, "summary.json"), "w"), indent=1)
         if run:
             run.finish("done" if ok else "failed", summary)

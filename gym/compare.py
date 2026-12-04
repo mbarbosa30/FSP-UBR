@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Compare detectors on the same synthetic held-out frames. Every number here is SIM (synthetic), never field.
+"""Compare detectors on the same held-out frames. Every number is labelled SIM (synthetic) or, with --label FIELD or a
+FIELD dataset card in --data, FIELD (real robot frames; gym/field_eval.sh). Nothing is posted by this script.
 
     python compare.py --config compare.models.yaml --out runs/compare-1
     python compare.py --data ~/fsp-coco --model ours=run/checkpoint_best_total.pth:classmaps/ours-7.yaml \\
@@ -31,6 +32,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = "fsp.compare/0.1"
+LABEL = "SIM"   # set by main(): SIM for rendered frames, FIELD for real robot frames
 MAX_DET = 300
 COCO80 = ["person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat", "traffic light", "fire hydrant",
           "stop sign", "parking meter", "bench", "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
@@ -538,7 +540,7 @@ def score(recs, preds_by_id, classes, conf, iou_thr, min_px):
     for c in classes:
         l, u = clopper_pearson(hit[c], trials[c])
         per[c] = {"ap50": r4(aps[c]), "n_gt": n_gt[c], "recall": r4(hit[c] / trials[c]) if trials[c] else None, "passes": hit[c], "trials": trials[c], "ci95": [r4(l), r4(u)]}
-    return {"label": "SIM", "images": n_img, "map50": r4(sum(have) / len(have)) if have else None, "classes": list(classes),
+    return {"label": LABEL, "images": n_img, "map50": r4(sum(have) / len(have)) if have else None, "classes": list(classes),
             "recall": r4(K / N) if N else None, "passes": K, "trials": N, "ci95": [r4(lo), r4(hi)],
             "false_alarms_per_image": r4(fa / n_img) if n_img else None, "by_class": per}
 
@@ -567,18 +569,20 @@ def rc(b):
 
 
 def markdown(res):
-    L = [f"# Detector comparison: SIM (synthetic held-out frames only)", "",
+    lab = res.get("label", "SIM")
+    L = [f"# Detector comparison: {lab} ({'real robot frames, local only' if lab == 'FIELD' else 'synthetic held-out frames only'})", "",
          f"- test set sha256 `{res['test_set_sha256'][:16]}`, {res['images']} images, IoU {res['iou']}, recall at conf {res['conf']} for every model, GT shorter than {res['min_px']} px ignored",
-         f"- every accuracy number is SIM. There is no field data in this report. Latency is HOST, measured on {res['host']['cpu'] or res['host']['platform']}, not on a Jetson.",
+         (f"- every accuracy number is FIELD: real robot frames scored on this machine. Keep this report private. Latency" if lab == "FIELD" else f"- every accuracy number is SIM. There is no field data in this report. Latency")
+         + f" is HOST, measured on {res['host']['cpu'] or res['host']['platform']}, not on a Jetson.",
          f"- common classes (named by every model): {', '.join(res['common_classes']) or 'none'}", ""]
     names = [m["name"] for m in res["models"]]
-    L += ["## Headline", "", "| model | arch / backend | classes it can name | mAP50 SIM (common) | mAP50 SIM (own) | recall SIM @conf [95% CI] | false alarms / img SIM | latency HOST ms (median, p95) |", "|---|---|---|---|---|---|---|---|"]
+    L += ["## Headline", "", f"| model | arch / backend | classes it can name | mAP50 {lab} (common) | mAP50 {lab} (own) | recall {lab} @conf [95% CI] | false alarms / img {lab} | latency HOST ms (median, p95) |", "|---|---|---|---|---|---|---|---|"]
     for m in res["models"]:
         lat = m["latency_host_ms"]
         L.append(f"| {m['name']} | {m['arch']} / {m['backend']} ({m['device']}) | {', '.join(m['covered'])} | {pct(m['common']['map50'])} | {pct(m['own']['map50'])} | {rc(m['common'])} | {pct(m['common']['false_alarms_per_image'])} | "
                  + (f"{lat['median']:.1f}, {lat['p95']:.1f}" if lat["median"] is not None else "n/a") + " |")
     L += ["", "recall and false alarms in the headline are over the common classes. 'own' is over the classes that model can name, so it is not comparable across models.", ""]
-    L += ["## Per class (SIM)", "", "| class | " + " | ".join(f"{n} AP50 / recall @conf [CI]" for n in names) + " |", "|---|" + "---|" * len(names)]
+    L += [f"## Per class ({lab})", "", "| class | " + " | ".join(f"{n} AP50 / recall @conf [CI]" for n in names) + " |", "|---|" + "---|" * len(names)]
     allc = sorted({c for m in res["models"] for c in m["own"]["by_class"]})
     for c in allc:
         row = []
@@ -590,14 +594,14 @@ def markdown(res):
         keys = []
         for m in res["models"]:
             keys += [k for k in m[key] if k not in keys]
-        L += ["", f"## {title} (SIM, common classes)", "", f"| {key[3:]} | images | " + " | ".join(f"{n} mAP50 / recall [CI]" for n in names) + " |", "|---|---|" + "---|" * len(names)]
+        L += ["", f"## {title} ({lab}, common classes)", "", f"| {key[3:]} | images | " + " | ".join(f"{n} mAP50 / recall [CI]" for n in names) + " |", "|---|---|" + "---|" * len(names)]
         for k in keys:
             n_i = next((m[key][k]["images"] for m in res["models"] if k in m[key]), 0)
             L.append(f"| {k} | {n_i} | " + " | ".join((f"{pct(m[key][k]['map50'])} / {rc(m[key][k])}" if k in m[key] else "n/a") for m in res["models"]) + " |")
     for m in res["models"]:
         if "common_at_deployed_conf" in m:
             b = m["common_at_deployed_conf"]
-            L += ["", f"{m['name']} at its own deployed thresholds (SIM, common classes): recall {rc(b)}, false alarms per image {pct(b['false_alarms_per_image'])}"]
+            L += ["", f"{m['name']} at its own deployed thresholds ({lab}, common classes): recall {rc(b)}, false alarms per image {pct(b['false_alarms_per_image'])}"]
     L += ["", "## Notes", ""] + [f"- {n}" for n in res["notes"]]
     return "\n".join(L) + "\n"
 
@@ -631,6 +635,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--warmup", type=int, default=3)
     ap.add_argument("--dump-frames", type=int, default=0, metavar="N", help="write frames.json with N frames for the side by side viewer (0 = none)")
     ap.add_argument("--pick", default="disagree", choices=["disagree", "spread"], help="which frames the viewer gets")
+    ap.add_argument("--label", choices=["SIM", "FIELD"], help="label every number (default: FIELD when --data has a FIELD dataset card, else SIM)")
     a = ap.parse_args()
     specs = parse_models(a)
     for k, v in (("data", None), ("split", "test"), ("conf", 0.35), ("iou", 0.5), ("min_px", 12), ("ap_conf", 0.05), ("dedupe_iou", 0.7)):
@@ -638,6 +643,10 @@ def main():
             setattr(a, k, v)
     if not a.data:
         sys.exit("--data (a COCO folder from fsp_to_coco.py) is required")
+    global LABEL
+    sys.path.insert(0, HERE)
+    import field
+    LABEL = a.label or field.label_of(a.data)
     recs, canon, test_sha = load_split(a.data, a.split)
     if a.limit:
         recs = recs[:a.limit]
@@ -667,7 +676,7 @@ def main():
 
     raw = {m.name: {} for m in models}
     lat = {m.name: [] for m in models}
-    print(f"[compare] {len(recs)} images, models: {', '.join(m.name for m in models)}  (SIM, synthetic)")
+    print(f"[compare] {len(recs)} images, models: {', '.join(m.name for m in models)}  ({LABEL})")
     for k, r in enumerate(recs):
         pil = Image.open(r["path"]).convert("RGB")
         for m in models:
@@ -737,7 +746,7 @@ def main():
              "class maps are proposals until the model owner confirms them." ]
     if any(m.backend == "dummy" for m in models):
         notes.append("DUMMY ORACLE MODELS ARE IN THIS RUN. They copy the ground truth with noise. These are smoke test numbers, not model results.")
-    res = {"schema": SCHEMA, "source": "SIM (synthetic held-out frames)", "label": "SIM", "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "split": a.split, "images": len(recs),
+    res = {"schema": SCHEMA, "source": "FIELD (real robot frames, scored locally)" if LABEL == "FIELD" else "SIM (synthetic held-out frames)", "label": LABEL, "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "split": a.split, "images": len(recs),
            "test_set_sha256": test_sha, "conf": a.conf, "iou": a.iou, "min_px": a.min_px, "ap_conf": a.ap_conf, "dataset_classes": canon, "common_classes": common,
            "host": host_info(), "models": out_models, "notes": notes}
     os.makedirs(a.out, exist_ok=True)
@@ -780,7 +789,7 @@ def dump_frames(a, recs, models, preds, raw, cmaps, offsets, canon, res):
                     lst.append({"c": tgt, "raw": cls_[k], "b": [round(float(v), 1) for v in b], "s": round(float(sc_), 3)})
             fr["models"][m.name] = lst
         frames.append(fr)
-    out = {"schema": "fsp.compare-frames/0.1", "label": "SIM", "conf": a.conf, "iou": a.iou, "classes": canon, "pick": a.pick, "test_set_sha256": res["test_set_sha256"],
+    out = {"schema": "fsp.compare-frames/0.1", "label": LABEL, "conf": a.conf, "iou": a.iou, "classes": canon, "pick": a.pick, "test_set_sha256": res["test_set_sha256"],
            "models": [{"name": m.name, "covered": res["models"][i]["covered"]} for i, m in enumerate(models)], "frames": frames}
     p = os.path.join(a.out, "frames.json")
     with open(p, "w") as fh:

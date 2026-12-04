@@ -12,3 +12,6 @@ compare-out/
 *.engine
 *.pth
 *.pt
+gym/camera_profiles.local.json
+.pytest_cache/
+*.key

@@ -1,0 +1,58 @@
+"""FIELD vs SIM: one place that decides whether a dataset is real robot data, and what that forbids.
+
+A dataset is FIELD when its dataset_card.json (in the COCO folder or the folder above a split) says source FIELD, or when
+FSP_SOURCE=FIELD is set. FIELD means:
+  * no frames or images ever leave the machine (hj.py refuses image blobs, eval_detector.py publishes no replay)
+  * runs and scores are private on the hub (members only), whatever --public says
+  * training needs the permission fields of the card filled in (owner, consent, retention); they are null by default
+"""
+import json, os
+
+REQUIRED_PERMISSION = ("owner", "consent", "retention")
+
+
+def find_card(data_dir):
+    if not data_dir:
+        return None, None
+    d = os.path.abspath(os.path.expanduser(data_dir))
+    for cand in (d, os.path.dirname(d), os.path.dirname(os.path.dirname(d))):
+        p = os.path.join(cand, "dataset_card.json")
+        if os.path.exists(p):
+            try:
+                return json.load(open(p)), p
+            except ValueError:
+                return None, p
+    return None, None
+
+
+def is_field_card(card):
+    return bool(card) and (str(card.get("source", "")).upper() == "FIELD" or str(card.get("label", "")).upper() == "FIELD")
+
+
+def label_of(data_dir=None):
+    """'FIELD' or 'SIM'."""
+    if os.environ.get("FSP_SOURCE", "").upper() == "FIELD":
+        return "FIELD"
+    card, _ = find_card(data_dir)
+    return "FIELD" if is_field_card(card) else "SIM"
+
+
+def source_of(data_dir=None):
+    """The 'source' field the gym writes: 'field' or 'synthetic' (kept lower case, as older eval.json files have it)."""
+    return "field" if label_of(data_dir) == "FIELD" else "synthetic"
+
+
+def missing_permission(card):
+    lic = (card or {}).get("permission") or {}
+    return [k for k in REQUIRED_PERMISSION if lic.get(k) in (None, "", [])]
+
+
+def require_permission(data_dir, what="train on"):
+    card, path = find_card(data_dir)
+    if not is_field_card(card):
+        return
+    miss = missing_permission(card)
+    if miss:
+        raise SystemExit(f"[field] refusing to {what} FIELD data: {path} has no {', '.join('permission.' + m for m in miss)}. "
+                         "Fill them in from the data owner's written permission (who owns the frames, what consent covers them, how long they may be kept). "
+                         "Scoring with gym/field_eval.sh does not need them.")

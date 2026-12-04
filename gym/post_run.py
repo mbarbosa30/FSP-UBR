@@ -129,6 +129,12 @@ def main():
     parent_dir = os.path.dirname(cfg["init"]) if cfg.get("init") and cfg["init"] != "coco" else None
     parent_run = cfg.get("parent_run") or (load(os.path.join(parent_dir, "summary.json"), {}) or {}).get("run_id") if parent_dir else cfg.get("parent_run")
     eps = epochs_from(run_dir)
+    import field, provenance
+    dc0 = load(cfg.get("dataset_card") or "", None) if cfg.get("dataset_card") else None
+    LBL = "FIELD" if (str(cfg.get("label", "")).upper() == "FIELD" or cfg.get("source") == "field" or field.is_field_card(dc0)) else "SIM"
+    if LBL == "FIELD":
+        a.private = True
+        print("[post] FIELD run: posted private, metrics only (no frames, no public dataset or model card)")
     print(f"[post] {base}: run {run_id} · {name} · {model_id} · {len(eps)} epochs · parent {parent_run or '-'} · {'finished' if summ else 'still training'}")
 
     if a.dry_run:
@@ -142,13 +148,14 @@ def main():
         from hj import Hub
         if not (os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN")):
             sys.exit("[post] set HJ_URL and HJ_RUNNER_TOKEN first")
-        hub = Hub()
+        hub = Hub(source=LBL)
 
     have = hub.run(run_id)
     created = have is None
     if created:
         rcfg = {k: cfg.get(k) for k in ("size", "resolution", "max_minutes", "epochs", "batch", "grad_accum", "lr", "params_m", "images") if cfg.get(k) is not None}
-        rcfg.update({"init": os.path.basename(cfg["init"]) if cfg.get("init") and cfg["init"] != "coco" else "coco", "family": "RF-DETR", "parent_run": parent_run, "backfilled": True})
+        rcfg.update({"init": os.path.basename(cfg["init"]) if cfg.get("init") and cfg["init"] != "coco" else "coco", "family": "RF-DETR", "parent_run": parent_run, "backfilled": True,
+                     "source": "field" if LBL == "FIELD" else "synthetic", "label": LBL})
         hub.start_run(name, kind="train", run_id=run_id, node=a.node, visibility="private" if a.private else "public", model_id=model_id, dataset_id=dataset_id,
                       config=rcfg, started=iso(t_start), track=False, **({"parent_id": parent_run} if parent_run else {}))
         print(f"[post] created run {run_id} (started {iso(t_start)})")
@@ -173,16 +180,23 @@ def main():
     heads = {}
     if final:
         final["model_id"] = model_id
+        final.setdefault("label", LBL)
+        att = provenance.public_attestation(run_dir, "eval")
+        if att:
+            final["attestation"] = att
         if created or a.republish:
             eval_detector.publish_hub(hub, final, model_id, run_id, recipe=os.environ.get("RECIPE"))
         else:
             hub.post_eval(run_id, final, role="final")
         heads["test_map50"] = final.get("map50"); heads["test_set_sha256"] = final.get("test_set_sha256")
-        print(f"[post] final eval: mAP50 {final.get('map50')} on {final.get('images')} test images (SIM)")
+        print(f"[post] final eval: mAP50 {final.get('map50')} on {final.get('images')} test images ({LBL})")
     for p in sorted(glob.glob(os.path.join(run_dir, "*", "eval.json"))):
         sub = os.path.basename(os.path.dirname(p)); ev = load(p)
         if not ev:
             continue
+        att = provenance.public_attestation(os.path.dirname(p), "eval")
+        if att:
+            ev["attestation"] = att
         if sub.startswith("baseline-"):
             pname = sub[len("baseline-"):]
             pid = find_run_id(pname) or (parent_run if parent_dir and os.path.basename(parent_dir) == pname else None)
@@ -194,15 +208,17 @@ def main():
             heads["baseline_map50"] = ev.get("map50"); heads["baseline_run"] = pid
             if final and final.get("map50") is not None and ev.get("map50") is not None and final.get("test_set_sha256") == ev.get("test_set_sha256"):
                 heads["delta_vs_parent_map50"] = round(final["map50"] - ev["map50"], 4)
-            print(f"[post] baseline {pname}: mAP50 {ev.get('map50')} on the same split (SIM) -> run {pid or run_id}")
+            print(f"[post] baseline {pname}: mAP50 {ev.get('map50')} on the same split ({LBL}) -> run {pid or run_id}")
         else:
             ev["model_id"] = model_id
             hub.post_eval(run_id, ev, role="rescore", tag=None if not final or ev.get("test_set_sha256") != final.get("test_set_sha256") else sub[:40])
-            print(f"[post] re-score {sub}: mAP50 {ev.get('map50')} (SIM)")
+            print(f"[post] re-score {sub}: mAP50 {ev.get('map50')} ({LBL})")
 
     # dataset card: split counts by camera profile and height bin
     dc_path = cfg.get("dataset_card") or (os.path.join(cfg["data"], "dataset_card.json") if cfg.get("data") else None)
     dc = load(dc_path) if dc_path else None
+    if LBL == "FIELD" or field.is_field_card(dc):
+        dc = None   # a FIELD dataset card stays on this machine
     if dc:
         item = hub.get("dataset", dataset_id) or {}
         card = dict(item.get("card") or {"source": "synthetic", "classes": dc.get("classes")})
@@ -219,6 +235,10 @@ def main():
     heads = {k: v for k, v in heads.items() if v is not None}
     if summ:
         body = {**{k: v for k, v in summ.items() if k not in ("run_id",) and v is not None}, **heads}
+        if not body.get("attestation"):
+            att = provenance.public_attestation(run_dir, "train")
+            if att:
+                body["attestation"] = att
         if have and have.get("status") not in (None, "running"):
             st, ended = have["status"], have.get("ended")
         else:

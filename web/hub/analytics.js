@@ -13,6 +13,31 @@ const pts = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1);
 const sig = ci => ci[0] > 0 ? 'better' : ci[1] < 0 ? 'worse' : 'no clear change';
 const sigCol = ci => ci[0] > 0 ? 'var(--ok)' : ci[1] < 0 ? 'var(--bad)' : 'var(--mut)';
 const SIMB = '<span class="lab sim" title="Simulated: held-out rendered frames, not field data">SIM</span>';
+// signed / unsigned (gym/provenance.py + gym/sign.py): an ed25519 signature over a manifest of artefact hashes.
+// The browser re-checks it when the manifest and key came with it. A good signature says who holds the key, not that the
+// numbers are right; compare the key id with the one the gym machine prints (python gym/sign.py pubkey).
+const b64bytes = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+const hexOf = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function verifyAtt(a) {   // -> verified | signed | bad | hashed | unsigned
+  if (!a || typeof a !== 'object') return 'unsigned';
+  if (!a.signed || !a.sig || !a.pubkey) return a.manifest_sha256 ? 'hashed' : 'unsigned';
+  if (!a.manifest_b64 || !globalThis.crypto?.subtle) return 'signed';
+  try {
+    const m = b64bytes(a.manifest_b64);
+    if (hexOf(await crypto.subtle.digest('SHA-256', m)) !== a.manifest_sha256) return 'bad';
+    const k = await crypto.subtle.importKey('raw', b64bytes(a.pubkey), { name: 'Ed25519' }, false, ['verify']);
+    return (await crypto.subtle.verify({ name: 'Ed25519' }, k, b64bytes(a.sig), m)) ? 'verified' : 'bad';
+  } catch { return 'signed'; }   // this browser has no Ed25519: shown as signed, not verified
+}
+function sigTag(a, st, what = 'artefacts') {
+  st = st || (a?.signed ? 'signed' : a?.manifest_sha256 ? 'hashed' : 'unsigned');
+  const kid = a?.key_id ? ` · key ${a.key_id}` : '';
+  const T = { verified: ['ok', 'signed', `Ed25519 signature over the ${what} manifest, checked in this browser${kid}`], signed: ['ok', 'signed', `Ed25519 signature present${kid}; not re-checked in this browser`],
+    bad: ['bad', 'bad signature', `The signature or manifest hash does not check out${kid}. Do not trust these ${what}.`], hashed: ['no', 'unsigned', `The ${what} are hashed and chained on the gym machine, but not signed (no key there yet)`],
+    unsigned: ['no', 'unsigned', `No signature: posted before signing existed, or by an older gym script`] }[st];
+  return `<span class="lab sig ${T[0]}" title="${esc(T[2])}">${T[1]}</span>`;
+}
+async function signBadge(a, what) { return a ? sigTag(a, await verifyAtt(a), what) : sigTag(null, 'unsigned', what); }
 const labTag = e => String(e?.label || 'SIM').toUpperCase() === 'FIELD' ? '<span class="lab field" title="Measured on field data">FIELD</span>' : SIMB;
 const alt = (svg, label) => svg.replace(/<svg class="ch"/, `<svg class="ch" role="img" aria-label="${esc(label)}"`);
 const hhmm = v => { const d = new Date(v); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -180,7 +205,8 @@ async function vRun(id) {
   const kpi = (v, l, t = '') => `<div class="kpi" title="${esc(t)}"><b>${v}</b><span>${l}</span></div>`;
   const evTop = fin ? `${(+fin.map50).toFixed(3)}${ref && ref.test_set_sha256 === fin.test_set_sha256 ? `<i style="color:${fin.map50 >= ref.map50 ? 'var(--ok)' : 'var(--bad)'}">${pts(fin.map50 - ref.map50)}</i>` : ''}` : '–';
   const lossParts = Object.keys(s).filter(k => k.startsWith('train/loss_') && !k.endsWith('_aux')), partName = { 'train/loss_ce': 'class (what it is)', 'train/loss_bbox': 'box position', 'train/loss_giou': 'box overlap' };
-  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB}</h1>
+  const sigRun = await signBadge(r.summary?.attestation, 'training artefacts'), sigEval = fin ? await signBadge(fin.attestation, 'test score') : '';
+  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:13px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
   <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/compare${fin?.test_set_sha256 ? '/' + fin.test_set_sha256.slice(0, 12) : ''}" style="color:var(--amb)">compare models &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
   <div class="kpis kpis8">
     ${kpi(best ? (+best[1]).toFixed(3) : '–', `best val mAP50 ${best ? '· epoch ' + best[0] : ''}`, 'Best validation mAP50 during training (SIM, validation split)')}
@@ -237,7 +263,7 @@ async function vCompare(shaSel) {
       ${profGrid ? panel('s6', 'By camera profile and lens height ' + SIMB, 'mAP50 per camera profile, then per lens-height bin. Hover for recall with its interval.', profGrid) : ''}`;
   }
   const shaOf = e => String(e.test_set_sha256 || '').slice(0, 12);
-  const cards = `<div class="tw"><table><tr><th>model</th><th>label</th><th>test mAP50</th><th>test images</th><th>test set</th><th>size @ input</th><th>run</th></tr>${cardRows.map(({ m, e }) => `<tr><td><a href="#/item/model/${encodeURIComponent(m.id)}" style="color:var(--ink);border-bottom:1px dotted var(--line2)">${esc(m.name)}</a></td><td>${labTag(e)}</td><td class="mono">${m50(e.map50)}</td><td class="mono">${fmtN(e.images)}</td><td class="mono">${shaOf(e) ? `<a href="#/compare/${esc(shaOf(e))}" style="color:var(--amb)">${esc(shaOf(e).slice(0, 8))}</a>` : '<span class="dim">older script</span>'}</td><td class="mono">${esc(m.card?.architecture?.size || e.size || '–')} @ ${esc(e.resolution || m.card?.architecture?.input_px || 'default')}</td><td class="mono">${e.run_id ? `<a href="#/run/${esc(e.run_id)}" style="color:var(--amb)">${esc(e.run_id)}</a>` : '–'}</td></tr>`).join('')}</table></div>`;
+  const cards = `<div class="tw"><table><tr><th>model</th><th>label</th><th>test mAP50</th><th>test images</th><th>test set</th><th>size @ input</th><th>run</th></tr>${cardRows.map(({ m, e }) => `<tr><td><a href="#/item/model/${encodeURIComponent(m.id)}" style="color:var(--ink);border-bottom:1px dotted var(--line2)">${esc(m.name)}</a></td><td>${labTag(e)} ${sigTag(e.attestation, null, 'test score')}</td><td class="mono">${m50(e.map50)}</td><td class="mono">${fmtN(e.images)}</td><td class="mono">${shaOf(e) ? `<a href="#/compare/${esc(shaOf(e))}" style="color:var(--amb)">${esc(shaOf(e).slice(0, 8))}</a>` : '<span class="dim">older script</span>'}</td><td class="mono">${esc(m.card?.architecture?.size || e.size || '–')} @ ${esc(e.resolution || m.card?.architecture?.input_px || 'default')}</td><td class="mono">${e.run_id ? `<a href="#/run/${esc(e.run_id)}" style="color:var(--amb)">${esc(e.run_id)}</a>` : '–'}</td></tr>`).join('')}</table></div>`;
   return `<div class="eb">Compare</div><h1>Models side by side ${SIMB}</h1><p class="sub">Scores only compare on the same test images. Pick a test set; every row in it was scored on identical frames with the same rules. All numbers on this public hub are SIM (held-out rendered frames). Field results are not published here.</p>
   ${keys.length > 1 ? `<div class="seg" role="tablist" aria-label="Test sets">${keys.map(k => `<a href="#/compare/${esc(k.slice(0, 12))}" class="${k === sel ? 'on' : ''}" role="tab" aria-selected="${k === sel}">${esc(groups[k][0].eval.images)} images · ${esc(k.slice(0, 8))} · ${groups[k].length} scores</a>`).join('')}</div>` : ''}
   <div class="grid g12">${body || panel('s12', 'No shared scores yet', 'Scores land here when a run is scored with the current scripts (eval_detector.py with the token, or post_run.py afterwards).', '<div class="empty">Nothing to compare yet</div>')}

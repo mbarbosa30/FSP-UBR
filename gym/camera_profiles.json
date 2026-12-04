@@ -3,7 +3,10 @@
  "note": "Every robot camera is a per-robot profile, never a constant. A field is either a fixed value or a [min, max] range that make_dataset.py samples per capture (seeded, so a capture is reproducible). 'status' says where each number comes from. Nothing here is a measurement made by FSP. Replace a range with a measured value once the robot owner publishes one. Profiles are generic on purpose: this file ships in the public gym bundle, so it names no robot owner and no vendor.",
  "defaults": {
   "fwd": 0.86,
-  "pitch_deg": [-6, 3],
+  "pitch_deg": [
+   -6,
+   3
+  ],
   "status": "assumed"
  },
  "profiles": {
@@ -22,11 +25,20 @@
   "ugv-a": {
    "label": "variant A: wide-angle stereo camera used as a plain webcam, left eye only",
    "size": "672x376",
-   "h": [0.15, 0.21],
+   "h": [
+    0.15,
+    0.21
+   ],
    "h_nominal": 0.19,
-   "hfov": [95, 110],
+   "hfov": [
+    95,
+    110
+   ],
    "hfov_nominal": 103,
-   "pitch_deg": [-6, 3],
+   "pitch_deg": [
+    -6,
+    3
+   ],
    "status": {
     "h": "approx: the owner reported about 19 cm, the robot config says 0.15 m; neither is a measurement, so the range covers both",
     "size": "reported: 672x376, left eye of a side-by-side webcam stream",
@@ -38,9 +50,15 @@
   "ugv-b": {
    "label": "variant B: RGB-D camera colour stream, different mount height",
    "size": "1280x800",
-   "h": [0.1, 0.6],
+   "h": [
+    0.1,
+    0.6
+   ],
    "hfov": 90,
-   "pitch_deg": [-6, 3],
+   "pitch_deg": [
+    -6,
+    3
+   ],
    "status": {
     "h": "unknown: different from variant A, so the whole 10 to 60 cm sweep is sampled",
     "size": "vendor spec: 1280x800 is the colour sensor's native mode; the stream mode in use is unknown",
@@ -51,9 +69,18 @@
   "sweep": {
    "label": "height sweep for robots that do not exist yet",
    "size": "1280x720",
-   "h": [0.1, 0.6],
-   "hfov": [75, 110],
-   "pitch_deg": [-6, 3],
+   "h": [
+    0.1,
+    0.6
+   ],
+   "hfov": [
+    75,
+    110
+   ],
+   "pitch_deg": [
+    -6,
+    3
+   ],
    "status": {
     "h": "design range 10 to 60 cm",
     "hfov": "design range",
@@ -61,5 +88,104 @@
    }
   }
  },
- "height_bins_m": [0.1, 0.15, 0.2, 0.3, 0.45, 0.61]
+ "height_bins_m": [
+  0.1,
+  0.15,
+  0.2,
+  0.3,
+  0.45,
+  0.61
+ ],
+ "real": {
+  "note": "How gym/ingest_robot.py reads a camera out of a real robot log. Every field is null until the robot owner confirms it, and null is never replaced by a guess: ingest_robot.py takes the value from the log itself (camera_info, TF) when it is there and records where it came from, else leaves it null. Topic names of a partner robot are not public: put them in gym/camera_profiles.local.json (same shape, git ignored, not in the bundle) or pass --topic.",
+  "schema": {
+   "image_topic": "sensor_msgs/Image or sensor_msgs/CompressedImage topic, e.g. a colour stream",
+   "compressed": "true when image_topic carries CompressedImage (jpeg/png)",
+   "camera_info_topic": "sensor_msgs/CameraInfo topic for that stream; default: <image topic namespace>/camera_info",
+   "frame_id": "TF frame of the camera (the optical frame if the log has one)",
+   "base_frame": "TF frame the lens height is measured from, normally base_footprint (ground) or base_link",
+   "h_m": "lens height above the ground in metres, measured",
+   "pitch_deg": "camera pitch in degrees, positive up, measured",
+   "hfov_deg": "horizontal field of view of the stream as recorded",
+   "fps": "stream rate as recorded",
+   "size": "WxH of the stream as recorded"
+  },
+  "profiles": {
+   "ugv-a": {
+    "label": "variant A, real robot log",
+    "image_topic": null,
+    "compressed": null,
+    "camera_info_topic": null,
+    "frame_id": null,
+    "base_frame": null,
+    "h_m": null,
+    "pitch_deg": null,
+    "hfov_deg": null,
+    "fps": null,
+    "size": null,
+    "notes": {
+     "image_topic": "unknown, ask the robot owner; never guessed",
+     "compressed": "unknown, ask the robot owner; never guessed",
+     "camera_info_topic": "unknown, ask the robot owner; never guessed",
+     "frame_id": "unknown, ask the robot owner; never guessed",
+     "base_frame": "unknown, ask the robot owner; never guessed",
+     "h_m": "unknown, ask the robot owner; never guessed",
+     "pitch_deg": "unknown, ask the robot owner; never guessed",
+     "hfov_deg": "unknown, ask the robot owner; never guessed",
+     "fps": "unknown, ask the robot owner; never guessed",
+     "size": "unknown, ask the robot owner; never guessed"
+    }
+   },
+   "ugv-b": {
+    "label": "variant B, real robot log",
+    "image_topic": null,
+    "compressed": null,
+    "camera_info_topic": null,
+    "frame_id": null,
+    "base_frame": null,
+    "h_m": null,
+    "pitch_deg": null,
+    "hfov_deg": null,
+    "fps": null,
+    "size": null,
+    "notes": {
+     "image_topic": "unknown, ask the robot owner; never guessed",
+     "compressed": "unknown, ask the robot owner; never guessed",
+     "camera_info_topic": "unknown, ask the robot owner; never guessed",
+     "frame_id": "unknown, ask the robot owner; never guessed",
+     "base_frame": "unknown, ask the robot owner; never guessed",
+     "h_m": "unknown, ask the robot owner; never guessed",
+     "pitch_deg": "unknown, ask the robot owner; never guessed",
+     "hfov_deg": "unknown, ask the robot owner; never guessed",
+     "fps": "unknown, ask the robot owner; never guessed",
+     "size": "unknown, ask the robot owner; never guessed"
+    }
+   },
+   "video": {
+    "label": "plain video file with a sidecar <video>.camera.json",
+    "image_topic": "(video)",
+    "compressed": null,
+    "camera_info_topic": null,
+    "frame_id": null,
+    "base_frame": null,
+    "h_m": null,
+    "pitch_deg": null,
+    "hfov_deg": null,
+    "fps": null,
+    "size": null,
+    "notes": {
+     "image_topic": "not used for video files",
+     "compressed": "unknown, ask the robot owner; never guessed",
+     "camera_info_topic": "unknown, ask the robot owner; never guessed",
+     "frame_id": "unknown, ask the robot owner; never guessed",
+     "base_frame": "unknown, ask the robot owner; never guessed",
+     "h_m": "unknown, ask the robot owner; never guessed",
+     "pitch_deg": "unknown, ask the robot owner; never guessed",
+     "hfov_deg": "unknown, ask the robot owner; never guessed",
+     "fps": "unknown, ask the robot owner; never guessed",
+     "size": "unknown, ask the robot owner; never guessed"
+    }
+   }
+  }
+ }
 }

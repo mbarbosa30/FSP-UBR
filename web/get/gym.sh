@@ -9,17 +9,20 @@
 #   fine-tunes the long model at 640x640 with a 70 min training cap, scores per camera profile and height bin, and
 #   re-scores the two small early models on one shared test set.
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
+# FIELD=1 FIELD_DATA=<labelled real frames> MODELS="ours=<run>:classmaps/ours-7.yaml …" scores checkpoints on real frames
+#   locally (gym/field_eval.sh). Every number is FIELD; nothing is posted unless POST_FIELD=1 (private metrics only).
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="166e45a7276f16beeb0c4266781d63d394c8999af6e9a58e1332f38e4d5cf687"
+GYM_SHA256="c873dfc99b04f1db07f22677978b11dba24c7348c89adf835f02eff9ad9907ac"
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
 tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"
+if [ -n "${FETCH_ONLY:-}" ]; then echo "[gym] verified scripts unpacked in $SRC (nothing run)"; exit 0; fi   # curl … | SRC=~/fsp-gym-field FETCH_ONLY=1 bash
 if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   for c in /data/shared/*/ /data/shared/*/*/ /data/shared/*/*/*/ "$HOME"/venvs/*/ "$HOME"/.venv/; do
     [ -x "${c}bin/python" ] && "${c}bin/python" -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" 2>/dev/null && { TORCH_ENV="${c%/}"; break; }
@@ -34,6 +37,9 @@ if [ -n "${RESCORE:-}" ]; then   # re-score the latest run with the current scor
   RUN_ID=$("$HOME/fsp-gym/bin/python" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$RUN_DIR/summary.json" 2>/dev/null || true)
   echo "[gym] re-scoring $RUN_DIR"
   exec "$HOME/fsp-gym/bin/python" "$SRC/gym/eval_detector.py" --data "${COCO:-$HOME/fsp-data-v2-coco}" --split test --ckpt "$RUN_DIR" --size "${SIZE:-small}" --model-id "${MODEL_ID:-hj/patrol-det-b-long}" ${RUN_ID:+--run-id "$RUN_ID"}
+fi
+if [ -n "${FIELD:-}" ]; then   # score checkpoints on real robot frames, on this machine only: curl … | FIELD=1 FIELD_DATA=<folder> MODELS="name=path:classmap …" bash
+  exec bash "$SRC/gym/field_eval.sh"
 fi
 if [ -n "${LONG:-}" ]; then   # overnight: 1,500 captures (12,000 images), RF-DETR small, 60 epochs; roughly 8-10 h on one DGX Spark
   export SEEDS="${SEEDS:-1-300}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-60}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" NAME="${NAME:-det-B synth long}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-long}"

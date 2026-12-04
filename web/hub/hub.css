@@ -118,6 +118,7 @@ ul.plain{margin:0;padding-left:18px;font-size:14px}ul.plain li{padding:3px 0}
 .lab{display:inline-block;font:500 12px/1 var(--fm);letter-spacing:.08em;padding:4px 6px;border-radius:5px;vertical-align:middle;margin-left:6px}
 .lab.sim{color:#5cc8ff;border:1px solid rgba(92,200,255,.45);background:rgba(92,200,255,.08)}.lab.field{color:#4fd07f;border:1px solid rgba(79,208,127,.5);background:rgba(79,208,127,.08)}
 h1 .lab{font-size:13px;vertical-align:4px}
+.lab.sig{text-transform:uppercase}.lab.sig.ok{color:#4fd07f;border:1px dashed rgba(79,208,127,.5)}.lab.sig.no{color:var(--mut);border:1px dashed var(--line2)}.lab.sig.bad{color:#ff5a4a;border:1px solid rgba(255,90,74,.6);background:rgba(255,90,74,.08)}
 .kpis.kpis8{grid-template-columns:repeat(8,1fr)}.kpi small{font-size:14px;color:var(--mut);font-weight:400}
 .capbar{position:relative;height:14px;border-radius:99px;background:var(--p3);overflow:hidden}.capbar>b{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4fd07f,#ffb000);border-radius:99px}
 .capbar>i{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}

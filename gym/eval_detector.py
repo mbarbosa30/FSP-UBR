@@ -12,7 +12,10 @@ model on every image, matches predictions to ground truth (same class, IoU >= 0.
   * by camera: mAP50 and recall per camera profile and per lens-height bin (from fsp_to_coco.py's _conditions.json),
     each recall with a Clopper-Pearson 95 % interval, so a bin with few objects shows how little it proves
 
-Every number is SIM: held-out rendered frames, never field data. The input resolution is the training run's
+Every number is labelled SIM (held-out rendered frames) or FIELD (a real robot dataset: its dataset_card.json says
+source FIELD, see gym/field.py). A FIELD score publishes nothing by default; --post-field sends the metrics only, as a
+private FIELD eval, never frames or a replay, and never updates a public model card. eval.json is hashed, chained and
+signed (gym/provenance.py) and the attestation goes with the posted score. The input resolution is the training run's
 (<run>/config.json) unless --resolution says otherwise. Train and score at the deploy input size (640 for a robot
 that feeds the detector 640x640 frames) when the score is meant to predict that robot.
 
@@ -148,7 +151,15 @@ def main():
     ap_.add_argument("--run-id", default=None, help="training run these scores belong to")
     ap_.add_argument("--resolution", type=int, default=0, help="input size; 0 = the run's config.json, else the model's default")
     ap_.add_argument("--no-publish", action="store_true", help="write eval.json only, post nothing (for a baseline on another model's test set)")
+    ap_.add_argument("--post-field", action="store_true", help="FIELD data only: post the metrics as a private FIELD eval (no frames, no public card)")
     a = ap_.parse_args()
+    import field
+    label, source = field.label_of(a.data), field.source_of(a.data)
+    if label == "FIELD":
+        a.replay = 0   # real frames never leave the machine
+        if not a.post_field:
+            a.no_publish = True
+        print("[eval] FIELD dataset: scores stay local" + (" except a private FIELD metrics post" if a.post_field else "") + "; no frames are posted")
 
     d = os.path.join(a.data, a.split)
     coco = json.load(open(os.path.join(d, "_annotations.coco.json")))
@@ -298,7 +309,7 @@ def main():
     for kind in ("profile", "hbin"):
         for val, v in by_camera[kind].items():
             r_ = v["recall_all"]
-            print(f"[eval] {kind} {val:>14}: {v['images']:5d} images · mAP50 {v['map50'] if v['map50'] is not None else '-'} · recall {r_['recall']} (95% CI {r_['ci95'][0]}-{r_['ci95'][1]}, n={r_['trials']}) SIM")
+            print(f"[eval] {kind} {val:>14}: {v['images']:5d} images · mAP50 {v['map50'] if v['map50'] is not None else '-'} · recall {r_['recall']} (95% CI {r_['ci95'][0]}-{r_['ci95'][1]}, n={r_['trials']}) {label}")
     rows = [{"class": cls, "condition": ck, "trials": trials[(cls, ck)], "passes": passes[(cls, ck)]} for cls, ck in sorted(trials)]
     tot = lambda cls: (sum(r["passes"] for r in rows if r["class"] == cls), sum(r["trials"] for r in rows if r["class"] == cls))
     recall = {cls: (p / t if t else None) for cls in names.values() for p, t in [tot(cls)]}
@@ -350,7 +361,7 @@ def main():
         params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
     except Exception:
         params_m = None
-    out = {"source": "synthetic", "label": "SIM", "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px, "by_camera": by_camera,
+    out = {"source": source, "label": label, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
@@ -359,11 +370,17 @@ def main():
     json.dump(out, open(os.path.join(od, "eval.json"), "w"), indent=1)
     print(f"[eval] mAP50 {map50:.3f} · " + " · ".join(f"{k} {v:.2f}" for k, v in recall.items() if v is not None))
     print(f"[eval] wrote {os.path.join(od, 'eval.json')}")
+    try:   # hash, chain and sign eval.json with what it was computed from
+        import provenance
+        out["attestation"] = provenance.attest(od, "eval", [os.path.join(od, "eval.json")],
+                                               [{"path": os.path.basename(ckpt), "sha256": ckpt_sha, "bytes": os.path.getsize(ckpt)}, os.path.join(d, "_annotations.coco.json")], label=label)
+    except Exception as e:
+        print(f"[eval] provenance skipped: {e}")
 
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN") and not a.no_publish:
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
         from hj import Hub
-        hub = Hub()
+        hub = Hub(source=label)
         replay_key = publish_replay(hub, a, d, frames_out, names) if a.replay and frames_out else None
         publish_hub(hub, out, a.model_id, a.run_id, replay_key=replay_key)
 
@@ -371,7 +388,16 @@ def main():
 def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, results=True):
     """Post one eval.json to the hub: suite results per (class, condition), per distance and per camera, the model card's
     headline, and the whole eval as evals/<run_id>/<test-set-sha>.json for the run page and the comparison view.
-    Used by this script and by post_run.py (backfill). Only counts and scores leave the machine; every number is SIM."""
+    Used by this script and by post_run.py (backfill). Only counts and scores leave the machine.
+    A FIELD eval is posted as the private eval blob only: no suite rows, no model card, no frames."""
+    if str(out.get("label", "")).upper() == "FIELD" or out.get("source") == "field":
+        hub.field = True
+        if run_id:
+            hub.post_eval(run_id, out, role="final")
+            print(f"[eval] posted the FIELD metrics to run {run_id} (private; no frames)")
+        else:
+            print("[eval] FIELD eval not posted: no --run-id to attach it to")
+        return
     names = {i: c for i, c in enumerate(list(out.get("recall") or {}) or list(out.get("ap50") or {}))}
     conf, res = out.get("conf"), out.get("resolution")
     rows, by_range, by_camera = out.get("rows") or [], out.get("by_range") or [], out.get("by_camera") or {}
@@ -416,6 +442,7 @@ def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, r
     card.update({"eval": {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
                           "indicators": out.get("indicators"), "map50": out.get("map50"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
                           "range_check": out.get("range_check"), "run_id": run_id, "resolution": res, "size": out.get("size"), "label": "SIM",
+                          "attestation": {k: (out.get("attestation") or {}).get(k) for k in ("signed", "key_id", "manifest_sha256")} if out.get("attestation") else None,
                           "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()}
                                         for k, d_ in by_camera.items() if k in ("profile", "hbin")}}})
     if replay_key:

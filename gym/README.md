@@ -96,3 +96,12 @@ names is refused. Use `classmaps/import_classes.py` to read a model's list from 
 `--dump-frames N` also writes `frames.json` (thumbnails and boxes of every model). Open `web/ubr/compare/index.html` (served only
 through the gated `/ubr/` path, or from disk) and load that file in the browser to flip through frames with each model in its own
 colour. Keep `frames.json` and the model files private. `compare_smoke.py` is the CPU smoke test (no real model needed).
+
+## 4 · Real robot data (FIELD)
+
+Bags, `.mcap` and rover videos become a FIELD dataset on the DGX with `ingest_robot.py` (frames, unlabelled COCO,
+per-frame provenance, a Label Studio / CVAT task), then `label_qa.py` and `dedup.py --split`. `field_eval.sh` (or
+`FIELD=1` through `gym.sh`) scores our checkpoints and partner `.pth` / `.onnx` models on labelled real frames, locally.
+FIELD frames never leave the machine and FIELD numbers are private. Every step is hashed, chained and, with
+`sign.py keygen`, signed. Full guide: `docs/real-data.md`. Tests: `python -m pytest gym/tests` (needs `rosbags`,
+`opencv`, `pyyaml`; skips what is missing).
