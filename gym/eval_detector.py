@@ -243,6 +243,13 @@ def main():
             card = (hub.get("model", a.model_id) or {}).get("card") or {}
         except Exception:
             card = {}
+        try:
+            params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
+        except Exception:
+            params_m = None
+        card["architecture"] = {"family": "RF-DETR", "size": a.size, "backbone": "DINOv2 vision transformer", "decoder": "DETR queries", "params_m": params_m, "classes": list(names.values())}
+        if os.environ.get("RECIPE"):
+            card["recipe"] = os.environ["RECIPE"]
         card.update({"eval": {"suite": SUITE, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
                               "range_check": range_check, "run_id": a.run_id}})
         if replay_key:

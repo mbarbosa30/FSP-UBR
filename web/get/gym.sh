@@ -24,5 +24,6 @@ fi
 if [ -n "${FULL:-}" ]; then
   export SEEDS="${SEEDS:-1-60}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-40}" NAME="${NAME:-det-B synth pre-train}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 fi
+export RECIPE="${RECIPE:-$([ -n "${TEST_SITE:-}" ] && echo unseen || ([ -n "${LONG:-}" ] && echo long) || ([ -n "${FULL:-}" ] && echo full) || echo quick)}"
 export GEN="${GEN:-here}" SEEDS="${SEEDS:-1-12}" SIZE="${SIZE:-nano}" EPOCHS="${EPOCHS:-12}" NAME="${NAME:-quick run}" MODEL_ID="${MODEL_ID:-hj/patrol-det-quick}"
 exec bash "$SRC/gym/quickstart.sh"

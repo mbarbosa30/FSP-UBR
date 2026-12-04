@@ -107,3 +107,27 @@ assumptions on every card, so a simulated or assumed value is never read as a me
 
 Pass rates show two-sided 95% Clopper–Pearson intervals. A claim ("detection ≥ 95%") passes when the one-sided 95%
 lower bound clears the target: zero misses in 59 trials for 95%, in 299 for 99%.
+
+
+## How the hub is organised
+
+The hub follows the path a model takes, not a list of tools:
+
+| Tab | What it holds | Old pages it replaces |
+|---|---|---|
+| Overview | The pipeline strip (data → train → evaluate → machines → on the robot), the next step, and the latest of everything | Gym |
+| Explore | Cards: robots, worlds, scenarios, datasets, models, suites. A model's page brings together its architecture, training curve, scores, replay and lineage | Hub |
+| Train | Recipes (architecture + data + budget + tests), the live run, all runs | Runs |
+| Evaluate | Five levels of evidence (per frame, distance, unseen site, closed loop, field), leaderboards, replays | Benchmarks, Watch |
+| Machines | GPU machines, load, energy per day | Compute |
+| Start | One-line commands and the API | Connect |
+
+Old links (`#/runs`, `#/watch`, `#/bench/…`, `#/compute`, `#/docs`) redirect to the new places.
+
+### Recipes
+
+A recipe fixes the architecture, the data, the epochs and the tests, so runs from the same recipe can be compared. Ready today: quick check, proper run, overnight, unseen site (all RF-DETR). Waiting for real data: real fine-tune. Planned: change detection, thermal anomaly, event writer (compact VLM with LoRA), patrol policy (RL in simulation). The command for a recipe puts the preset on the `bash` side of the pipe: `curl -fsSL …/get/gym.sh | FULL=1 bash`.
+
+### Evaluation design
+
+Every model is scored on held-out data it never trained on, and every number is found ÷ tried with a Clopper–Pearson interval. The five levels: per frame (class × light × weather), distance (against the robot's claimed ranges), unseen site, closed-loop patrol scenarios (T1–T7), field trials. Only field numbers decide deployment.
