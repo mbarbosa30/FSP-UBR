@@ -6,8 +6,13 @@
 The A/B comparison: A = real data only; B = synthetic pre-train, then the same real fine-tune. Compare their validation
 mAP on the same real validation split. Logging to the hub is optional: it happens only when HJ_URL and HJ_RUNNER_TOKEN
 are set, and only numbers are sent. Metrics are always written to <out>/hj_metrics.jsonl as well.
+
+--resolution 640 trains at a 640x640 deploy input size; RF-DETR needs a
+multiple of patch size x windows (32 for nano/small/medium). --max-minutes stops training cleanly at a wall-clock cap
+(the checkpoints written so far are kept and scored), so a run fits a time budget whatever the machine's speed.
+<out>/config.json records size, resolution, data and init, and eval_detector.py reads it to score at the same size.
 """
-import argparse, json, os, re, sys, time
+import argparse, json, os, re, signal, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
 
 
@@ -21,6 +26,8 @@ def main():
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--accum", type=int, default=2)
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--resolution", type=int, default=0, help="square input size, e.g. 640 (0 = the model's default)")
+    ap.add_argument("--max-minutes", type=float, default=0, help="stop training after this many minutes (0 = no cap)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--model-id", default="hj/patrol-det")
     ap.add_argument("--dataset-id", default="fsp/patrol-synth-v1")
@@ -36,13 +43,27 @@ def main():
     if a.init and os.path.isdir(a.init):
         from eval_detector import find_ckpt
         a.init = find_ckpt(a.init); print(f"[gym] starting from {a.init}")
-    model = Model(pretrain_weights=a.init, trust_checkpoint=True) if a.init else Model()
+    kw = {"resolution": a.resolution} if a.resolution else {}
+    try:
+        model = Model(pretrain_weights=a.init, trust_checkpoint=True, **kw) if a.init else Model(**kw)
+    except TypeError:
+        print("[gym] this rfdetr version takes no resolution in the constructor; passing it to train() instead")
+        model = Model(pretrain_weights=a.init, trust_checkpoint=True) if a.init else Model()
+    try:
+        res = int(model.model_config.resolution)
+    except Exception:
+        res = a.resolution or None
+    print(f"[gym] RF-DETR {a.size} at {res}x{res} input")
+    json.dump({"size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
+               "data": os.path.abspath(a.data), "init": os.path.abspath(a.init) if a.init else "coco", "max_minutes": a.max_minutes,
+               "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
+               "rfdetr": getattr(rfdetr, "__version__", None), "source": "synthetic"}, open(os.path.join(out, "config.json"), "w"), indent=1)
 
     run = None
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         from hj import Hub
         hub = Hub()
-        cfg = {"size": a.size, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco"}
+        cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco"}
         run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private")
         print(f"[gym] logging to huggingJorge as {run.id}")
 
@@ -102,10 +123,23 @@ def main():
                 print(f"[gym] metrics watcher: {e}")
 
     threading.Thread(target=watch, daemon=True).start()
+    capped = {"hit": False}
+    if a.max_minutes:
+        def cap():
+            if not stop.wait(a.max_minutes * 60):
+                capped["hit"] = True
+                print(f"[gym] time cap of {a.max_minutes:.0f} min reached: stopping training, keeping the checkpoints so far", flush=True)
+                os.kill(os.getpid(), signal.SIGINT)
+        threading.Thread(target=cap, daemon=True).start()
     ok = False
     try:
-        model.train(dataset_dir=a.data, epochs=a.epochs, batch_size=a.batch, grad_accum_steps=a.accum, lr=a.lr, output_dir=out)
+        tkw = {"resolution": a.resolution} if a.resolution and res != a.resolution else {}
+        model.train(dataset_dir=a.data, epochs=a.epochs, batch_size=a.batch, grad_accum_steps=a.accum, lr=a.lr, output_dir=out, **tkw)
         ok = True
+    except (KeyboardInterrupt, SystemExit):   # Lightning turns the cap's Ctrl-C into a clean shutdown and sys.exit(1)
+        ok = capped["hit"]
+        if not ok:
+            raise
     finally:
         stop.set()
         try:
@@ -113,7 +147,8 @@ def main():
         except Exception:
             pass
         hours = (time.time() - t0) / 3600
-        summary = {"best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": "synthetic", "gpu_hours": round(hours, 2)}   # best_map50 kept for old readers
+        summary = {"best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": "synthetic", "gpu_hours": round(hours, 2),
+                   "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"]}   # best_map50 kept for old readers
         json.dump({**summary, "run_id": run.id if run else None}, open(os.path.join(out, "summary.json"), "w"), indent=1)
         if run:
             run.finish("done" if ok else "failed", summary)

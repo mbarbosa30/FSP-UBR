@@ -9,14 +9,22 @@ model on every image, matches predictions to ground truth (same class, IoU >= 0.
   * false alarms per image per condition
   * mAP50 over the split (class-aware, all-point interpolation)
 
+  * by camera: mAP50 and recall per camera profile and per lens-height bin (from fsp_to_coco.py's _conditions.json),
+    each recall with a Clopper-Pearson 95 % interval, so a bin with few objects shows how little it proves
+
+Every number is SIM: held-out rendered frames, never field data. The input resolution is the training run's
+(<run>/config.json) unless --resolution says otherwise. Train and score at the deploy input size (640 for a robot
+that feeds the detector 640x640 frames) when the score is meant to predict that robot.
+
 Writes <out>/eval.json. With HJ_URL and HJ_RUNNER_TOKEN set it also posts one hub result per (class, condition) to the
 suite fsp/detector-conditions-v0, publishes that suite's card, and updates the model card with the headline numbers.
 Nothing but counts leaves the machine.
 """
-import argparse, glob, json, os, sys, time
+import argparse, glob, json, math, os, sys, time
 from collections import defaultdict
 
 SUITE = "fsp/detector-conditions-v0"
+CAMERA_SUITE = "fsp/detector-camera-v0"
 RANGE_SUITE = "fsp/detector-range-v0"
 BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
 band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
@@ -43,6 +51,32 @@ def match(gts, preds, thr_iou):
             used[bi] = True
         tp.append((c, s, bi >= 0, bi))
     return used, tp
+
+
+def _binom_cdf(k, n, p):
+    if p <= 0:
+        return 1.0
+    if p >= 1:
+        return 0.0 if k < n else 1.0
+    lp, lq, t = math.log(p), math.log1p(-p), 0.0
+    for i in range(0, k + 1):
+        t += math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq)
+    return min(1.0, t)
+
+
+def clopper_pearson(k, n, alpha=0.05):
+    """Exact two-sided interval for k passes out of n trials (no scipy needed)."""
+    if n == 0:
+        return (None, None)
+    def solve(f):
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if f(mid) else (lo, mid)
+        return (lo + hi) / 2
+    lo = 0.0 if k == 0 else solve(lambda p: 1 - _binom_cdf(k - 1, n, p) < alpha / 2)
+    hi = 1.0 if k == n else solve(lambda p: _binom_cdf(k, n, p) > alpha / 2)
+    return (round(lo, 4), round(hi, 4))
 
 
 def ap(tps, n_gt):
@@ -112,6 +146,8 @@ def main():
     ap_.add_argument("--limit", type=int, default=0, help="score only the first N images (smoke test)")
     ap_.add_argument("--replay", type=int, default=60, help="sample frames to publish for the hub's 'Watch the model' player (0 = none)")
     ap_.add_argument("--run-id", default=None, help="training run these scores belong to")
+    ap_.add_argument("--resolution", type=int, default=0, help="input size; 0 = the run's config.json, else the model's default")
+    ap_.add_argument("--no-publish", action="store_true", help="write eval.json only, post nothing (for a baseline on another model's test set)")
     a = ap_.parse_args()
 
     d = os.path.join(a.data, a.split)
@@ -138,10 +174,23 @@ def main():
     from PIL import Image
     ckpt = find_ckpt(a.ckpt)
     Model = getattr(rfdetr, {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size])
+    run_cfg = {}
+    for cand in (os.path.join(a.ckpt, "config.json") if os.path.isdir(a.ckpt) else None, os.path.join(os.path.dirname(ckpt), "config.json")):
+        if cand and os.path.exists(cand):
+            run_cfg = json.load(open(cand)); break
+    if run_cfg.get("size") and run_cfg["size"] != a.size:
+        print(f"[eval] the run was trained as {run_cfg['size']}, not {a.size}; using {run_cfg['size']}")
+        a.size = run_cfg["size"]; Model = getattr(rfdetr, {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size])
+    res = a.resolution or run_cfg.get("resolution") or 0
+    kw = {"resolution": res} if res else {}
     try:
-        model = Model(pretrain_weights=ckpt, trust_checkpoint=True, num_classes=len(names))
+        model = Model(pretrain_weights=ckpt, trust_checkpoint=True, num_classes=len(names), **kw)
     except TypeError:
-        model = Model(pretrain_weights=ckpt, trust_checkpoint=True)
+        model = Model(pretrain_weights=ckpt, trust_checkpoint=True, **kw)
+    try:
+        res = int(model.model_config.resolution)
+    except Exception:
+        res = res or None
     try:
         model.optimize_for_inference()
     except Exception:
@@ -183,6 +232,8 @@ def main():
 
     trials, passes, fa, n_img, tps, n_gt = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(list), defaultdict(int)
     rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
+    cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
+    cam_keys = lambda cd: [("profile", cd.get("profile") or "unknown"), ("hbin", cd.get("hbin") or "unknown")]
     for im, preds in raw:
         cd = conds.get(im["file_name"], {})
         ck = f"{cd.get('tod') or 'any'}-{cd.get('weather') or 'any'}"
@@ -196,8 +247,14 @@ def main():
         for c, s, ok, gi in tp:   # a hit on a too-small box is neither right nor wrong: leave it out, as n_gt does
             if gi < len(gts):
                 tps[c].append((s, ok))
+                for ck_ in cam_keys(cd):
+                    cam_tps[(ck_, c)].append((s, ok))
         for c, _ in gts:
             n_gt[c] += 1
+            for ck_ in cam_keys(cd):
+                cam_ngt[(ck_, c)] += 1
+        for ck_ in cam_keys(cd):
+            cam_img[ck_] += 1
         # recall and false alarms at the working threshold
         used, tp = match(gts + small, [x for x in p if x[2] >= a.conf], a.iou)
         n_img[ck] += 1
@@ -205,6 +262,8 @@ def main():
             trials[(names.get(c, str(c)), ck)] += 1; passes[(names.get(c, str(c)), ck)] += used[i]
             rb = (names.get(c, str(c)), band(dist_of.get((im["id"], big_idx[i]))), cd.get("tod") or "any")
             rtrials[rb] += 1; rpasses[rb] += used[i]
+            for ck_ in cam_keys(cd):
+                cam_tr[(ck_, names.get(c, str(c)))] += 1; cam_pa[(ck_, names.get(c, str(c)))] += used[i]
         fa[ck] += sum(1 for c, s, ok, gi in tp if not ok)
         W, H = im["width"], im["height"]; nb = lambda b: [round(b[0] / W, 4), round(b[1] / H, 4), round(b[2] / W, 4), round(b[3] / H, 4)]
         shown = [x for x in p if x[2] >= a.conf]
@@ -220,6 +279,25 @@ def main():
     if bad:
         sys.exit(f"[eval] refusing to publish: AP outside 0..1 for {bad} (a scoring bug)")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
+    by_camera = {"profile": {}, "hbin": {}}   # mAP50 and recall with exact 95 % intervals per camera profile and lens-height bin
+    for key in sorted(cam_img):
+        kind, val = key
+        aps_ = {names.get(c, str(c)): ap(cam_tps[(key, c)], cam_ngt[(key, c)]) for c in names}
+        aps_ = {k: round(v, 4) for k, v in aps_.items() if v is not None}
+        rec_ = {}
+        for cls in names.values():
+            n_, k_ = cam_tr[(key, cls)], cam_pa[(key, cls)]
+            if n_:
+                lo_, hi_ = clopper_pearson(k_, n_)
+                rec_[cls] = {"trials": n_, "passes": k_, "recall": round(k_ / n_, 4), "ci95": [lo_, hi_]}
+        n_all, k_all = sum(r["trials"] for r in rec_.values()), sum(r["passes"] for r in rec_.values())
+        by_camera[kind][val] = {"images": cam_img[key], "map50": round(sum(aps_.values()) / len(aps_), 4) if aps_ else None, "ap50": aps_,
+                                "recall_all": {"trials": n_all, "passes": k_all, "recall": round(k_all / n_all, 4) if n_all else None, "ci95": list(clopper_pearson(k_all, n_all))},
+                                "recall": rec_}
+    for kind in ("profile", "hbin"):
+        for val, v in by_camera[kind].items():
+            r_ = v["recall_all"]
+            print(f"[eval] {kind} {val:>14}: {v['images']:5d} images · mAP50 {v['map50'] if v['map50'] is not None else '-'} · recall {r_['recall']} (95% CI {r_['ci95'][0]}-{r_['ci95'][1]}, n={r_['trials']}) SIM")
     rows = [{"class": cls, "condition": ck, "trials": trials[(cls, ck)], "passes": passes[(cls, ck)]} for cls, ck in sorted(trials)]
     tot = lambda cls: (sum(r["passes"] for r in rows if r["class"] == cls), sum(r["trials"] for r in rows if r["class"] == cls))
     recall = {cls: (p / t if t else None) for cls in names.values() for p, t in [tot(cls)]}
@@ -267,7 +345,8 @@ def main():
                   "range50": range50, "avg_power_w": avg_w, "joules_per_image": round(avg_w * ms / 1000, 2) if avg_w else None, "train_images": train_images}
     print(f"[eval] calibration error {ece:.3f} · robustness {robust} (worst {worst}) · range50 {range50} · {avg_w} W")
     ckpt_sha = sha256(ckpt)
-    out = {"source": "synthetic", "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
+    out = {"source": "synthetic", "label": "SIM", "size": a.size, "resolution": res, "min_px": a.min_px, "by_camera": by_camera,
+           "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
     od = a.out or os.path.dirname(ckpt)
@@ -276,7 +355,7 @@ def main():
     print(f"[eval] mAP50 {map50:.3f} · " + " · ".join(f"{k} {v:.2f}" for k, v in recall.items() if v is not None))
     print(f"[eval] wrote {os.path.join(od, 'eval.json')}")
 
-    if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
+    if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN") and not a.no_publish:
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
         from hj import Hub
         hub = Hub()
@@ -298,6 +377,17 @@ def main():
                 k = (r["class"], r["band"], "night" if r["tod"] in ("night", "dusk") else "day"); agg[k][0] += r["trials"]; agg[k][1] += r["passes"]
         for (c, b, t), (n, k) in sorted(agg.items()):
             hub.result(RANGE_SUITE, f"{c}@{b}·{t}", a.model_id, n, k, run_id=a.run_id)
+        if any(v for v in by_camera["hbin"].values()):
+            hub.publish("suite", CAMERA_SUITE, "Detector by camera", {
+                "metric": "recall at IoU 0.5 per class, per camera profile and per lens-height bin, with Clopper-Pearson 95 % intervals",
+                "target": 0.95, "source": "held-out synthetic FSP frames (SIM)", "conf": a.conf, "resolution": res,
+                "profiles": sorted(by_camera["profile"]), "height_bins": sorted(by_camera["hbin"]),
+                "note": "camera heights, pitch and field of view are sampled from ranges in gym/camera_profiles.json; none is a measurement"},
+                summary="How the patrol detector holds up when the camera sits lower or higher, from 10 to 60 cm.")
+            for kind in ("profile", "hbin"):
+                for val, v in by_camera[kind].items():
+                    for cls, r_ in v["recall"].items():
+                        hub.result(CAMERA_SUITE, f"{cls}@{kind}:{val}", a.model_id, r_["trials"], r_["passes"], run_id=a.run_id, conf=a.conf, map50=v["map50"])
         replay_key = None
         if a.replay and frames_out:
             replay_key = publish_replay(hub, a, d, frames_out, names)
@@ -313,7 +403,8 @@ def main():
         if os.environ.get("RECIPE"):
             card["recipe"] = os.environ["RECIPE"]
         card.update({"eval": {"suite": SUITE, "source": "synthetic", "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "indicators": indicators, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
-                              "range_check": range_check, "run_id": a.run_id}})
+                              "range_check": range_check, "run_id": a.run_id, "resolution": res, "size": a.size, "label": "SIM",
+                              "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()} for k, d_ in by_camera.items()}}})
         if replay_key:
             card["replay"] = replay_key
         hub.publish("model", a.model_id, a.model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {map50:.2f} on held-out synthetic frames")

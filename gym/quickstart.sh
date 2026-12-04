@@ -12,10 +12,20 @@
 #   DATA=~/fsp-data-v2  COCO=<DATA>-coco  OUT=~/fsp-runs/<date>-<name>  NAME="det-B synth pre-train"  SIZE=small  EPOCHS=40  BATCH=8  ACCUM=2
 #   MODEL_ID=hj/patrol-det-b  INIT=<checkpoint to fine-tune from>  GEN=here (render captures on this machine)
 #   SEEDS=1-60  FRAMES=8  WORKERS=4  GL=egl  TEST_SITE=lab (hold one site out entirely: tests a site the model never saw)
+#   PROFILES=ugv-a,ugv-b,sweep (camera profiles from gym/camera_profiles.json, 10 to 60 cm; default: the one legacy camera)
+#   RES=640 (train and score at this input size)  MAX_MIN=70 (stop training at this wall-clock cap, then score what exists)
+#   EXTRA=~/fsp-data-v2 EXTRA_SEEDS=1-60 (mix in older captures)  TEST_PROFILE=ugv-a (hold a camera profile out of training)
+#   BASELINE=auto|<run folder> (score an earlier model on this test set first, locally, nothing posted; auto = latest long run)
+#   INIT=auto (fine-tune from the latest long run)  RESCORE_SMALL=1 (re-score the two small early models at the end)
+#   DATASET_ID=fsp/patrol-synth-v1 (the hub's dataset card)
 set -euo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/fsp-gym/bin/python"
-DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout-$TEST_SITE}}"
+DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout-$TEST_SITE}${TEST_PROFILE:+-holdout-$TEST_PROFILE}}"
+DATASET_ID="${DATASET_ID:-fsp/patrol-synth-v1}"
+latest_long() { ls -dt "$HOME"/fsp-runs/*det-b-synth-long*/ 2>/dev/null | while read -r d; do [ -n "$(find "$d" -name "*.pth" -print -quit)" ] && { echo "${d%/}"; break; }; done; }
+if [ "${INIT:-}" = "auto" ]; then INIT="$(latest_long)"; [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] no long run found under ~/fsp-runs: training from COCO weights"; fi
+if [ "${BASELINE:-}" = "auto" ]; then BASELINE="$(latest_long)"; fi
 NAME="${NAME:-det-B synth pre-train}"; SIZE="${SIZE:-small}"; EPOCHS="${EPOCHS:-40}"; BATCH="${BATCH:-8}"; ACCUM="${ACCUM:-2}"
 MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')"
@@ -38,7 +48,8 @@ if [ "${GEN:-}" = "here" ]; then
     echo "Could not install the headless browser here. Make the captures on the Mac instead (see gym/README.md, step 1)."; exit 1
   fi
   for gl in ${GL:-egl vulkan swiftshader}; do   # first graphics backend that renders wins
-    if "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs; then break; fi
+    if "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs \
+         ${PROFILES:+--profiles "$PROFILES"} --dataset-id "$DATASET_ID"; then break; fi
     echo "[quickstart] rendering with $gl failed; trying the next backend"
   done
 fi
@@ -52,15 +63,24 @@ if [ "$N" -lt 20 ]; then
 fi
 
 say "converting $N captures to COCO -> $COCO"
-rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-site "$TEST_SITE"}
+rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
+  ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"}
+
+if [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ]; then
+  say "baseline: scoring $(basename "$BASELINE") on this test split (local only, nothing posted)"
+  "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$BASELINE" --size "$SIZE" --model-id baseline --no-publish --replay 0 \
+    --out "$OUT/baseline-$(basename "$BASELINE")" || echo "[quickstart] baseline scoring failed; carrying on"
+fi
 
 say "training $SIZE for $EPOCHS epochs -> $OUT"
 "$PY" "$GYM/train_detector.py" --data "$COCO" --name "$NAME" --size "$SIZE" --epochs "$EPOCHS" --batch "$BATCH" --accum "$ACCUM" \
-      --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public
+      --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public --dataset-id "$DATASET_ID" \
+      ${RES:+--resolution "$RES"} ${MAX_MIN:+--max-minutes "$MAX_MIN"}
 
 say "scoring on the held-out split"
 RUN_ID=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$OUT/summary.json" 2>/dev/null || true)
 "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID" ${RUN_ID:+--run-id "$RUN_ID"}
+if [ -n "${RESCORE_SMALL:-}" ]; then say "re-scoring the two small early models on one shared test set"; PY="$PY" bash "$GYM/rescore.sh" || true; fi
 say "done"
 echo "  results:      $OUT/eval.json   (score per class and per light/weather)"
 echo "  training log: $OUT/metrics.csv · $OUT/summary.json"

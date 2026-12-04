@@ -5,15 +5,30 @@
 Writes train/, valid/, test/ (about 80/10/10 %, split by capture so frames of one scene never straddle splits), each
 with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly, fence_damage (a planted
 change of kind fence_cut). Boxes are the tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
-Each split also gets _conditions.json (image file -> site, seed, time of day, weather) so eval_detector.py can score by condition.
+Each split also gets _conditions.json (image file -> site, seed, time of day, weather, camera profile, lens height and
+height bin) so eval_detector.py can score by condition and by camera, and _manifest.jsonl (one line per image: SHA-256
+of the RGB frame, source capture and its SHA-256, camera). <dst>/dataset_card.json summarises it all. Every number in
+it is SIM (rendered), never field data.
+
+    python fsp_to_coco.py ~/fsp-data-v3-cams ~/fsp-coco --extra ~/fsp-data-v2 --extra-seeds 1-60
+
+--extra adds captures from another folder (here the older fixed-camera set, seeds 1 to 60 only). Splits are a hash of the
+capture name, so a capture lands in the same split whichever folder it is read from: an older model's training
+captures never leak into this test split. --test-profile ugv-a holds a whole camera profile out of training.
 """
-import hashlib, io, json, os, sys, zipfile
+import hashlib, io, json, os, sys, time, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cameras
 
 KEEP = {6: "person", 5: "vehicle", 7: "robot", 12: "clutter", 13: "animal", 14: "anomaly"}
 CATS = list(KEEP.values()) + ["fence_damage"]
 
 
-def split_of(name, site=None, test_site=None):
+def split_of(name, site=None, test_site=None, profile=None, test_profile=None):
+    if test_profile:   # hold one camera profile out: "does it work from a camera it never trained on?"
+        if profile == test_profile:
+            return "test"
+        return "train" if int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % 100 < 88 else "valid"
     if test_site:   # hold one whole site out: the test then asks "does it work somewhere it has never seen?"
         if site == test_site:
             return "test"
@@ -26,10 +41,58 @@ def png_size(b):
     return int.from_bytes(b[16:20], "big"), int.from_bytes(b[20:24], "big")
 
 
-def main(src, dst, min_vis=0.15, min_px=4, test_site=None):
+def seed_set(spec):
+    out = set()
+    for part in (spec or "").split(","):
+        if part:
+            a_, _, b_ = part.partition("-"); out |= set(range(int(a_), int(b_ or a_) + 1))
+    return out
+
+
+def capture_camera(zp):
+    side = zp + ".cam.json"
+    if os.path.exists(side):
+        d = json.load(open(side)); return d.get("camera") or {}, d.get("sha256")
+    return cameras.from_filename(os.path.basename(zp)[:-4]), None
+
+
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_seeds=None, test_profile=None):
     zips = sorted(os.path.join(src, f) for f in os.listdir(src) if f.endswith(".zip"))
+    if extra and not os.path.isdir(extra):
+        print(f"[coco] --extra {extra} is not a folder; using {src} only"); extra = None
+    if extra:
+        keep = seed_set(extra_seeds)
+        for f in sorted(os.listdir(extra)):
+            if f.endswith(".zip"):
+                try:
+                    sd = int(f.split("-seed")[1].split("-")[0])
+                except (IndexError, ValueError):
+                    continue
+                if not keep or sd in keep:
+                    zips.append(os.path.join(extra, f))
     if not zips:
         sys.exit(f"no .zip files in {src}")
+    # one scene rendered twice under the old and new names of the same legacy camera (ubr001 = low-025-rgbd): keep the old
+    # name, because the earlier models' splits were drawn from it
+    seen, uniq = {}, []
+    for zp in sorted(zips, key=lambda p: (0 if p.endswith("-ubr001.zip") else 1, p)):
+        c = cameras.from_filename(os.path.basename(zp)[:-4])
+        key = (os.path.basename(zp).split("-seed")[0], os.path.basename(zp).split("-seed")[1].split("-")[0], c["profile"]) if c["profile"] in ("low-025-rgbd",) else zp
+        if key in seen:
+            print(f"[coco] skipping {os.path.basename(zp)}: same scene as {os.path.basename(seen[key])}"); continue
+        seen[key] = zp; uniq.append(zp)
+    zips = sorted(uniq)
+    cfg = cameras.load()
+    man = {s: [] for s in ("train", "valid", "test")}
+    caps = []
     coco = {s: {"images": [], "annotations": [], "categories": [{"id": i, "name": n, "supercategory": "thing"} for i, n in enumerate(CATS)]} for s in ("train", "valid", "test")}
     for s in coco:
         os.makedirs(os.path.join(dst, s), exist_ok=True)
@@ -43,8 +106,13 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None):
                 sc = json.loads(z.read(f"{root}/scenario.json"))
             except KeyError:
                 sc = {}
-            cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: (sc.get("conditions") or {}).get(k) for k in ("tod", "weather")}}
-            s = split_of(stem, sc.get("site"), test_site)
+            cam, zsha = capture_camera(zp)
+            zsha = zsha or sha256_file(zp)
+            cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: (sc.get("conditions") or {}).get(k) for k in ("tod", "weather")},
+                    "profile": cam.get("profile"), "cam_h": cam.get("h"), "hbin": cameras.height_bin(cam.get("h"), cfg),
+                    "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov")}
+            s = split_of(stem, sc.get("site"), test_site, cam.get("profile"), test_profile)
+            caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"]})
             for fr in frames:
                 base = f"{root}/frames/{fr}/"
                 rgb = z.read(base + "rgb.png")
@@ -56,6 +124,9 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None):
                     f.write(rgb)
                 coco[s]["images"].append({"id": img_id, "file_name": fn, "width": w, "height": h})
                 conds[s][fn] = cond
+                man[s].append({"file": fn, "sha256": hashlib.sha256(rgb).hexdigest(), "capture": os.path.basename(zp), "capture_sha256": zsha,
+                               "frame": fr, "width": w, "height": h, "source": "synthetic", "camera": {k: cond[k] for k in ("profile", "cam_h", "hbin", "pitch_deg", "hfov")},
+                               "conditions": {k: cond[k] for k in ("site", "seed", "tod", "weather")}})
                 for b in boxes:
                     if b["class_id"] not in KEEP or (b.get("visibility") is not None and b["visibility"] < min_vis):
                         continue
@@ -77,7 +148,25 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None):
             json.dump(conds[s], f)
         with open(os.path.join(dst, s, "_distances.json"), "w") as f:   # annotation id -> metres from the camera
             json.dump(dist[s], f)
+        with open(os.path.join(dst, s, "_manifest.jsonl"), "w") as f:   # per-frame provenance
+            f.writelines(json.dumps(x) + "\n" for x in man[s])
+    from collections import Counter
+    split_sha = {s: sha256_file(os.path.join(dst, s, "_manifest.jsonl")) for s in coco}
+    card = {"schema": "fsp.dataset-card/0.1", "source": "synthetic", "label": "SIM: rendered frames with exact labels; no field data",
+            "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "renderer": "FSP browser simulator (three.js), batch API",
+            "classes": CATS, "class_map_note": "7 FSP classes; a partner detector may use a different class list; no mapping is assumed until that list is shared (open question)",
+            "filters": {"min_visibility": min_vis, "min_box_px": min_px}, "split_rule": "sha1(capture name) % 100: <80 train, <90 valid, else test" + (f"; site {test_site} held out" if test_site else "") + (f"; profile {test_profile} held out" if test_profile else ""),
+            "sources": [src] + ([extra] if extra else []), "extra_seeds": extra_seeds,
+            "images": {s: len(d["images"]) for s, d in coco.items()}, "boxes": counts,
+            "by_profile": {s: dict(Counter(m["camera"]["profile"] for m in man[s])) for s in man},
+            "by_height_bin": {s: dict(Counter(m["camera"]["hbin"] for m in man[s])) for s in man},
+            "manifest_sha256": split_sha, "camera_profiles_sha256": sha256_file(cameras.PROFILES_FILE),
+            "captures": caps}
+    with open(os.path.join(dst, "dataset_card.json"), "w") as f:
+        json.dump(card, f, indent=1)
     print({s: len(d["images"]) for s, d in coco.items()}, counts)
+    print("by camera profile:", card["by_profile"])
+    print("by height bin:", card["by_height_bin"])
     return counts
 
 
@@ -86,5 +175,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("src"); ap.add_argument("dst")
     ap.add_argument("--test-site", default=None, help="put every capture of this site in test, none in train (unseen-site test)")
+    ap.add_argument("--test-profile", default=None, help="put every capture of this camera profile in test (unseen-camera test)")
+    ap.add_argument("--extra", default=None, help="another capture folder to add (for example the older fixed-camera set)")
+    ap.add_argument("--extra-seeds", default=None, help="only these seeds from --extra, e.g. 1-60")
     a = ap.parse_args()
-    main(a.src, a.dst, test_site=a.test_site)
+    main(a.src, a.dst, test_site=a.test_site, extra=a.extra, extra_seeds=a.extra_seeds, test_profile=a.test_profile)

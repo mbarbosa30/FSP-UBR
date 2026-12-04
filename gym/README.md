@@ -40,6 +40,19 @@ What you get in `~/fsp-runs/<date>-<name>/` (one folder per run): checkpoints, `
 class and per time of day × weather, false alarms per image and milliseconds per image. In the Gym: the training curve
 live, and the leaderboard **Benchmarks → Detector by condition** with one row per class × condition.
 
+## 3b · Camera profiles, about 2 hours (`CAMS=1`)
+Real robots differ in camera height, lens and image size, and none of those is measured yet. `CAMS=1` renders 400 new
+captures from the profiles in `gym/camera_profiles.json` (variant A: wide webcam at about 15 to 21 cm, 672x376;
+variant B: RGB-D colour stream, height unknown so 10 to 60 cm; a 10 to 60 cm sweep), adds 300 older fixed-camera
+captures, fine-tunes the long model at 640x640 (a common deploy input size) with a 70 minute training cap,
+and scores the result per camera profile and per lens-height bin with Clopper-Pearson 95 % intervals. Before training
+it scores the long model on the same test split (locally, nothing posted) so you get a before/after. At the end it
+re-scores the two small early models on the shared test set. Details, timings and open questions: `docs/gym-cameras.md`.
+```sh
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | CAMS=1 bash
+```
+Every score is SIM (rendered frames). Unknown camera values are ranges in the profile file, never guesses.
+
 ## 4 · Real data (planned; needs a site owner's go-ahead)
 Fine-tune from the synthetic checkpoint on a partner's own labelled frames, and compare with a real-only run on the same
 real validation split. That comparison answers "does FSP data help?":

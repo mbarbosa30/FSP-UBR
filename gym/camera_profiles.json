@@ -1,0 +1,65 @@
+{
+ "schema": "fsp.camera-profiles/0.1",
+ "note": "Every robot camera is a per-robot profile, never a constant. A field is either a fixed value or a [min, max] range that make_dataset.py samples per capture (seeded, so a capture is reproducible). 'status' says where each number comes from. Nothing here is a measurement made by FSP. Replace a range with a measured value once the robot owner publishes one. Profiles are generic on purpose: this file ships in the public gym bundle, so it names no robot owner and no vendor.",
+ "defaults": {
+  "fwd": 0.86,
+  "pitch_deg": [-6, 3],
+  "status": "assumed"
+ },
+ "profiles": {
+  "low-025-rgbd": {
+   "builtin": true,
+   "label": "legacy default: small ground robot RGB-D camera",
+   "h": 0.25,
+   "hfov": 79.2,
+   "size": "1280x720",
+   "status": {
+    "h": "assumed",
+    "hfov": "assumed",
+    "pitch": "fixed aim, assumed"
+   }
+  },
+  "ugv-a": {
+   "label": "variant A: wide-angle stereo camera used as a plain webcam, left eye only",
+   "size": "672x376",
+   "h": [0.15, 0.21],
+   "h_nominal": 0.19,
+   "hfov": [95, 110],
+   "hfov_nominal": 103,
+   "pitch_deg": [-6, 3],
+   "status": {
+    "h": "approx: the owner reported about 19 cm, the robot config says 0.15 m; neither is a measurement, so the range covers both",
+    "size": "reported: 672x376, left eye of a side-by-side webcam stream",
+    "hfov": "vendor spec for the wide lens: about 103 deg rectified at this mode, up to 110 deg unrectified; the webcam stream is unrectified; a narrow-lens variant would be near 70 deg and is not covered",
+    "pitch": "unknown",
+    "fps": "unknown, not used by the renderer"
+   }
+  },
+  "ugv-b": {
+   "label": "variant B: RGB-D camera colour stream, different mount height",
+   "size": "1280x800",
+   "h": [0.1, 0.6],
+   "hfov": 90,
+   "pitch_deg": [-6, 3],
+   "status": {
+    "h": "unknown: different from variant A, so the whole 10 to 60 cm sweep is sampled",
+    "size": "vendor spec: 1280x800 is the colour sensor's native mode; the stream mode in use is unknown",
+    "hfov": "vendor spec: colour sensor 90 x 65 deg",
+    "pitch": "unknown"
+   }
+  },
+  "sweep": {
+   "label": "height sweep for robots that do not exist yet",
+   "size": "1280x720",
+   "h": [0.1, 0.6],
+   "hfov": [75, 110],
+   "pitch_deg": [-6, 3],
+   "status": {
+    "h": "design range 10 to 60 cm",
+    "hfov": "design range",
+    "pitch": "design range"
+   }
+  }
+ },
+ "height_bins_m": [0.1, 0.15, 0.2, 0.3, 0.45, 0.61]
+}

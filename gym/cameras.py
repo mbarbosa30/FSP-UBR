@@ -1,0 +1,76 @@
+"""Camera profiles for the gym: load gym/camera_profiles.json and draw one concrete camera per capture.
+
+A profile field is a value or a [min, max] range. sample(profile, site, seed) turns the ranges into numbers with a
+hash of (profile, site, seed), so the same capture always gets the same camera. to_sim() converts the numbers into the
+simulator's batch-API camera (fwd, h, lookH, hfov): pitch becomes an aim point 40 m ahead, lookH = h + 40 tan(pitch).
+"""
+import hashlib, json, math, os, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROFILES_FILE = os.path.join(HERE, "camera_profiles.json")
+AIM_M = 40.0   # the simulator aims the robot camera at a point this far ahead (c-robots.js povUpdate)
+
+
+def load(path=PROFILES_FILE):
+    return json.load(open(path))
+
+
+def _u(key, lo, hi):
+    x = int(hashlib.sha256(key.encode()).hexdigest()[:12], 16) / float(1 << 48)
+    return lo + (hi - lo) * x
+
+
+def _pick(v, key):
+    if isinstance(v, (list, tuple)):
+        return round(_u(key, float(v[0]), float(v[1])), 3)
+    return v
+
+
+def sample(name, site, seed, cfg=None):
+    """-> dict with the camera actually rendered for this capture, plus where each number came from."""
+    cfg = cfg or load()
+    if name not in cfg["profiles"]:
+        raise SystemExit(f"unknown camera profile {name!r}; known: {', '.join(cfg['profiles'])}")
+    p = {**cfg.get("defaults", {}), **cfg["profiles"][name]}
+    k = f"{name}|{site}|{seed}"
+    cam = {"profile": name, "builtin": bool(p.get("builtin")), "size": p.get("size", "1280x720"),
+           "h": _pick(p["h"], k + "|h"), "hfov": (round(_pick(p.get("hfov"), k + "|hfov"), 1) if p.get("hfov") is not None else None), "fwd": _pick(p.get("fwd", 0.86), k + "|fwd"),
+           "status": p.get("status", "assumed")}
+    if not cam["builtin"]:
+        cam["pitch_deg"] = _pick(p.get("pitch_deg", 0.0), k + "|pitch")
+    return cam
+
+
+def to_sim(cam):
+    """Batch-API camera for fspBatch.cams (the simulator reads fwd, h, lookH, hfov)."""
+    look = cam["h"] + AIM_M * math.tan(math.radians(cam.get("pitch_deg") or 0.0))
+    return {"fwd": cam["fwd"], "h": cam["h"], "lookH": round(look, 3), "hfov": cam["hfov"]}
+
+
+def sim_name(cam):
+    """Name the camera is registered under in the page, unique per concrete camera."""
+    if cam["builtin"]:
+        return cam["profile"]
+    return f"{cam['profile']}-h{int(round(cam['h'] * 1000)):03d}-p{cam['pitch_deg']:+.1f}-f{cam['hfov']}"
+
+
+def height_bin(h, cfg=None):
+    if h is None:
+        return "unknown"
+    edges = (cfg or load()).get("height_bins_m", [0.10, 0.15, 0.20, 0.30, 0.45, 0.61])
+    for a, b in zip(edges, edges[1:]):
+        if a <= h < b:
+            return f"{int(round(a * 100))}-{int(round(b * 100))}cm"
+    return f"<{int(edges[0] * 100)}cm" if h < edges[0] else f">={int(edges[-1] * 100)}cm"
+
+
+LEGACY = {"ubr001": ("low-025-rgbd", 0.25), "low-025-rgbd": ("low-025-rgbd", 0.25), "low-019": ("low-019", 0.19),
+          "tall-060": ("tall-060", 0.60), "fsp": ("fsp", 0.52)}
+
+
+def from_filename(stem):
+    """Camera of a capture made before manifests existed, read from its file name (fsp-dataset-<site>-seed<n>-<cam>)."""
+    m = re.match(r"fsp-dataset-[a-z0-9]+-seed\d+-(.+)$", stem)
+    tag = m.group(1) if m else None
+    prof, h = LEGACY.get(tag, (tag or "unknown", None))
+    return {"profile": prof, "h": h, "pitch_deg": None, "hfov": None, "status": "legacy capture, profile read from its file name"}

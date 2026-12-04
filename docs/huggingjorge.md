@@ -129,7 +129,7 @@ Old links (`#/runs`, `#/watch`, `#/bench/…`, `#/compute`, `#/docs`) redirect t
 
 ### Recipes
 
-A recipe fixes the architecture, the data, the epochs and the tests, so runs from the same recipe can be compared. Ready today: quick check, proper run, overnight, unseen site (all RF-DETR). Waiting for real data: real fine-tune. Planned: change detection, thermal anomaly, event writer (compact VLM with LoRA), patrol policy (RL in simulation). The command for a recipe puts the preset on the `bash` side of the pipe: `curl -fsSL …/get/gym.sh | FULL=1 bash`.
+A recipe fixes the architecture, the data, the epochs and the tests, so runs from the same recipe can be compared. Ready today: quick check, proper run, overnight, unseen site, camera profiles (`CAMS=1`, about 2 h, see `docs/gym-cameras.md`) (all RF-DETR). Waiting for real data: real fine-tune. Planned: change detection, thermal anomaly, event writer (compact VLM with LoRA), patrol policy (RL in simulation). The command for a recipe puts the preset on the `bash` side of the pipe: `curl -fsSL …/get/gym.sh | FULL=1 bash`.
 
 ### Evaluation design
 

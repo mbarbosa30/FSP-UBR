@@ -1,0 +1,53 @@
+"""Fast checks for the gym's pure parts (no GPU, no rfdetr): python3 gym/test_gym.py"""
+import os, sys, unittest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cameras
+from fsp_to_coco import split_of
+
+
+def cp(k, n):   # imported lazily: eval_detector imports nothing heavy at module level
+    from eval_detector import clopper_pearson
+    return clopper_pearson(k, n)
+
+
+class T(unittest.TestCase):
+    def test_clopper_pearson_known_values(self):
+        self.assertEqual(cp(0, 10), (0.0, 0.3085))
+        self.assertEqual(cp(10, 10), (0.6915, 1.0))
+        lo, hi = cp(5, 10); self.assertAlmostEqual(lo, 0.1871, 3); self.assertAlmostEqual(hi, 0.8129, 3)
+        self.assertEqual(cp(0, 0), (None, None))
+
+    def test_profiles_sample_inside_ranges_and_repeat(self):
+        cfg = cameras.load()
+        for name, p in cfg["profiles"].items():
+            for seed in range(50):
+                c = cameras.sample(name, "port", seed, cfg)
+                self.assertEqual(c, cameras.sample(name, "port", seed, cfg))
+                if isinstance(p["h"], list):
+                    self.assertTrue(p["h"][0] <= c["h"] <= p["h"][1], (name, c["h"]))
+        hs = [cameras.sample("sweep", "lab", s, cfg)["h"] for s in range(300)]
+        self.assertLess(min(hs), 0.13); self.assertGreater(max(hs), 0.57)
+
+    def test_height_bins(self):
+        self.assertEqual(cameras.height_bin(0.19), "15-20cm")
+        self.assertEqual(cameras.height_bin(0.10), "10-15cm")
+        self.assertEqual(cameras.height_bin(0.60), "45-61cm")
+        self.assertEqual(cameras.height_bin(None), "unknown")
+
+    def test_legacy_names(self):
+        self.assertEqual(cameras.from_filename("fsp-dataset-port-seed3-ubr001")["profile"], "low-025-rgbd")
+        self.assertEqual(cameras.from_filename("fsp-dataset-port-seed3-low-025-rgbd")["h"], 0.25)
+
+    def test_split_is_a_function_of_the_name_only(self):
+        n = "fsp-dataset-port-seed7-ubr001"
+        self.assertEqual(split_of(n), split_of(n))
+        self.assertEqual(split_of(n, "port", None, "ugv-a", "ugv-a"), "test")
+
+    def test_no_vendor_or_owner_names_in_public_profiles(self):
+        txt = open(cameras.PROFILES_FILE).read().lower()
+        for w in ("zed", "realsense", "stereolabs", "intel", "ubr"):
+            self.assertNotIn(w, txt)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

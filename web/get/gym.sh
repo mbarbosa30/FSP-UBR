@@ -5,12 +5,15 @@
 # trains a small detector and scores it. Each run is saved in its own folder under ~/fsp-runs/.
 # Optional: export HJ_URL and HJ_RUNNER_TOKEN first to see the curve and scores live in the Gym.
 # Bigger runs: FULL=1 (300 captures, small, 40 epochs, ~1.5 h) · LONG=1 (1,500 captures, small, 60 epochs, ~8-10 h).
+# CAMS=1 (~2 h): renders 400 new captures from per-robot camera profiles at 10 to 60 cm, mixes in 300 older ones,
+#   fine-tunes the long model at 640x640 with a 70 min training cap, scores per camera profile and height bin, and
+#   re-scores the two small early models on one shared test set.
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
 set -e
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="4eb6bed3ba6c7e741c122659196bff850346e998a4fb2e1da3e651af25db1545"
+GYM_SHA256="7e0fea00bae6c038c9f38a670b5ddf6adf096440d6cf3730bd301eed340d1bbb"
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
@@ -33,9 +36,15 @@ fi
 if [ -n "${LONG:-}" ]; then   # overnight: 1,500 captures (12,000 images), RF-DETR small, 60 epochs; roughly 8-10 h on one DGX Spark
   export SEEDS="${SEEDS:-1-300}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-60}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" NAME="${NAME:-det-B synth long}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-long}"
 fi
+if [ -n "${CAMS:-}" ]; then   # ~2 h on one DGX Spark: camera profiles, 640 input, fine-tune from the long run, time-capped
+  export DATA="${DATA:-$HOME/fsp-data-v3-cams}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
+         EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-60}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
+         EPOCHS="${EPOCHS:-15}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-auto}" BASELINE="${BASELINE:-auto}" \
+         RESCORE_SMALL="${RESCORE_SMALL:-1}" NAME="${NAME:-det-B cams 640}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v1}"
+fi
 if [ -n "${FULL:-}" ]; then
   export SEEDS="${SEEDS:-1-60}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-40}" NAME="${NAME:-det-B synth pre-train}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 fi
-export RECIPE="${RECIPE:-$([ -n "${TEST_SITE:-}" ] && echo unseen || ([ -n "${LONG:-}" ] && echo long) || ([ -n "${FULL:-}" ] && echo full) || echo quick)}"
+export RECIPE="${RECIPE:-$([ -n "${TEST_SITE:-}" ] && echo unseen || ([ -n "${LONG:-}" ] && echo long) || ([ -n "${CAMS:-}" ] && echo cams) || ([ -n "${FULL:-}" ] && echo full) || echo quick)}"
 export GEN="${GEN:-here}" SEEDS="${SEEDS:-1-12}" SIZE="${SIZE:-nano}" EPOCHS="${EPOCHS:-12}" NAME="${NAME:-quick run}" MODEL_ID="${MODEL_ID:-hj/patrol-det-quick}"
 exec bash "$SRC/gym/quickstart.sh"
