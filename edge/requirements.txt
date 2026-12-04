@@ -1,0 +1,11 @@
+# Runs on a laptop with no ROS and no GPU. Python 3.10 or newer.
+numpy
+Pillow
+PyYAML
+cryptography      # ed25519 and AES-GCM
+mcap              # clip files
+onnxruntime       # optional: only for detector.kind onnx (onnxruntime-gpu or NVIDIA's Jetson build on a robot)
+websocket-client  # optional: only for the rosbridge source
+# onnx            # tests only: builds a tiny model
+# pytest          # tests only
+# ffmpeg          # system package, only for video files and the demo

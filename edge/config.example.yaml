@@ -1,0 +1,99 @@
+# FSP edge: example config. Every key shown is a default unless noted; unknown keys are an error.
+# Design and the reasons for each number: docs/edge-shadow-ota.md
+# Run:  python -m edge.shadow --config edge/config.example.yaml --source <video | URL> --state-dir /tmp/edge --gen-keys
+
+robot_id: demo-unit          # one per robot; goes into every event and manifest
+label: SIM                   # SIM for the simulator and demos, FIELD for a robot (same labels as the gym)
+
+source:
+  kind: synthetic            # synthetic | video | mjpeg | rosbridge
+  # path: demo.mp4           # kind video
+  # url: https://<robot>:8090/clean   # kind mjpeg: read /clean (no burned-in boxes), never /stream
+  # verify_tls: true         # a lab rover with a self-signed certificate needs false; do not do that on a network you do not control
+  # topic: /camera/image/compressed   # kind rosbridge: sensor_msgs/CompressedImage
+  realtime: false            # true paces a file or the synthetic scene at its frame rate
+  context: {}                # replay hints, e.g. {weather: rain}
+
+aux:                         # read-only side data that goes into the clips
+  rosbridge_url: null        # e.g. ws://localhost:9090 (the FSP simulator's ROS 2 bridge)
+  odom_topic: /odom
+  camera_info_topic: null
+  events_topic: null         # std_msgs/String with JSON, may carry {"weather": "rain"}
+
+camera_info:                 # used when there is no camera_info topic. Unknown for UBR units: see the open questions.
+  frame_id: camera
+  width: 0
+  height: 0
+  fx: 0.0
+  fy: 0.0
+  cx: 0.0
+  cy: 0.0
+
+detector:
+  kind: stub                 # stub (finds the synthetic colours; a test fixture) | onnx
+  # model: models/ours.onnx
+  decoder: rfdetr            # rfdetr = dets + labels logits (same as gym/compare.py) | nms_free = N x 6 rows
+  labels: [person, vehicle, robot, clutter, animal, anomaly, fence_damage]
+  providers: [CPUExecutionProvider]   # on a Jetson: [CUDAExecutionProvider, CPUExecutionProvider]
+  intra_op_threads: 1
+  gpu_mem_limit_mb: 0        # set a cap on a Jetson (the board has 8 GB shared with everything else)
+
+reference:                   # what we compare with; none | jsonl | onnx | stub | topic
+  kind: stub
+  stub_drop: [anomaly]       # demo: the reference never sees anomalies ...
+  stub_rename: {vehicle: clutter}   # ... and calls vehicles clutter, so the disagreement trigger has something to find
+
+shadow:
+  max_fps: 2.0               # detector frames per second, at most (every frame is still recorded)
+  gpu_duty: 0.25             # the detector may use this share of wall time
+  nice: 19
+  kill_switch_file: edge-state/KILL     # touch this file and the sidecar stops within one frame
+  status_file: edge-state/status.json
+  log_dir: edge-state/logs
+  log_max_mb: 50
+  log_keep: 5
+
+triggers:                    # thresholds below are placeholders until measured on real frames
+  disagreement:   {enabled: true, iou: 0.5, min_score: 0.3, cooldown_s: 30, priority: 2}
+  near_threshold: {enabled: true, thresholds: {person: 0.45, default: 0.4}, margin: 0.05, cooldown_s: 60, priority: 3}
+  priority_class: {enabled: true, labels: [person_lying, anomaly], min_score: 0.3, cooldown_s: 20, priority: 1}
+  rare_class:     {enabled: true, labels: [fence_damage, animal, robot], min_score: 0.3, cooldown_s: 60, priority: 3}
+  night_rain:     {enabled: true, night_luma: 50.0, rain_values: [rain, storm, dusk-rain], min_detections: 1, cooldown_s: 120, priority: 4}
+  ood:            {enabled: true, z: 3.0, cooldown_s: 120, priority: 3,
+                   reference: {luma: [110.0, 45.0], luma_std: [50.0, 20.0], sat: [0.25, 0.15]}}
+  operator_flag:  {enabled: true, file: edge-state/FLAG, cooldown_s: 0, priority: 0}   # echo "why" > FLAG
+  random_sample:  {enabled: true, rate: 0.01, salt: edge, priority: 5}
+
+recorder:
+  dir: edge-state/work       # plaintext scratch; put it on tmpfs on a robot
+  pre_s: 10
+  post_s: 5
+  max_event_s: 30
+  ring_max_mb: 64
+  max_events_per_hour: 30
+
+signing:
+  key_dir: ~/.fsp-edge       # the FSP edge key. Never the robot's own identity key.
+  required: true
+  generate_if_missing: false # --gen-keys sets this for demos
+  trusted_pubkeys: []        # base64 ed25519 release keys accepted for OTA bundles
+
+store:
+  dir: edge-state/store
+  key_file: ~/.fsp-edge/store.key
+  retention_days: 30
+  max_mb: 2048
+
+uploader:
+  queue_db: edge-state/queue.sqlite
+  link_file: edge-state/LINK    # one word: lte | lora | wifi_dock | wifi | offline
+  default_link: offline
+  target: {kind: folder, path: edge-state/outbox}   # private storage only; never the public Worker
+  budget_mb_per_day: {lte: 20, lora: 0.05, wifi: 0, wifi_dock: 0}   # 0 = unlimited; the LTE number is a placeholder (cap unknown)
+
+ota:
+  root: edge-state/ota
+  ring: shadow               # shadow | canary | fleet
+  device_facts_file: null    # JSON {"l4t": "39.2.1", "tensorrt": "10.16.1.11", "gpu_arch": "sm87"}
+  health: {min_fps: 0.5, max_p95_latency_ms: 400, max_crashes: 0, settle_s: 30}
+  docked_idle_file: edge-state/DOCKED_IDLE

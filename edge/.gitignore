@@ -1,0 +1,5 @@
+edge-state/
+*.mcap
+*.enc
+__pycache__/
+.pytest_cache/
