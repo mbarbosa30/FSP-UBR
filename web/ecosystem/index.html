@@ -107,6 +107,17 @@ h2{font-size:clamp(26px,3.4vw,40px);font-weight:500;letter-spacing:-.02em;line-h
 .fly{width:100%;max-width:520px}
 .mt{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.mt div{background:var(--p2);border-radius:10px;padding:12px}.mt b{display:block;font-weight:500;font-size:14px}.mt span{font-size:12.5px;color:var(--mut)}
 @media (max-width:860px){.ladder,.g2,.tl3,.mt{grid-template-columns:1fr}.ladder>div{border-right:0;border-bottom:1px solid var(--line)}}
+
+/* measures */
+.mtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mcard{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:6px}
+.mcard .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.mcard b{font-weight:500;font-size:16px}
+.mcard q{quotes:none;font-size:14.5px;color:var(--ink)}.mcard code{font:400 12px var(--fm);color:var(--mut);background:var(--p2);border-radius:6px;padding:6px 8px;display:block}
+.mcard .why{font-size:13.5px;color:var(--mut)}
+.stt{font:500 11px var(--fm);white-space:nowrap;display:inline-flex;align-items:center;gap:5px}.stt i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}.stt.live{color:var(--ok)}.stt.ready{color:var(--amb)}.stt.next{color:var(--dim)}
+.mcount{display:flex;gap:22px;margin:0 0 18px;font:400 13px var(--fm);color:var(--mut)}.mcount b{font:500 20px var(--f);color:var(--ink);margin-right:6px}
+@media (max-width:980px){.mgrid{grid-template-columns:1fr 1fr}}@media (max-width:640px){.mgrid{grid-template-columns:1fr}}
 /* loop + fusion */
 .svgw{width:100%;overflow-x:auto}.svgw svg text{font-family:var(--f)}
 .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
@@ -157,14 +168,14 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 <header class="hero"><div class="w">
   <p class="eb">The ecosystem</p>
   <h1>A full stack for robots that keep places <em>safe.</em></h1>
-  <p class="lead">From the body and the sensors to the brain on board, from one robot to a coordinated fleet, from simulated worlds to field evidence. Nine layers, each open to the teams who build them, held together by one rule: every claim comes with its numbers.</p>
+  <p class="lead">From the body and the sensors to the brain on board, from one robot to a coordinated fleet, from simulated worlds to field evidence. Two ways of working, Full Self-Patrolling by robots and Assisted Surveillance for the people who watch, on nine layers open to the teams who build them, held together by one rule: every claim comes with its numbers.</p>
   <div class="stats" id="stats">
     <div><b>9</b><span>layers, body to mission</span></div>
     <div><b>6</b><span>robot brains, one fleet</span></div>
     <div><b>3</b><span>outcomes: safety, prevention, protection</span></div>
     <div><b>6</b><span>ways for builders to plug in</span></div>
   </div>
-  <div class="toc"><a href="#stack">The stack</a><a href="#brains">Robot brains</a><a href="#build">Assemble a brain</a><a href="#fleet">Working together</a><a href="#missions">Missions</a><a href="#fusion">Sensing and fusion</a><a href="#future">Where physical AI is going</a><a href="#builders">For builders</a><a href="#commons">Running the commons</a><a href="#value">Value by layer</a><a href="#now">Where we are</a></div>
+  <div class="toc"><a href="#stack">The stack</a><a href="#brains">Robot brains</a><a href="#build">Assemble a brain</a><a href="#fleet">Working together</a><a href="#missions">Missions</a><a href="#fusion">Sensing and fusion</a><a href="#future">Where physical AI is going</a><a href="#measures">New measures</a><a href="#builders">For builders</a><a href="#commons">Running the commons</a><a href="#value">Value by layer</a><a href="#now">Where we are</a></div>
 </div></header>
 
 <section id="stack"><div class="w">
@@ -216,7 +227,7 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 <section id="missions"><div class="w">
   <p class="eb rv">03b · Missions</p>
   <h2 class="rv">One stack, <em>five kinds of work.</em></h2>
-  <p class="sub rv">The same robots, brains and evidence serve different missions. What changes is the goal, the measure of success and the rules of engagement. Pick a mission to see who does it, what it needs and how it is measured.</p>
+  <p class="sub rv">The same robots, brains and evidence serve different missions. What changes is the goal, the measure of success and the rules of engagement. Each mission runs in two modes: robots patrolling on their own, and people watching fixed cameras with the same models flagging, verifying and explaining what they see. Pick a mission to see who does it, what it needs and how it is measured.</p>
   <div class="mis rv" id="mis"></div>
   <div class="card mdet rv" id="mdet"></div>
   <div class="card self rv"><div><span class="k">A site that looks after itself</span><h3 style="font-size:24px;font-weight:500;letter-spacing:-.02em;margin:8px 0">Robots that watch the site, and each other.</h3><p class="mut" style="margin:0;font-size:15px">Self-care is the quiet layer under every mission: each robot reports its own health, a weak battery hands its route to a neighbour, a blind camera is flagged before it misses something, and every model update is tested in simulation before it reaches the field. People see the state of the fleet at a glance and step in only where it matters.</p></div><div class="svgw" id="selfloop"></div></div>
@@ -235,6 +246,17 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   <p class="sub rv">What changed in 2026, from public sources, and the consequence for a safety and protection fleet.</p>
   <div class="card rv" style="margin-bottom:16px"><div class="svgw" id="timeline"></div></div>
   <div class="shifts" id="shifts"></div>
+</div></section>
+
+
+<section id="measures"><div class="w">
+  <p class="eb rv">05b · New measures</p>
+  <h2 class="rv">Beyond accuracy: <em>what to measure in physical AI.</em></h2>
+  <p class="sub rv">One accuracy number hides what matters on a real site: whether the robot is honest about its doubt, whether it holds up at night and in rain, how far it sees, what each answer costs in energy, how fast the fleet knows something happened, and whether more data still helps. These are the indicators huggingJorge tracks, from the ones computed on every run today to the ones the closed-loop simulator and field trials will add.</p>
+  <div class="mcount rv" id="mcount"></div>
+  <div class="mtabs rv" id="mtabs"></div>
+  <div class="mgrid rv" id="mgrid"></div>
+  <p class="note rv">Live: computed for every scored model and shown on its page in the hub. Ready: the data exists and the calculation is set. Next: needs the closed-loop simulator, the robot computer or field trials.</p>
 </div></section>
 
 <section id="builders"><div class="w">
@@ -549,6 +571,51 @@ $('#shifts').innerHTML = SH.map(([t, p, s, u, us], i) => `<div class="shift rv">
     g += `<line x1="${x}" x2="${x}" y1="${AY}" y2="${ty + (dy < 0 ? 20 : -14)}" stroke="${col[k]}" opacity=".45"/><circle cx="${x}" cy="${AY}" r="5" fill="${col[k]}"/><text x="${x}" y="${ty}" text-anchor="${anc}" style="font:400 12.5px var(--f);fill:var(--ink)">${esc(s)}</text><text x="${x}" y="${ty + 14}" text-anchor="${anc}" style="font:400 11.5px var(--fm);fill:var(--dim)">${d}</text>`; });
   g += lab.map((l, i) => `<circle cx="${40 + i * 170}" cy="182" r="4" fill="${col[i]}"/><text x="${50 + i * 170}" y="186" style="font:400 11.5px var(--fm);fill:var(--mut)">${l}</text>`).join('');
   $('#timeline').innerHTML = `<svg viewBox="0 0 ${W} 196" style="min-width:860px;width:100%">${g}</svg>`; })();
+
+
+/* ---------- 05b measures */
+const MS = {
+  'Model': [
+    ['Calibration gap', 'live', 'When it says 80 % sure, is it right 80 % of the time?', 'Σ bins (share) × |confidence − accuracy|', 'An over-confident robot raises alarms people learn to ignore; an honest one can be trusted to escalate.'],
+    ['Robustness', 'live', 'How much worse is it in its worst light and weather?', 'recall(worst condition) ÷ recall(best)', 'A site is only as safe as its foggiest night.'],
+    ['Range at 50 %', 'live', 'How far away does it still find a person, by day and by night?', 'nearest distance band where recall < 50 %', 'Sets robot spacing and route density; checks the claimed detection range.'],
+    ['Unseen-site drop', 'ready', 'What happens at a site it never trained on?', 'score(new site) ÷ score(known sites)', 'The honest preview of a new customer’s first night.'],
+    ['Sim-to-real gap', 'next', 'Do simulator results predict the field?', 'field pass rate − twin pass rate, with interval', 'Tells how far simulator evidence can be trusted, scenario by scenario.'],
+    ['Invented objects', 'next', 'Does the report writer mention things that were not there?', 'objects named in reports and absent in ground truth ÷ reports', 'A false report costs more trust than a missed one.'],
+  ],
+  'Hardware': [
+    ['Energy per answer', 'live', 'How many joules does one image, and one confirmed sighting, cost?', 'average watts × seconds per image', 'Turns model choice into battery hours.'],
+    ['Photon to alert', 'next', 'How long from the moment light hits the camera to an operator seeing the alert?', 'p95 of exposure → detection → fusion → radio → screen', 'The number an intruder races against.'],
+    ['Compute headroom', 'ready', 'How much of the robot computer is left after all its models?', '1 − load ÷ capacity, measured on the robot', 'Headroom is what absorbs a busy scene without dropping frames.'],
+    ['Thermal endurance', 'next', 'How long at full load before the computer slows itself down?', 'minutes until clock throttling, by outside temperature', 'Summer afternoons in a closed robot body are where specs fail.'],
+    ['Patrol km per kWh', 'next', 'How far does the robot patrol on one unit of energy, brain included?', 'distance ÷ (motion + sensors + compute + radio energy)', 'The efficiency number buyers can compare across robots.'],
+  ],
+  'Intelligence': [
+    ['Time to know', 'next', 'How long from an event starting to the fleet confirming it?', 'seconds from onset to a verified sighting, any robot', 'The fleet-level version of reaction time.'],
+    ['Worst-case staleness', 'next', 'What is the longest any stretch of fence goes unseen?', 'max over segments of time since last seen', 'Averages hide the gap an intruder will find.'],
+    ['Self-awareness', 'next', 'Does the robot know when it is blind?', 'degraded-sensor moments it flagged itself ÷ all such moments', 'A robot that says "I cannot see" is safer than one that guesses.'],
+    ['Escalation quality', 'next', 'Does it call people when it should, and only then?', 'precision and recall of escalations against operator review', 'Measures assistance, not autonomy: the core of assisted surveillance.'],
+    ['Graceful degradation', 'next', 'How smoothly does performance fall as GNSS, radio and sensors fail?', 'area under the score curve as failures are added', 'Good systems bend; bad ones snap.'],
+    ['Route unpredictability', 'next', 'Can an intruder learn the patrol timing?', 'entropy of visit times per segment', 'Predictable patrols are an open invitation.'],
+    ['Operator minutes', 'next', 'How much human attention does the site cost per day?', 'minutes spent reviewing alerts and reports ÷ day', 'The true running cost of assisted surveillance.'],
+  ],
+  'Data': [
+    ['Learning from data', 'live', 'Does more data still help?', 'test score against training images, across runs', 'Shows when to stop rendering more of the same and add new kinds of data.'],
+    ['Condition coverage', 'ready', 'Which mixes of class, light, weather and distance are missing?', 'cells with ≥ 30 examples ÷ all cells', 'Gaps in coverage become gaps in safety.'],
+    ['Provenance score', 'ready', 'How much of a robot or site card is measured rather than assumed?', 'measured + derived values ÷ all values', 'Evidence is only as good as the numbers it rests on.'],
+    ['Synthetic leverage', 'next', 'How many real labelled images does simulator data save?', 'real images needed for the same score, with and without pre-training', 'Puts a price on the simulator.'],
+    ['Novelty yield', 'next', 'How many new field frames actually change the model?', 'frames that move the score ÷ frames labelled', 'Labelling budget goes where it teaches most.'],
+  ],
+};
+let mg = 'Model';
+function drawMeasures() {
+  const all = Object.values(MS).flat(), c = k => all.filter(x => x[1] === k).length;
+  $('#mcount').innerHTML = `<span><b>${all.length}</b>indicators</span><span><b style="color:var(--ok)">${c('live')}</b>live</span><span><b style="color:var(--amb)">${c('ready')}</b>ready</span><span><b>${c('next')}</b>next</span>`;
+  $('#mtabs').innerHTML = Object.keys(MS).map(k => `<button class="opt${k === mg ? ' on' : ''}" data-m="${k}" aria-pressed="${k === mg}">${k} <small>${MS[k].length}</small></button>`).join('');
+  $('#mgrid').innerHTML = MS[mg].map(([n, st, q, f, w]) => `<div class="mcard"><div class="top"><b>${esc(n)}</b><span class="stt ${st}"><i></i>${st}</span></div><q>${esc(q)}</q><code>${esc(f)}</code><span class="why">${esc(w)}</span></div>`).join('');
+  document.querySelectorAll('#mtabs .opt').forEach(b => b.onclick = () => { mg = b.dataset.m; drawMeasures(); });
+}
+drawMeasures();
 
 /* ---------- 06 builders */
 const ic = p => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15191a" stroke-width="1.6" stroke-linecap="round">${p}</svg>`;

@@ -101,3 +101,6 @@ nav.tabs .sep{width:1px;background:var(--line2);margin:6px 6px;flex:none}
 ul.plain{margin:0;padding-left:18px;font-size:14px}ul.plain li{padding:3px 0}
 @media (max-width:900px){.pipe,.levels5{grid-template-columns:1fr 1fr}.pipe a::after{display:none}}
 .card .t{display:flex;justify-content:space-between;align-items:center;gap:8px}.card .t b{font-weight:500;font-size:16px}
+
+.inds{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.ind{background:var(--p2);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:3px}.ind b{font-size:22px;font-weight:500;letter-spacing:-.01em}.ind .n{font:500 12px var(--fm);color:var(--ink)}.ind .h{font-size:12.5px;color:var(--mut);line-height:1.45}

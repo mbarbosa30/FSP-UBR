@@ -18,6 +18,13 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
+if [ -n "${RESCORE:-}" ]; then   # re-score the latest run with the current scoring script: curl … | RESCORE=1 bash   (or RESCORE=~/fsp-runs/<folder>)
+  RUN_DIR="$([ "$RESCORE" = 1 ] && ls -dt "$HOME"/fsp-runs/*/ 2>/dev/null | head -1 || echo "$RESCORE")"; RUN_DIR="${RUN_DIR%/}"
+  [ -d "$RUN_DIR" ] || { echo "No run folder found (looked in ~/fsp-runs)"; exit 1; }
+  RUN_ID=$("$HOME/fsp-gym/bin/python" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$RUN_DIR/summary.json" 2>/dev/null || true)
+  echo "[gym] re-scoring $RUN_DIR"
+  exec "$HOME/fsp-gym/bin/python" "$SRC/gym/eval_detector.py" --data "${COCO:-$HOME/fsp-data-v2-coco}" --split test --ckpt "$RUN_DIR" --size "${SIZE:-small}" --model-id "${MODEL_ID:-hj/patrol-det-b-long}" ${RUN_ID:+--run-id "$RUN_ID"}
+fi
 if [ -n "${LONG:-}" ]; then   # overnight: 1,500 captures (12,000 images), RF-DETR small, 60 epochs; roughly 8-10 h on one DGX Spark
   export SEEDS="${SEEDS:-1-300}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-60}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" NAME="${NAME:-det-B synth long}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-long}"
 fi

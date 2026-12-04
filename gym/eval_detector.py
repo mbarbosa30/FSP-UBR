@@ -140,6 +140,14 @@ def main():
         pass
     print(f"[eval] {len(images)} images from {d} · checkpoint {ckpt}")
 
+    def gpu_watts():   # board power from nvidia-smi; None where the GPU does not report it
+        try:
+            import subprocess
+            v = subprocess.run(["nvidia-smi", "--query-gpu=power.draw", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5).stdout.split()[0]
+            return float(v)
+        except Exception:
+            return None
+    watts = []
     raw, t0 = [], time.time()
     for k, im in enumerate(images):
         det = model.predict(Image.open(os.path.join(d, im["file_name"])).convert("RGB"), threshold=0.05)
@@ -147,6 +155,10 @@ def main():
         raw.append((im, preds))
         if k % 200 == 0:
             print(f"[eval] {k}/{len(images)}")
+        if k % 25 == 5:
+            w_ = gpu_watts()
+            if w_ is not None:
+                watts.append(w_)
     ms = (time.time() - t0) / max(1, len(images)) * 1000
 
     # class ids: RF-DETR keeps the dataset's category ids, but some versions shift them by one; take the shift that agrees best
@@ -205,7 +217,44 @@ def main():
         t = sum(r["trials"] for r in rows_); return {"trials": t, "passes": sum(r["passes"] for r in rows_), "recall": round(sum(r["passes"] for r in rows_) / t, 3) if t else None}
     range_check = {"person within 30 m by day": within("person", ("day",), 30), "person within 15 m at night": within("person", ("night", "dusk"), 15),
                    "fence damage within 15 m": within("fence_damage", ("day", "dusk", "night", "any"), 15)}
-    out = {"checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
+    # ---- indicators beyond mAP
+    allp = [(sc_, ok) for c in tps for sc_, ok in tps[c]]   # calibration: does 80 % confidence mean right 80 % of the time?
+    ece, bins = 0.0, []
+    for b in range(10):
+        lo_, hi_ = b / 10, (b + 1) / 10
+        xs = [(sc_, ok) for sc_, ok in allp if lo_ <= sc_ < hi_ or (b == 9 and sc_ == 1.0)]
+        if xs:
+            conf_, acc_ = sum(x[0] for x in xs) / len(xs), sum(x[1] for x in xs) / len(xs)
+            ece += len(xs) / len(allp) * abs(conf_ - acc_); bins.append([round(lo_, 1), round(conf_, 3), round(acc_, 3), len(xs)])
+    cond = defaultdict(lambda: [0, 0])   # robustness: worst condition against best, over conditions with enough objects
+    for r in rows:
+        cond[r["condition"]][0] += r["trials"]; cond[r["condition"]][1] += r["passes"]
+    rates = {k: v[1] / v[0] for k, v in cond.items() if v[0] >= 10}
+    worst = min(rates, key=rates.get) if rates else None; best = max(rates, key=rates.get) if rates else None
+    robust = round(rates[worst] / rates[best], 3) if rates and rates[best] > 0 else None
+    def r50(cls, tods):   # detection range: the nearest distance band where recall falls below one in two
+        order = [band(b[0]) for b in BANDS]; agg_ = {}
+        for r in by_range:
+            if r["class"] == cls and r["tod"] in tods and r["band"] in order:
+                t_, p_ = agg_.get(r["band"], (0, 0)); agg_[r["band"]] = (t_ + r["trials"], p_ + r["passes"])
+        seen = None
+        for bnd in order:
+            t_, p_ = agg_.get(bnd, (0, 0))
+            if t_ < 3:
+                continue
+            if p_ / t_ < .5:
+                return bnd.split("-")[0].rstrip("m+") + " m"
+            seen = bnd
+        return (("beyond " + seen.split("-")[-1]) if seen else None)
+    range50 = {f"{c} {lab}": r50(c, tods) for c in ("person", "vehicle", "fence_damage") for lab, tods in (("day", ("day",)), ("night", ("night", "dusk")))}
+    range50 = {k: v for k, v in range50.items() if v}
+    avg_w = round(sum(watts) / len(watts), 1) if watts else None
+    tr_json = os.path.join(a.data, "train", "_annotations.coco.json")
+    train_images = len(json.load(open(tr_json))["images"]) if os.path.exists(tr_json) else None
+    indicators = {"calibration_error": round(ece, 3), "calibration_bins": bins, "robustness": robust, "worst_condition": worst, "best_condition": best,
+                  "range50": range50, "avg_power_w": avg_w, "joules_per_image": round(avg_w * ms / 1000, 2) if avg_w else None, "train_images": train_images}
+    print(f"[eval] calibration error {ece:.3f} · robustness {robust} (worst {worst}) · range50 {range50} · {avg_w} W")
+    out = {"checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
     od = a.out or os.path.dirname(ckpt)
@@ -250,7 +299,7 @@ def main():
         card["architecture"] = {"family": "RF-DETR", "size": a.size, "backbone": "DINOv2 vision transformer", "decoder": "DETR queries", "params_m": params_m, "classes": list(names.values())}
         if os.environ.get("RECIPE"):
             card["recipe"] = os.environ["RECIPE"]
-        card.update({"eval": {"suite": SUITE, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
+        card.update({"eval": {"suite": SUITE, "indicators": indicators, "map50": out["map50"], "recall": out["recall"], "ms_per_image": out["ms_per_image"], "images": out["images"],
                               "range_check": range_check, "run_id": a.run_id}})
         if replay_key:
             card["replay"] = replay_key

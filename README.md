@@ -1,6 +1,6 @@
 # FSP × UBR
 
-FSP (full-self patrolling) is a patrol-intelligence layer and browser-based 3D digital twin designed to work alongside the UB Robotics (UBR) stack. It adds scenarios, data contracts, training data and closed-loop gates, and replaces nothing UBR already runs.
+FSP (Full Self-Patrolling and Assisted Surveillance) is a patrol-intelligence layer and browser-based 3D digital twin designed to work alongside the UB Robotics (UBR) stack. It adds scenarios, data contracts, training data and closed-loop gates, and replaces nothing UBR already runs.
 
 This is an independent project. It is not affiliated with or endorsed by UB Robotics.
 

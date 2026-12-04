@@ -232,6 +232,7 @@ async function vItem(type, id) {
     const rec = Object.entries(ev.recall || {}).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.replace('_', ' '), v, v >= .9 ? 'var(--ok)' : v >= .6 ? C[0] : 'var(--bad)']);
     let rpFrame = null; if (c.replay) { try { rpFrame = (await (await fetch('/api/blob/' + c.replay)).json()).frames?.[0]; } catch {} }
     const top = (rc ? panel('s12', 'Architecture', `${esc(c.architecture?.family || rc.arch)} ${esc(c.architecture?.size || '')}${c.architecture?.params_m ? ' · ' + c.architecture.params_m + ' M parameters' : ''}${c.architecture?.input_px ? ' · trained at ' + c.architecture.input_px + ' px' : ''}. Recipe: <a href="#/train/recipe/${rc.id}" style="color:var(--amb)">${esc(rc.name)}</a>.`, archFlow(rc)) : '') +
+      (ev.map50 != null ? panel('s12', 'Indicators', 'Beyond the headline score: is it honest about its confidence, does it hold up in bad conditions, how far does it see, what does each answer cost?', indicatorTiles(ev)) : '') +
       (run ? panel('s6', 'How it trained', 'Validation score per epoch on images it never trained on.', lineChart({ series: [{ name: 'validation score', color: C[2], pts: run.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) }) + `<a class="btn" href="#/run/${run.id}" style="margin-top:8px">Training run →</a>`) : '') +
       (rec.length ? panel('s6', 'What it finds', `Share of objects found in ${ev.images} test images, by class. Test score (mAP50) ${ev.map50}; ${ev.ms_per_image} ms per image on the DGX.`, barsH(rec, { fmt: v => pct(v, 0) })) : '') +
       (rpFrame ? panel('s6', 'Watch it', 'Test frames with its boxes: green found, red missed, amber false alarm.', `<a class="thumb" href="#/evaluate/watch/${encodeURIComponent(x.id)}"><img src="/api/blob/${esc(rpFrame.key)}" alt="">${overlay(rpFrame)}</a>`) : '') +
@@ -381,6 +382,24 @@ function watchBind() {
 }
 
 
+
+// ---------- indicators beyond accuracy: each says what question it answers
+function indicatorTiles(ev) {
+  const I = ev.indicators || {}, t = [];
+  const tile = (v, name, how, col = 'var(--ink)') => `<div class="ind"><b style="color:${col}">${v}</b><span class="n">${name}</span><span class="h">${how}</span></div>`;
+  if (I.calibration_error != null) t.push(tile((I.calibration_error * 100).toFixed(1) + ' pts', 'Calibration gap', 'When it says 80 % sure, how far from 80 % right it is. Lower is more honest.', I.calibration_error < .05 ? 'var(--ok)' : I.calibration_error < .12 ? 'var(--amb)' : 'var(--bad)'));
+  if (I.robustness != null) t.push(tile(pct(I.robustness, 0), 'Robustness', `Worst condition against best${I.worst_condition ? ` (worst: ${esc(nice('x@' + I.worst_condition).replace('x · ', ''))})` : ''}. 100 % means weather and light do not matter.`, I.robustness >= .9 ? 'var(--ok)' : I.robustness >= .7 ? 'var(--amb)' : 'var(--bad)'));
+  Object.entries(I.range50 || {}).slice(0, 4).forEach(([k, v]) => t.push(tile(esc(v), 'Range · ' + esc(k.replace('_', ' ')), 'Distance at which it starts missing more than it finds.')));
+  if (I.joules_per_image != null) t.push(tile(I.joules_per_image + ' J', 'Energy per image', `At ${I.avg_power_w} W on the training machine. On the robot this is the number that sets battery life.`));
+  if (I.train_images) t.push(tile(fmtN(I.train_images), 'Training images', 'How much data this score cost. See Evaluate for score against data.'));
+  if (ev.ms_per_image) t.push(tile(ev.ms_per_image + ' ms', 'Time per image', 'On the training machine; the robot computer will be slower.'));
+  return t.length ? `<div class="inds">${t.join('')}</div>` : '<div class="empty">Appears when a run is scored with the current scoring script</div>';
+}
+function scaling(models) {   // score against training images, one point per scored model
+  const pts = models.filter(m => m.card?.eval?.map50 != null && m.card.eval.indicators?.train_images).map((m, i) => ({ x: m.card.eval.indicators.train_images, y: m.card.eval.map50, r: 6, label: m.name, tip: `${esc(m.name)}<br>${fmtN(m.card.eval.indicators.train_images)} images · mAP50 ${m.card.eval.map50}`, color: C[i % C.length] }));
+  return pts.length ? scatter(pts, { xlab: 'training images (log)', ylab: 'test mAP50', logX: true, yfmt: v => v.toFixed(2), h: 240 }) : '<div class="empty">Appears once runs are scored with the current scoring script</div>';
+}
+
 // ---------- recipes: what the GPU machines can train, as architectures with data, budget and the tests they must pass
 const RECIPES = [
   { id: 'quick', name: 'Quick check', status: 'ready', family: 'detector', arch: 'RF-DETR nano', data: '60 scenes · 480 images', epochs: 12, time: '~10 min on a DGX Spark', env: '', why: 'Proves the whole pipeline works end to end: render, train, score, report.', evals: ['by class × light × weather', 'by distance'] },
@@ -447,6 +466,7 @@ async function vEvaluate() {
   return `<div class="eb">Evaluate</div><h1>Tests, leaderboards and replays.</h1><p class="sub">Models climb five levels of testing, each harder to pass and closer to the real world. Every cell shows found ÷ tried with its 95 % range, so a small test can never look like proof.</p>
   <div class="grid g12">${panel('s12', 'Five levels of evidence', 'Green dots have results; grey are set up but waiting for a model or a site.', `<div class="levels5">${lv.map(([a, b, sid, on], i) => `<a ${sid ? `href="#/evaluate/${sid}"` : i === 2 ? 'href="#/train/recipe/unseen"' : ''} class="${on && sid && n(sid) ? 'on' : ''}"><i>${i + 1}</i><b>${a}</b><span>${b}</span>${sid ? `<em>${fmtN(n(sid))} tried</em>` : ''}</a>`).join('')}</div>`)}
   ${panel('s7', 'Leaderboards', 'One per test suite. Open one to compare models row by row.', `<div class="cards">${suites.items.map(x => card('suite', x).replace('href="#/item/suite/' + encodeURIComponent(x.id) + '"', 'href="#/evaluate/' + x.id + '"')).join('')}</div>`)}
+  ${panel('s12', 'Learning from data', 'Each dot is a scored model: how much its test score rose with more training images. Where the dots flatten, more of the same data stops helping and new kinds of data are needed.', scaling(models))}
   ${panel('s5', 'Watch a model', 'Test frames with the model\'s boxes: green found, red missed, amber false alarm.', rp.length ? rp.map(m => `<a class="btn" href="#/evaluate/watch/${encodeURIComponent(m.id)}" style="margin:0 6px 6px 0">${esc(m.name)}</a>`).join('') : '<div class="empty">Appears after a run is scored</div>')}</div>`;
 }
 
