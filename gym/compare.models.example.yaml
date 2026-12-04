@@ -6,6 +6,9 @@ models:
   - name: fsp-det-b-long                       # our checkpoint (RF-DETR, 7 classes)
     path: ~/fsp-runs/<run>   # a run folder, or the .pth itself
     rfdetr_size: small                         # nano | small | medium | base, as trained
+    # resolution: 640                          # input size it was trained at. Omit for a run folder (its config.json says) or when the
+    #                                          # checkpoint records it; set it for a loose .pth from someone else (s640 in the name = 640).
+    #                                          # With none of those the class default is used (small: 512) and the report warns.
     classmap: classmaps/ours-7.yaml
   - name: reference-rfdetr                     # a 10 class RF-DETR ONNX export. Input size comes from the graph (squash resize)
     path: /private/models/reference.onnx

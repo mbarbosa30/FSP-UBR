@@ -8,16 +8,29 @@
 # CAMS=1 (~2 h): renders 400 new captures from per-robot camera profiles at 10 to 60 cm, mixes in 300 older ones,
 #   fine-tunes the long model at 640x640 with a 70 min training cap, scores per camera profile and height bin, and
 #   re-scores the two small early models on one shared test set.
+# CAMS2=1 (~1 h 50 min): the next cams run. Reuses the cams captures, renders 200 more from the sweep camera (the weakest
+#   profile), balances rare classes (fence_damage, anomaly) with repeat factor sampling, starts from the better of the last
+#   cams run and its parent, sizes the epochs to the 70 min cap, scores with the shared scorer, posts the score and the
+#   baseline, then compares the new model with its start and the long run on this machine (sim, local, nothing posted).
+# FIX_SCORES=1 re-scores the latest cams run and its parent with the shared scorer, checks eval_detector and compare agree,
+#   and re-posts: the old score stays on the run page marked superseded (RUN=~/fsp-runs/<folder> to pick another run).
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
 # FIELD=1 FIELD_DATA=<labelled real frames> MODELS="ours=<run>:classmaps/ours-7.yaml …" scores checkpoints on real frames
 #   locally (gym/field_eval.sh). Every number is FIELD; nothing is posted unless POST_FIELD=1 (private metrics only).
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
+if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ]; then
+  printf '\n\033[1;97;41m !!! HJ_URL and/or HJ_RUNNER_TOKEN is NOT set in this shell (a new tmux window starts without them). !!! \033[0m\n'
+  printf '\033[1m This run will NOT show on the hub: no live curves, no scores, no comparison.\033[0m\n'
+  printf ' Stop now with Ctrl-c and paste the command again with both set in front of it:\n   HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=<your token> ...\n'
+  printf ' (continuing in 15 s; set NO_HUB=1 to run without the hub on purpose and skip this wait)\n\n'
+  sleep 15
+fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="c873dfc99b04f1db07f22677978b11dba24c7348c89adf835f02eff9ad9907ac"
+GYM_SHA256="a8f42831b9affe954d6bc23203be9cd92df0e0e8eac40f44d16f38a61558dc6f"
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
@@ -31,6 +44,9 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
+if [ -n "${FIX_SCORES:-}" ]; then   # corrected scores for a finished run and its parent: curl … | FIX_SCORES=1 bash
+  exec bash "$SRC/gym/rescore_run.sh"
+fi
 if [ -n "${RESCORE:-}" ]; then   # re-score the latest run with the current scoring script: curl … | RESCORE=1 bash   (or RESCORE=~/fsp-runs/<folder>)
   RUN_DIR="$([ "$RESCORE" = 1 ] && ls -dt "$HOME"/fsp-runs/*/ 2>/dev/null | head -1 || echo "$RESCORE")"; RUN_DIR="${RUN_DIR%/}"
   [ -d "$RUN_DIR" ] || { echo "No run folder found (looked in ~/fsp-runs)"; exit 1; }
@@ -50,14 +66,20 @@ if [ -n "${CAMS:-}" ]; then   # ~2 h on one DGX Spark: camera profiles, 640 inpu
          EPOCHS="${EPOCHS:-15}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-auto}" BASELINE="${BASELINE:-auto}" \
          RESCORE_SMALL="${RESCORE_SMALL:-1}" NAME="${NAME:-det-B cams 640}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v1}"
 fi
+if [ -n "${CAMS2:-}" ]; then   # ~1 h 50 min: more sweep captures, repeat factor sampling, best start, epochs sized to the 70 min cap, compare at the end
+  export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
+         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-120}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
+         EPOCHS="${EPOCHS:-auto}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-best}" BASELINE="${BASELINE:-init}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
+         COMPARE="${COMPARE:-1}" RESCORE_SMALL="${RESCORE_SMALL:-}" NAME="${NAME:-det-B cams2 640}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams2}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}"
+fi
 if [ -n "${FULL:-}" ]; then
   export SEEDS="${SEEDS:-1-60}" SIZE="${SIZE:-small}" EPOCHS="${EPOCHS:-40}" NAME="${NAME:-det-B synth pre-train}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 fi
 if [ -n "${POST_RUN:-}" ]; then
-  export RECIPE="${RECIPE:-$([ -n "${CAMS:-}" ] && echo cams || ([ -n "${LONG:-}" ] && echo long) || echo "")}"
+  export RECIPE="${RECIPE:-$([ -n "${CAMS2:-}" ] && echo cams2 || ([ -n "${CAMS:-}" ] && echo cams) || ([ -n "${LONG:-}" ] && echo long) || echo "")}"
   PYB="$HOME/fsp-gym/bin/python"; [ -x "$PYB" ] || PYB=python3
   exec "$PYB" "$SRC/gym/post_run.py" "$POST_RUN" ${NAME:+--name "$NAME"} ${MODEL_ID:+--model-id "$MODEL_ID"} ${DATASET_ID:+--dataset-id "$DATASET_ID"}
 fi
-export RECIPE="${RECIPE:-$([ -n "${TEST_SITE:-}" ] && echo unseen || ([ -n "${LONG:-}" ] && echo long) || ([ -n "${CAMS:-}" ] && echo cams) || ([ -n "${FULL:-}" ] && echo full) || echo quick)}"
+export RECIPE="${RECIPE:-$([ -n "${TEST_SITE:-}" ] && echo unseen || ([ -n "${LONG:-}" ] && echo long) || ([ -n "${CAMS2:-}" ] && echo cams2) || ([ -n "${CAMS:-}" ] && echo cams) || ([ -n "${FULL:-}" ] && echo full) || echo quick)}"
 export GEN="${GEN:-here}" SEEDS="${SEEDS:-1-12}" SIZE="${SIZE:-nano}" EPOCHS="${EPOCHS:-12}" NAME="${NAME:-quick run}" MODEL_ID="${MODEL_ID:-hj/patrol-det-quick}"
 exec bash "$SRC/gym/quickstart.sh"

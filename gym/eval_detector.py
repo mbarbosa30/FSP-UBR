@@ -33,27 +33,7 @@ BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
 band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
 
 
-def iou(a, b):
-    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])); iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-    inter = ix * iy
-    u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
-    return inter / u if u > 0 else 0.0
-
-
-def match(gts, preds, thr_iou):
-    """gts: [(cls, box)], preds: [(cls, box, conf)] -> (matched gt flags, per-pred tp flags)."""
-    used, tp = [False] * len(gts), []
-    for c, b, s in sorted(preds, key=lambda p: -p[2]):
-        best, bi = thr_iou, -1
-        for i, (gc, gb) in enumerate(gts):
-            if not used[i] and gc == c:
-                v = iou(b, gb)
-                if v >= best:
-                    best, bi = v, i
-        if bi >= 0:
-            used[bi] = True
-        tp.append((c, s, bi >= 0, bi))
-    return used, tp
+from detscore import iou, match, ap, score_image, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
 
 
 def _binom_cdf(k, n, p):
@@ -80,20 +60,6 @@ def clopper_pearson(k, n, alpha=0.05):
     lo = 0.0 if k == 0 else solve(lambda p: 1 - _binom_cdf(k - 1, n, p) < alpha / 2)
     hi = 1.0 if k == n else solve(lambda p: _binom_cdf(k, n, p) > alpha / 2)
     return (round(lo, 4), round(hi, 4))
-
-
-def ap(tps, n_gt):
-    if n_gt == 0:
-        return None
-    tps = sorted(tps, key=lambda x: -x[0]); tp = fp = 0; prec, rec = [], []
-    for _, ok in tps:
-        tp += ok; fp += not ok; prec.append(tp / (tp + fp)); rec.append(tp / n_gt)
-    for i in range(len(prec) - 2, -1, -1):
-        prec[i] = max(prec[i], prec[i + 1])
-    area, last = 0.0, 0.0
-    for p, r in zip(prec, rec):
-        area += p * (r - last); last = r
-    return area
 
 
 def publish_replay(hub, a, d, frames, names):
@@ -125,14 +91,7 @@ def publish_replay(hub, a, d, frames, names):
     return base + "/manifest.json"
 
 
-def find_ckpt(path):
-    if os.path.isfile(path):
-        return path
-    for pat in ("checkpoint_best_total.pth", "checkpoint_best_ema.pth", "checkpoint_best_regular.pth", "*best*.pth", "*best*.ckpt", "checkpoint*.pth", "*.ckpt"):
-        hits = sorted(glob.glob(os.path.join(path, "**", pat), recursive=True), key=os.path.getmtime)
-        if hits:
-            return hits[-1]
-    sys.exit(f"no checkpoint found under {path}")
+from rfdetr_load import find_ckpt   # same checkpoint choice as compare.py (best_total, then best_ema, then best_regular)
 
 
 def main():
@@ -150,6 +109,7 @@ def main():
     ap_.add_argument("--replay", type=int, default=60, help="sample frames to publish for the hub's 'Watch the model' player (0 = none)")
     ap_.add_argument("--run-id", default=None, help="training run these scores belong to")
     ap_.add_argument("--resolution", type=int, default=0, help="input size; 0 = the run's config.json, else the model's default")
+    ap_.add_argument("--no-optimize", action="store_true", help="plain model.predict (the default is rfdetr's optimized inference path with a clean fallback; only latency differs)")
     ap_.add_argument("--no-publish", action="store_true", help="write eval.json only, post nothing (for a baseline on another model's test set)")
     ap_.add_argument("--post-field", action="store_true", help="FIELD data only: post the metrics as a private FIELD eval (no frames, no public card)")
     a = ap_.parse_args()
@@ -181,31 +141,15 @@ def main():
         return h.hexdigest()
     test_sha = sha256(os.path.join(d, "_annotations.coco.json"))   # the test set's fingerprint: same hash, same test
 
-    import rfdetr
     from PIL import Image
+    import rfdetr_load
     ckpt = find_ckpt(a.ckpt)
-    Model = getattr(rfdetr, {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size])
-    run_cfg = {}
-    for cand in (os.path.join(a.ckpt, "config.json") if os.path.isdir(a.ckpt) else None, os.path.join(os.path.dirname(ckpt), "config.json")):
-        if cand and os.path.exists(cand):
-            run_cfg = json.load(open(cand)); break
-    if run_cfg.get("size") and run_cfg["size"] != a.size:
-        print(f"[eval] the run was trained as {run_cfg['size']}, not {a.size}; using {run_cfg['size']}")
-        a.size = run_cfg["size"]; Model = getattr(rfdetr, {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[a.size])
-    res = a.resolution or run_cfg.get("resolution") or 0
-    kw = {"resolution": res} if res else {}
-    try:
-        model = Model(pretrain_weights=ckpt, trust_checkpoint=True, num_classes=len(names), **kw)
-    except TypeError:
-        model = Model(pretrain_weights=ckpt, trust_checkpoint=True, **kw)
-    try:
-        res = int(model.model_config.resolution)
-    except Exception:
-        res = res or None
-    try:
-        model.optimize_for_inference()
-    except Exception:
-        pass
+    predict, linfo = rfdetr_load.load(ckpt, size=a.size, num_classes=len(names), resolution=a.resolution, optimize=not a.no_optimize,
+                                      probe=Image.open(os.path.join(d, images[0]["file_name"])).convert("RGB") if images else None)
+    a.size, res, model = linfo["size"], linfo["resolution"], linfo["model"]
+    print(f"[eval] input {res}x{res} ({linfo['resolution_source']}) · loaded by {linfo['loader']} · inference mode: {linfo['mode']}")
+    if linfo["resolution_source"].startswith("class default"):
+        print("[eval] WARNING: the input size is a guess; if the model was trained at another size this score is wrong")
     print(f"[eval] {len(images)} images from {d} · checkpoint {ckpt}")
 
     def gpu_watts():   # board power from nvidia-smi; None where the GPU does not report it
@@ -216,9 +160,14 @@ def main():
         except Exception:
             return None
     watts = []
-    raw, t0 = [], time.time()
+    raw, spent = [], 0.0
+    for _ in range(3 if images else 0):   # warm-up (compile, cuda graphs, cache) so it does not count in the latency
+        predict(Image.open(os.path.join(d, images[0]["file_name"])).convert("RGB"), threshold=0.05)
     for k, im in enumerate(images):
-        det = model.predict(Image.open(os.path.join(d, im["file_name"])).convert("RGB"), threshold=0.05)
+        pil = Image.open(os.path.join(d, im["file_name"])).convert("RGB")
+        t0 = time.perf_counter()
+        det = predict(pil, threshold=0.05)
+        spent += time.perf_counter() - t0
         preds = [(int(c), [float(v) for v in b], float(s)) for b, c, s in zip(det.xyxy, det.class_id, det.confidence)]
         raw.append((im, preds))
         if k % 200 == 0:
@@ -227,15 +176,14 @@ def main():
             w_ = gpu_watts()
             if w_ is not None:
                 watts.append(w_)
-    ms = (time.time() - t0) / max(1, len(images)) * 1000
+    ms = spent / max(1, len(images)) * 1000   # HOST latency of the model call only (not image decoding)
 
     # class ids: RF-DETR keeps the dataset's category ids, but some versions shift them by one; take the shift that agrees best
     def agree(off):
         n = 0
         for im, preds in raw:
-            gts = [(c, b) for c, b, _ in by_img[im["id"]]]
-            u, _ = match(gts, [(c - off, b, s) for c, b, s in preds if s >= a.conf], a.iou)
-            n += sum(u)
+            r = score_image(by_img[im["id"]], [(c - off, b, s) for c, b, s in preds], a.conf, a.iou, a.min_px)
+            n += sum(r["used"])
         return n
     off = max((0, 1, -1), key=agree)
     if off:
@@ -249,26 +197,20 @@ def main():
     for im, preds in raw:
         cd = conds.get(im["file_name"], {})
         ck = f"{cd.get('tod') or 'any'}-{cd.get('weather') or 'any'}"
-        gts_all = by_img[im["id"]]
-        big_idx = [i for i, (c, b, h) in enumerate(gts_all) if h >= a.min_px]
-        gts = [(gts_all[i][0], gts_all[i][1]) for i in big_idx]
-        small = [(c, b) for c, b, h in gts_all if h < a.min_px]
         p = [(c - off, b, s) for c, b, s in preds]
-        # mAP over every prediction; small ground truth neither counts as a miss nor makes a hit a false alarm
-        used, tp = match(gts + small, p, a.iou)
-        for c, s, ok, gi in tp:   # a hit on a too-small box is neither right nor wrong: leave it out, as n_gt does
-            if gi < len(gts):
-                tps[c].append((s, ok))
-                for ck_ in cam_keys(cd):
-                    cam_tps[(ck_, c)].append((s, ok))
+        # the shared scorer (detscore.py): small ground truth neither counts as a miss nor makes a hit a false alarm
+        r = score_image(by_img[im["id"]], p, a.conf, a.iou, a.min_px)
+        big_idx, gts, used = r["big_idx"], r["big"], r["used"]
+        for c, s, ok in r["ap"]:
+            tps[c].append((s, ok))
+            for ck_ in cam_keys(cd):
+                cam_tps[(ck_, c)].append((s, ok))
         for c, _ in gts:
             n_gt[c] += 1
             for ck_ in cam_keys(cd):
                 cam_ngt[(ck_, c)] += 1
         for ck_ in cam_keys(cd):
             cam_img[ck_] += 1
-        # recall and false alarms at the working threshold
-        used, tp = match(gts + small, [x for x in p if x[2] >= a.conf], a.iou)
         n_img[ck] += 1
         for i, (c, _) in enumerate(gts):
             trials[(names.get(c, str(c)), ck)] += 1; passes[(names.get(c, str(c)), ck)] += used[i]
@@ -276,20 +218,20 @@ def main():
             rtrials[rb] += 1; rpasses[rb] += used[i]
             for ck_ in cam_keys(cd):
                 cam_tr[(ck_, names.get(c, str(c)))] += 1; cam_pa[(ck_, names.get(c, str(c)))] += used[i]
-        fa[ck] += sum(1 for c, s, ok, gi in tp if not ok)
+        fa[ck] += r["fa"]
         W, H = im["width"], im["height"]; nb = lambda b: [round(b[0] / W, 4), round(b[1] / H, 4), round(b[2] / W, 4), round(b[3] / H, 4)]
-        shown = [x for x in p if x[2] >= a.conf]
-        _, tpl = match(gts + small, shown, a.iou)
+        shown = sorted((x for x in p if x[2] >= a.conf), key=lambda q: -q[2])   # r["work"] is in this same order
         frames_out.append({"file": im["file_name"], "cond": cd,
                            "gt": [[names.get(c, str(c)), *nb(b), dist_of.get((im["id"], big_idx[i])), bool(used[i])] for i, (c, b) in enumerate(gts)],
-                           "pred": [[names.get(c, str(c)), *nb(b), round(sc_, 3), bool(ok)] for (c, b, sc_), (_, _, ok, _gi) in zip(sorted(shown, key=lambda q: -q[2]), tpl)],
-                           "misses": sum(1 for u in used[:len(gts)] if not u), "false_alarms": sum(1 for _, _, ok, _gi in tpl if not ok)})
+                           "pred": [[names.get(c, str(c)), *nb(b), round(sc_, 3), bool(ok)] for (c, b, sc_), (_, _, ok, _gi) in zip(shown, r["work"])],
+                           "misses": sum(1 for u in used if not u), "false_alarms": r["fa"]})
 
-    aps = {names.get(c, str(c)): ap(tps[c], n_gt[c]) for c in names}
-    aps = {k: v for k, v in aps.items() if v is not None}
-    bad = {k: v for k, v in aps.items() if not 0 <= v <= 1.000001}
-    if bad:
-        sys.exit(f"[eval] refusing to publish: AP outside 0..1 for {bad} (a scoring bug)")
+    try:   # ap() raises ScoreError for AP outside 0..1 or more hits than ground truth: never publish that
+        aps = {names.get(c, str(c)): ap(tps[c], n_gt[c]) for c in names}
+        aps = {k: v for k, v in aps.items() if v is not None}
+        check_unit(aps)
+    except ScoreError as e:
+        sys.exit(f"[eval] refusing to publish: {e}")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
     by_camera = {"profile": {}, "hbin": {}, "profile_hbin": {}}   # mAP50 and recall with exact 95 % intervals per camera profile and lens-height bin
     for key in sorted(cam_img):
@@ -361,7 +303,10 @@ def main():
         params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
     except Exception:
         params_m = None
-    out = {"source": source, "label": label, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px, "by_camera": by_camera,
+    out = {"source": source, "label": label, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px,
+           "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"},
+           "inference": {"resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not a Jetson)",
+                         "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
@@ -383,6 +328,18 @@ def main():
         hub = Hub(source=label)
         replay_key = publish_replay(hub, a, d, frames_out, names) if a.replay and frames_out else None
         publish_hub(hub, out, a.model_id, a.run_id, replay_key=replay_key)
+
+
+def card_eval(out, run_id):
+    """The model card's eval block for one eval.json (headline numbers, per camera, scorer version and input size)."""
+    by_camera = out.get("by_camera") or {}
+    return {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
+            "indicators": out.get("indicators"), "map50": out.get("map50"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
+            "range_check": out.get("range_check"), "run_id": run_id, "resolution": out.get("resolution"), "size": out.get("size"), "label": "SIM",
+            "scorer_version": (out.get("scorer") or {}).get("version", 1), "inference": out.get("inference"),
+            "attestation": {k: (out.get("attestation") or {}).get(k) for k in ("signed", "key_id", "manifest_sha256")} if out.get("attestation") else None,
+            "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()}
+                          for k, d_ in by_camera.items() if k in ("profile", "hbin")}}
 
 
 def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, results=True):
@@ -439,12 +396,7 @@ def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, r
                             "params_m": out.get("params_m") or (card.get("architecture") or {}).get("params_m"), "input_px": res, "classes": list(names.values())}
     if recipe or os.environ.get("RECIPE"):
         card["recipe"] = recipe or os.environ["RECIPE"]
-    card.update({"eval": {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
-                          "indicators": out.get("indicators"), "map50": out.get("map50"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
-                          "range_check": out.get("range_check"), "run_id": run_id, "resolution": res, "size": out.get("size"), "label": "SIM",
-                          "attestation": {k: (out.get("attestation") or {}).get(k) for k in ("signed", "key_id", "manifest_sha256")} if out.get("attestation") else None,
-                          "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()}
-                                        for k, d_ in by_camera.items() if k in ("profile", "hbin")}}})
+    card.update({"eval": card_eval(out, run_id)})
     if replay_key:
         card["replay"] = replay_key
     hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {out.get('map50', 0):.2f} on held-out synthetic frames (SIM)")

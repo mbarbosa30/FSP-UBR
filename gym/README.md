@@ -66,6 +66,36 @@ python3 gym/post_run.py ~/fsp-runs/<folder>            # or: curl -fsSL $HJ_URL/
 It sends the curves, the final test score, the parent's baseline on the same test split, the dataset split counts and
 the summary. Machine load is only recorded live. `quickstart.sh` runs it at the end of every run with the token.
 
+## 3d · One scorer, correct input size, and the next run (`FIX_SCORES=1`, `CAMS2=1`)
+**One scorer.** `detscore.py` holds the matching rules, the small-box rule and the AP. `eval_detector.py` (the hub's score)
+and `compare.py` (the model comparison) both import it, and `tests/test_detscore.py` checks they give the same number on the
+same predictions. AP above 1, or more hits than ground truth, raises `ScoreError` and nothing is posted.
+
+**Input size.** `rfdetr_load.py` decides it once: `resolution:` in the compare config, else the run's `config.json`, else what
+the checkpoint records, else the class default with a warning. On 4 Dec `compare.py` built `RFDETRSmall(pretrain_weights=...)`
+with no resolution, which gives the class default of 512 and does not read the checkpoint, so the 640 run was scored at 512
+(0.856) while `eval_detector.py` scored it at its own 640 (0.907). The parent was trained at 512, so it agreed. Any .pth that
+was trained at another size and compared this way was scored too low, UBR's s640 checkpoints included.
+
+**Inference path.** `.pth` models run through `model.inference()` (rfdetr's optimized predictor) when it exists, checked against
+plain `predict` on the first test image, with a clean fallback (`--no-optimize` turns it off). The mode used is in `eval.json`
+and in the compare table. ONNX tries TensorRT, then CUDA, then CPU (`--ort-providers`), and the table shows what ran. All
+latency is HOST (the machine that ran it), never a Jetson number.
+
+**Re-score a finished run** (the old score stays, marked superseded; the run page lists both):
+```
+HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=<your token> FIX_SCORES=1 bash -c 'curl -fsSL $HJ_URL/get/gym.sh | bash' 2>&1 | tee ~/fix-scores.log
+```
+It scores the run and its parent on the run's own test split, runs `compare.py` on the same checkpoints and stops if the two
+tools differ by more than 0.002 mAP50, then posts with `post_run.py --rescore`.
+
+**Next run** (`CAMS2=1`): reuses the cams captures, renders 200 more from the sweep profile (`ADD_CAPTURES=sweep@81-120`), keeps
+only 20 seeds of the old fixed-camera set so the train split stays near the same size, repeat factor sampling on train
+(`RFS_T=0.1`, `RFS_MAX=3`: fence_damage and anomaly repeat more, valid and test never repeat), starts from the better of the last
+cams run and its parent (`INIT=best`, `pick_init.py`), sizes the epochs to the 70 min cap (`EPOCHS=auto`), scores the model it started
+from on the new test split, and compares the new model with its start and the long run at the end (`COMPARE=1`, local, sim only).
+It writes a new COCO folder (`~/fsp-data-v4-cams2-coco`), so the cams run's test split stays intact.
+
 ## 4 · Real data (planned; needs a site owner's go-ahead)
 Fine-tune from the synthetic checkpoint on a partner's own labelled frames, and compare with a real-only run on the same
 real validation split. That comparison answers "does FSP data help?":

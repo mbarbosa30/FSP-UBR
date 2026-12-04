@@ -101,6 +101,11 @@ class Hub:
         r = self._req("GET", "/api/items" + (f"?type={type_}" if type_ else ""))
         return (r or {}).get("items", [])
 
+    def evals(self, run_id=None, full=True):
+        """Posted evals as [{key, posted, run_id, run, eval}]; [] when there are none or the hub cannot be read."""
+        r = self._req("GET", "/api/evals" + (f"?run={run_id}&full=1" if run_id and full else f"?run={run_id}" if run_id else "?full=1" if full else ""))
+        return (r or {}).get("evals", [])
+
     # writes (runner token)
     def ingest(self, body):
         return self._req("POST", "/api/ingest", body)

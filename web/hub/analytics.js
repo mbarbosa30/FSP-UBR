@@ -121,7 +121,7 @@ function evalPanels(ev, ref, refName) {   // everything a scored test says, agai
     ['recall at conf ' + (ev.conf ?? ''), n ? pct(k / n) : '–', dOver ? `${pts(dOver[0] + (dOver[1] - dOver[0]) / 2)} pts, 95% CI ${pts(dOver[0])} to ${pts(dOver[1])}: ${sig(dOver)}` : `${k} of ${n} objects`, dOver ? sigCol(dOver) : null],
     ['calibration gap', I.calibration_error != null ? (I.calibration_error * 100).toFixed(1) + ' pts' : '–', R?.indicators?.calibration_error != null ? `${esc(nm[1])}: ${(R.indicators.calibration_error * 100).toFixed(1)} pts` : 'lower is more honest'],
     ['robustness', I.robustness != null ? pct(I.robustness, 0) : '–', I.worst_condition ? `worst ${esc(I.worst_condition)}${R?.indicators?.robustness != null ? ` · ${esc(nm[1])} ${pct(R.indicators.robustness, 0)}` : ''}` : ''],
-    ['time per image', ev.ms_per_image != null ? ev.ms_per_image + ' ms' : '–', `at ${ev.resolution || '?'} px on the training machine`],
+    ['time per image', ev.ms_per_image != null ? ev.ms_per_image + ' ms' : '–', `at ${ev.resolution || '?'} px, HOST (the training machine, not a Jetson)${ev.inference?.mode && ev.inference.mode !== 'eager' ? ', ' + esc(ev.inference.mode) : ''}`],
     ['energy per image', I.joules_per_image != null ? I.joules_per_image + ' J' : '–', I.avg_power_w != null ? `${I.avg_power_w} W while scoring` : ''],
   ].map(([a, b, c, col]) => `<div class="ind"><b style="color:${col || 'var(--ink)'}">${b}</b><span class="n">${a}</span><span class="h">${c}</span></div>`).join('');
   const classes = [...new Set([...Object.keys(ev.ap50 || {}), ...Object.keys(R?.ap50 || {})])];
@@ -173,11 +173,12 @@ async function vRun(id) {
   const d = await api('/runs/' + id); setMode(d); const r = d.run, s = r.series || {}, c = r.config || {};
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
   let samp = []; try { samp = (await api(`/runs/${id}/telemetry`)).samples; } catch { const tel = await api('/telemetry'); samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3); }
-  const [model, dataset, evs] = await Promise.all([r.model_id ? api('/items/model/' + r.model_id).then(x => x.item).catch(() => null) : null, r.dataset_id ? api('/items/dataset/' + r.dataset_id).then(x => x.item).catch(() => null) : null, api(`/evals?run=${encodeURIComponent(id)}&full=1`).then(x => x.evals).catch(() => [])]);
+  let [model, dataset, evs] = await Promise.all([r.model_id ? api('/items/model/' + r.model_id).then(x => x.item).catch(() => null) : null, r.dataset_id ? api('/items/dataset/' + r.dataset_id).then(x => x.item).catch(() => null) : null, api(`/evals?run=${encodeURIComponent(id)}&full=1`).then(x => x.evals).catch(() => [])]);
   const chain = [r]; for (let p = r.parent_id, i = 0; p && i < 5; i++) { const x = await api('/runs/' + p).then(y => y.run).catch(() => null); if (!x) break; chain.push(x); p = x.parent_id; }
+  const sup = evs.filter(x => x.eval.superseded_by && x.eval.role !== 'baseline'); evs = evs.filter(x => !x.eval.superseded_by);   // a replaced score is kept, listed below, and never used for the headline
   const fin = (evs.filter(x => x.eval.role === 'final').at(-1) || evs.filter(x => x.eval.role !== 'baseline').at(-1))?.eval || (model?.card?.eval?.run_id === id ? model.card.eval : null);
   let ref = null, refName = chain[1]?.name || 'parent';
-  if (fin?.test_set_sha256) { const same = await api(`/evals?sha=${fin.test_set_sha256.slice(0, 12)}&full=1`).then(x => x.evals).catch(() => []);
+  if (fin?.test_set_sha256) { const same = await api(`/evals?sha=${fin.test_set_sha256.slice(0, 12)}&full=1`).then(x => x.evals.filter(y => !y.eval.superseded_by)).catch(() => []);
     const pick = same.find(x => x.run_id === r.parent_id) || same.find(x => x.eval.role === 'baseline' && x.eval.for_run === id) || same.find(x => x.eval.role === 'baseline' && x.run_id === id);
     if (pick) { ref = pick.eval; refName = pick.run_id === id ? 'parent (baseline)' : pick.run.name; } }
   // curves and derived numbers
@@ -226,6 +227,7 @@ async function vRun(id) {
   ${panel('s6', 'Learning rate', 'Step size per epoch (the head and the backbone can differ).', alt(lineChart({ series: [{ name: 'lr', color: C[1], pts: s['train/lr'] || [] }, { name: 'lr min', color: C[6], pts: s['train/lr_min'] || [], dash: true }].filter(x => x.pts.length), xfmt: v => 'ep ' + v, yfmt: v => v.toExponential(0), h: 170 }), 'Learning rate per epoch'))}
   <div class="panel s12"><div class="hd"><h2>Machine during this run</h2><span class="mono">${samp.length} samples · ${tagged ? tagged + ' tagged with this run' : 'matched by machine and time window'}</span></div><p class="how">Readings every 30 s from the GPU machine while the run was going. Thin light lines mark when each epoch was logged.${samp.length ? '' : ' None in this window: load is only recorded while quickstart.sh runs with the token.'}</p>
     <div class="grid g12" style="gap:12px">${TEL.map(([k, n, f, col, yhi]) => `<div class="s4"><div class="mono mut" style="font-size:13px;margin-bottom:4px">${n}</div>${tchart(k, n, f, col, yhi)}</div>`).join('')}<div class="s4"><div class="mono mut" style="font-size:13px;margin-bottom:4px">Summary</div><dl class="kv"><dt>energy</dt><dd>${kwh != null ? kwh.toFixed(3) + ' kWh' : '–'}</dd><dt>avg power</dt><dd>${samp.some(x => x.power_w != null) ? (sum(samp.filter(x => x.power_w != null).map(x => x.power_w)) / samp.filter(x => x.power_w != null).length).toFixed(1) + ' W' : '–'}</dd><dt>peak temp</dt><dd>${samp.some(x => x.temp_c != null) ? Math.max(...samp.filter(x => x.temp_c != null).map(x => x.temp_c)) + '°C' : '–'}</dd><dt>peak memory</dt><dd>${samp.some(x => x.mem_gb != null) ? Math.max(...samp.filter(x => x.mem_gb != null).map(x => x.mem_gb)).toFixed(1) + ' GB' : '–'}</dd><dt>kWh per val pt</dt><dd>${kwh && best && v50.length > 1 && best[1] > v50[0][1] ? (kwh / ((best[1] - v50[0][1]) * 100)).toFixed(3) : '–'}</dd></dl></div></div></div>
+  ${sup.length ? panel('s12', 'Superseded score', 'An earlier score of this run, replaced after the scoring code was corrected. Kept for the record; the score above is the one that counts.', `<div class="mono">${sup.map(x => `mAP50 ${(+x.eval.map50).toFixed(3)} (scorer v${x.eval.scorer?.version || 1}) replaced by ${(+x.eval.superseded_by.map50).toFixed(3)} (scorer v${x.eval.superseded_by.scorer_version}), ${esc(String(x.eval.superseded_by.at || '').slice(0, 10))}`).join('<br>')}</div>`) : ''}
   ${fin ? evalPanels(fin, ref, refName) : panel('s12', 'Test score ' + SIMB, 'Scored on the held-out test split when training ends (per class, per camera profile and lens height with 95% intervals, robustness, calibration, range, energy).', `<div class="empty">${r.status === 'running' ? 'Appears a few minutes after training ends.' : 'No test score posted for this run yet.'}</div>`)}
   ${await archPanel(r, model, dataset, chain)}
   ${panel('s12', 'Settings', 'Exactly what this run used, so it can be repeated.', `<pre>${esc(JSON.stringify(c, null, 2))}</pre>`, esc(r.dataset_id || ''))}</div>`;
@@ -234,7 +236,7 @@ async function vRun(id) {
 // ---------- comparison: models scored on the same test images
 async function vCompare(shaSel) {
   const [E, M, RU] = await Promise.all([api('/evals').catch(() => ({ evals: [] })), api('/items?type=model'), api('/runs')]); setMode(RU);
-  const evs = E.evals.filter(x => String(x.eval.label || 'SIM').toUpperCase() !== 'FIELD');
+  const evs = E.evals.filter(x => String(x.eval.label || 'SIM').toUpperCase() !== 'FIELD' && !x.eval.superseded_by);
   const groups = {}; for (const x of evs) (groups[x.eval.test_set_sha256 || 'unknown'] ||= []).push(x);
   const keys = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || Date.parse(groups[b].at(-1).posted) - Date.parse(groups[a].at(-1).posted));
   const sel = keys.find(k => shaSel && k.startsWith(shaSel)) || keys[0];

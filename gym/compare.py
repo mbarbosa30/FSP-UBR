@@ -31,6 +31,10 @@ from collections import defaultdict
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from detscore import iou, match, ap as ap_from, score_image, Acc, SCORER_VERSION, ScoreError, check_unit   # the one scorer shared with eval_detector.py
+import rfdetr_load
+from rfdetr_load import find_ckpt
 SCHEMA = "fsp.compare/0.1"
 LABEL = "SIM"   # set by main(): SIM for rendered frames, FIELD for real robot frames
 MAX_DET = 300
@@ -44,44 +48,6 @@ COCO80 = ["person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", 
 
 
 # ------------------------------------------------------------------ small maths
-
-def iou(a, b):
-    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])); iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-    inter = ix * iy
-    u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
-    return inter / u if u > 0 else 0.0
-
-
-def match(gts, preds, thr):
-    """gts [(cls, box)], preds [(cls, box, score)] -> list of (cls, score, is_tp, gt_index), greedy by score, same class only."""
-    used, out = [False] * len(gts), []
-    for c, b, s in sorted(preds, key=lambda p: -p[2]):
-        best, bi = thr, -1
-        for i, (gc, gb) in enumerate(gts):
-            if not used[i] and gc == c:
-                v = iou(b, gb)
-                if v >= best:
-                    best, bi = v, i
-        if bi >= 0:
-            used[bi] = True
-        out.append((c, s, bi >= 0, bi))
-    return out
-
-
-def ap_from(tps, n_gt):
-    """tps [(score, is_tp)] -> all-point interpolated AP, None when there is no ground truth."""
-    if n_gt == 0:
-        return None
-    tp = fp = 0; prec, rec = [], []
-    for _, ok in sorted(tps, key=lambda x: -x[0]):
-        tp += ok; fp += not ok; prec.append(tp / (tp + fp)); rec.append(tp / n_gt)
-    for i in range(len(prec) - 2, -1, -1):
-        prec[i] = max(prec[i], prec[i + 1])
-    area, last = 0.0, 0.0
-    for p, r in zip(prec, rec):
-        area += p * (r - last); last = r
-    return area
-
 
 def _log_binom_tail(k, n, p, upper):
     """log P(X >= k) if upper else log P(X <= k), X ~ Binomial(n, p), exact. p is strictly inside (0, 1) in every caller."""
@@ -215,17 +181,42 @@ def decode_yolo_head(out, w, h, scale, px, py, min_conf, n_classes=80):
 # ------------------------------------------------------------------ runners
 
 class OrtRunner:
+    """onnxruntime with the best provider this build has. Order: TensorRT, CUDA, CPU (or --ort-providers). A provider that is
+    listed but fails to start (no CUDA 13 libraries, plan build error) is skipped and the next one is tried. `providers`
+    is what the session actually runs on, and it is shown in the report. A CPU-only wheel is common on aarch64: then the
+    latency of this model is a CPU number and says nothing about a GPU or a Jetson."""
     kind = "onnxruntime"
+    wanted = []   # set from --ort-providers
+    ALIAS = {"trt": "TensorrtExecutionProvider", "tensorrt": "TensorrtExecutionProvider", "cuda": "CUDAExecutionProvider", "cpu": "CPUExecutionProvider"}
 
     def __init__(self, path):
         import onnxruntime as ort
         avail = ort.get_available_providers()
-        prov = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail]
-        self.s = ort.InferenceSession(path, providers=prov)
+        order = [self.ALIAS.get(w.lower(), w) for w in self.wanted] or ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
+        order = [p for p in order if p in avail] or ["CPUExecutionProvider"]
+        self.s, self.skipped = None, []
+        for k, first in enumerate(order):
+            try:
+                opts = {"trt_engine_cache_enable": True, "trt_engine_cache_path": os.path.expanduser("~/.cache/fsp-ort-trt")} if first == "TensorrtExecutionProvider" else {}
+                prov = [(first, opts) if opts else first] + [p for p in order[k + 1:]]
+                if "CPUExecutionProvider" not in order[k:]:
+                    prov.append("CPUExecutionProvider")
+                s = ort.InferenceSession(path, providers=prov)
+                if first != "CPUExecutionProvider" and s.get_providers()[0] != first:   # ort quietly fell back
+                    self.skipped.append(f"{first}: not used by the session"); continue
+                self.s = s
+                break
+            except Exception as e:
+                self.skipped.append(f"{first}: {type(e).__name__}: {str(e)[:100]}")
+        if self.s is None:
+            raise SystemExit(f"{os.path.basename(path)}: onnxruntime could not start with any of {order}: {self.skipped}")
+        if self.skipped:
+            print(f"[compare] onnxruntime skipped {self.skipped}")
         i = self.s.get_inputs()[0]
         self.inp, self.shape, self.fp16 = i.name, i.shape, "float16" in i.type
         self.outs = [o.name for o in self.s.get_outputs()]
-        self.device = self.s.get_providers()[0].replace("ExecutionProvider", "").lower()
+        self.providers = self.s.get_providers()
+        self.device = self.providers[0].replace("ExecutionProvider", "").lower()
 
     def input_size(self):
         hw = [d for d in self.shape[2:] if isinstance(d, int)]
@@ -295,19 +286,6 @@ def pick_heads(outs):
 
 
 
-def find_ckpt(path):
-    """A checkpoint file, or a run folder (same search order as eval_detector.py)."""
-    path = os.path.expanduser(path)
-    if os.path.isfile(path):
-        return path
-    if not os.path.isdir(path):
-        raise SystemExit(f"no checkpoint at {path}")
-    for pat in ("checkpoint_best_total.pth", "checkpoint_best_ema.pth", "checkpoint_best_regular.pth", "*best*.pth", "*best*.ckpt", "checkpoint*.pth", "*.ckpt", "*.pth"):
-        hits = sorted(glob.glob(os.path.join(path, "**", pat), recursive=True), key=os.path.getmtime)
-        if hits:
-            return hits[-1]
-    raise SystemExit(f"no checkpoint found under {path}")
-
 class DetModel:
     """One model: a runner plus an architecture. predict(frame) -> [(model class index, box px, score)] and its time in ms."""
 
@@ -321,7 +299,7 @@ class DetModel:
         self.backend = spec.get("backend") or {".onnx": "onnx", ".pth": "pth", ".ckpt": "pth", ".plan": "trt", ".engine": "trt"}.get(ext)
         if self.backend is None:
             raise SystemExit(f"{name}: cannot tell the backend from {ext!r}; set backend: onnx|pth|trt|dummy, or pass a run folder of .pth checkpoints")
-        self.size, self.pth, self.runner, self.device = spec.get("size"), None, None, "cpu"
+        self.size, self.pth, self.runner, self.device, self.info = spec.get("size"), None, None, "cpu", {}
         if self.backend == "onnx":
             self.runner = OrtRunner(self.path)
         elif self.backend == "trt":
@@ -333,26 +311,30 @@ class DetModel:
         if self.runner:
             self.device = self.runner.device
             self.size = self.size or self.runner.input_size() or 640
+            self.info = {"resolution": self.size, "resolution_source": "model input shape", "mode": "ort " + "+".join(x.replace("ExecutionProvider", "") for x in getattr(self.runner, "providers", [self.device])),
+                         "providers": getattr(self.runner, "providers", None)}
         self.norm = spec.get("norm", "imagenet" if self.arch == "rfdetr" else "none")
 
     def _load_pth(self):
-        import rfdetr
-        sn = self.spec.get("rfdetr_size", "small")
-        cls = getattr(rfdetr, {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium", "base": "RFDETRBase"}[sn])
-        n = len(self.spec["_classes"])
-        try:
-            self.pth = cls(pretrain_weights=self.path, trust_checkpoint=True, num_classes=n)
-        except TypeError:
-            self.pth = cls(pretrain_weights=self.path, trust_checkpoint=True)
-        try:
-            self.pth.optimize_for_inference()
-        except Exception:
-            pass
+        """Same loader as eval_detector.py: input size from the spec, else the run's config.json, else what the checkpoint records."""
+        self.pth_predict, info = rfdetr_load.load(self.path, size=self.spec.get("rfdetr_size", "small"), num_classes=len(self.spec["_classes"]),
+                                                  resolution=int(self.spec.get("resolution") or 0), optimize=not self.spec.get("no_optimize", False),
+                                                  probe=self._probe_image())
+        self.pth = info.pop("model")
+        self.info = {k: v for k, v in info.items() if k != "checkpoint"}
+        self.size = self.size or self.info.get("resolution")
         try:
             import torch
             self.device = "cuda:" + torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
         except Exception:
             pass
+
+    def _probe_image(self):
+        try:
+            from PIL import Image
+            return Image.open(self.spec["_probe"]).convert("RGB") if self.spec.get("_probe") else None
+        except Exception:
+            return None
 
     def predict(self, rec, pil):
         """rec carries the ground truth only so the dummy oracle (smoke tests) can read it. Real backends never touch it."""
@@ -362,7 +344,7 @@ class DetModel:
         rgb = np.asarray(pil)
         t0 = time.perf_counter()
         if self.backend == "pth":
-            det = self.pth.predict(pil, threshold=self.ap_conf)
+            det = self.pth_predict(pil, threshold=self.ap_conf)
             res = [(int(c), [float(v) for v in b], float(s)) for b, c, s in zip(det.xyxy, det.class_id, det.confidence)]
         elif self.arch == "rfdetr":
             d, l = pick_heads(self.runner.infer(blob_squash(rgb, self.size, self.norm)))
@@ -507,42 +489,48 @@ def to_canon(preds, mp, classes):
     return out
 
 
-def dedupe(preds, thr):
-    """Two model classes that map to one canonical class would double count one object. Keep the stronger box."""
+def merged_targets(mp):
+    """Canonical classes that two or more model classes map onto (car and truck -> vehicle)."""
+    seen, out = {}, set()
+    for src, t in mp.items():
+        if t is None:
+            continue
+        if t in seen:
+            out.add(t)
+        seen[t] = src
+    return out
+
+
+def dedupe(preds, thr, only=None):
+    """Two model classes that map to one canonical class would double count one object. Keep the stronger box.
+    Only for the canonical classes in `only` (None = all); a one-to-one class is never touched, so a model's own
+    duplicate boxes are scored exactly as eval_detector.py scores them."""
     out = []
     for c, b, s in sorted(preds, key=lambda p: -p[2]):
-        if not any(c == oc and iou(b, ob) > thr for oc, ob, _ in out):
-            out.append((c, b, s))
+        if (only is None or c in only) and any(c == oc and iou(b, ob) > thr for oc, ob, _ in out):
+            continue
+        out.append((c, b, s))
     return out
 
 
 def score(recs, preds_by_id, classes, conf, iou_thr, min_px):
-    """One block of metrics over the given records and canonical classes. All counts, no hidden filters."""
-    tps, n_gt, hit, trials, fa, n_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), 0, len(recs)
+    """One block of metrics over the given records and canonical classes. All counts, no hidden filters.
+    Matching, small-box handling and AP come from detscore.py, the same code eval_detector.py runs."""
+    acc, n_img = Acc(), len(recs)
     for r in recs:
-        big = [(c, b) for c, b, h in r["gts"] if h >= min_px and c in classes]
-        small = [(c, b) for c, b, h in r["gts"] if h < min_px and c in classes]
-        p = [x for x in preds_by_id[r["id"]] if x[0] in classes]
-        for c, s, ok, gi in match(big + small, p, iou_thr):   # a hit on a too-small box is neither right nor wrong
-            if gi < len(big):
-                tps[c].append((s, ok))
-        pc = [x for x in p if x[2] >= conf]
-        used_t = match(big + small, pc, iou_thr)
-        fa += sum(1 for _, _, ok, _ in used_t if not ok)   # a hit on a too-small box is not a false alarm
-        matched = {gi for _, _, ok, gi in used_t if ok}
-        for i, (c, _) in enumerate(big):
-            n_gt[c] += 1; trials[c] += 1; hit[c] += i in matched
-    aps = {c: ap_from(tps[c], n_gt[c]) for c in classes}
+        acc.add(score_image(r["gts"], preds_by_id[r["id"]], conf, iou_thr, min_px, classes=set(classes)))
+    aps = acc.aps(classes)   # raises ScoreError for AP outside 0..1
     have = [v for v in aps.values() if v is not None]
-    K, N = sum(hit.values()), sum(trials.values())
+    trials, hit = acc.n_gt, acc.hit
+    K, N = sum(hit[c] for c in classes), sum(trials[c] for c in classes)
     lo, hi = clopper_pearson(K, N)
     per = {}
     for c in classes:
         l, u = clopper_pearson(hit[c], trials[c])
-        per[c] = {"ap50": r4(aps[c]), "n_gt": n_gt[c], "recall": r4(hit[c] / trials[c]) if trials[c] else None, "passes": hit[c], "trials": trials[c], "ci95": [r4(l), r4(u)]}
+        per[c] = {"ap50": r4(aps[c]), "n_gt": trials[c], "recall": r4(hit[c] / trials[c]) if trials[c] else None, "passes": hit[c], "trials": trials[c], "ci95": [r4(l), r4(u)]}
     return {"label": LABEL, "images": n_img, "map50": r4(sum(have) / len(have)) if have else None, "classes": list(classes),
             "recall": r4(K / N) if N else None, "passes": K, "trials": N, "ci95": [r4(lo), r4(hi)],
-            "false_alarms_per_image": r4(fa / n_img) if n_img else None, "by_class": per}
+            "false_alarms_per_image": r4(acc.fa / n_img) if n_img else None, "by_class": per}
 
 
 def r4(v):
@@ -579,7 +567,7 @@ def markdown(res):
     L += ["## Headline", "", f"| model | arch / backend | classes it can name | mAP50 {lab} (common) | mAP50 {lab} (own) | recall {lab} @conf [95% CI] | false alarms / img {lab} | latency HOST ms (median, p95) |", "|---|---|---|---|---|---|---|---|"]
     for m in res["models"]:
         lat = m["latency_host_ms"]
-        L.append(f"| {m['name']} | {m['arch']} / {m['backend']} ({m['device']}) | {', '.join(m['covered'])} | {pct(m['common']['map50'])} | {pct(m['own']['map50'])} | {rc(m['common'])} | {pct(m['common']['false_alarms_per_image'])} | "
+        L.append(f"| {m['name']} | {backend_cell(m)} | {', '.join(m['covered'])} | {pct(m['common']['map50'])} | {pct(m['own']['map50'])} | {rc(m['common'])} | {pct(m['common']['false_alarms_per_image'])} | "
                  + (f"{lat['median']:.1f}, {lat['p95']:.1f}" if lat["median"] is not None else "n/a") + " |")
     L += ["", "recall and false alarms in the headline are over the common classes. 'own' is over the classes that model can name, so it is not comparable across models.", ""]
     L += [f"## Per class ({lab})", "", "| class | " + " | ".join(f"{n} AP50 / recall @conf [CI]" for n in names) + " |", "|---|" + "---|" * len(names)]
@@ -604,6 +592,14 @@ def markdown(res):
             L += ["", f"{m['name']} at its own deployed thresholds ({lab}, common classes): recall {rc(b)}, false alarms per image {pct(b['false_alarms_per_image'])}"]
     L += ["", "## Notes", ""] + [f"- {n}" for n in res["notes"]]
     return "\n".join(L) + "\n"
+
+
+def backend_cell(m):
+    """arch / backend@input size (device; the inference path that actually ran), so a table shows what produced the latency."""
+    i = m.get("inference") or {}
+    res = f"@{i['resolution']}" if i.get("resolution") else ""
+    mode = i.get("mode")
+    return f"{m['arch']} / {m['backend']}{res} ({m['device']}" + (f"; {mode}" if mode and mode != "eager" else "") + ")"
 
 
 def parse_models(a):
@@ -635,9 +631,15 @@ def main():
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--warmup", type=int, default=3)
     ap.add_argument("--dump-frames", type=int, default=0, metavar="N", help="write frames.json with N frames for the side by side viewer (0 = none)")
     ap.add_argument("--pick", default="disagree", choices=["disagree", "spread"], help="which frames the viewer gets")
+    ap.add_argument("--no-optimize", action="store_true", help="plain model.predict for .pth models instead of rfdetr's optimized inference path (accuracy is the same network either way; only latency differs)")
+    ap.add_argument("--ort-providers", default=os.environ.get("ORT_PROVIDERS", ""), help="onnxruntime providers in order, e.g. cuda,cpu (default: tensorrt, cuda, cpu, whichever this build has, with a clean fallback)")
     ap.add_argument("--label", choices=["SIM", "FIELD"], help="label every number (default: FIELD when --data has a FIELD dataset card, else SIM)")
     a = ap.parse_args()
     specs = parse_models(a)
+    OrtRunner.wanted = [x.strip() for x in a.ort_providers.split(",") if x.strip()]
+    for sp in specs:
+        if a.no_optimize:
+            sp["no_optimize"] = True
     for k, v in (("data", None), ("split", "test"), ("conf", 0.35), ("iou", 0.5), ("min_px", 12), ("ap_conf", 0.05), ("dedupe_iou", 0.7)):
         if getattr(a, k) is None:
             setattr(a, k, v)
@@ -663,6 +665,7 @@ def main():
         if cm is None and sp.get("backend") != "dummy":
             sys.exit(f"{sp['name']}: needs a classmap")
         sp["_classes"] = cm["model_classes"]
+        sp["_probe"] = recs[0]["path"] if recs else None
         sp["_canon_to_model"] = {}
         for i, c in enumerate(cm["model_classes"]):
             t = cm["map"].get(c)
@@ -706,7 +709,7 @@ def main():
     preds = {}
     for m in models:
         cm, off = cmaps[m.name], offsets[m.name]
-        preds[m.name] = {i: dedupe(to_canon([(c - off, b, s) for c, b, s in raw[m.name][i]], cm["map"], cm["model_classes"]), a.dedupe_iou) for i in raw[m.name]}
+        preds[m.name] = {i: dedupe(to_canon([(c - off, b, s) for c, b, s in raw[m.name][i]], cm["map"], cm["model_classes"]), a.dedupe_iou, merged_targets(cm["map"])) for i in raw[m.name]}
         if m.backend == "dummy":
             pass
 
@@ -718,7 +721,7 @@ def main():
         cm = cmaps[m.name]
         cbc = {k: v for k, v in (cm.get("deployed_conf") or {}).items()}
         entry = {"name": m.name, "file": os.path.basename(m.path), "file_sha256": hashlib.sha256(open(m.path, "rb").read()).hexdigest() if os.path.isfile(m.path) else None,
-                 "arch": m.arch, "backend": m.backend, "device": m.device, "input_size": m.size, "class_offset": offsets[m.name],
+                 "arch": m.arch, "backend": m.backend, "device": m.device, "input_size": m.size, "inference": m.info, "class_offset": offsets[m.name],
                  "class_map_status": cm.get("status", "unspecified"), "covered": covered[m.name], "model_classes": cm["model_classes"]}
         L = [x for x in lat[m.name] if x]
         entry["latency_host_ms"] = {"label": "HOST (not a Jetson)", "device": m.device, "n": len(L), "median": r4(np.median(L)) if L else None, "p95": r4(np.percentile(L, 95)) if L else None,
@@ -728,7 +731,7 @@ def main():
         if cbc:   # that model's own deployed thresholds, applied per MODEL class before the class map, the others keep the fixed conf
             cls_, off_ = cm["model_classes"], offsets[m.name]
             dep = {i: dedupe(to_canon([(c - off_, b, s) for c, b, s in raw[m.name][i]
-                                       if s >= cbc.get(cls_[c - off_] if 0 <= c - off_ < len(cls_) else "", a.conf)], cm["map"], cls_), a.dedupe_iou) for i in raw[m.name]}
+                                       if s >= cbc.get(cls_[c - off_] if 0 <= c - off_ < len(cls_) else "", a.conf)], cm["map"], cls_), a.dedupe_iou, merged_targets(cm["map"])) for i in raw[m.name]}
             blk = score(recs, dep, common, 0.0, a.iou, a.min_px)
             blk.update({"map50": None, "conf_by_model_class": cbc, "note": "recall and false alarms with the thresholds the model is deployed with; mAP50 is not defined here"})
             entry["common_at_deployed_conf"] = blk
@@ -740,14 +743,21 @@ def main():
         src_counts[r["profile_src"]] += 1
     notes = [f"camera profile of each image: {dict(src_counts)}. 'unknown' images are not in any profile or height row, only in the totals.",
              "mAP50 is all-point interpolated AP at IoU 0.5 over predictions with score >= %.2f; recall and false alarms use conf %.2f for every model." % (a.ap_conf, a.conf),
-             f"classes two models both map onto one dataset class are merged and boxes of the same class overlapping above IoU {a.dedupe_iou} are collapsed to the stronger one.",
+             f"when two model classes map onto one dataset class (car and truck to vehicle) their boxes are merged and overlapping ones (IoU above {a.dedupe_iou}) collapse to the stronger one; a one-to-one class is never touched.",
+             f"scorer: gym/detscore.py v{SCORER_VERSION}, the same code eval_detector.py runs. Small ground truth never counts and can never push AP above 1.",
              "a model is only scored on classes its class map covers. A dataset class it cannot name is not counted as a miss for 'own', and is left out of 'common'.",
-             f"resize implementation: {RESIZE_IMPL}. For .pth the rfdetr package does its own resize.",
+             f"resize implementation: {RESIZE_IMPL}. For .pth the rfdetr package does its own resize. Input size per model: " + ", ".join(f"{m.name} {m.size or '?'} ({(m.info or {}).get('resolution_source', 'n/a')})" for m in models) + ".",
+             "latency is HOST: this machine, batch 1, preprocess + inference + decode. It is not a Jetson number. Inference path per model: " + ", ".join(f"{m.name} {(m.info or {}).get('mode', 'n/a')}" for m in models) + ".",
              "class maps are proposals until the model owner confirms them." ]
+    for m in models:
+        if str((m.info or {}).get("resolution_source", "")).startswith("class default"):
+            notes.append(f"WARNING: {m.name} runs at the class default input size ({m.size}) because neither a spec resolution, a run config.json nor the checkpoint says otherwise. If it was trained at another size its numbers are too low. Set `resolution:` in the config.")
+        if m.backend == "onnx" and (m.info or {}).get("providers") and not any(p != "CPUExecutionProvider" for p in m.info["providers"]):
+            notes.append(f"{m.name} ran on the CPU: this onnxruntime build has no GPU provider (a CPU-only wheel; there may be no onnxruntime-gpu wheel for aarch64 with CUDA 13). Its latency is not comparable with the GPU models.")
     if any(m.backend == "dummy" for m in models):
         notes.append("DUMMY ORACLE MODELS ARE IN THIS RUN. They copy the ground truth with noise. These are smoke test numbers, not model results.")
     res = {"schema": SCHEMA, "source": "FIELD (real robot frames, scored locally)" if LABEL == "FIELD" else "SIM (synthetic held-out frames)", "label": LABEL, "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "split": a.split, "images": len(recs),
-           "test_set_sha256": test_sha, "conf": a.conf, "iou": a.iou, "min_px": a.min_px, "ap_conf": a.ap_conf, "dataset_classes": canon, "common_classes": common,
+           "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"}, "test_set_sha256": test_sha, "conf": a.conf, "iou": a.iou, "min_px": a.min_px, "ap_conf": a.ap_conf, "dataset_classes": canon, "common_classes": common,
            "host": host_info(), "models": out_models, "notes": notes}
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "compare.json"), "w") as fh:

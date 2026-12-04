@@ -18,6 +18,11 @@
 #   BASELINE=auto|<run folder> (score an earlier model on this test set first; posted with the run at the end when the token is set; auto = latest long run)
 #   INIT=auto (fine-tune from the latest long run)  RESCORE_SMALL=1 (re-score the two small early models at the end)
 #   DATASET_ID=fsp/patrol-synth-v1 (the hub's dataset card)
+#   INIT=best (start from the better of the latest cams run and its parent, by gym/pick_init.py)  BASELINE=init (score the model it starts from)
+#   ADD_CAPTURES="sweep@81-120" (render more captures after the first pass: <profiles>@<seeds>, several separated by spaces; resumable, new seeds only)
+#   RFS_T=0.1 RFS_MAX=3 (repeat factor sampling on the train split: rare classes such as fence_damage and anomaly repeat more)
+#   EPOCHS=auto (as many epochs as fit MAX_MIN, from the size of the train split; SEC_PER_IMG=0.044 is what the DGX did on the cams run)
+#   COMPARE=1 (at the end, compare the new model with the one it started from and the long run, sim only, local; writes <run>/compare/)
 set -euo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/fsp-gym/bin/python"
@@ -25,7 +30,12 @@ DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout
 DATASET_ID="${DATASET_ID:-fsp/patrol-synth-v1}"
 latest_long() { ls -dt "$HOME"/fsp-runs/*det-b-synth-long*/ 2>/dev/null | while read -r d; do [ -n "$(find "$d" -name "*.pth" -print -quit)" ] && { echo "${d%/}"; break; }; done; }
 if [ "${INIT:-}" = "auto" ]; then INIT="$(latest_long)"; [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] no long run found under ~/fsp-runs: training from COCO weights"; fi
+if [ "${INIT:-}" = "best" ]; then
+  INIT="$(python3 "$GYM/pick_init.py" "$HOME/fsp-runs" || true)"
+  [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] nothing to start from: training from COCO weights"
+fi
 if [ "${BASELINE:-}" = "auto" ]; then BASELINE="$(latest_long)"; fi
+if [ "${BASELINE:-}" = "init" ]; then BASELINE="${INIT:-}"; fi
 NAME="${NAME:-det-B synth pre-train}"; SIZE="${SIZE:-small}"; EPOCHS="${EPOCHS:-40}"; BATCH="${BATCH:-8}"; ACCUM="${ACCUM:-2}"
 MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')"
@@ -56,6 +66,16 @@ if [ "${GEN:-}" = "here" ]; then
     echo "[quickstart] rendering with $gl failed; trying the next backend"
   done
 fi
+if [ "${GEN:-}" = "here" ] && [ -n "${ADD_CAPTURES:-}" ]; then   # a second render pass with other profiles or seeds; zips that exist are skipped
+  for spec in $ADD_CAPTURES; do
+    say "rendering more captures: profiles ${spec%@*}, seeds ${spec#*@}"
+    for gl in ${GL:-egl vulkan swiftshader}; do
+      if "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${spec#*@}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs \
+           --profiles "${spec%@*}" --dataset-id "$DATASET_ID"; then break; fi
+      echo "[quickstart] rendering with $gl failed; trying the next backend"
+    done
+  done
+fi
 N=$(ls "$DATA"/*.zip 2>/dev/null | wc -l | tr -d ' ')
 if [ "$N" -lt 20 ]; then
   echo "Only $N captures in $DATA. Make them on the Mac and copy them here:"
@@ -67,7 +87,18 @@ fi
 
 say "converting $N captures to COCO -> $COCO"
 rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
-  ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"}
+  ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"} ${RFS_T:+--rfs-t "$RFS_T" --rfs-max "${RFS_MAX:-3}"}
+
+if [ "$EPOCHS" = "auto" ]; then   # as many epochs as fit the time cap, from how many train images there are (repeats included)
+  EPOCHS=$("$PY" - "$COCO" "${MAX_MIN:-70}" "${SEC_PER_IMG:-0.044}" <<'PYEOF'
+import json, sys
+n = len(json.load(open(sys.argv[1] + "/train/_annotations.coco.json"))["images"])
+cap, spi = float(sys.argv[2]), float(sys.argv[3])
+print(max(8, min(30, int(cap * 0.95 / (n * spi / 60)))))
+PYEOF
+)
+  say "EPOCHS=auto: $EPOCHS epochs fit the ${MAX_MIN:-70} min cap at ${SEC_PER_IMG:-0.044} s per train image"
+fi
 
 if [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ]; then
   say "baseline: scoring $(basename "$BASELINE") on this test split (posted with the run at the end, for new vs parent)"
@@ -83,6 +114,18 @@ say "training $SIZE for $EPOCHS epochs -> $OUT"
 say "scoring on the held-out split"
 RUN_ID=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$OUT/summary.json" 2>/dev/null || true)
 "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID" ${RUN_ID:+--run-id "$RUN_ID"}
+if [ -n "${COMPARE:-}" ]; then   # new model against the one it started from and the long run: same test split, sim only, nothing posted
+  say "comparing the new model with the one it started from (sim only, local)"
+  CMP=(--model "new=$OUT:$GYM/classmaps/ours-7.yaml")
+  [ -n "${INIT:-}" ] && [ -d "$INIT" ] && CMP+=(--model "start=$INIT:$GYM/classmaps/ours-7.yaml")
+  LONG_DIR="$(latest_long)"; [ -n "$LONG_DIR" ] && [ "$LONG_DIR" != "${INIT:-}" ] && CMP+=(--model "long=$LONG_DIR:$GYM/classmaps/ours-7.yaml")
+  if "$PY" "$GYM/compare.py" --data "$COCO" --split test "${CMP[@]}" --out "$OUT/compare" > "$OUT/compare.log" 2>&1; then
+    awk '/^## Headline/{p=1} /^## Per class/{p=0} p' "$OUT/compare/compare.md"
+    echo "  full table: $OUT/compare/compare.md"
+  else
+    echo "[quickstart] compare failed (see $OUT/compare.log); the run itself is fine"
+  fi
+fi
 if [ -n "${RESCORE_SMALL:-}" ]; then say "re-scoring the two small early models on one shared test set"; PY="$PY" bash "$GYM/rescore.sh" || true; fi
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then   # the parent's baseline score, dataset split counts and the run summary
   say "posting the baseline, dataset card and summary to the hub"

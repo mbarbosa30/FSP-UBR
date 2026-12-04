@@ -12,6 +12,12 @@ it is SIM (rendered), never field data.
 
     python fsp_to_coco.py ~/fsp-data-v3-cams ~/fsp-coco --extra ~/fsp-data-v2 --extra-seeds 1-60
 
+--rfs-t 0.1 [--rfs-max 3] balances the TRAIN split with repeat factor sampling (Gupta et al., LVIS): a class that appears in
+fewer than t of the train images makes every image that contains it repeat sqrt(t / f) times, capped at rfs-max, rounded
+by a fixed hash so a rebuild gives the same files. A repeat is a hard link to the same frame under a new name with the same
+boxes (no extra disk), and training augments each copy differently. valid and test are never repeated, so scores stay
+comparable. dataset_card.json records the factors and the counts before and after.
+
 --extra adds captures from another folder (here the older fixed-camera set, seeds 1 to 60 only). Splits are a hash of the
 capture name, so a capture lands in the same split whichever folder it is read from: an older model's training
 captures never leak into this test split. --test-profile ugv-a holds a whole camera profile out of training.
@@ -64,7 +70,48 @@ def sha256_file(p):
     return h.hexdigest()
 
 
-def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_seeds=None, test_profile=None):
+def repeat_factor(dst, t, max_r=3.0, split="train"):
+    """Repeat factor sampling on one split of a COCO folder written by main(). Returns the report (also useful in tests)."""
+    d = os.path.join(dst, split)
+    coco = json.load(open(os.path.join(d, "_annotations.coco.json")))
+    names = {c["id"]: c["name"] for c in coco["categories"]}
+    per_img = {}
+    for a in coco["annotations"]:
+        per_img.setdefault(a["image_id"], set()).add(a["category_id"])
+    n = len(coco["images"])
+    freq = {c: sum(1 for cs in per_img.values() if c in cs) / n for c in names} if n else {}
+    rc = {c: max(1.0, (t / f) ** 0.5) if f > 0 else 1.0 for c, f in freq.items()}
+    rc = {c: min(max_r, r) for c, r in rc.items()}
+    by_img = {}
+    for a in coco["annotations"]:
+        by_img.setdefault(a["image_id"], []).append(a)
+    next_img, next_ann = max((i["id"] for i in coco["images"]), default=0) + 1, max((a["id"] for a in coco["annotations"]), default=0) + 1
+    extra_imgs, extra_anns, added = [], [], 0
+    for im in list(coco["images"]):
+        r = max((rc[c] for c in per_img.get(im["id"], ())), default=1.0)
+        frac = int(hashlib.sha1(("rfs|" + im["file_name"]).encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+        k = int(r) + (1 if frac < r - int(r) else 0)   # seeded stochastic rounding: the expectation is r
+        for j in range(1, k):
+            stem, ext = os.path.splitext(im["file_name"]); fn = f"{stem}__rep{j}{ext}"
+            src, dstf = os.path.join(d, im["file_name"]), os.path.join(d, fn)
+            if not os.path.exists(dstf):
+                try:
+                    os.link(src, dstf)
+                except OSError:
+                    import shutil; shutil.copyfile(src, dstf)
+            extra_imgs.append({**im, "id": next_img, "file_name": fn})
+            for a in by_img.get(im["id"], []):
+                extra_anns.append({**a, "id": next_ann, "image_id": next_img}); next_ann += 1
+            next_img += 1; added += 1
+    coco["images"] += extra_imgs; coco["annotations"] += extra_anns
+    with open(os.path.join(d, "_annotations.coco.json"), "w") as f:
+        json.dump(coco, f)
+    counts = {names[c]: sum(1 for a in coco["annotations"] if a["category_id"] == c) for c in names}
+    return {"t": t, "max_repeat": max_r, "split": split, "images_before": n, "images_after": len(coco["images"]), "repeat_copies": added,
+            "image_frequency": {names[c]: round(f, 4) for c, f in freq.items()}, "repeat_factor": {names[c]: round(r, 2) for c, r in rc.items()}, "boxes_after": counts}
+
+
+def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_seeds=None, test_profile=None, rfs_t=0.0, rfs_max=3.0):
     zips = sorted(os.path.join(src, f) for f in os.listdir(src) if f.endswith(".zip"))
     if extra and not os.path.isdir(extra):
         print(f"[coco] --extra {extra} is not a folder; using {src} only"); extra = None
@@ -150,6 +197,10 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
             json.dump(dist[s], f)
         with open(os.path.join(dst, s, "_manifest.jsonl"), "w") as f:   # per-frame provenance
             f.writelines(json.dumps(x) + "\n" for x in man[s])
+    rfs = None
+    if rfs_t:   # after the manifests are written: they list the unique frames, a repeat is the same frame
+        rfs = repeat_factor(dst, rfs_t, rfs_max)
+        print(f"[coco] repeat factor sampling on train: {rfs['images_before']} -> {rfs['images_after']} images; factors {rfs['repeat_factor']}")
     from collections import Counter
     split_sha = {s: sha256_file(os.path.join(dst, s, "_manifest.jsonl")) for s in coco}
     card = {"schema": "fsp.dataset-card/0.1", "source": "synthetic", "label": "SIM: rendered frames with exact labels; no field data",
@@ -158,6 +209,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
             "filters": {"min_visibility": min_vis, "min_box_px": min_px}, "split_rule": "sha1(capture name) % 100: <80 train, <90 valid, else test" + (f"; site {test_site} held out" if test_site else "") + (f"; profile {test_profile} held out" if test_profile else ""),
             "sources": [src] + ([extra] if extra else []), "extra_seeds": extra_seeds,
             "images": {s: len(d["images"]) for s, d in coco.items()}, "boxes": counts,
+            "repeat_factor_sampling": rfs,
             "by_profile": {s: dict(Counter(m["camera"]["profile"] for m in man[s])) for s in man},
             "by_height_bin": {s: dict(Counter(m["camera"]["hbin"] for m in man[s])) for s in man},
             "manifest_sha256": split_sha, "camera_profiles_sha256": sha256_file(cameras.PROFILES_FILE),
@@ -178,5 +230,7 @@ if __name__ == "__main__":
     ap.add_argument("--test-profile", default=None, help="put every capture of this camera profile in test (unseen-camera test)")
     ap.add_argument("--extra", default=None, help="another capture folder to add (for example the older fixed-camera set)")
     ap.add_argument("--extra-seeds", default=None, help="only these seeds from --extra, e.g. 1-60")
+    ap.add_argument("--rfs-t", type=float, default=0.0, help="repeat factor sampling threshold on the train split (0 = off), e.g. 0.1")
+    ap.add_argument("--rfs-max", type=float, default=3.0, help="largest repeat factor")
     a = ap.parse_args()
-    main(a.src, a.dst, test_site=a.test_site, extra=a.extra, extra_seeds=a.extra_seeds, test_profile=a.test_profile)
+    main(a.src, a.dst, test_site=a.test_site, extra=a.extra, extra_seeds=a.extra_seeds, test_profile=a.test_profile, rfs_t=a.rfs_t, rfs_max=a.rfs_max)

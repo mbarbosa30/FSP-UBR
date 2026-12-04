@@ -18,6 +18,9 @@ What it sends (numbers only, never images, paths or weights):
   * the dataset card's split counts (images per split, camera profile and height bin), merged into the dataset card
   * the run's summary (best epoch, test score, delta against the parent) and status
 Machine load cannot be backfilled: it is only recorded while hj_agent.py runs (quickstart.sh starts it with the token).
+--rescore posts the corrected scores that gym/rescore_run.sh wrote (<run>/fixed-eval and <run>/fixed-baseline-*): the old
+eval blob of the same run, test set and role is rewritten with superseded_by (nothing is deleted or silently overwritten),
+the corrected one goes under evals/<run>/<sha12>-s2.json, the model card and run summary move to it and keep the old value.
 --dry-run prints what would be sent and sends nothing.
 """
 import argparse, csv, datetime, glob, hashlib, json, os, socket, sys
@@ -101,6 +104,86 @@ def find_run_id(run_dir_name):
     return None
 
 
+def _stamp():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def supersede(hub, run_id, new_ev, role, for_run=None, tag="s2", dry=False):
+    """Post `new_ev` under evals/<run>/<sha12>-<tag>.json and mark the older eval of the same run, test set and role as
+    superseded (its blob is rewritten with superseded_by, nothing is deleted). Old first, new last, so the new one is the
+    newest. Returns [(old key, old map50)]. Safe to repeat: an eval that is already superseded is left alone."""
+    sha12 = (new_ev.get("test_set_sha256") or "nosha")[:12]
+    new_key = f"evals/{run_id}/{sha12}-{tag}.json"
+    olds = []
+    for x in ([] if dry else hub.evals(run_id)):
+        e = x.get("eval") or {}
+        if x["key"] == new_key or (e.get("test_set_sha256") or "")[:12] != sha12 or e.get("superseded_by") or e.get("role") != role:
+            continue
+        if role == "baseline" and e.get("for_run") != for_run:
+            continue
+        olds.append(x)
+    new_ev = dict(new_ev)
+    new_ev["supersedes"] = [{"key": x["key"], "map50": (x["eval"] or {}).get("map50"), "scorer_version": ((x["eval"] or {}).get("scorer") or {}).get("version", 1)} for x in olds]
+    for x in olds:
+        e = dict(x["eval"]); e.pop("checkpoint_path", None); e.pop("data", None)
+        e["superseded_by"] = {"key": new_key, "map50": new_ev.get("map50"), "scorer_version": (new_ev.get("scorer") or {}).get("version"), "at": _stamp(),
+                              "reason": "re-scored with the shared scorer (gym/detscore.py): same input size and matching rules as the model comparison"}
+        if dry:
+            print(f"[dry] mark {x['key']} superseded")
+        else:
+            hub.blob(x["key"], json.dumps(e, separators=(",", ":")).encode(), "application/json")
+    hub.post_eval(run_id, new_ev, role=role, for_run=for_run, tag=tag)
+    return [(x["key"], (x["eval"] or {}).get("map50")) for x in olds]
+
+
+def rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, LBL, dry):
+    """Post the output of gym/rescore_run.sh: the run's corrected final score and its parent's corrected baseline."""
+    import eval_detector, provenance
+    final = load(os.path.join(run_dir, "fixed-eval", "eval.json"))
+    if not final:
+        sys.exit(f"[post] {run_dir}/fixed-eval/eval.json not found: run gym/rescore_run.sh first")
+    if (final.get("scorer") or {}).get("version", 1) < 2:
+        sys.exit("[post] that eval.json was not made by the shared scorer (no scorer version): re-run gym/rescore_run.sh")
+    final["model_id"] = model_id; final.setdefault("label", LBL)
+    att = provenance.public_attestation(os.path.join(run_dir, "fixed-eval"), "eval")
+    if att:
+        final["attestation"] = att
+    changes = []
+    old = supersede(hub, run_id, final, "final", dry=dry)
+    changes.append((f"run {run_id} final", old[0][1] if old else None, final.get("map50")))
+    heads = {"test_map50": final.get("map50"), "test_set_sha256": final.get("test_set_sha256"), "scorer_version": (final.get("scorer") or {}).get("version")}
+    if old and old[0][1] is not None:
+        heads["test_map50_superseded"] = {"value": old[0][1], "scorer_version": 1, "note": "replaced by the re-score; both are kept on the run page"}
+    for p in sorted(glob.glob(os.path.join(run_dir, "fixed-baseline-*", "eval.json"))):
+        ev = load(p); pname = os.path.basename(os.path.dirname(p))[len("fixed-baseline-"):]
+        if not ev:
+            continue
+        pid = find_run_id(pname) or (parent_run if parent_dir and os.path.basename(parent_dir) == pname else None)
+        ev["model_id"] = None
+        att = provenance.public_attestation(os.path.dirname(p), "eval")
+        if att:
+            ev["attestation"] = att
+        o = supersede(hub, pid or run_id, ev, "baseline", for_run=run_id, tag="s2" if pid else "baseline-s2", dry=dry)
+        changes.append((f"parent {pid or pname} as baseline", o[0][1] if o else None, ev.get("map50")))
+        heads["baseline_map50"] = ev.get("map50"); heads["baseline_run"] = pid
+        if final.get("map50") is not None and ev.get("map50") is not None and final.get("test_set_sha256") == ev.get("test_set_sha256"):
+            heads["delta_vs_parent_map50"] = round(final["map50"] - ev["map50"], 4)
+    try:   # the model card shows the corrected headline; the old value stays in card.eval.previous
+        card = (hub.get("model", model_id) or {}).get("card") or {}
+    except Exception:
+        card = {}
+    if card.get("eval", {}).get("run_id") == run_id or not card.get("eval"):
+        prev = card.get("eval") or {}
+        card["eval"] = dict(eval_detector.card_eval(final, run_id), previous={"map50": prev.get("map50"), "scorer_version": prev.get("scorer_version", 1), "superseded": True} if prev.get("map50") is not None else None)
+        hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {final.get('map50', 0):.2f} on held-out synthetic frames (SIM, scorer v2)")
+    summ = dict((have or {}).get("summary") or {})
+    summ.update({k: v for k, v in heads.items() if v is not None})
+    hub.ingest({"kind": "run_end", "run_id": run_id, "status": (have or {}).get("status") or "done", "summary": summ, **({"ended": have["ended"]} if (have or {}).get("ended") else {})})
+    for what, o, n in changes:
+        print(f"[post] {what}: mAP50 {o if o is not None else 'n/a'} -> {n}   (old kept, marked superseded)" if o is not None else f"[post] {what}: mAP50 {n} (nothing older to supersede)")
+    print(f"[post] done: {os.environ.get('HJ_URL', '').rstrip('/')}/hub/#/run/{run_id}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
@@ -110,6 +193,8 @@ def main():
     ap.add_argument("--node", default=os.environ.get("HJ_NODE") or socket.gethostname())
     ap.add_argument("--private", action="store_true", help="new run visible to members only (default public, as quickstart.sh does)")
     ap.add_argument("--republish", action="store_true", help="post suite results and the model card even if the run already had a hub id")
+    ap.add_argument("--rescore", action="store_true", help="post the corrected scores from <run>/fixed-eval and <run>/fixed-baseline-*/ (made by gym/rescore_run.sh): "
+                    "the old score is kept and marked superseded, never silently overwritten")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     run_dir = os.path.abspath(os.path.expanduser(a.run_dir))
@@ -151,6 +236,10 @@ def main():
         hub = Hub(source=LBL)
 
     have = hub.run(run_id)
+    if a.rescore:
+        if have is None and not a.dry_run:
+            sys.exit(f"[post] the hub does not have run {run_id}: post it first (without --rescore)")
+        return rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, LBL, a.dry_run)
     created = have is None
     if created:
         rcfg = {k: cfg.get(k) for k in ("size", "resolution", "max_minutes", "epochs", "batch", "grad_accum", "lr", "params_m", "images") if cfg.get(k) is not None}
@@ -192,7 +281,7 @@ def main():
         print(f"[post] final eval: mAP50 {final.get('map50')} on {final.get('images')} test images ({LBL})")
     for p in sorted(glob.glob(os.path.join(run_dir, "*", "eval.json"))):
         sub = os.path.basename(os.path.dirname(p)); ev = load(p)
-        if not ev:
+        if not ev or sub.startswith("fixed-"):   # fixed-* come from rescore_run.sh and are posted by --rescore, with the old score marked superseded
             continue
         att = provenance.public_attestation(os.path.dirname(p), "eval")
         if att:

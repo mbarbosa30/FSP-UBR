@@ -1,17 +1,17 @@
 """A stand-in for the rfdetr package so train_detector.py and eval_detector.py run in tests without a GPU.
 It detects nothing, and its training writes a metrics.csv and a checkpoint file. Numbers from it mean nothing."""
-import csv, os
+import csv, json, os
 
 __version__ = "stub"
 
 
 class _Det:
     def __init__(self, boxes):
-        self.xyxy = [b[1] for b in boxes]; self.class_id = [b[0] for b in boxes]; self.confidence = [0.9 for _ in boxes]
+        self.xyxy = [b[1] for b in boxes]; self.class_id = [b[0] for b in boxes]; self.confidence = [b[2] if len(b) > 2 else 0.9 for b in boxes]
 
 
 class _Cfg:
-    resolution = 640
+    resolution = 512   # the class default, like RFDETRSmall
 
 
 class _Params:
@@ -24,13 +24,22 @@ class _Params:
 
 class _Base:
     def __init__(self, pretrain_weights=None, trust_checkpoint=False, resolution=None, num_classes=None, **kw):
-        self.model_config = _Cfg(); self.model = type("M", (), {"model": _Params()})()
+        self.model_config = _Cfg()
+        if resolution:
+            self.model_config.resolution = resolution
+        if os.environ.get("STUB_LOG"):   # tests read the input size every load actually used
+            open(os.environ["STUB_LOG"], "a").write(json.dumps({"resolution": self.model_config.resolution, "weights": os.path.basename(str(pretrain_weights))}) + "\n")
+        self.model = type("M", (), {"model": _Params()})()
         self._gt = None
 
     def optimize_for_inference(self):
         pass
 
     def predict(self, img, threshold=0.5):
+        """STUB_PREDS = a json file {first pixel value of the image: [[class, [x1,y1,x2,y2], score], ...]}; else detects nothing."""
+        if os.environ.get("STUB_PREDS"):
+            table = json.load(open(os.environ["STUB_PREDS"]))
+            return _Det([b for b in table.get(str(img.getpixel((0, 0))[0]), []) if b[2] >= threshold])
         return _Det([])
 
     def train(self, dataset_dir, epochs, output_dir, **kw):
