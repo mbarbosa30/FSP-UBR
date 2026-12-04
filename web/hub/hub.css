@@ -3,7 +3,7 @@
 @font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(../fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-:root{--bg:#07090a;--p1:#0d1011;--p2:#131718;--p3:#1a1f21;--line:rgba(241,237,229,.09);--line2:rgba(241,237,229,.16);--ink:#f1ede5;--mut:#9aa09d;--dim:#6c736f;
+:root{--bg:#07090a;--p1:#0d1011;--p2:#131718;--p3:#1a1f21;--line:rgba(241,237,229,.09);--line2:rgba(241,237,229,.16);--ink:#f1ede5;--mut:#9aa09d;--dim:#858c88;
 --amb:#ffb000;--ok:#4fd07f;--bad:#ff5a4a;--c1:#ffb000;--c2:#5cc8ff;--c3:#4fd07f;--c4:#c792ff;--c5:#ff7a59;--c6:#e8e36b;
 --f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--f);font-weight:400;-webkit-font-smoothing:antialiased}
@@ -36,7 +36,7 @@ h2{font-size:15px;font-weight:500;margin:0;letter-spacing:-.005em}
 .kpi span{font-size:12.5px;color:var(--mut)}.kpi i{font-style:normal;font:400 11px var(--fm);color:var(--ok);margin-left:6px}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
-th{font:500 10.5px var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+th{font:500 11.5px var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 tr.row{cursor:pointer}tr.row:hover td{background:var(--p2)}
 .tw{overflow-x:auto}
 .st{display:inline-flex;align-items:center;gap:6px;font:500 11px var(--fm);text-transform:uppercase;letter-spacing:.06em}
@@ -46,7 +46,7 @@ tr.row{cursor:pointer}tr.row:hover td{background:var(--p2)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .card{background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;transition:border-color .2s,transform .2s;min-height:150px}
 .card:hover{border-color:var(--line2);transform:translateY(-1px)}
-.card .ty{font:500 10.5px var(--fm);letter-spacing:.1em;text-transform:uppercase;color:var(--amb)}
+.card .ty{font:500 11.5px var(--fm);letter-spacing:.1em;text-transform:uppercase;color:var(--amb)}
 .card .id{font:400 12px var(--fm);color:var(--dim)}.card h3{margin:0;font-size:16px;font-weight:500;letter-spacing:-.01em}
 .card p{margin:0;color:var(--mut);font-size:13.5px;flex:1}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font:400 11px var(--fm);color:var(--mut);background:var(--p3);border-radius:5px;padding:3px 7px}
@@ -60,7 +60,7 @@ dl.kv{display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:6px 1
 dl.kv dt{color:var(--dim);font:400 12px var(--fm)}dl.kv dd{margin:0;word-break:break-word}
 pre{background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font:400 12px/1.5 var(--fm);color:#d9d5cc;margin:0;max-height:420px}
 svg.ch{width:100%;height:auto;display:block;overflow:visible}
-svg.ch text{font:400 10.5px var(--fm);fill:var(--dim)}
+svg.ch text{font:400 11.5px var(--fm);fill:var(--dim)}
 svg.ch .ax{stroke:var(--line2);stroke-width:1}svg.ch .gd{stroke:var(--line);stroke-width:1}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font:400 11.5px var(--fm);color:var(--mut);margin-top:10px}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
@@ -87,3 +87,5 @@ footer{max-width:1360px;margin:0 auto;padding:22px;color:var(--dim);font-size:12
 .pctl select{background:var(--p2);border:1px solid var(--line2);border-radius:8px;padding:6px 8px}
 .flist{margin-top:12px;font-size:13px}.flist div{display:flex;align-items:center;gap:8px;padding:3px 0}.flist i{width:9px;height:9px;border-radius:2px;display:inline-block}
 @media (max-width:900px){.s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

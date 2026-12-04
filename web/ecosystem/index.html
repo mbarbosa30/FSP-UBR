@@ -12,7 +12,7 @@
 @font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(../fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(../fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-:root{--bg:#f6f4ef;--p1:#fff;--p2:#efece5;--line:rgba(20,22,23,.08);--line2:rgba(20,22,23,.16);--ink:#15191a;--mut:#5d6562;--dim:#8a908d;--amb:#c77d00;--amb2:#ffb000;--ok:#1f8f4e;--blu:#2f7fd1;--vio:#7a5cc7;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,monospace}
+:root{--bg:#f6f4ef;--p1:#fff;--p2:#efece5;--line:rgba(20,22,23,.08);--line2:rgba(20,22,23,.16);--ink:#15191a;--mut:#5d6562;--dim:#6a716e;--amb:#9c6300;--amb2:#ffb000;--ok:#18794a;--blu:#2f7fd1;--vio:#7a5cc7;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,monospace}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--f);font-weight:300;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
@@ -37,7 +37,7 @@ h2{font-size:clamp(26px,3.4vw,40px);font-weight:500;letter-spacing:-.02em;line-h
 .sub{color:var(--mut);max-width:62ch;margin:0 0 34px}
 .card{background:var(--p1);border:1px solid var(--line);border-radius:18px;padding:24px}
 .mono{font-family:var(--fm)}.dim{color:var(--dim)}.mut{color:var(--mut)}
-.k{font:500 10.5px/1 var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.k{font:500 11.5px/1 var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
 /* stack */
 .stack{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px;align-items:start}
 .layers{display:flex;flex-direction:column;gap:6px}
@@ -50,11 +50,12 @@ h2{font-size:clamp(26px,3.4vw,40px);font-weight:500;letter-spacing:-.02em;line-h
 .detail h3{font-size:26px;font-weight:500;letter-spacing:-.02em;margin:6px 0 8px}
 .detail p{color:var(--mut);margin:0 0 16px}
 .cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:6px}
-.cols3 h5{font:500 10.5px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.cols3 h5{font:500 11.5px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
 .cols3 ul{margin:0;padding:0;list-style:none;font-size:14px;line-height:1.45}.cols3 li{padding:5px 0;border-bottom:1px solid var(--line)}
 .cols3 li a{color:var(--amb)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font:400 12px var(--fm);color:var(--mut);margin-top:14px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:16px;height:6px;border-radius:3px;display:inline-block}
 /* brains */
+.stack>*,.brains>*,.now>*{min-width:0}
 .brains{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;align-items:start}
 .mx{width:100%;overflow-x:auto}
 .mx svg text{font:400 11.5px var(--fm);fill:var(--mut)}
@@ -64,6 +65,48 @@ h2{font-size:clamp(26px,3.4vw,40px);font-weight:500;letter-spacing:-.02em;line-h
 .kv{display:grid;grid-template-columns:118px 1fr;gap:7px 14px;font-size:14px;margin:0}.kv dt{font:400 11.5px var(--fm);color:var(--dim);padding-top:2px}.kv dd{margin:0}
 .chip{display:inline-block;font:400 11.5px var(--fm);background:var(--p2);border-radius:6px;padding:2px 7px;margin:0 4px 4px 0}
 .note{font-size:12.5px;color:var(--dim);margin-top:14px}
+
+/* brain builder */
+.bb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:22px;align-items:start}.bb .out{position:sticky;top:84px}.bb>*{min-width:0}
+.pick h5{font:500 11px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:18px 0 8px}.pick h5:first-child{margin-top:0}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opt{font:400 13px var(--f);border:1px solid var(--line2);background:var(--p1);color:var(--ink);border-radius:999px;padding:7px 12px;cursor:pointer;min-height:34px;display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,background .15s}
+.opt:hover{border-color:var(--ink)}.opt.on{background:var(--ink);color:#f6f4ef;border-color:var(--ink)}.opt small{font:400 11px var(--fm);color:var(--dim)}.opt.on small{color:#c9cdc9}
+.opt:focus-visible,.ly:focus-visible,.toc a:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.presets button{font:400 12px var(--fm);background:none;border:0;border-bottom:1px solid var(--line2);color:var(--mut);padding:4px 2px;cursor:pointer;margin-right:10px}.presets button:hover{color:var(--ink);border-color:var(--ink)}
+.out .row{display:grid;grid-template-columns:120px 1fr 92px;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.out .row b{font-weight:500}.out .row .v{font:500 13px var(--fm);text-align:right}
+.meter2{height:10px;border-radius:5px;background:var(--p2);position:relative;overflow:hidden;display:flex}.meter2 i{display:block;height:100%}
+.meter2 .cap{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.warn{margin:14px 0 0;padding:0;list-style:none;font-size:13.5px}.warn li{padding:6px 0 6px 22px;position:relative;color:var(--mut)}.warn li::before{content:"";position:absolute;left:4px;top:12px;width:8px;height:8px;border-radius:50%;background:var(--c,var(--amb2))}
+.cov{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px}.cov div{text-align:center}.cov svg{width:100%;max-width:84px}.cov span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
+@media (max-width:980px){.bb{grid-template-columns:1fr}.bb .out{position:static}}
+@media (max-width:600px){.out .row{grid-template-columns:96px 1fr 76px}.cov{grid-template-columns:repeat(3,1fr)}}
+
+/* missions */
+.mis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.mi{background:var(--p1);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;cursor:pointer;text-align:left;font:inherit;color:inherit;transition:border-color .2s,box-shadow .2s}
+.mi:hover{border-color:var(--line2)}.mi.on{border-color:var(--ink);box-shadow:0 14px 30px -22px rgba(20,22,23,.45)}
+.mi i{width:28px;height:4px;border-radius:2px;background:var(--c);display:block;margin-bottom:12px}.mi b{font-weight:500;font-size:16px}.mi span{font-size:13px;color:var(--mut);margin-top:4px}
+.mdet{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:22px;margin-top:14px}.mdet>*{min-width:0}
+.mdet h5{font:500 11px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.mdet ul{margin:0;padding:0;list-style:none;font-size:14px}.mdet li{padding:6px 0;border-bottom:1px solid var(--line)}
+.kpi2{display:flex;justify-content:space-between;gap:10px}.kpi2 em{font-style:normal;font:500 12.5px var(--fm);color:var(--ink);white-space:nowrap}
+.self{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:22px;align-items:center;margin-top:16px}
+@media (max-width:980px){.mis{grid-template-columns:1fr 1fr}.mdet,.self{grid-template-columns:1fr}}
+
+/* commons */
+.arch{width:100%;overflow-x:auto}
+.ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--p1)}
+.ladder>div{padding:18px;border-right:1px solid var(--line);position:relative}.ladder>div:last-child{border-right:0}
+.ladder i{font:500 11px var(--fm);font-style:normal;color:var(--amb)}.ladder b{display:block;font-weight:500;margin:4px 0}.ladder span{font-size:13.5px;color:var(--mut)}
+.ladder .st{height:4px;border-radius:2px;background:var(--p2);margin-top:12px;overflow:hidden}.ladder .st em{display:block;height:100%;background:var(--ink)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.g2>*{min-width:0}
+.card h4{margin:0 0 6px;font-size:18px;font-weight:500;letter-spacing:-.01em}.card .mut{font-size:14.5px}
+.tl3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}.tl3 div{border-top:2px solid var(--c);padding-top:10px;font-size:13.5px;color:var(--mut)}.tl3 b{display:block;color:var(--ink);font-weight:500;font-size:14px;margin-bottom:4px}
+.fly{width:100%;max-width:520px}
+.mt{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.mt div{background:var(--p2);border-radius:10px;padding:12px}.mt b{display:block;font-weight:500;font-size:14px}.mt span{font-size:12.5px;color:var(--mut)}
+@media (max-width:860px){.ladder,.g2,.tl3,.mt{grid-template-columns:1fr}.ladder>div{border-right:0;border-bottom:1px solid var(--line)}}
 /* loop + fusion */
 .svgw{width:100%;overflow-x:auto}.svgw svg text{font-family:var(--f)}
 .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:22px}
@@ -87,7 +130,7 @@ h2{font-size:clamp(26px,3.4vw,40px);font-weight:500;letter-spacing:-.02em;line-h
 /* value */
 .vt{width:100%;border-collapse:separate;border-spacing:0;background:var(--p1);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:14px}
 .vt th,.vt td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
-.vt th{font:500 10.5px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);background:var(--p2)}
+.vt th{font:500 11.5px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);background:var(--p2)}
 .vt td:first-child{font-weight:500;white-space:nowrap}.vt tr:last-child td{border-bottom:0}
 .vt td span{display:block;color:var(--mut);font-size:13px}
 /* now */
@@ -121,7 +164,7 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
     <div><b>3</b><span>outcomes: safety, prevention, protection</span></div>
     <div><b>6</b><span>ways for builders to plug in</span></div>
   </div>
-  <div class="toc"><a href="#stack">The stack</a><a href="#brains">Robot brains</a><a href="#fleet">Working together</a><a href="#fusion">Sensing and fusion</a><a href="#future">Where physical AI is going</a><a href="#builders">For builders</a><a href="#value">Value by layer</a><a href="#now">Where we are</a></div>
+  <div class="toc"><a href="#stack">The stack</a><a href="#brains">Robot brains</a><a href="#build">Assemble a brain</a><a href="#fleet">Working together</a><a href="#missions">Missions</a><a href="#fusion">Sensing and fusion</a><a href="#future">Where physical AI is going</a><a href="#builders">For builders</a><a href="#commons">Running the commons</a><a href="#value">Value by layer</a><a href="#now">Where we are</a></div>
 </div></header>
 
 <section id="stack"><div class="w">
@@ -149,12 +192,34 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   <p class="note rv">Generic classes with indicative values, to reason about roles. They are not product specifications; each real robot publishes its own card on the hub, with the provenance of every number.</p>
 </div></section>
 
+
+<section id="build"><div class="w">
+  <p class="eb rv">02b · Assemble a brain</p>
+  <h2 class="rv">Choose the parts. <em>See the trade-offs.</em></h2>
+  <p class="sub rv">Pick a body, then add senses, a computer, models and radio links. The budget on the right updates as you go: power and endurance, how full the computer is, whether the radio can carry what you want to send, and which missions the result can serve. Start from a preset or build your own.</p>
+  <div class="bb rv">
+    <div class="card pick" id="bbpick"></div>
+    <div class="card out" id="bbout"></div>
+  </div>
+  <p class="note rv">Indicative numbers for reasoning about designs: compute figures follow vendors' published peak ratings, which real models rarely reach; sensor and radio figures are typical values for each class. Every real build should publish measured watts, latency and endurance on its robot card.</p>
+</div></section>
+
 <section id="fleet"><div class="w">
   <p class="eb rv">03 · Working together</p>
   <h2 class="rv">Detect, verify, decide, <em>act, learn.</em></h2>
   <p class="sub rv">One event, five steps, handed between robots that are each good at one part. A person stays on the loop for every decision that matters, and every step leaves evidence behind.</p>
   <div class="card rv"><div class="svgw" id="lanes"></div></div>
   <div class="tri rv" id="tri"></div>
+</div></section>
+
+
+<section id="missions"><div class="w">
+  <p class="eb rv">03b · Missions</p>
+  <h2 class="rv">One stack, <em>five kinds of work.</em></h2>
+  <p class="sub rv">The same robots, brains and evidence serve different missions. What changes is the goal, the measure of success and the rules of engagement. Pick a mission to see who does it, what it needs and how it is measured.</p>
+  <div class="mis rv" id="mis"></div>
+  <div class="card mdet rv" id="mdet"></div>
+  <div class="card self rv"><div><span class="k">A site that looks after itself</span><h3 style="font-size:24px;font-weight:500;letter-spacing:-.02em;margin:8px 0">Robots that watch the site, and each other.</h3><p class="mut" style="margin:0;font-size:15px">Self-care is the quiet layer under every mission: each robot reports its own health, a weak battery hands its route to a neighbour, a blind camera is flagged before it misses something, and every model update is tested in simulation before it reaches the field. People see the state of the fleet at a glance and step in only where it matters.</p></div><div class="svgw" id="selfloop"></div></div>
 </div></section>
 
 <section id="fusion"><div class="w">
@@ -186,6 +251,52 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
   </div>
 </div></section>
 
+
+<section id="commons"><div class="w">
+  <p class="eb rv">06b · Running the commons</p>
+  <h2 class="rv">Light at the centre, <em>heavy at the edges.</em></h2>
+  <p class="sub rv">The hub itself is small: cards, numbers and a queue. The heavy work, training and testing on real data, runs on machines that belong to the teams who own that data. That keeps costs low, keeps confidential sites where they are, and lets anyone with a GPU take part.</p>
+  <div class="card rv"><div class="arch" id="arch"></div></div>
+
+  <h3 class="rv" style="font-size:22px;font-weight:500;letter-spacing:-.02em;margin:40px 0 6px">How far to trust a number</h3>
+  <p class="sub rv" style="margin-bottom:18px">Every result climbs the same ladder. The badge on a card says how high it got, so a self-reported score is never confused with one checked by someone else.</p>
+  <div class="ladder rv">
+    <div><i>1</i><b>Signed</b><span>Reported by the team's own machine, signed with a short-lived key tied to that machine and job.</span><div class="st"><em style="width:25%"></em></div></div>
+    <div><i>2</i><b>Reproduced</b><span>A second, independent machine re-runs the same job on the same data and gets the same answer.</span><div class="st"><em style="width:50%"></em></div></div>
+    <div><i>3</i><b>Held out</b><span>Scored by the hub on a hidden test set nobody trained on, as benchmark consortia do.</span><div class="st"><em style="width:75%"></em></div></div>
+    <div><i>4</i><b>Field-proven</b><span>Confirmed by trials on a real site, with the evidence pack attached.</span><div class="st"><em style="width:100%"></em></div></div>
+  </div>
+
+  <div class="g2 rv" style="margin-top:16px">
+    <div class="card"><h4>Shared machines, fairly</h4><p class="mut">GPU machines join by running a small agent that only reaches out, never in. It pulls approved job types from a queue, runs each in a pinned container and reports back. Each team gets a fair share of time, and every run records its energy.</p>
+      <div class="mt"><div><b>Outbound only</b><span>no open ports on the machine</span></div><div><b>Job allow-list</b><span>only approved job types run</span></div><div><b>Per-job keys</b><span>expire when the job ends</span></div><div><b>Energy logged</b><span>kWh per run on every card</span></div></div></div>
+    <div class="card"><h4>Cards, quality and care</h4><p class="mut">Every card needs the robot it was made with and where each value came from. Sensitive datasets can be gated: people request access and the owner approves. Anyone can report a card; reports are reviewed, and takedowns can be appealed. Licences are chosen per card and shown up front.</p>
+      <div class="mt"><div><b>Described</b><span>required fields filled</span></div><div><b>Checked</b><span>validator passed</span></div><div><b>Reproduced</b><span>independent re-run</span></div><div><b>Field-proven</b><span>real-site evidence</span></div></div></div>
+  </div>
+
+  <h3 class="rv" style="font-size:22px;font-weight:500;letter-spacing:-.02em;margin:40px 0 6px">Growing the community</h3>
+  <p class="sub rv" style="margin-bottom:18px">Open robot-learning communities grew fastest when joining was cheap, formats were shared and contributors were credited by name. Patrol, navigation and safety data is still scarce in the open: that is the gap to fill.</p>
+  <div class="g2 rv">
+    <div class="card"><div class="svgw" id="fly"></div></div>
+    <div class="card"><h4>What we run</h4><ul style="margin:6px 0 0;padding-left:18px;font-size:14.5px;line-height:1.55">
+      <li><b style="font-weight:500">Hello world in ten minutes:</b> open the simulator in a browser, render data, see it in the Gym.</li>
+      <li><b style="font-weight:500">Monthly patrol challenge:</b> one suite, a hidden test set, a public leaderboard that names every team.</li>
+      <li><b style="font-weight:500">Hackathons with a simulation track,</b> so teams without robots can still compete.</li>
+      <li><b style="font-weight:500">Starter kits:</b> card templates, a validator, a runner in one command, office hours.</li>
+      <li><b style="font-weight:500">Shared compute credits</b> for teams without GPUs.</li></ul>
+      <h4 style="margin-top:18px">What we watch</h4>
+      <div class="mt"><div><b>First reply</b><span>time to answer a newcomer</span></div><div><b>Second contribution</b><span>share of first-timers who return</span></div><div><b>Active teams</b><span>contributing each month</span></div><div><b>Spread</b><span>no single team holds the project</span></div></div></div>
+  </div>
+
+  <h3 class="rv" style="font-size:22px;font-weight:500;letter-spacing:-.02em;margin:40px 0 6px">Governance as it grows</h3>
+  <div class="tl3 rv">
+    <div style="--c:var(--ok)"><b>Now</b>A public governance file, a code of conduct and signed-off contributions. Benchmark rules published with every suite.</div>
+    <div style="--c:var(--amb2)"><b>With partners</b>A technical steering group with one vote per organisation for benchmark rules; working groups per layer.</div>
+    <div style="--c:var(--blu)"><b>At scale</b>Hand the formats and suites to a neutral foundation so no single company owns the standard.</div>
+  </div>
+  <p class="note rv">Work touching defense or surveillance is reviewed before release: openly published software and basic research sit outside EU export controls, gated partner modules and person-tracking features may not. We take legal advice per release.</p>
+</div></section>
+
 <section id="value"><div class="w">
   <p class="eb rv">07 · Value by layer</p>
   <h2 class="rv">Who gets what, <em>and from which layer.</em></h2>
@@ -208,7 +319,7 @@ footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 </div></section>
 
 <section><div class="w">
-  <p class="k rv" style="margin-bottom:14px">Sources for section 05</p>
+  <p class="k rv" style="margin-bottom:14px">Sources</p>
   <ul class="src rv">
     <li><a href="https://interestingengineering.com/ai-robotics/physical-ai-gave-machines-eyes-touch">Interesting Engineering: inside physical AI in 2026</a></li>
     <li><a href="https://www.therobotreport.com/nvidia-releases-new-physical-ai-models-plus-autonomous-vehicle-tools/">The Robot Report: NVIDIA open physical AI models, Jan 2026</a></li>
@@ -295,6 +406,76 @@ function drawBrain() {
 }
 drawMatrix(); drawBrain();
 
+
+/* ---------- 02b brain builder: indicative component library */
+const BODY = { rover: ['Small ground rover', 300, 35, 6, 30], quad: ['Quadruped', 500, 180, 8, 60], uav: ['Aerial drone', 250, 380, 1.5, 15], humanoid: ['Humanoid', 900, 350, 5, 130], mast: ['Fixed sentinel', 0, 0, 25, 60] };   // name, battery Wh (0 = mains), motion W, payload kg, compute W allowed
+const SENS = { rgb: ['RGB camera', 2, .1, 0, { day: 3, range: 2 }], rgbd: ['RGB-D camera', 4, .2, 5, { day: 3, d3: 2, range: 1 }], thermal: ['Thermal camera', 1.5, .1, 3, { night: 4, smoke: 3 }], radar: ['mmWave radar', 4, .3, 4, { weather: 4, range: 3, motion: 3 }], lidar: ['LiDAR', 9, .3, 8, { d3: 4, night: 2, range: 2 }], mic: ['Microphone array', 1, .05, 2, { audio: 4 }], ptz: ['Zoom PTZ', 12, 1.5, 4, { range: 4, day: 2 }], gnss: ['GNSS and IMU', 1, .05, 0, { nav: 3 }] };   // name, W, kg, load units, capabilities
+const COMP = { micro: ['Micro NPU', 26, 3, 'about 26 TOPS'], small: ['Small edge module', 67, 15, 'up to 67 TOPS'], mid: ['Mid edge module', 157, 25, 'up to 157 TOPS'], large: ['Large edge module', 275, 45, 'up to 275 TOPS'], xl: ['Robot superchip', 2000, 100, '2,000+ TFLOPS (FP4)'] };   // name, capacity units, typical W, label
+const MOD = { det: ['Fast detector', 12, 'micro', { see: 2 }], track: ['Tracker and filters', 3, 'micro', { see: 1 }], change: ['Change detection', 10, 'small', { change: 3 }], thermalm: ['Thermal anomaly', 8, 'small', { heat: 3 }], radart: ['Radar tracking', 5, 'micro', { motion: 2 }], audio: ['Audio events', 4, 'micro', { audio: 2 }], slam: ['Mapping (SLAM)', 20, 'small', { map: 3 }], vlm: ['Compact VLM', 90, 'mid', { reason: 3 }], vla: ['Action model (VLA)', 600, 'xl', { act: 4 }] };   // name, load units, minimum tier, skills
+const LINK = { mesh: ['Wi-Fi mesh', 6, 20000, '20 Mbit/s'], cell: ['Private 5G or LTE', 5, 50000, '50 Mbit/s'], lora: ['LoRa', .5, 5, '5 kbit/s'], sat: ['Satellite', 30, 5000, '5 Mbit/s'], wire: ['Wired', 2, 100000, '100 Mbit/s'] };   // name, W, kbit/s, label
+const TIER = ['micro', 'small', 'mid', 'large', 'xl'];
+const PRE = { 'Patrol rover': { body: 'rover', s: ['rgbd', 'thermal', 'gnss', 'mic'], c: 'small', m: ['det', 'track', 'change', 'thermalm'], l: ['mesh', 'cell'], video: false },
+  'Inspection quadruped': { body: 'quad', s: ['rgbd', 'thermal', 'lidar', 'mic', 'gnss'], c: 'large', m: ['det', 'track', 'thermalm', 'audio', 'slam', 'vlm'], l: ['mesh'], video: false },
+  'Overwatch drone': { body: 'uav', s: ['rgb', 'thermal', 'gnss'], c: 'small', m: ['det', 'track'], l: ['cell'], video: true },
+  'Sentinel mast': { body: 'mast', s: ['ptz', 'thermal', 'radar', 'mic'], c: 'mid', m: ['det', 'track', 'radart', 'audio', 'change'], l: ['wire', 'mesh'], video: true },
+  'Responder humanoid': { body: 'humanoid', s: ['rgbd', 'mic', 'gnss'], c: 'xl', m: ['det', 'track', 'slam', 'vlm', 'vla'], l: ['mesh', 'cell'], video: false } };
+let B = JSON.parse(JSON.stringify(PRE['Patrol rover']));
+const tog = (arr, k) => arr.includes(k) ? arr.filter(x => x !== k) : [...arr, k];
+function bbPick() {
+  const o = (on, k, label, sm, grp) => `<button class="opt${on ? ' on' : ''}" data-g="${grp}" data-k="${k}" aria-pressed="${on}">${esc(label)}${sm ? ` <small>${esc(sm)}</small>` : ''}</button>`;
+  $('#bbpick').innerHTML = `<div class="presets">${Object.keys(PRE).map(k => `<button data-p="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+    <h5>Body</h5><div class="opts">${Object.entries(BODY).map(([k, b]) => o(B.body === k, k, b[0], b[1] ? b[1] + ' Wh' : 'mains', 'body')).join('')}</div>
+    <h5>Senses</h5><div class="opts">${Object.entries(SENS).map(([k, x]) => o(B.s.includes(k), k, x[0], x[1] + ' W', 's')).join('')}</div>
+    <h5>Computer</h5><div class="opts">${Object.entries(COMP).map(([k, x]) => o(B.c === k, k, x[0], x[3], 'c')).join('')}</div>
+    <h5>Models</h5><div class="opts">${Object.entries(MOD).map(([k, x]) => o(B.m.includes(k), k, x[0], '', 'm')).join('')}</div>
+    <h5>Radio links</h5><div class="opts">${Object.entries(LINK).map(([k, x]) => o(B.l.includes(k), k, x[0], x[3], 'l')).join('')}</div>
+    <h5>Send to the operator</h5><div class="opts">${o(!B.video, 'ev', 'Events and snapshots', '~2 kbit/s', 'v')}${o(B.video, 'vid', 'Live video', '~2,500 kbit/s', 'v')}</div>`;
+  document.querySelectorAll('#bbpick .opt').forEach(b => b.onclick = () => { const g = b.dataset.g, k = b.dataset.k;
+    if (g === 'body') B.body = k; else if (g === 'c') B.c = k; else if (g === 'v') B.video = k === 'vid'; else B[g] = tog(B[g], k); bbPick(); bbOut(); });
+  document.querySelectorAll('#bbpick [data-p]').forEach(b => b.onclick = () => { B = JSON.parse(JSON.stringify(PRE[b.dataset.p])); bbPick(); bbOut(); });
+}
+function bbOut() {
+  const body = BODY[B.body], comp = COMP[B.c], ti = TIER.indexOf(B.c);
+  const sensW = B.s.reduce((a, k) => a + SENS[k][1], 0), sensKg = B.s.reduce((a, k) => a + SENS[k][2], 0), linkW = B.l.reduce((a, k) => a + LINK[k][1], 0);
+  const load = B.s.reduce((a, k) => a + SENS[k][3], 0) + B.m.filter(k => TIER.indexOf(MOD[k][2]) <= ti).reduce((a, k) => a + MOD[k][1], 0), util = load / comp[1];
+  const compW = comp[2] * Math.min(1, .45 + .55 * Math.min(util, 1)), motion = body[2] * (B.body === 'mast' ? 0 : .7), total = motion + sensW + compW + linkW;
+  const hours = body[1] ? body[1] / total : Infinity, kg = sensKg + (ti >= 3 ? 1.2 : .4), up = B.video ? 2500 : 2, cap = Math.max(0, ...B.l.map(k => LINK[k][2]));
+  const caps = {}; B.s.forEach(k => Object.entries(SENS[k][4]).forEach(([c, v]) => caps[c] = Math.max(caps[c] || 0, v)));
+  const sk = {}; B.m.forEach(k => { if (TIER.indexOf(MOD[k][2]) <= ti) Object.entries(MOD[k][3]).forEach(([c, v]) => sk[c] = Math.max(sk[c] || 0, v)); });
+  const mobile = { rover: 3, quad: 4, uav: 5, humanoid: 3, mast: 0 }[B.body], c = x => Math.min(5, x || 0);
+  const score = f => Math.round(Math.max(0, Math.min(100, f * 20)));
+  const cov = [['Safety', score((c(caps.day) + c(caps.night) + c(sk.see) + c(sk.act) * .8 + c(caps.audio) * .5 + c(sk.reason) * .5) / 3.4)],
+    ['Prevention', score((c(sk.change) + c(sk.heat) + c(caps.night) * .6 + c(caps.audio) * .6 + mobile * .6 + c(sk.reason) * .4) / 3.2)],
+    ['Protection', score((c(caps.day) + c(caps.night) + c(caps.range) * .8 + c(caps.weather) * .6 + c(sk.see) + c(sk.motion) * .6) / 4)],
+    ['Defense', score((c(caps.range) + c(caps.weather) + c(caps.night) + c(sk.motion) + (B.l.includes('mesh') || B.l.includes('sat') ? 3 : 1) * .6) / 4)],
+    ['Exploration', score((c(caps.d3) + c(sk.map) + mobile + c(caps.nav) * .5 + c(sk.reason) * .5) / 3.2)]];
+  const warn = [];
+  B.m.forEach(k => { if (TIER.indexOf(MOD[k][2]) > ti) warn.push(`${MOD[k][0]} needs at least a ${COMP[MOD[k][2]][0].toLowerCase()}; it will not run here.`); });
+  if (util > 1) warn.push(`The computer is over capacity (${Math.round(util * 100)} %): drop a model, lower frame rates or move up a tier.`);
+  else if (util > .8) warn.push('Little headroom left on the computer: real models rarely reach peak ratings.');
+  if (compW > body[4]) warn.push(`This computer draws more than the body can comfortably power and cool (about ${body[4]} W).`);
+  if (kg > body[3]) warn.push(`Payload ${kg.toFixed(1)} kg is over the body's ${body[3]} kg limit.`);
+  if (!B.l.length) warn.push('No radio link: the robot can only report when it returns.');
+  else if (up > cap) warn.push(`The links carry ${cap >= 1000 ? cap / 1000 + ' Mbit/s' : cap + ' kbit/s'}: not enough for live video; send events and snapshots instead.`);
+  if (!caps.night) warn.push('No night sense: at night it is nearly blind.');
+  if (!B.m.includes('det')) warn.push('No detector: nothing turns pixels into sightings.');
+  if (B.body === 'uav' && hours < .7) warn.push('Under 40 minutes of flight: plan docks or swaps.');
+  if (!warn.length) warn.push('No conflicts found. Measure it on the real robot next.');
+  const seg = [['motion', motion, '#9aa09d'], ['senses', sensW, '#2f7fd1'], ['computer', compW, '#ffb000'], ['radio', linkW, '#7a5cc7']];
+  const bar = (v, max, col) => `<div class="meter2"><i style="width:${Math.min(100, v / max * 100)}%;background:${col}"></i></div>`;
+  const ring = (v, lab) => { const r = 30, C2 = 2 * Math.PI * r, col = v >= 70 ? 'var(--ok)' : v >= 40 ? 'var(--amb2)' : '#d9534a'; return `<div><svg viewBox="0 0 80 80" role="img" aria-label="${lab} ${v} of 100"><circle cx="40" cy="40" r="${r}" fill="none" stroke="var(--p2)" stroke-width="7"/><circle cx="40" cy="40" r="${r}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C2 * v / 100} ${C2}" transform="rotate(-90 40 40)"/><text x="40" y="45" text-anchor="middle" style="font:500 16px var(--f);fill:var(--ink)">${v}</text></svg><span>${lab}</span></div>`; };
+  $('#bbout').innerHTML = `<span class="k">Budget · ${esc(body[0])}</span>
+    <div class="row"><b>Power</b><div class="meter2">${seg.map(([n, v, col]) => `<i style="width:${v / Math.max(total, 1) * 100}%;background:${col}" data-tip="${n}: ${v.toFixed(1)} W"></i>`).join('')}</div><span class="v">${total.toFixed(0)} W</span></div>
+    <div class="row"><b>Endurance</b>${body[1] ? bar(Math.min(hours, 8), 8, 'var(--ok)') : '<span class="mut" style="font-size:13px">mains or solar power</span>'}<span class="v">${body[1] ? (hours >= 1 ? hours.toFixed(1) + ' h' : Math.round(hours * 60) + ' min') : '∞'}</span></div>
+    <div class="row"><b>Computer</b><div class="meter2"><i style="width:${Math.min(100, util * 100)}%;background:${util > 1 ? '#d9534a' : util > .8 ? 'var(--amb2)' : 'var(--ink)'}"></i></div><span class="v">${Math.round(util * 100)} %</span></div>
+    <div class="row"><b>Uplink</b>${bar(Math.min(up, cap || 1), cap || 1, up > cap ? '#d9534a' : 'var(--blu)')}<span class="v">${up >= 1000 ? (up / 1000).toFixed(1) + ' Mb/s' : up + ' kb/s'}</span></div>
+    <div class="row"><b>Payload</b>${bar(Math.min(kg, body[3]), body[3], kg > body[3] ? '#d9534a' : 'var(--vio)')}<span class="v">${kg.toFixed(1)} kg</span></div>
+    <div class="legend" style="margin-top:10px">${seg.map(([n, , col]) => `<span><i style="background:${col}"></i>${n}</span>`).join('')}</div>
+    <h5 class="k" style="margin:22px 0 0">What it can serve</h5><div class="cov">${cov.map(([l, v]) => ring(v, l)).join('')}</div>
+    <ul class="warn">${warn.map(w => `<li style="--c:${/No conflicts/.test(w) ? 'var(--ok)' : /over|not run|nearly blind|No detector|No radio/.test(w) ? '#d9534a' : 'var(--amb2)'}">${esc(w)}</li>`).join('')}</ul>`;
+}
+bbPick(); bbOut();
+
 /* ---------- 03 working together: swimlanes */
 const steps = [['Detect', 'something changes'], ['Verify', 'a second look'], ['Decide', 'person on the loop'], ['Act', 'respond in proportion'], ['Learn', 'event becomes data']];
 const lanes = [['Fixed sentinel', '#5d6562', [0, 1]], ['Small ground rover', '#c77d00', [0, 1, 4]], ['Aerial drone', '#7a5cc7', [1, 3]], ['Quadruped', '#2f7fd1', [1, 3]], ['Humanoid', '#1f8f4e', [3]], ['Command post', '#15191a', [2, 3, 4]]];
@@ -308,6 +489,34 @@ const acts = { '0-0': 'radar track at the fence', '0-1': 'PTZ zooms on the track
 $('#tri').innerHTML = [['Safety', 'Protect the people who work there.', 'var(--ok)', ['person down or in distress', 'someone too close to a hazard', 'missing protective equipment', 'guidance to exits in an emergency']],
   ['Prevention', 'Catch the problem before it becomes an incident.', 'var(--amb2)', ['leaks, spills and hot spots', 'open gates, doors left ajar', 'damaged fences and lighting', 'machinery that sounds wrong']],
   ['Protection', 'Keep the site and its assets intact.', 'var(--blu)', ['intrusion and loitering', 'vehicles where they should not be', 'objects left behind', 'tampering with equipment']]].map(([t, d, c, li]) => `<div class="card"><div class="bar" style="background:${c}"></div><h4>${t}</h4><p>${d}</p><ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('');
+
+
+/* ---------- 03b missions */
+const MI = [
+  { n: 'Security', d: 'keep people out who should not be in', c: 'var(--blu)', who: ['Fixed sentinels on gates and fence lines', 'Ground rovers on unpredictable rounds', 'Drones to verify alarms from above'], need: ['Person and vehicle detection by day and night', 'Fence damage and loitering', 'Privacy masks outside the site boundary'],
+    kpi: [['Alarm verified', 'under 60 s'], ['Fence seen', 'every 20 min'], ['False alarms', 'under 1 per night'], ['Detection range, night', '15 m (assumed)']] },
+  { n: 'Defense', d: 'protect bases and critical infrastructure', c: 'var(--ink)', who: ['Sentinel masts with radar for wide-area tracking', 'Quadrupeds and rovers where GNSS is jammed', 'Drones for overwatch and radio relay'], need: ['Navigation without GNSS, detection of spoofing', 'Links that survive jamming, store-and-forward', 'A person decides on every response; robots observe and report'],
+    kpi: [['Position error, GNSS denied', 'under 2 m'], ['Link loss handled', '100 % of tests'], ['Human approval', 'every action'], ['Export check', 'per release']] },
+  { n: 'Prevention', d: 'catch problems before they become incidents', c: 'var(--amb2)', who: ['Quadrupeds in plant rooms and on stairs', 'Rovers along pipes, tanks and cables', 'Sentinels on hot spots that never move'], need: ['Thermal anomalies, leaks and spills', 'Machinery that sounds wrong', 'Changes since the last round: open doors, new objects'],
+    kpi: [['Hot spot found', 'within one round'], ['Change detected', '≥ 90 % of planted'], ['Rounds completed', '≥ 98 %'], ['Report to maintenance', 'same shift']] },
+  { n: 'Safety', d: 'look after the people who work there', c: 'var(--ok)', who: ['Rovers and quadrupeds near workers', 'Humanoids to guide and assist', 'Command post to call for help'], need: ['Person down, distress sounds, missing equipment', 'Hazard zones and safe distances', 'Clear voice and light guidance in an emergency'],
+    kpi: [['Person down flagged', 'under 10 s'], ['Hazard proximity alert', 'under 5 s'], ['Evacuation guidance', 'all exits covered'], ['Privacy kept', 'faces blurred by default']] },
+  { n: 'Landscape', d: 'understand and explore the land over time', c: 'var(--vio)', who: ['Drones for maps and elevation', 'Rovers and quadrupeds for ground truth', 'The command post for change over seasons'], need: ['3D maps and semantic labels: paths, water, vegetation', 'Change over weeks: erosion, fuel load, growth, damage', 'Open data for schools, researchers and planners'],
+    kpi: [['Map refresh', 'weekly'], ['Change detected', 'over 0.5 m²'], ['Coverage', '≥ 95 % of area'], ['Data published', 'with provenance']] },
+];
+let mc = 0;
+function drawMissions() {
+  $('#mis').innerHTML = MI.map((m, i) => `<button class="mi${i === mc ? ' on' : ''}" data-i="${i}" style="--c:${m.c}"><i></i><b>${m.n}</b><span>${m.d}</span></button>`).join('');
+  const m = MI[mc];
+  $('#mdet').innerHTML = `<div><h5>Who does it</h5><ul>${m.who.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h5>What it needs</h5><ul>${m.need.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h5>How it is measured · target</h5><ul>${m.kpi.map(([a, b]) => `<li class="kpi2"><span>${esc(a)}</span><em>${esc(b)}</em></li>`).join('')}</ul></div>`;
+  document.querySelectorAll('.mi').forEach(b => b.onclick = () => { mc = +b.dataset.i; drawMissions(); });
+}
+drawMissions();
+(() => { const items = [['Monitor', 'health, battery, sensors'], ['Cover', 'neighbours take over routes'], ['Repair', 'dock, clean, swap, flag'], ['Update', 'models tested in sim first'], ['Review', 'people see the fleet state']];
+  const cx = 290, cy = 150, R = 100; let g = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--line2)" stroke-dasharray="3 5"/><circle cx="${cx}" cy="${cy}" r="44" fill="var(--p2)"/><text x="${cx}" y="${cy - 2}" text-anchor="middle" style="font:500 13px var(--f);fill:var(--ink)">the site</text><text x="${cx}" y="${cy + 15}" text-anchor="middle" style="font:300 11.5px var(--f);fill:var(--mut)">and its fleet</text>`;
+  items.forEach(([a, b], i) => { const t = -Math.PI / 2 + i * 2 * Math.PI / items.length, x = cx + R * Math.cos(t), y = cy + R * Math.sin(t), right = Math.cos(t) >= -.1;
+    g += `<circle cx="${x}" cy="${y}" r="7" fill="${i === 3 ? 'var(--amb2)' : 'var(--ink)'}"/><text x="${x + (right ? 14 : -14)}" y="${y - 2}" text-anchor="${right ? 'start' : 'end'}" style="font:500 13.5px var(--f);fill:var(--ink)">${a}</text><text x="${x + (right ? 14 : -14)}" y="${y + 14}" text-anchor="${right ? 'start' : 'end'}" style="font:300 12px var(--f);fill:var(--mut)">${b}</text>`; });
+  $('#selfloop').innerHTML = `<svg viewBox="0 0 580 300" style="width:100%;max-width:620px" role="img" aria-label="Self-care loop: monitor, cover, repair, update, review">${g}</svg>`; })();
 
 /* ---------- 04 fusion pipeline */
 (() => { const sens = [['Camera', '30 Hz · pixels'], ['Thermal', '9–30 Hz · °C'], ['Radar', '10 Hz · range, speed'], ['LiDAR', '10 Hz · points'], ['Audio', '16 kHz · sound']];
@@ -335,9 +544,9 @@ $('#shifts').innerHTML = SH.map(([t, p, s, u, us], i) => `<div class="shift rv">
   const t = s => { const [y, m] = s.split('-').map(Number); return y + (m - 1) / 12; }, a = 2024.8, b = 2027.7, W = 1080, X = v => 30 + (v - a) / (b - a) * (W - 60);
   const AY = 86, tiers = [-62, 34, -38, 58], n = ev.length;
   let g = `<line x1="30" x2="${W - 30}" y1="${AY}" y2="${AY}" stroke="var(--line2)"/>`;
-  for (let y = 2025; y <= 2027; y++) g += `<line x1="${X(y)}" x2="${X(y)}" y1="${AY - 5}" y2="${AY + 5}" stroke="var(--line2)"/><text x="${X(y) + 4}" y="${AY - 8}" style="font:400 10.5px var(--fm);fill:var(--dim)">${y}</text>`;
+  for (let y = 2025; y <= 2027; y++) g += `<line x1="${X(y)}" x2="${X(y)}" y1="${AY - 5}" y2="${AY + 5}" stroke="var(--line2)"/><text x="${X(y) + 4}" y="${AY - 8}" style="font:400 11.5px var(--fm);fill:var(--dim)">${y}</text>`;
   ev.forEach(([d, s, k], i) => { const x = X(t(d)), dy = tiers[i % 4], ty = AY + dy, anc = i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
-    g += `<line x1="${x}" x2="${x}" y1="${AY}" y2="${ty + (dy < 0 ? 20 : -14)}" stroke="${col[k]}" opacity=".45"/><circle cx="${x}" cy="${AY}" r="5" fill="${col[k]}"/><text x="${x}" y="${ty}" text-anchor="${anc}" style="font:400 12.5px var(--f);fill:var(--ink)">${esc(s)}</text><text x="${x}" y="${ty + 14}" text-anchor="${anc}" style="font:400 10.5px var(--fm);fill:var(--dim)">${d}</text>`; });
+    g += `<line x1="${x}" x2="${x}" y1="${AY}" y2="${ty + (dy < 0 ? 20 : -14)}" stroke="${col[k]}" opacity=".45"/><circle cx="${x}" cy="${AY}" r="5" fill="${col[k]}"/><text x="${x}" y="${ty}" text-anchor="${anc}" style="font:400 12.5px var(--f);fill:var(--ink)">${esc(s)}</text><text x="${x}" y="${ty + 14}" text-anchor="${anc}" style="font:400 11.5px var(--fm);fill:var(--dim)">${d}</text>`; });
   g += lab.map((l, i) => `<circle cx="${40 + i * 170}" cy="182" r="4" fill="${col[i]}"/><text x="${50 + i * 170}" y="186" style="font:400 11.5px var(--fm);fill:var(--mut)">${l}</text>`).join('');
   $('#timeline').innerHTML = `<svg viewBox="0 0 ${W} 196" style="min-width:860px;width:100%">${g}</svg>`; })();
 
@@ -351,6 +560,26 @@ $('#entry').innerHTML = [
   ['Bring a world', 'A site, a weather model, a crowd model or a scenario. Public twins join the simulator; private twins stay home and receive the tests.', 'Your world used to train and test every robot', ic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>')],
   ['Bring a test', 'A benchmark suite: scenarios, a pass rule and a target. The hub runs it against every model and robot and keeps the evidence.', 'Your definition of good becomes a shared standard', ic('<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>')],
 ].map(([t, p, g, i]) => `<div class="ent"><div class="ic">${i}</div><h4>${t}</h4><p>${p}</p><div class="gets"><em>You get</em> · ${g}</div></div>`).join('');
+
+
+/* ---------- 06b commons: architecture + flywheel */
+(() => { const W = 1080, H = 350; let g = '';
+  const box = (x, y, w, h, t, sub, fill = 'var(--p1)', stroke = 'var(--line2)') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}" stroke="${stroke}"/><text x="${x + 16}" y="${y + 26}" style="font:500 14px var(--f);fill:var(--ink)">${t}</text>${sub.map((l, i) => `<text x="${x + 16}" y="${y + 46 + i * 17}" style="font:300 12px var(--f);fill:var(--mut)">${l}</text>`).join('')}`;
+  g += box(20, 110, 230, 120, 'People', ['browse cards and leaderboards', 'watch runs live', 'request gated data']);
+  g += box(400, 70, 280, 200, 'The hub', ['cards and provenance', 'runs, results, evidence', 'job queue and allow-list', 'small edge hosting:', 'about $10 a month to start'], 'var(--p2)', 'var(--ink)');
+  [['Team GPU machine', 'trains on its own data'], ['Partner GPU machine', 'reproduces results'], ['Site owner machine', 'private twin stays here']].forEach(([t, sub], i) => { g += box(830, 22 + i * 100, 230, 82, t, [sub]); });
+  const arrow = (x1, y1, x2, y2, lab, dy = -8) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--amb)" stroke-width="1.5" marker-end="url(#ar2)"/><text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + dy}" text-anchor="middle" style="font:400 11.5px var(--fm);fill:var(--mut)">${lab}</text>`;
+  g += arrow(250, 160, 396, 160, 'read') + arrow(396, 190, 254, 190, 'live numbers', 18);
+  [63, 163, 263].forEach((y, i) => { g += `<path d="M 826 ${y} C 760 ${y}, 760 ${140 + i * 30}, 684 ${140 + i * 30}" fill="none" stroke="var(--amb)" stroke-width="1.5" marker-end="url(#ar2)"/>`; });
+  g += `<text x="1060" y="${H - 14}" text-anchor="end" style="font:400 11.5px var(--fm);fill:var(--mut)">machines reach out: pull jobs, send signed numbers · <tspan style="fill:var(--ok);font-weight:500">raw data never leaves</tspan></text>`;
+  $('#arch').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="min-width:880px;width:100%" role="img" aria-label="Architecture: people read the hub; GPU machines pull jobs and send signed numbers; raw data stays on the machines"><defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="var(--amb)"/></marker></defs>${g}</svg>`; })();
+(() => { const st = ['Cheap entry', 'Shared format', 'Credit by name', 'Better models', 'More teams'], cx = 260, cy = 170, R = 115; let g = '';
+  st.forEach((t, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / st.length, b = a + 2 * Math.PI / st.length, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    const m = (a + b) / 2, x2 = cx + R * Math.cos(b - .32), y2 = cy + R * Math.sin(b - .32), x1 = cx + R * Math.cos(a + .32), y1 = cy + R * Math.sin(a + .32);
+    g += `<path d="M ${x1} ${y1} A ${R} ${R} 0 0 1 ${x2} ${y2}" fill="none" stroke="var(--amb)" stroke-width="1.6" marker-end="url(#ar3)"/>`;
+    const right = Math.cos(a) > .1, left = Math.cos(a) < -.1; g += `<circle cx="${x}" cy="${y}" r="6" fill="var(--ink)"/><text x="${x + (right ? 14 : left ? -14 : 0)}" y="${y + (Math.abs(Math.cos(a)) <= .1 ? -14 : 5)}" text-anchor="${right ? 'start' : left ? 'end' : 'middle'}" style="font:500 13.5px var(--f);fill:var(--ink)">${t}</text>`; });
+  g += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" style="font:500 14px var(--f);fill:var(--ink)">the flywheel</text><text x="${cx}" y="${cy + 14}" text-anchor="middle" style="font:300 12px var(--f);fill:var(--mut)">each turn makes joining</text><text x="${cx}" y="${cy + 30}" text-anchor="middle" style="font:300 12px var(--f);fill:var(--mut)">more worth it</text>`;
+  $('#fly').innerHTML = `<svg viewBox="0 0 520 330" class="fly" role="img" aria-label="Community flywheel"><defs><marker id="ar3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="var(--amb)"/></marker></defs>${g}</svg>`; })();
 
 /* ---------- 07 value table */
 const V = [['Site owners and operators', 'Fewer incidents, earlier warnings, an audit trail, cost per patrolled hectare', 'L9 missions · L8 fleet · L6 autonomy'],

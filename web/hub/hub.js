@@ -38,7 +38,9 @@ document.addEventListener('touchstart', () => { tip.style.opacity = 0; }, { pass
 // ---------- charts
 function scale(d0, d1, r0, r1) { const k = d1 === d0 ? 0 : (r1 - r0) / (d1 - d0); return v => r0 + (v - d0) * k; }
 function ticks(a, b, n = 4) { if (a === b) return [a]; const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const st = [1, 2, 2.5, 5, 10].map(m => m * s).find(x => (b - a) / x <= n) || s * 10; const o = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(10)); return o; }
+const MOB = () => innerWidth < 720;   // narrow screens: draw charts narrower so their text stays readable
 function lineChart({ series, w = 640, h = 220, yfmt = fmtN, xfmt = v => v, ylo, yhi, xlab = '', area = false, bands = [] }) {
+  if (MOB()) { h = Math.max(150, Math.round(h * Math.min(1, 420 / w) * 1.35)); w = Math.min(w, 420); }
   const pts = series.flatMap(s => s.pts); if (!pts.length) return '<div class="empty">No data yet</div>';
   const P = { l: 44, r: 10, t: 10, b: 26 }; let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0]));
   let y0 = ylo ?? Math.min(...pts.map(p => p[1])), y1 = yhi ?? Math.max(...pts.map(p => p[1])); if (y0 === y1) { y0 -= 1; y1 += 1; } const pad = (y1 - y0) * 0.06; if (ylo == null) y0 -= pad; if (yhi == null) y1 += pad;
@@ -70,6 +72,7 @@ function barsH(entries, { w = 420, fmt = fmtN, color = C[1] } = {}) {
   return `<svg class="ch" viewBox="0 0 ${w} ${entries.length * (bh + 6)}">${g}</svg>`;
 }
 function scatter(points, { w = 520, h = 260, xlab = '', ylab = '', xfmt = fmtN, yfmt = fmtN, logX = false, diag = false } = {}) {
+  if (MOB()) w = Math.min(w, 420);
   if (!points.length) return '<div class="empty">No data yet</div>';
   const P = { l: 46, r: 24, t: 14, b: 34 }; const tx = v => logX ? Math.log10(v) : v; const xs = points.map(p => tx(p.x)), ys = points.map(p => p.y);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); const px = (x1 - x0 || 1) * .12, py = (y1 - y0 || .1) * .15; x0 -= px; x1 += px; y0 -= py; y1 += py;
@@ -97,6 +100,7 @@ function lineage(models, w = 640) {
 }
 // robot side view: sensor mount heights and fields of view
 function sensorMount(card, w = 900, h = 240) {
+  if (MOB()) w = Math.min(w, 520);
   const s = (card.sensors || []).filter(x => x.mount_h_m); const top = Math.max(1.4, ...s.map(x => x.mount_h_m + .2), card.height_m || 0); const Y = scale(0, top, h - 24, 12); const X0 = 70;
   let g = `<line class="ax" x1="20" x2="${w - 10}" y1="${Y(0)}" y2="${Y(0)}"/><text x="${w - 10}" y="${Y(0) + 16}" text-anchor="end">ground</text>`;
   for (const v of ticks(0, top, 4)) g += `<text x="16" y="${Y(v) + 3.5}" text-anchor="end">${v} m</text><line class="gd" x1="20" x2="${w - 10}" y1="${Y(v)}" y2="${Y(v)}"/>`;
@@ -202,7 +206,7 @@ async function vDashboard() {
   </div>`;
 }
 function ciRows(rows, target = .95) {   // [{label, k, n}] → bar per row: dot = measured rate, band = 95 % range
-  const w = 640, lw = 210, rowh = 34, X = scale(0, 1, lw, w - 90); let g = '';
+  const w = MOB() ? 420 : 640, lw = MOB() ? 150 : 210, rowh = 34, X = scale(0, 1, lw, w - 60); let g = '';
   for (const v of [0, .5, .9, 1]) g += `<line class="gd" x1="${X(v)}" x2="${X(v)}" y1="0" y2="${rows.length * rowh}"/><text x="${X(v)}" y="${rows.length * rowh + 14}" text-anchor="middle">${v * 100}%</text>`;
   rows.forEach((r, i) => { const y = i * rowh + rowh / 2; if (!r.n) { g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text><text x="${lw}" y="${y + 4}" class="dim">no such objects in the test images</text>`; return; }
     const [lo, hi] = cp(r.k, r.n), p = r.k / r.n, col = verdict(r.k, r.n, target)[1];
@@ -284,7 +288,7 @@ async function vBench(suite) {
   const d = await api('/results?suite=' + encodeURIComponent(suite)); setMode(d); const res = d.results; const scen = (await api('/items?type=scenario')).items; const suites = (await api('/items?type=suite')).items; const me = suites.find(x => x.id === suite);
   const models = [...new Set(res.map(r => r.model_id))]; const sids = [...new Set(res.map(r => r.scenario_id))]; const nm = id => (scen.find(s => s.id === id) || {}).name || id, known = id => scen.some(s => s.id === id);
   const cell = (s, m) => { const r = res.filter(x => x.scenario_id === s && x.model_id === m).at(-1); if (!r) return '<td class="dim">–</td>'; const p = r.passes / r.trials, [lo, hi] = cp(r.passes, r.trials), [v, col] = verdict(r.passes, r.trials, .95);
-    return `<td data-tip="${r.passes}/${r.trials} · CI ${pct(lo)}–${pct(hi)} · ${v}"><div style="display:flex;align-items:center;gap:8px"><span class="mono" style="color:${col};min-width:46px">${pct(p, 0)}</span><div class="meter" style="width:80px"><b style="width:${p * 100}%;background:${col};opacity:.8"></b></div><span class="dim mono" style="font-size:10.5px">n=${r.trials}</span></div></td>`; };
+    return `<td data-tip="${r.passes}/${r.trials} · CI ${pct(lo)}–${pct(hi)} · ${v}"><div style="display:flex;align-items:center;gap:8px"><span class="mono" style="color:${col};min-width:46px">${pct(p, 0)}</span><div class="meter" style="width:80px"><b style="width:${p * 100}%;background:${col};opacity:.8"></b></div><span class="dim mono" style="font-size:11.5px">n=${r.trials}</span></div></td>`; };
   const agree = res.filter(r => r.extra?.field_rate != null).map((r, i) => ({ x: r.passes / r.trials, y: r.extra.field_rate, r: 6, label: '', tip: `${nm(r.scenario_id)} · ${r.model_id.split('/')[1]}<br>twin ${pct(r.passes / r.trials)} · field ${pct(r.extra.field_rate)}`, color: C[models.indexOf(r.model_id)] }));
   const ttd = res.filter(r => r.extra?.ttd_s_p50 && r.model_id === models.at(-1)).map(r => [nm(r.scenario_id).split(' · ')[0], r.extra.ttd_s_p50]);
   return `<div class="eb">Benchmark · ${esc(suite)}</div><h1>${esc(me ? me.name : 'Leaderboard')}</h1>${suites.length > 1 ? `<div class="chips" style="margin:6px 0 10px">${suites.map(x => `<a class="chip${x.id === suite ? ' on' : ''}" href="#/bench/${x.id}">${esc(x.name)}</a>`).join(' ')}</div>` : ''}<p class="sub">${esc(me?.summary || '')} Each cell is found ÷ tried, with its 95 % range. <b style="color:var(--ok)">Green</b>: proven above 95 % even on a cautious estimate. <b style="color:var(--amb)">Amber</b>: not enough tries yet to tell. <b style="color:var(--bad)">Red</b>: clearly below 95 %. Hover a cell for the numbers.</p>
@@ -299,8 +303,10 @@ async function vCompute() {
     mem_gb: ['Memory in use', 'Memory the machine is using, in GB. The DGX Spark shares 121 GB between CPU and GPU.'],
     power_w: ['Power draw', 'Electrical power in watts. Multiply by hours for energy.'], temp_c: ['Temperature', 'GPU temperature in °C. Sustained readings above about 85 °C would slow it down.'] };
   const hrs = runs.filter(r => r.started).map((r, i) => [r.name, +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), C[i % C.length]]);
+  const kwh = n => { const xs = d.samples.filter(x => x.node === n.id && Date.parse(x.t) > Date.now() - 864e5).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); let e = 0;
+    for (let i = 1; i < xs.length; i++) { const dt = Math.min(300, (Date.parse(xs[i].t) - Date.parse(xs[i - 1].t)) / 1000); e += (xs[i].power_w || 0) * dt; } return e / 3.6e6; };
   return `<div class="eb">Compute</div><h1>Machines and load</h1><p class="sub">Each GPU machine reports how busy it is while it trains (every 30 s during a run). Shaded bands show which run was using it. Empty charts just mean no machine is reporting right now.</p>
-  <div class="grid g12">${d.nodes.length ? d.nodes.map(n => { const l = last(n); return panel('s6', esc(n.name || n.id), `Last report ${l.t ? ago(l.t) : '–'}.`, `<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:0"><div class="kpi"><b>${r0(l.gpu_util)}%</b><span>GPU busy</span></div><div class="kpi"><b>${r0(l.mem_gb)}</b><span>GB of ${n.mem_total_gb || '?'}</span></div><div class="kpi"><b>${r0(l.power_w)} W</b><span>power</span></div><div class="kpi"><b>${r0(l.temp_c)}°</b><span>temperature</span></div></div>`, esc(n.hw || '')); }).join('') : panel('s12', 'No machine reporting', 'Machines report while a run is going. Start one with the one-line command on the Connect page.', '')}
+  <div class="grid g12">${d.nodes.length ? d.nodes.map(n => { const l = last(n); return panel('s6', esc(n.name || n.id), `Last report ${l.t ? ago(l.t) : '–'}.`, `<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:0"><div class="kpi"><b>${r0(l.gpu_util)}%</b><span>GPU busy</span></div><div class="kpi"><b>${r0(l.mem_gb)}</b><span>GB of ${n.mem_total_gb || '?'}</span></div><div class="kpi"><b>${r0(l.power_w)} W</b><span>power</span></div><div class="kpi"><b>${r0(l.temp_c)}°</b><span>temperature</span></div></div><div class="note" style="margin-top:12px">Energy in the last 24 h: <b>${kwh(n).toFixed(2)} kWh</b> · status: ${l.t && Date.now() - Date.parse(l.t) < 15 * 60e3 ? '<span style="color:var(--ok)">working</span>' : 'idle or offline'}</div>`, esc(n.hw || '')); }).join('') : panel('s12', 'No machine reporting', 'Machines report while a run is going. Start one with the one-line command on the Connect page.', '')}
   ${Object.entries(HOW).map(([k, [t, how]]) => panel('s6', t, how, computeTimeline(d.samples, d.nodes, runs, k, 180), '72 h')).join('')}
   ${panel('s12', 'Time per run', 'How long each run held a machine, in hours.', hrs.length ? barsH(hrs, { w: 1000, fmt: v => v + ' h' }) : '<div class="empty">No runs yet</div>')}</div>`;
 }
