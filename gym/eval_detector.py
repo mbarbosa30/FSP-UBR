@@ -257,7 +257,7 @@ def main():
             if p_ / t_ < .5:
                 return bnd.split("-")[0].rstrip("m+") + " m"
             seen = bnd
-        return (("beyond " + seen.split("-")[-1]) if seen else None)
+        return (("beyond " + seen.split("-")[-1].rstrip("m+") + " m") if seen else None)
     range50 = {f"{c} {lab}": r50(c, tods) for c in ("person", "vehicle", "fence_damage") for lab, tods in (("day", ("day",)), ("night", ("night", "dusk")))}
     range50 = {k: v for k, v in range50.items() if v}
     avg_w = round(sum(watts) / len(watts), 1) if watts else None

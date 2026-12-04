@@ -391,7 +391,7 @@ function indicatorTiles(ev) {
   const tile = (v, name, how, col = 'var(--ink)') => `<div class="ind"><b style="color:${col}">${v}</b><span class="n">${name}</span><span class="h">${how}</span></div>`;
   if (I.calibration_error != null) t.push(tile((I.calibration_error * 100).toFixed(1) + ' pts', 'Calibration gap', 'When it says 80 % sure, how far from 80 % right it is. Lower is more honest.', I.calibration_error < .05 ? 'var(--ok)' : I.calibration_error < .12 ? 'var(--amb)' : 'var(--bad)'));
   if (I.robustness != null) t.push(tile(pct(I.robustness, 0), 'Robustness', `Worst condition against best${I.worst_condition ? ` (worst: ${esc(nice('x@' + I.worst_condition).replace('x · ', ''))})` : ''}. 100 % means weather and light do not matter.`, I.robustness >= .9 ? 'var(--ok)' : I.robustness >= .7 ? 'var(--amb)' : 'var(--bad)'));
-  Object.entries(I.range50 || {}).slice(0, 4).forEach(([k, v]) => t.push(tile(esc(v), 'Range · ' + esc(k.replace('_', ' ')), 'Distance at which it starts missing more than it finds.')));
+  Object.entries(I.range50 || {}).slice(0, 4).forEach(([k, v]) => t.push(tile(esc(String(v).replace(/(\d+)m\+?$/, '$1 m')), 'Range · ' + esc(k.replace('_', ' ')), 'Distance at which it starts missing more than it finds.')));
   if (I.joules_per_image != null) t.push(tile(I.joules_per_image + ' J', 'Energy per image', `At ${I.avg_power_w} W on the training machine. On the robot this is the number that sets battery life.`));
   if (I.train_images) t.push(tile(fmtN(I.train_images), 'Training images', 'How much data this score cost. See Evaluate for score against data.'));
   if (ev.ms_per_image) t.push(tile(ev.ms_per_image + ' ms', 'Time per image', 'On the training machine; the robot computer will be slower.'));
