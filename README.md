@@ -9,17 +9,14 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 | Folder | Contents |
 | --- | --- |
 | `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
-| `site/` | The UBR concept website ("design concept · not the official site"). `src/` holds the sources, `dist/` the built page. |
-| `web/` | What Cloudflare serves: huggingJorge home at `/`, the hub and gym at `/hub/`, the simulator at `/sim/`, the full-stack page at `/ecosystem/`, the FSP × UBR proposal at `/fsp/`. |
+| `site/` | The old UBR concept website sources. It is no longer served or linked from the public site, and `web/img/concept.jpg` is gone. |
+| `web/` | What Cloudflare serves: the FSP story at `/`, the huggingJorge gym at `/hub/`, the twin at `/sim/`, how it fits a robot stack at `/build/`, the research at `/research/`, and a private proposal at `/ubr/` that only the Worker serves to signed-in members. `/fsp*` and `/ecosystem*` redirect with a 301 (`web/_redirects`). |
 | `gym/` | Train a patrol detector on the DGX in four steps: make data, convert, set up, train (see gym/README.md). |
 | `worker/`, `migrations/` | The huggingJorge API (Cloudflare Worker + D1). |
 | `runner/` | `hj.py` (log runs, metrics, results, cards) and `hj_agent.py` (machine load, approved jobs) for GPU machines. |
 | `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`) and the notes behind it (`research-notes/`). |
 
-Live versions:
-- Landing page: https://claude.ai/artifact/JzF5SzCathauLQvk7YZ6RQ
-- Simulator: https://claude.ai/artifact/L3kTsYWJxHGAMNJLuQgVyT
-- Integration spec: https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s
+Live site: see the Cloudflare section below. The earlier claude.ai artifacts (landing page, simulator, integration spec) are drafts and are not linked here; they should be private.
 
 ## Simulator
 
@@ -29,7 +26,7 @@ Five site twins (port, substation, forest edge, airbase, training lab) with UGV,
 - a ground-truth export: RGB, depth, semantic and instance masks, 2D/amodal/3D boxes, before/after change masks, KITTI-style LiDAR with labels, and a `load_fsp.py` loader
 - sensor models: LiDAR material physics, IMU, wheel odometry, GNSS with multipath, jamming and spoofing
 - a 2.45 GHz radio link budget with SINR tiers, relay and an on-board queue
-- ROS 2 over rosbridge: poses, LaserScan, IMU, odometry, NavSatFix, `/tf`, `/diagnostics`, events and `cmd_vel` (sim-in-the-loop)
+- an optional ROS 2 bridge for lab tests, on the simulator side only: poses, LaserScan, IMU, odometry, NavSatFix, `/tf`, `/diagnostics`, events and `cmd_vel`. A JSON alert adapter for a robot or station to post alerts is planned, not built
 - versioned data contracts (`fsp.event/0.1`, `fsp.scenario/0.2`, `fsp.episode/0.1` and the sensor records)
 
 ### Build and run
@@ -41,14 +38,14 @@ sh build.sh          # concatenates src/ into dist/main.js
 python3 -m http.server -d dist 8766
 ```
 
-Open http://localhost:8766. three.js loads from jsDelivr.
+Open http://localhost:8766. three.js, three-mesh-bvh and the fonts are vendored in `dist/vendor` and `dist/fonts`, so nothing loads from a CDN. After rebuilding, copy `dist/` over `web/sim/` with `cp -r` (keep `vendor/` and `fonts/`).
 
 ### Deploy to Cloudflare
 
 The site runs as one Worker, `fsp-ubr` (https://fsp-ubr.marco-149.workers.dev). First-time setup (D1, secrets, deploys from GitHub) is in [docs/huggingjorge.md](docs/huggingjorge.md).
 
 
-From the repo root, `npx wrangler deploy` serves `web/`: the landing page at `/` and the simulator at `/sim/`. Or upload the contents of `web/` at https://cloudflare.com/drop. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
+From the repo root, `npx wrangler deploy` serves `web/`: the FSP story at `/` and the twin at `/sim/`. Do not upload `web/` as plain static files (for example to Cloudflare Drop): `/ubr/` is private only because the Worker gates it. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
 
 ### Connect a ROS 2 system
 

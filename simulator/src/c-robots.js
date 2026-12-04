@@ -5,8 +5,8 @@ const coneMat = new T.ShaderMaterial({
   fragmentShader: 'uniform float uO; uniform vec3 uC; varying float vT; varying vec3 vN, vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.); float a = uO * (1. - vT) * (1. - vT) * f * smoothstep(0., .08, vT); gl_FragColor = vec4(uC, a); }'
 });
 const coneGeo = new T.ConeGeometry(2.4, 8, 32, 1, true).translate(0, -4, 0).rotateZ(Math.PI / 2);
-/* UBR-001 rover and UBR-style aircraft */
-const UBR_Y = 0xf2c23a;
+/* wheeled patrol rover and a quadcopter, generic yellow-and-black styling */
+const ACCENT_Y = 0xf2c23a;
 const cleatGeo = new T.BoxGeometry(.075, .035, .2);
 function trackPath(L = .96, r = .2) {
   const per = 2 * L + 2 * Math.PI * r;
@@ -19,11 +19,11 @@ function trackPath(L = .96, r = .2) {
   };
 }
 function makeRover() {
-  /* UBR-001: four-wheel skid-steer rover; black chassis, yellow nose shell, depth camera in the nose, status puck on top */
+  /* four-wheel skid-steer rover; black chassis, yellow nose shell, depth camera in the nose, status puck on top */
   const g = new T.Group(), P = { parent: g };
   g.rotation.order = 'YXZ';
   const blk = mat('u1Blk', { color: 0x16181a, metalness: .25, roughness: .6, map: grimeT() }), rub = mat('ugvRub', { color: 0x101112, roughness: .95 });
-  const yel = mat('ubrY', { color: 0xf0b43a, roughness: .55, metalness: .05 });
+  const yel = mat('accY', { color: 0xf0b43a, roughness: .55, metalness: .05 });
   put(rbox(.8, .2, .44, .03), blk, 0, .25, 0, .36, P);
   put(rbox(.6, .05, .46, .02), blk, -.06, .375, 0, .38, P);
   put(rbox(.32, .2, .5, .05), yel, .27, .29, 0, .42, P);
@@ -44,31 +44,31 @@ function makeRover() {
   for (const z of [-.17, .17]) put(new T.BoxGeometry(.012, .025, .06), glow(0xeaf6ff, 3), .44, .31, z, .5, { parent: g, cast: false });
   /* the status puck on top doubles as the LiDAR origin in this simulation */
   const lidar = put(new T.CylinderGeometry(.045, .05, .035, 28), mat('lid', { color: 0x0c0e10, metalness: .3, roughness: .2 }), -.02, .415, 0, .5, P);
-  put(new T.TorusGeometry(.047, .006, 8, 40).rotateX(Math.PI / 2), glow(UBR_Y, 1.6), -.02, .425, 0, .5, { parent: g, cast: false });
+  put(new T.TorusGeometry(.047, .006, 8, 40).rotateX(Math.PI / 2), glow(ACCENT_Y, 1.6), -.02, .425, 0, .5, { parent: g, cast: false });
   put(new T.CylinderGeometry(.005, .008, .3, 6), STEEL(), -.3, .53, .16, .2, P);
-  for (const z of [-.2, .2]) put(new T.SphereGeometry(.016, 10, 8), glow(UBR_Y, 2.2), -.405, .3, z, .45, { parent: g, cast: false });
+  for (const z of [-.2, .2]) put(new T.SphereGeometry(.016, 10, 8), glow(ACCENT_Y, 2.2), -.405, .3, z, .45, { parent: g, cast: false });
   const gim = new T.Group(); gim.position.set(.44, .25, 0); g.add(gim);
-  const halo = new T.Mesh(new T.RingGeometry(1.05, 1.12, 72).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(UBR_Y).multiplyScalar(1.1), transparent: true, opacity: .5, depthWrite: false, fog: false }));
+  const halo = new T.Mesh(new T.RingGeometry(1.05, 1.12, 72).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(ACCENT_Y).multiplyScalar(1.1), transparent: true, opacity: .5, depthWrite: false, fog: false }));
   halo.position.y = .04; halo.userData.keep = true; g.add(halo);
   const head = new T.SpotLight(0xe8f0ff, 0, 48, .52, .6, 1.4); head.position.set(.46, .31, 0); head.target.position.set(7, -.55, 0); g.add(head, head.target);
   const cone = new T.Mesh(coneGeo, coneMat); cone.position.set(.46, .31, 0); cone.rotation.z = -.05; cone.userData.keep = true; cone.renderOrder = 2; g.add(cone);
   g.scale.setScalar(1.6); robots.add(g);
   return { g, wheels, lidar, halo, head, cone, gim, setCleats() {}, trackOff: 0, last: new T.Vector3(), vel: new T.Vector3(), spd: 0 };
 }
-/* UBR-style quadcopter: carbon X frame, blue motor mounts, yellow and red prop guards, yellow brain box, skids */
+/* quadcopter: carbon X frame, blue motor mounts, yellow and red prop guards, yellow brain box, skids */
 function makeUAV(scale) {
   const g = new T.Group(), P = { parent: g }, blades = [];
   g.rotation.order = 'YXZ';
   const carbon = mat('carbon', { color: 0x16181a, metalness: .3, roughness: .35 }), blue = mat('motorMount', { color: 0x2f6fd6, metalness: .6, roughness: .35 });
   put(rbox(.42, .05, .3, .02), carbon, 0, 0, 0, .5, P);
-  put(rbox(.3, .14, .24, .03), mat('ubrY'), -.02, .1, 0, .55, P);
+  put(rbox(.3, .14, .24, .03), mat('accY'), -.02, .1, 0, .55, P);
   put(rbox(.2, .06, .16, .02), mat('stack', { color: 0x23272b, metalness: .4, roughness: .4 }), 0, -.05, 0, .6, P);
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a) * .52, z = Math.sin(a) * .52, front = x > 0;
     put(new T.BoxGeometry(.56, .025, .04), carbon, x / 2, 0, z / 2, .45, P).rotation.y = -a;
     put(new T.CylinderGeometry(.05, .055, .04, 14), blue, x, .015, z, .6, P);
     put(new T.CylinderGeometry(.04, .045, .07, 14), mat('mot', { color: 0x101214, metalness: .6, roughness: .3 }), x, .065, z, .75, P);
-    put(new T.TorusGeometry(.27, .016, 6, 40).rotateX(Math.PI / 2), mat(front ? 'ubrY' : 'guardR', { color: 0xe0523e, roughness: .55 }), x, .11, z, .3, P);
+    put(new T.TorusGeometry(.27, .016, 6, 40).rotateX(Math.PI / 2), mat(front ? 'accY' : 'guardR', { color: 0xe0523e, roughness: .55 }), x, .11, z, .3, P);
     put(new T.CircleGeometry(.25, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x9aa7ad, transparent: true, opacity: .1, depthWrite: false, side: T.DoubleSide }), x, .11, z, .3, { parent: g, cast: false });
     for (const r of [0, Math.PI / 2]) { const b = put(new T.BoxGeometry(.48, .006, .035), mat('blade', { color: 0x15181a, roughness: .5 }), x, .112, z, .3, { parent: g, cast: false }); b.rotation.y = r; blades.push(b); }
   }
@@ -254,7 +254,7 @@ const CLASSES = [
 const THINGS = new Set([5, 6, 7, 12, 13, 14]);
 const KEYCLS = [[/^(asph|conc|gravel|dirt|floor|labFloor|mark|markY|quay|grass|pad|hill|crops|slab|ground|rock|decal)/, 1], [/^(roof|bldg|hwall|hangar|hdoor|supW|sup|wood|ac$|wall)/, 2], [/^(link|fence)/, 3], [/^(pine|shrub|tree|leaf)/, 4],
   [/^glass/, 9], [/^(sea|water)/, 8], [/^(steel|crane|crh|cont|trl|stack|tankW|tank|ribT|rib|radar|solar|lid)/, 10], [/^(tfTank|tfFin|porc|charger|case|base|ob|spr|fun|halo)/, 11],
-  [/^(cab2|cab|tyre|fender|hullB|hullR|skid)/, 5], [/^bag/, 14], [/^(skin|cloth)/, 6], [/^(ubrY|ugvRub|ugvHub|u1Cam|u1Blk|humShell|humDark|motorMount|mot|carbon|arm|gim|blade|jk)/, 7]];
+  [/^(cab2|cab|tyre|fender|hullB|hullR|skid)/, 5], [/^bag/, 14], [/^(skin|cloth)/, 6], [/^(accY|ugvRub|ugvHub|u1Cam|u1Blk|humShell|humDark|motorMount|mot|carbon|arm|gim|blade|jk)/, 7]];
 let matKeyMap = null, matKeyN = 0;
 function matKeys() { const n = Object.keys(MAT).length; if (!matKeyMap || n !== matKeyN) { matKeyMap = new Map(Object.entries(MAT).map(([k, m]) => [m, k])); matKeyN = n; } return matKeyMap; }
 function clsOf(o) {

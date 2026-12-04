@@ -1,6 +1,6 @@
 /* ---------- UI strings ---------- */
 const UI = {
-  sub: { en: 'Patrol module proposal for the UBR Stack', pt: 'Proposta de módulo de patrulha para o UBR Stack' },
+  sub: { en: 'Patrol module proposal for a robot stack', pt: 'Proposta de módulo de patrulha para uma pilha de robô' },
   plan: { en: 'Stack', pt: 'Stack' }, film: { en: 'Cinematic view', pt: 'Vista cinematográfica' },
   night: { en: 'Night', pt: 'Noite' }, dusk: { en: 'Dusk', pt: 'Ocaso' }, day: { en: 'Day', pt: 'Dia' },
   clear: { en: 'Clear', pt: 'Limpo' }, fog: { en: 'Fog', pt: 'Nevoeiro' }, rain: { en: 'Rain', pt: 'Chuva' }, full: { en: 'Full screen', pt: 'Ecrã inteiro' }, nofull: { en: 'Full screen is not available here', pt: 'O ecrã inteiro não está disponível aqui' }, lost: { en: 'The 3D view stopped. Reload the page to continue.', pt: 'A vista 3D parou. Recarrega a página para continuar.' }, camera: { en: 'Visible', pt: 'Visível' }, thermal: { en: 'Thermal', pt: 'Térmica' }, lidar: { en: 'LiDAR', pt: 'LiDAR' },
@@ -13,23 +13,23 @@ const UI = {
   take: { en: 'Take control', pt: 'Assumir o controlo' }, driveR1: { en: 'Drive UGV-1', pt: 'Conduzir o UGV-1' }, flyD1: { en: 'Fly UAV-1', pt: 'Pilotar o UAV-1' },
   nosound: { en: 'Sound is not available in this browser', pt: 'O som não está disponível neste navegador' },
   soundOn: { en: 'Sound on. Headphones give the best sense of direction.', pt: 'Som ligado. Com auscultadores percebe-se melhor a direção.' },
-  mapT: { en: 'UBR Station · live map', pt: 'UBR Station · mapa ao vivo' }
+  mapT: { en: 'Station · live map', pt: 'Station · mapa ao vivo' }
 };
 const PLAN = {
-  title: { en: 'How this plugs into UBR', pt: 'Como isto encaixa na UBR' },
-  lede: { en: 'A patrol-intelligence module that runs on top of the UBR Brain. It adds to what UBR already has and replaces nothing.', pt: 'Um módulo de inteligência de patrulha que corre por cima do UBR Brain. Acrescenta ao que a UBR já tem e não substitui nada.' },
-  stack: [['UBR Simulator', { en: 'Digital twins of these four sites, an anomaly library, a patrol benchmark, and red-team agents that learn (see Training).', pt: 'Gémeos digitais destes quatro locais, uma biblioteca de anomalias, um benchmark de patrulha e agentes de red team que aprendem (ver Treino).' }],
-    ['UBR Brain', { en: 'On the robot, offline, within a Jetson Orin Nano 8 GB budget: change detection, sound bearing, thermal and night-IR inspection, alert triage, all indexed by the flight recorder.', pt: 'No robô, offline, dentro de um Jetson Orin Nano de 8 GB: deteção de mudanças, direção do som, inspeção térmica e IV noturna, triagem de alertas, tudo indexado pelo registador de voo.' }],
-    ['UBR Station', { en: 'One operator, many robots: alerts arrive with a clip and a confidence score, battery handovers keep the fence covered, and every decision becomes training data.', pt: 'Um operador, muitos robôs: os alertas chegam com um clipe e um grau de confiança, as trocas por bateria mantêm a vedação coberta, e cada decisão vira dados de treino.' }]],
+  title: { en: 'How this plugs into a robot stack', pt: 'Como isto encaixa numa pilha de robô' },
+  lede: { en: 'A patrol-intelligence layer that sits beside a robot\'s own brain. It adds scenarios, labelled data and evidence, and replaces nothing the robot already runs. This is a design proposal: no field results yet.', pt: 'Uma camada de inteligência de patrulha ao lado do cérebro do próprio robô. Acrescenta cenários, dados rotulados e provas, e não substitui nada do que o robô já corre. É uma proposta de desenho: ainda sem resultados de campo.' },
+  stack: [['FSP twin', { en: 'Digital twins of these four sites, an anomaly library, a patrol benchmark, and red-team agents that learn (see Training).', pt: 'Gémeos digitais destes quatro locais, uma biblioteca de anomalias, um benchmark de patrulha e agentes de red team que aprendem (ver Treino).' }],
+    ['Robot brain', { en: 'On the robot, offline, within a small edge-computer budget: detection, change detection, thermal and night-IR inspection, alert triage. FSP supplies a per-site trained detector as a drop-in engine; the robot keeps its own code.', pt: 'No robô, offline, dentro do orçamento de um computador de bordo pequeno: deteção, deteção de mudanças, inspeção térmica e IV noturna, triagem de alertas. O FSP fornece um detetor treinado por local como motor de substituição; o robô mantém o seu código.' }],
+    ['Station', { en: 'One operator, many robots: sightings arrive through the alert channel the robot already has, with a clip and a confidence score. Planned: an adapter that maps FSP events onto that alert message, no new ports.', pt: 'Um operador, muitos robôs: os avistamentos chegam pelo canal de alertas que o robô já tem, com um clipe e um grau de confiança. Planeado: um adaptador que mapeia os eventos FSP para essa mensagem de alerta, sem portas novas.' }]],
   sec: [
     [{ en: 'Why now', pt: 'Porquê agora' }, 'ul', [
-      { en: 'Judgement fits on the robot: 4B-parameter physical-AI models are built to run on Jetson edge computers (NVIDIA Cosmos 3 Edge).', pt: 'O juízo cabe no robô: modelos de IA física com 4B parâmetros são feitos para correr em computadores Jetson (NVIDIA Cosmos 3 Edge).' },
+      { en: 'Judgement fits on the robot: small physical-AI models are now built to run on Jetson-class edge computers (NVIDIA Cosmos 3 Edge).', pt: 'O juízo cabe no robô: modelos pequenos de IA física são agora feitos para correr em computadores de bordo tipo Jetson (NVIDIA Cosmos 3 Edge).' },
       { en: 'Signals cannot be assumed: GNSS jamming and spoofing hit about 123,000 flights over the Baltic in January to April 2025.', pt: 'Os sinais já não são garantidos: interferência e falsificação GNSS afetaram cerca de 123 000 voos no Báltico entre janeiro e abril de 2025.' },
       { en: 'Infrastructure is a target: the BKA recorded 321 suspected sabotage cases in Germany in 2025.', pt: 'A infraestrutura é um alvo: a BKA registou 321 casos suspeitos de sabotagem na Alemanha em 2025.' },
       { en: 'Money is moving: NATO allies agreed up to 1.5% of GDP for critical infrastructure and resilience by 2035; EU states named their critical entities under the CER Directive by 17 July 2026.', pt: 'O investimento está a mudar: os aliados da NATO acordaram até 1,5% do PIB para infraestruturas críticas e resiliência até 2035; os Estados da UE designaram as entidades críticas da Diretiva CER até 17 de julho de 2026.' },
       { en: 'Bodies got cheap: humanoids now start around $16,000, and one has been announced at $5,900.', pt: 'Os corpos ficaram baratos: humanoides a partir de cerca de 16 000 dólares, e um anunciado a 5 900.' }]],
     [{ en: 'Where it pays', pt: 'Onde compensa' }, 'ul', [
-      { en: 'Defence: bases and depots patrolled under jamming; soldiers leave static guard.', pt: 'Defesa: bases e paióis patrulhados sob interferência; os militares saem da guarda estática.' },
+      { en: 'Critical sites: substations, energy and water sites patrolled under GPS or radio jamming, with alerts that explain themselves.', pt: 'Locais críticos: subestações, locais de energia e água patrulhados sob interferência GPS ou rádio, com alertas que se explicam.' },
       { en: 'Security: ports, logistics and data centres; explained alerts, one operator per fleet.', pt: 'Segurança: portos, logística e centros de dados; alertas explicados, um operador por frota.' },
       { en: 'Prevention: dawn surveys find heat under smoke; substations read on every round.', pt: 'Prevenção: voos ao amanhecer encontram calor sob o fumo; subestações lidas em cada ronda.' },
       { en: 'Exploration: every survey rebuilds terrain, fuel and access maps.', pt: 'Exploração: cada levantamento refaz mapas de terreno, combustível e acessos.' }]],
@@ -37,19 +37,19 @@ const PLAN = {
       { en: 'Closed loop first: train in the twin with deliberate pushes off course, and gate on collision rate, not on scores from recorded frames.', pt: 'Primeiro o ciclo fechado: treinar no gémeo com desvios propositados, e aprovar pela taxa de colisões, não por notas em imagens gravadas.' },
       { en: 'A red team that learns: intruder agents and the patrol train against each other until the breach rate stops falling.', pt: 'Um red team que aprende: agentes intrusos e a patrulha treinam uns contra os outros até a taxa de intrusão deixar de descer.' },
       { en: 'Thousands of nights: randomise light, weather, surfaces and people; a world model repaints the geometry while physics stays exact.', pt: 'Milhares de noites: variar luz, tempo, superfícies e pessoas; um modelo do mundo repinta a geometria e a física continua exata.' },
-      { en: 'Field clips become lessons: events the operator marks are rebuilt in the twin, multiplied, and added to a regression suite of real frames.', pt: 'Os clipes de campo viram lições: os eventos que o operador marca são reconstruídos no gémeo, multiplicados e juntos a um conjunto de regressão com imagens reais.' },
-      { en: 'A large teacher labels, a 4B student fits the 8 GB Jetson; learning is federated, so only weights leave each site.', pt: 'Um professor grande rotula, um aluno de 4B cabe no Jetson de 8 GB; a aprendizagem é federada, por isso só os pesos saem de cada local.' }]],
+      { en: 'Planned: events an operator marks are rebuilt in the twin, multiplied, and added to a regression suite. Field clips would join it once real ones exist (none yet).', pt: 'Planeado: os eventos que o operador marca são reconstruídos no gémeo, multiplicados e juntos a um conjunto de regressão. Os clipes de campo juntam-se quando existirem (ainda nenhum).' },
+      { en: 'A larger teacher labels and a small student runs on the robot\'s edge computer. Planned: federated learning, so only weights leave a site.', pt: 'Um professor maior rotula e um aluno pequeno corre no computador de bordo do robô. Planeado: aprendizagem federada, para que só os pesos saiam de um local.' }]],
     [{ en: 'Proof of concept', pt: 'Prova de conceito' }, 'ol', [
-      { en: 'Build the coastal and energy sites as twins in the UBR Simulator, with a tracked UGV and a UAV.', pt: 'Construir os locais costeiro e energético como gémeos no UBR Simulator, com um UGV de lagartas e um UAV.' },
+      { en: 'Build the coastal and energy sites as twins in the FSP twin, with a wheeled UGV and a UAV.', pt: 'Construir os locais costeiro e energético como gémeos no FSP twin, com um UGV de rodas e um UAV.' },
       { en: 'Inject intrusions by land and water, open gates, hot spots, fire, fog, rain, jamming and spoofing.', pt: 'Injetar intrusões por terra e por mar, portões abertos, pontos quentes, fogo, nevoeiro, chuva, interferência e falsificação.' },
       { en: 'Measure detection rate, false alarms per hour, time to alert, longest unwatched spot (also during battery handovers), position error without GPS and closed-loop collisions.', pt: 'Medir taxa de deteção, falsos alarmes por hora, tempo até ao alerta, maior tempo sem vigia (também nas trocas por bateria), erro de posição sem GPS e colisões em ciclo fechado.' },
-      { en: 'Run it on UBR\'s own UGV and UAV on site, offline, and compare with the twin.', pt: 'Correr no UGV e no UAV da UBR no local, offline, e comparar com o gémeo.' }]],
+      { en: 'Run it on a partner\'s own UGV and UAV on site, offline, and compare with the twin. Sim and field numbers are always reported separately.', pt: 'Correr no UGV e no UAV de um parceiro no local, offline, e comparar com o gémeo. Os números de simulação e de campo são sempre reportados em separado.' }]],
     [{ en: 'Rules of operation', pt: 'Regras de operação' }, 'ul', [
       { en: 'No face recognition: detect that someone is there, not who. Staff carry a badge beacon.', pt: 'Sem reconhecimento facial: deteta que está alguém, não quem. O pessoal usa um crachá com emissor.' },
       { en: 'Robots observe, light up and speak; any action towards people is decided by an operator.', pt: 'Os robôs observam, iluminam e falam; qualquer ação sobre pessoas é decidida por um operador.' },
       { en: 'Video is kept only for incidents, under the site\'s retention rules.', pt: 'O vídeo só é guardado em incidentes, segundo as regras de retenção do local.' },
       { en: 'Biometric identification is among the most tightly regulated uses under the EU AI Act.', pt: 'A identificação biométrica está entre os usos mais regulados pelo AI Act da UE.' }]],
-    [{ en: 'Data stays on site', pt: 'Os dados ficam no local' }, 'ul', [
+    [{ en: 'Data stays on site (design)', pt: 'Os dados ficam no local (desenho)' }, 'ul', [
       { en: 'Encrypted on the robot, with the key held in hardware', pt: 'Cifrado no robô, com a chave guardada em hardware' },
       { en: 'Trained on the site\'s own server; only model updates leave (federated learning)', pt: 'Treinado no servidor da instalação; só saem atualizações do modelo (aprendizagem federada)' },
       { en: 'Signed models, and remote wipe for a lost robot', pt: 'Modelos assinados, e apagamento remoto de um robô perdido' },
@@ -58,17 +58,16 @@ const PLAN = {
       { en: 'Stripping coordinates: overlapping clips rebuild the layout. That is what SLAM does.', pt: 'Tirar coordenadas: clipes sobrepostos voltam a montar a planta. É o que o SLAM faz.' },
       { en: 'JEPA-style vectors: they can be partly inverted back into images.', pt: 'Vetores tipo JEPA: podem ser parcialmente revertidos em imagens.' },
       { en: 'Deleting all video: incidents need evidence.', pt: 'Apagar todo o vídeo: os incidentes precisam de prova.' }]],
-    [{ en: 'To ask UBR first', pt: 'Perguntar primeiro à UBR' }, 'ul', [
-      { en: 'Which interfaces does the UBR Brain expose, and which sensors will a patrol UGV carry beyond the camera, lidar ring and sonar?', pt: 'Que interfaces expõe o UBR Brain, e que sensores terá um UGV de patrulha além da câmara, do lidar e do sonar?' },
+    [{ en: 'To ask a robot-maker partner first', pt: 'Perguntar primeiro a um fabricante parceiro' }, 'ul', [
+      { en: 'Which interfaces does the robot brain expose, and which cameras and range sensors does a patrol UGV carry (model, height, tilt)?', pt: 'Que interfaces expõe o cérebro do robô, e que câmaras e sensores de distância leva um UGV de patrulha (modelo, altura, inclinação)?' },
       { en: 'Can the planned open closed-loop harness host these patrol scenarios and metrics?', pt: 'O harness aberto de ciclo fechado que está planeado pode receber estes cenários e métricas de patrulha?' },
       { en: 'Which patrol failures do customers report today?', pt: 'Que falhas de patrulha reportam hoje os clientes?' },
-      { en: 'Which rules of engagement do customers require?', pt: 'Que regras de atuação exigem os clientes?' }]],
+      { en: 'Which operating rules do customers require?', pt: 'Que regras de operação exigem os clientes?' }]],
     [{ en: 'Still open', pt: 'Ainda em aberto' }, 'ul', [
       { en: 'Robot cybersecurity beyond GPS: lasers blinding cameras, tampering, attacks on the model', pt: 'Cibersegurança além do GPS: lasers a cegar câmaras, adulteração, ataques ao modelo' },
       { en: 'Endurance over months of heat, rain and salt air', pt: 'Resistência a meses de calor, chuva e ar salino' },
       { en: 'Standards and certification for robots around people', pt: 'Normas e certificação para robôs perto de pessoas' }]]
-  ],
-  contact: { en: 'UBR contact: info@ubrobotics.com', pt: 'Contacto da UBR: info@ubrobotics.com' }
+  ]
 };
 
 /* ---------- state ---------- */
@@ -149,7 +148,6 @@ function renderStatic() {
   p.appendChild(el('h1', '', tr(PLAN.title))); p.appendChild(el('p', 'lede', tr(PLAN.lede))); stackBuild(p);
   const st = el('div', 'stack'); PLAN.stack.forEach(([n, d]) => { const c = el('div', 'layer'); c.appendChild(el('h2', '', n)); c.appendChild(el('p', '', tr(d))); st.appendChild(c); }); p.appendChild(st);
   const gr = el('div', 'grid'); PLAN.sec.forEach(([h, kind, items]) => { const s = el('section'); s.appendChild(el('h2', '', tr(h))); const l = el(kind); items.forEach(it => l.appendChild(el('li', '', tr(it)))); s.appendChild(l); gr.appendChild(s); }); p.appendChild(gr);
-  p.appendChild(el('p', 'contact', tr(PLAN.contact)));
   hudText();
   renderCaption();
 }

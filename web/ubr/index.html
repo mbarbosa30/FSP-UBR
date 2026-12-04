@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private · How this plugs into UBR · FSP</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='8' width='20' height='16' rx='6' fill='%23ffb000'/%3E%3Ccircle cx='12.5' cy='15' r='2' fill='%2307090a'/%3E%3Ccircle cx='19.5' cy='15' r='2' fill='%2307090a'/%3E%3C/svg%3E">
+<style>
+::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
+@font-face{font-family:'IBM Plex Sans';font-weight:300;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
+:root{--night:#111416;--n2:#171b1d;--n3:#1d2224;--line:rgba(236,232,224,.1);--bone:#ece8e0;--mut:#a7ada9;--amb:#ffb000;--ok:#4fd07f;--bad:#ff5a4a;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;--w:1180px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:70px}html,body{overflow-x:clip}
+body{margin:0;background:var(--night);color:var(--bone);font:17px/1.6 var(--f);font-weight:400;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}img{display:block;max-width:100%}
+.wrap{max-width:var(--w);margin:0 auto;padding:0 28px}
+.eb{font-family:var(--fm);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--amb);font-weight:500;display:flex;align-items:center;gap:12px;margin:0 0 22px}
+.eb::before{content:"";width:22px;height:1px;background:var(--amb)}
+h1,h2,h3{font-weight:500;letter-spacing:-.02em;margin:0}
+h2{font-size:clamp(30px,4.4vw,52px);line-height:1.06;max-width:18ch}
+h3{font-size:19px;letter-spacing:-.01em;line-height:1.3}
+p{margin:0}.lead{font-size:clamp(18px,1.8vw,21px);color:var(--mut);max-width:58ch;line-height:1.55;margin-top:22px}
+nav{position:fixed;inset:0 0 auto;z-index:20;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+nav.s{background:rgba(17,20,22,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--line)}
+nav .wrap{display:flex;align-items:center;height:64px;gap:28px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:500;letter-spacing:.01em;white-space:nowrap}
+.logo i{width:22px;height:22px;border:1.5px solid var(--amb);border-radius:50%;position:relative}
+.logo i::after{content:"";position:absolute;inset:5px;background:var(--amb);border-radius:50%}
+.links{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none;flex:1}.links::-webkit-scrollbar{display:none}
+.links a{font-size:14px;color:var(--mut);white-space:nowrap;transition:color .2s}.links a:hover,.links a.on{color:var(--bone)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:500;border:1px solid rgba(241,237,229,.28);white-space:nowrap;transition:background .2s,border-color .2s,transform .2s;cursor:pointer}
+.btn:hover{border-color:var(--bone);transform:translateY(-1px)}
+.btn.a{background:var(--amb);border-color:var(--amb);color:#140e00}.btn.a:hover{background:#ffc233}
+.btn.sm{height:36px;padding:0 15px;font-size:14px}
+.hero{position:relative;min-height:100svh;display:flex;align-items:flex-end;overflow:hidden}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.06);animation:drift 24s ease-in-out infinite alternate}
+@keyframes drift{to{transform:scale(1.14) translate(-1.5%,-1%)}}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,20,22,.55) 0%,rgba(17,20,22,.1) 30%,rgba(17,20,22,.55) 62%,var(--night) 100%),linear-gradient(90deg,rgba(17,20,22,.75),transparent 70%)}
+.hero .wrap{position:relative;z-index:2;padding-bottom:7vh;padding-top:120px;width:100%}
+.hero h1{font-size:clamp(42px,7.4vw,96px);line-height:.98;max-width:13ch}
+.hero h1 em{font-style:normal;color:var(--amb)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+.live{position:absolute;z-index:2;right:28px;top:92px;font:500 11px/1 var(--fm);letter-spacing:.12em;color:var(--ok);display:flex;gap:8px;align-items:center;background:rgba(17,20,22,.55);border:1px solid var(--line);padding:8px 12px;border-radius:999px}
+.live b{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);margin-top:8vh}
+.stats div{padding:22px 0 0}.stats b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:500;letter-spacing:-.02em}
+.stats span{font-size:13.5px;color:var(--mut)}
+section{padding:clamp(80px,12vw,150px) 0;position:relative}
+.bd{border-top:1px solid var(--line)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:end;margin-bottom:56px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--n2);border:1px solid var(--line);border-radius:16px;padding:28px;transition:border-color .25s,transform .25s}
+.card:hover{border-color:rgba(241,237,229,.24)}
+.card .k{font:500 12px var(--fm);color:var(--amb);letter-spacing:.1em;margin-bottom:26px;display:block}
+.card p{color:var(--mut);font-size:15.5px;margin-top:10px}
+.big{font-size:clamp(44px,5vw,64px);font-weight:500;letter-spacing:-.03em;line-height:1;color:var(--bone)}
+.src{font:400 12px var(--fm);color:#858c88;margin-top:18px}
+.fig{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--n2);margin:0}
+.fig img{width:100%;aspect-ratio:16/9;object-fit:cover;transition:transform .8s}
+.fig:hover img{transform:scale(1.03)}
+.fig .cap{position:absolute;left:0;right:0;bottom:0;padding:44px 20px 18px;background:linear-gradient(transparent,rgba(17,20,22,.92));font-size:14.5px;color:var(--mut)}
+.fig .cap b{color:var(--bone);font-weight:500;display:block;font-size:16px}
+.tag{position:absolute;top:14px;left:14px;font:500 11px/1 var(--fm);letter-spacing:.12em;text-transform:uppercase;background:rgba(17,20,22,.7);border:1px solid var(--line);padding:7px 10px;border-radius:999px}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tri .fig img{aspect-ratio:4/3}
+.mosaic{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-top:14px}
+.mosaic .fig:first-child{grid-row:span 2}.mosaic .fig:first-child img{height:100%;aspect-ratio:auto}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:14px}
+.feat div{background:var(--night);padding:24px}.feat b{font-weight:500;display:block;margin-bottom:6px}
+.feat p{font-size:14.5px;color:var(--mut)}
+.pill{display:inline-block;font:500 11.5px/1 var(--fm);letter-spacing:.1em;text-transform:uppercase;padding:5px 7px;border-radius:5px;margin-bottom:12px;color:var(--ok);background:rgba(79,208,127,.1)}
+.pill.n{color:var(--amb);background:rgba(255,176,0,.1)}
+.loop{display:grid;grid-template-columns:repeat(7,1fr);position:relative;margin-top:10px}
+.loop::before{content:"";position:absolute;top:21px;left:4%;right:4%;height:1px;background:linear-gradient(90deg,var(--amb),rgba(255,176,0,.15))}
+.loop div{position:relative;padding-right:14px}
+.loop i{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--night);border:1px solid var(--amb);font:500 12px var(--fm);font-style:normal;color:var(--amb);margin-bottom:18px;position:relative}
+.loop b{font-weight:500;display:block}.loop p{font-size:14px;color:var(--mut);margin-top:4px}
+.callout{margin-top:56px;display:grid;grid-template-columns:120px 1fr;gap:22px;align-items:start;background:linear-gradient(90deg,rgba(255,90,74,.08),transparent);border:1px solid rgba(255,90,74,.25);border-radius:16px;padding:26px 28px}
+.callout .k{font:500 12px var(--fm);letter-spacing:.1em;color:var(--bad);text-transform:uppercase;padding-top:3px}
+.callout p{color:var(--mut)}.callout b{color:var(--bone);font-weight:500}
+.stack{display:flex;flex-direction:column;gap:8px}
+.layer{display:grid;grid-template-columns:150px 1fr 110px;align-items:center;gap:22px;padding:18px 22px;border-radius:12px;background:var(--n2);border:1px solid var(--line);transition:border-color .2s,background .2s}
+.layer:hover{background:var(--n3);border-color:rgba(255,176,0,.35)}
+.layer .n{font:500 12px var(--fm);color:var(--amb);letter-spacing:.06em}
+.layer .n small{display:block;color:var(--bone);font:500 16px var(--f);letter-spacing:-.01em;margin-top:3px}
+.layer p{color:var(--mut);font-size:15px}.layer .r{font:400 13px var(--fm);color:var(--bone);text-align:right}
+.layer.safe{border-color:rgba(79,208,127,.35);background:linear-gradient(90deg,rgba(79,208,127,.08),var(--n2))}
+.layer.safe .n{color:var(--ok)}
+.ev{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.ev .card{padding:26px}.ev .big{font-size:clamp(40px,4.2vw,56px)}
+.ev .u{font:400 13px var(--fm);color:var(--amb);margin-top:10px}
+.concept{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;align-items:center}
+.browser{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--n2);box-shadow:0 40px 80px -30px rgba(0,0,0,.8)}
+.browser .bar{display:flex;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line);align-items:center}
+.browser .bar i{width:9px;height:9px;border-radius:50%;background:rgba(241,237,229,.18)}
+.browser .bar span{margin-left:12px;font:400 11.5px var(--fm);color:var(--mut)}
+.browser img{aspect-ratio:16/10;object-fit:cover;width:100%}
+.ticks{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:14px}
+.ticks li{display:grid;grid-template-columns:22px 1fr;gap:12px;color:var(--mut);font-size:16px}
+.ticks li::before{content:"";width:8px;height:8px;margin-top:9px;border-radius:50%;background:var(--amb)}
+.ticks b{color:var(--bone);font-weight:500}
+.tl{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line)}
+.tl div{padding:22px 18px 0;border-left:1px solid var(--line)}
+.tl .d{font:500 13px var(--fm);color:var(--amb)}.tl b{display:block;font-weight:500;margin:8px 0 4px}.tl p{font-size:14px;color:var(--mut)}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.docs a{display:flex;flex-direction:column;justify-content:space-between;min-height:200px}
+.docs a:hover{border-color:var(--amb);transform:translateY(-2px)}
+.docs .ar{font:400 18px var(--fm);color:var(--amb);margin-top:20px}
+footer{border-top:1px solid var(--line);padding:40px 0 60px;color:#858c88;font-size:13.5px}
+footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .8s ease,transform .8s ease}.rv.in{opacity:1;transform:none}
+.menu{display:none;background:none;color:inherit;font:inherit}
+.sheet{position:fixed;inset:64px 0 auto;z-index:19;background:rgba(17,20,22,.97);border-bottom:1px solid var(--line);padding:10px 20px 22px;display:none;flex-direction:column}
+.sheet.o{display:flex}.sheet a{padding:13px 0;border-bottom:1px solid var(--line);font-size:17px}
+@media (max-width:980px){.cards,.docs,.ev{grid-template-columns:1fr 1fr}.split,.concept{grid-template-columns:1fr;gap:28px}.loop{grid-template-columns:repeat(4,1fr);row-gap:30px}.loop::before{display:none}.tl{grid-template-columns:1fr 1fr}.tl div{padding-bottom:22px}.feat{grid-template-columns:1fr 1fr}.mosaic{grid-template-columns:1fr}.mosaic .fig:first-child{grid-row:auto}.mosaic .fig:first-child img{aspect-ratio:16/9}}
+@media (max-width:640px){.hero::after{background:linear-gradient(180deg,rgba(17,20,22,.6),rgba(17,20,22,.55) 40%,rgba(17,20,22,.85) 70%,var(--night))}.wrap{padding:0 20px}.links,.nav-cta{display:none}nav .wrap{justify-content:space-between}.menu{display:inline-flex}.stats{grid-template-columns:1fr 1fr;row-gap:6px}.cards,.docs,.ev,.feat,.tri{grid-template-columns:1fr}.loop{grid-template-columns:1fr 1fr}.layer{grid-template-columns:1fr;gap:6px}.layer .r{text-align:left}.callout{grid-template-columns:1fr;gap:8px}.tl{grid-template-columns:1fr}.live{display:none}.docs a{min-height:0}}
+@media (prefers-reduced-motion:reduce){.hero img{animation:none}.rv{opacity:1;transform:none}}
+a:focus-visible,button:focus-visible{outline:2px solid var(--amb);outline-offset:3px}
+
+.skip{position:absolute;left:12px;top:-60px;z-index:50;background:var(--amb);color:#140e00;padding:10px 14px;border-radius:8px;font-weight:500}.skip:focus{top:10px}
+.st{display:inline-block;font:500 11px/1 var(--fm);letter-spacing:.1em;text-transform:uppercase;padding:4px 6px;border-radius:4px;margin-left:8px;vertical-align:middle}
+.st.now{color:var(--ok);background:rgba(79,208,127,.12)}.st.next{color:var(--amb);background:rgba(255,176,0,.12)}.st.sim{color:#8fc7ff;background:rgba(143,199,255,.12)}
+.loop .st{margin:10px 0 0;display:inline-block}
+a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;font:500 13px var(--fm);color:var(--amb)}
+.cards a.card{display:block}
+.tl .d{font-size:13px}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav id="nav" aria-label="Main"><div class="wrap">
+<a class="logo" href="/ubr/" title="Private proposal"><i></i>FSP × UBR</a>
+<div class="links"><a href="#fit">How it fits</a><a href="#plan">Proof of concept</a><a href="#open">To confirm</a><a href="#contact">Contact</a></div>
+<a class="btn sm nav-cta" href="/">Public site</a>
+</div></nav>
+<main id="main">
+<header class="hero" style="min-height:auto"><div class="wrap" style="padding-top:140px">
+<p class="eb">Private · members only</p>
+<h1 style="font-size:clamp(36px,6vw,76px);max-width:16ch">How this plugs into <em>UBR.</em></h1>
+<p class="lead">A patrol-intelligence module that sits beside the UBR stack. It adds to what UBR already has and replaces nothing. This page is a proposal draft: it is served only to signed-in members, and it is not linked from the public site.</p>
+<div class="callout" style="margin-top:34px"><span class="k">Read first</span><p>FSP is an independent proposal, not affiliated with or endorsed by UB Robotics. Facts about UBR come from its public pages and are marked <b>to confirm</b> where they are not settled. Every number FSP shows is from simulation, and there are no field results yet.</p></div>
+</div></header>
+
+<section id="fit" class="bd"><div class="wrap">
+<div class="split rv"><div><p class="eb">UBR's stack</p><h2>Three parts, three places FSP helps.</h2></div>
+<p class="lead" style="margin:0">UB Robotics builds the intelligence, not the robots. Its stack has a Simulator, a Brain and a Station. FSP adds to each.</p></div>
+<div class="cards rv">
+<div class="card"><span class="k">UBR SIMULATOR</span><h3>Site twins and red teams</h3><p>Twins of the coastal and energy sites, an anomaly library, a patrol benchmark and red-team agents that learn. FSP brings seeded scenarios, labelled data and closed-loop gates.</p></div>
+<div class="card"><span class="k">UBR BRAIN</span><h3>Thinks on the robot, offline</h3><p>On the robot, offline and GPS-denied: change detection, sound bearing, thermal and night-IR inspection, alert triage. Which model runs in the Brain, and the exact computer budget, are <b>to confirm</b> with UBR.</p></div>
+<div class="card"><span class="k">UBR STATION</span><h3>One operator, many robots</h3><p>Alerts arrive with a clip and a confidence score, and every operator decision becomes training data. Planned: a JSON alert adapter between the Station and the gym.</p></div>
+</div>
+<p class="src rv">Today FSP connects to a brain only in the lab, through an optional ROS 2 bridge on the simulator side. There is no robot-side software yet, and nothing here has been run on a UBR robot.</p>
+</div></section>
+
+<section id="plan" class="bd"><div class="wrap">
+<div class="split rv"><div><p class="eb">Proposal</p><h2>A proof of concept, in four steps.</h2></div>
+<p class="lead" style="margin:0">Proposed, not agreed. Each step is simulated until a field trial says otherwise.</p></div>
+<div class="tl rv" style="grid-template-columns:repeat(4,1fr)">
+<div><span class="d">1 · Build</span><b>Two sites as twins</b><p>The coastal and energy sites as twins, with a wheeled UGV and a UAV.</p></div>
+<div><span class="d">2 · Inject</span><b>Threats and faults</b><p>Intrusions by land and water, open gates, hot spots, fire, fog, rain, jamming and spoofing.</p></div>
+<div><span class="d">3 · Measure</span><b>The evidence list</b><p>Detection rate, false alarms per hour, time to alert, longest unwatched spot (also during battery handovers), position error without GPS, closed-loop collisions.</p></div>
+<div><span class="d">4 · Compare</span><b>Twin against site</b><p>Run on UBR's own UGV and UAV on site, offline, and compare with the twin. <b>To confirm</b> with UBR.</p></div>
+</div>
+<div class="cards rv" style="margin-top:40px">
+<div class="card"><span class="k">WHY NOW</span><h3>Public signals</h3><p>GNSS jamming and spoofing hit about 123,000 flights over the Baltic in January to April 2025. The BKA recorded 321 suspected sabotage cases in Germany in 2025. NATO allies agreed up to 1.5% of GDP for critical infrastructure and resilience by 2035.</p></div>
+<div class="card"><span class="k">HOW IT LEARNS</span><h3>Planned loop</h3><p>Closed loop first, a red team that learns, thousands of randomised nights, field clips that become lessons, and a large teacher labelling for a small student. All of this is a plan. Federated learning is a design goal, not built.</p></div>
+<div class="card"><span class="k">RULES OF OPERATION</span><h3>People decide</h3><p>No face recognition. Robots observe, light up and speak; any action towards people is decided by an operator. Video kept only for incidents, under the site's retention rules.</p></div>
+</div>
+</div></section>
+
+<section id="open" class="bd"><div class="wrap">
+<div class="split rv"><div><p class="eb">Open questions</p><h2>What to confirm with UBR.</h2></div></div>
+<ul class="ticks rv" style="max-width:70ch">
+<li><span><b>Which model runs in the Brain,</b> and its computer budget. Public pages point to a small vision-language model on a Jetson-class computer, but nothing here relies on it.</span></li>
+<li><span><b>Camera and sensor layout</b> of the real UGV. The twin's camera profiles are assumptions for generic robots.</span></li>
+<li><span><b>Alert format.</b> What the Station accepts today, so the JSON adapter can match it.</span></li>
+<li><span><b>Audio.</b> UBR's field notes mention continuous audio recording. In Portugal that needs CNPD authorisation, so FSP assumes it is off by default.</span></li>
+<li><span><b>Site access and data rules</b> for any field comparison.</span></li>
+</ul>
+<p class="src rv">Longer notes: <code>docs/research-report.md</code> and <code>docs/research-notes/</code> in the repository. They are internal drafts and are not published on the site.</p>
+</div></section>
+
+<section id="contact" class="bd"><div class="wrap">
+<div class="split rv"><div><p class="eb">Contact</p><h2>Talking to UBR.</h2></div>
+<p class="lead" style="margin:0">UBR's public contact address is info@ubrobotics.com. Nothing is sent from this page, and nobody at UBR has been contacted by FSP. Anyone who reaches out does so deliberately, in their own name.</p></div>
+</div></section>
+</main>
+<footer><div class="wrap"><span>FSP × UBR · private proposal draft. Not affiliated with or endorsed by UB Robotics.</span><span><a href="/">Public site</a></span></div></footer>
+<script>
+(()=>{const nav=document.getElementById('nav'),f=()=>nav.classList.toggle('s',scrollY>40);addEventListener('scroll',f,{passive:true});f();
+const io='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'}):null;
+document.querySelectorAll('.rv').forEach(e=>io?io.observe(e):e.classList.add('in'));})();
+</script>
+</body>
+</html>

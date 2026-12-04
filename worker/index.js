@@ -1,11 +1,11 @@
 // huggingJorge: a lean hub for physical-AI robots, twins, scenarios, datasets, models, suites, runs and measurements.
-// Static pages come from ./web (landing page at /, simulator at /sim/, hub at /hub/). This Worker serves /api/*.
+// Static pages come from ./web (FSP story at /, simulator at /sim/, huggingJorge gym at /hub/, build at /build/). This Worker serves /api/* and gates /ubr/* (members only).
 // Data: Cloudflare D1 (binding DB). With no DB bound, or no runs in it yet, the API serves public-safe demo data.
 import * as DEMO from './seed.js';
 
 const TYPES = ['robot', 'twin', 'scenario', 'dataset', 'model', 'suite'];
 const JOB_TYPES = ['detector_ab', 'bench_suite', 'render_batch', 'export_trt', 'eval_vlm'];
-const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
+const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff', ...h } });
 const err = (s, m) => json({ error: m }, s);
 const nowIso = () => new Date().toISOString();
 
@@ -35,6 +35,17 @@ async function role(req, env) {
   return 'public';
 }
 const canSeePrivate = r => r !== 'public';
+// Real machine ids are for members (Access, runner or admin). The public sees the same load data under aliases (gym-node-N).
+const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
+function nodeAlias(env, id) {
+  if (!id) return id;
+  const i = parse(env.NODES_JSON, []).findIndex(n => n.id === id);
+  return i >= 0 ? 'gym-node-' + (i + 1) : 'gym-node-' + fnv(String(id)).slice(0, 4);
+}
+const aliasRow = (env, x) => x && x.node ? { ...x, node: nodeAlias(env, x.node) } : x;
+function publicNodes(env, nodes) {   // generic names, no hardware model, no real ids
+  return (nodes || []).map(n => ({ id: nodeAlias(env, n.id), name: 'Gym node ' + nodeAlias(env, n.id).replace('gym-node-', ''), hw: 'GPU node', mem_total_gb: n.mem_total_gb }));
+}
 const parse = (s, d = {}) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 
 // ---------- data source
@@ -45,28 +56,41 @@ async function source(env) {
 }
 const vis = (rows, r) => rows.filter(x => (x.visibility || 'public') === 'public' || canSeePrivate(r));
 
+// A dataset card written before the camera profiles were renamed says 'ubr001'; the public sees the generic profile name for the same lens.
+const CAM_ALIAS = { ubr001: 'low-025-rgbd' };
+const camAlias = x => x && x.card && CAM_ALIAS[x.card.camera] ? { ...x, card: { ...x.card, camera: CAM_ALIAS[x.card.camera] } } : x;
 async function listItems(env, demo, r, type) {
+  const out = await listItemsRaw(env, demo, r, type);
+  return canSeePrivate(r) ? out : out.map(camAlias);
+}
+async function listItemsRaw(env, demo, r, type) {
   if (demo) return vis(type ? DEMO.ITEMS[type] || [] : TYPES.flatMap(t => DEMO.ITEMS[t].map(x => ({ type: t, ...x }))), r).map(x => ({ type: x.type || type, ...x }));
   const q = type ? env.DB.prepare('SELECT * FROM items WHERE type = ? ORDER BY updated DESC').bind(type) : env.DB.prepare('SELECT * FROM items ORDER BY updated DESC');
   const { results } = await q.all(); return vis(results.map(x => ({ ...x, card: parse(x.card) })), r);
 }
 async function getItem(env, demo, r, type, id) {
+  const x = await getItemRaw(env, demo, r, type, id);
+  return canSeePrivate(r) ? x : camAlias(x);
+}
+async function getItemRaw(env, demo, r, type, id) {
   if (demo) { const x = (DEMO.ITEMS[type] || []).find(i => i.id === id); return x && vis([x], r)[0] ? { type, ...x } : null; }
   const x = await env.DB.prepare('SELECT * FROM items WHERE type = ? AND id = ?').bind(type, id).first();
   return x && vis([x], r)[0] ? { ...x, card: parse(x.card) } : null;
 }
 async function listRuns(env, demo, r) {
-  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => x);
+  const pub = x => canSeePrivate(r) ? x : aliasRow(env, x);
+  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub(x));
   const { results } = await env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 500').all();
-  return vis(results.map(x => ({ ...x, config: parse(x.config), summary: parse(x.summary) })), r);
+  return vis(results.map(x => ({ ...x, config: parse(x.config), summary: parse(x.summary) })), r).map(pub);
 }
 async function getRun(env, demo, r, id) {
-  if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? x : null; }
+  const pub = x => x && !canSeePrivate(r) ? aliasRow(env, x) : x;
+  if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? pub(x) : null; }
   const x = await env.DB.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first();
   if (!x || !vis([x], r)[0]) return null;
   const { results } = await env.DB.prepare('SELECT key, step, value FROM metrics WHERE run_id = ? ORDER BY key, step').bind(id).all();
   const series = {}; for (const m of results) (series[m.key] ||= []).push([m.step, m.value]);
-  return { ...x, config: parse(x.config), summary: parse(x.summary), series };
+  return pub({ ...x, config: parse(x.config), summary: parse(x.summary), series });
 }
 async function getResults(env, demo, suite, r = 'public') {
   if (demo) return DEMO.RESULTS.filter(x => !suite || x.suite_id === suite);
@@ -75,7 +99,14 @@ async function getResults(env, demo, suite, r = 'public') {
   const q = suite ? env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0, suite) : env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0);
   const { results } = await q.all(); return results.map(x => ({ ...x, extra: parse(x.extra) }));
 }
-async function getTelemetry(env, demo, hours) {
+async function getTelemetry(env, demo, hours, r = 'public') {
+  if (!canSeePrivate(r)) {   // public: same data, machine ids replaced by aliases
+    const full = await getTelemetryFull(env, demo, hours);
+    return { nodes: publicNodes(env, full.nodes), samples: full.samples.map(x => aliasRow(env, x)) };
+  }
+  return getTelemetryFull(env, demo, hours);
+}
+async function getTelemetryFull(env, demo, hours) {
   if (demo) return { nodes: DEMO.NODES, samples: DEMO.TELEMETRY };
   const since = new Date(Date.now() - hours * 3600e3).toISOString();
   const { results } = await env.DB.prepare('SELECT * FROM telemetry WHERE t >= ? ORDER BY t').bind(since).all();
@@ -84,10 +115,10 @@ async function getTelemetry(env, demo, hours) {
   return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: results };
 }
 async function getJobs(env, demo, r = 'public') {
-  if (demo) return DEMO.JOBS;
+  if (demo) return canSeePrivate(r) ? DEMO.JOBS : DEMO.JOBS.map(x => aliasRow(env, x));
   const { results } = await env.DB.prepare('SELECT * FROM jobs ORDER BY created DESC LIMIT 200').all();
-  // the public sees that work exists, not the commands or notes
-  return results.map(x => r === 'public' ? { id: x.id, type: x.type, status: x.status, node: x.node, created: x.created, updated: x.updated } : { ...x, params: parse(x.params) });
+  // the public sees that work exists, not the commands, notes or real machine names
+  return results.map(x => r === 'public' ? { id: x.id, type: x.type, status: x.status, node: nodeAlias(env, x.node), created: x.created, updated: x.updated } : { ...x, params: parse(x.params) });
 }
 
 // ---------- writes (runner / admin)
@@ -185,7 +216,7 @@ async function route(req, env, url) {
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
   if (p === '/api/summary') {
-    const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72), getJobs(env, demo)]);
+    const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
     return json({ ...meta, counts, runs: runs.slice(0, 12), jobs, nodes: tel.nodes, telemetry: tel.samples, results: res, items });
   }
@@ -196,7 +227,13 @@ async function route(req, env, url) {
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
   if (mt) { const run = await getRun(env, demo, r, mt[1]); return run ? json({ ...meta, run }) : err(404, 'not found'); }
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
-  if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72)) });
+  if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
+  if (p === '/api/home') {   // small public payload for the landing page: counts and the latest run, no machine names
+    const [items, runs] = await Promise.all([listItems(env, demo, 'public'), listRuns(env, demo, 'public')]);
+    const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
+    const last = runs[0] ? { name: runs[0].name, status: runs[0].status, kind: runs[0].kind, started: runs[0].started, summary: runs[0].summary } : null;
+    return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
+  }
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
   if (mt && env.DB) {
@@ -211,6 +248,13 @@ async function route(req, env, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === '/ubr' || url.pathname.startsWith('/ubr/')) {   // private proposal pages: fail closed unless a verified Access member or a token holder
+      let r = 'public'; try { r = await role(req, env); } catch { /* stay public */ }
+      if (r === 'public') return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+      if (url.pathname === '/ubr') return Response.redirect(url.origin + '/ubr/', 301);
+      const res = await env.ASSETS.fetch(req); const h = new Headers(res.headers); h.set('cache-control', 'private, no-store'); h.set('x-robots-tag', 'noindex, nofollow');
+      return new Response(res.body, { status: res.status, headers: h });
+    }
     if (url.pathname.startsWith('/api/')) {
       try { return await route(req, env, url); } catch (e) { return err(500, 'internal error'); }
     }

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research · FSP</title>
+<meta name="description" content="The shifts shaping physical AI for safety and patrol, the new measures it needs, the rules that apply in the EU, and the public sources behind every claim.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='8' width='20' height='16' rx='6' fill='%23ffb000'/%3E%3Ccircle cx='12.5' cy='15' r='2' fill='%2307090a'/%3E%3Ccircle cx='19.5' cy='15' r='2' fill='%2307090a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/build/eco.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Main"><div class="w">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><line x1="16" y1="3" x2="16" y2="8" stroke="#ffb000" stroke-width="1.6"/><circle cx="16" cy="3" r="1.6" fill="#ffb000"/><rect x="7" y="8" width="18" height="14" rx="5.5" fill="none" stroke="#ffb000" stroke-width="1.8"/><circle cx="12.6" cy="14.6" r="1.7" fill="#15191a"/><circle cx="19.4" cy="14.6" r="1.7" fill="#15191a"/><path d="M12.5 18.4q3.5 2.2 7 0" stroke="#15191a" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M7 19c-4 2-4 6-1 8.5M25 19c4 2 4 6 1 8.5" stroke="#ffb000" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span><b style="font-weight:600">FSP</b></span></a>
+  <div class="links"><a href="/">FSP</a><a href="/sim/">Twin</a><a href="/hub/">Gym</a><a href="/build/">Build</a><a href="/research/" class="on" aria-current="page">Research</a></div>
+</div></nav>
+
+<main id="main">
+<header class="hero"><div class="w">
+  <p class="eb">Research</p>
+  <h1>Where physical AI is going, <em>and how to measure it.</em></h1>
+  <p class="lead">The shifts that shape this work, the new measures a patrol robot needs, what the rules ask for, and the public source behind each claim.</p>
+  <div class="toc"><a href="#missions">Missions</a><a href="#future">Where physical AI is going</a><a href="#measures">New measures</a><a href="#rules">Rules</a><a href="#value">Value by layer</a><a href="#sources">Sources</a></div>
+</div></header>
+
+<section id="missions"><div class="w">
+  <p class="eb rv">01 · Missions</p>
+  <h2 class="rv">One stack, <em>five kinds of work.</em></h2>
+  <p class="sub rv">The same robots, brains and evidence serve different missions. What changes is the goal, the measure of success and the operating rules. Each mission runs in two modes: robots patrolling on their own, and people watching fixed cameras with the same models flagging, verifying and explaining what they see. Pick a mission to see who does it, what it needs and how it is measured.</p>
+  <div class="mis rv" id="mis"></div>
+  <div class="card mdet rv" id="mdet"></div>
+  <div class="card self rv"><div><span class="k">A site that looks after itself</span><h3 style="font-size:24px;font-weight:500;letter-spacing:-.02em;margin:8px 0">Robots that watch the site, and each other.</h3><p class="mut" style="margin:0;font-size:15px">Self-care is the quiet layer under every mission: each robot reports its own health, a weak battery hands its route to a neighbour, a blind camera is flagged before it misses something, and every model update is tested in simulation before it reaches the field. People see the state of the fleet at a glance and step in only where it matters.</p></div><div class="svgw" id="selfloop"></div></div>
+</div></section>
+
+<section id="future"><div class="w">
+  <p class="eb rv">02 · Where physical AI is going</p>
+  <h2 class="rv">Seven shifts, and what they <em>mean here.</em></h2>
+  <p class="sub rv">What changed in 2026, from public sources, and the consequence for a safety and protection fleet.</p>
+  <div class="card rv" style="margin-bottom:16px"><div class="svgw" id="timeline"></div></div>
+  <div class="shifts" id="shifts"></div>
+</div></section>
+
+<section id="measures"><div class="w">
+  <p class="eb rv">03 · New measures</p>
+  <h2 class="rv">Beyond accuracy: <em>what to measure in physical AI.</em></h2>
+  <p class="sub rv">One accuracy number hides what matters on a real site: whether the robot is honest about its doubt, whether it holds up at night and in rain, how far it sees, what each answer costs in energy, how fast the fleet knows something happened, and whether more data still helps. These are the indicators huggingJorge tracks, from the ones computed on every run today to the ones the closed-loop simulator and field trials will add.</p>
+  <div class="mcount rv" id="mcount"></div>
+  <div class="mtabs rv" id="mtabs"></div>
+  <div class="mgrid rv" id="mgrid"></div>
+  <p class="note rv">Live: computed for every scored model and shown on its page in the gym. Ready: the data exists and the calculation is set. Next: needs the closed-loop simulator, the robot computer or field trials.</p>
+</div></section>
+
+<section id="rules"><div class="w">
+  <p class="eb rv">Rules that shape the design</p>
+  <h2 class="rv">What the law asks, <em>and when.</em></h2>
+  <p class="sub rv">Dates that matter for patrol robots in the EU, and what each means for FSP's design. This is a summary of public sources, not legal advice.</p>
+  <div class="g2 rv" style="grid-template-columns:repeat(5,1fr)">
+    <div class="card"><h4>Since Feb 2025</h4><p class="mut"><b>AI Act bans.</b> No emotion inference, no face scraping.</p></div>
+    <div class="card"><h4>Since Sep 2026</h4><p class="mut"><b>Cyber Resilience Act.</b> 24-hour vulnerability reporting.</p></div>
+    <div class="card"><h4>1 Jan 2027</h4><p class="mut"><b>SORA 2.0 ends.</b> Patrol drones move to SORA 2.5.</p></div>
+    <div class="card"><h4>20 Jan 2027</h4><p class="mut"><b>Machinery Regulation.</b> ML safety functions need a notified body.</p></div>
+    <div class="card"><h4>Portugal, now</h4><p class="mut"><b>Lei 34/2013.</b> No sound recording without CNPD authorisation; 30-day limit.</p></div>
+  </div>
+</div></section>
+
+<section id="value"><div class="w">
+  <p class="eb rv">04 · Value by layer</p>
+  <h2 class="rv">Who gets what, <em>and from which layer.</em></h2>
+  <p class="sub rv">The same stack serves five audiences. Each row names the value and the layers that deliver it.</p>
+  <div class="rv" style="overflow-x:auto"><table class="vt" id="vt"></table></div>
+</div></section>
+
+<section id="sources"><div class="w">
+  <p class="eb rv">Sources</p>
+  <h2 class="rv">Public sources, <em>one list.</em></h2>
+  <ul class="src rv">
+    <li><a href="https://interestingengineering.com/ai-robotics/physical-ai-gave-machines-eyes-touch">Interesting Engineering: inside physical AI in 2026</a></li>
+    <li><a href="https://www.therobotreport.com/nvidia-releases-new-physical-ai-models-plus-autonomous-vehicle-tools/">The Robot Report: NVIDIA open physical AI models, Jan 2026</a></li>
+    <li><a href="https://blogs.nvidia.com/blog/2026/07/15/jetson-thor-robotics-edge-ai-agent/">NVIDIA: new Jetson Thor computers and Cosmos 3 Edge, Jul 2026</a></li>
+    <li><a href="https://www.techtimes.com/articles/317129/20260525/lerobot-hugging-face-robot-datasets-58000.htm">Tech Times: LeRobot passes 58,000 datasets, May 2026</a></li>
+    <li><a href="https://counterpointresearch.com/cn/insights/physical-ai">Counterpoint Research: physical AI trends</a></li>
+    <li><a href="https://arxiv.org/html/2603.28831v1">arXiv: heterogeneous UAV and UGV swarms, 2026</a></li>
+    <li><a href="https://arxiv.org/html/2512.08813">arXiv: heterogeneity in multi-robot monitoring and patrol, SAC 2026</a></li>
+    <li><a href="https://www.intertek.com/blog/2026/09-10-what-eu-ai-act-omnibus-means-for-machinery-manufacturers/">Intertek: AI Act omnibus and the Machinery Regulation, Sep 2026</a></li>
+    <li><a href="https://cms.law/en/deu/legal-updates/physical-ai-embodied-ai-gives-rise-to-new-legal-requirements">CMS: physical AI and new legal requirements</a></li>
+      <li><a href="https://404media.co/the-roboguard-revolution-is-short-circuiting">404 Media: the roboguard revolution, Aug 2026</a></li>
+    <li><a href="https://dot.ca.gov/-/media/dot-media/programs/research-innovation-system-information/documents/final-reports/t4288-robot-guards-final-report-a11y.pdf">Caltrans: robot guards final report, T4288</a></li>
+    <li><a href="https://www.euronews.com/my-europe/2026/08/25/phones-drones-and-ships-running-blind-as-gps-malfunctions-across-poland">Euronews: GPS malfunctions across Poland, Aug 2026</a></li>
+    <li><a href="https://arxiv.org/html/2601.17383v1">arXiv: physical prompt injection against camera-driven robots</a></li>
+    <li><a href="https://artificialintelligenceact.eu/article/5/">AI Act, Article 5: prohibited practices</a></li>
+    <li><a href="https://www.ul.com/resources/navigating-new-eu-machinery-regulation-eu-20231230">UL Solutions: the EU Machinery Regulation</a></li>
+    <li><a href="https://www.easa.europa.eu/document-library/agency-decisions/ed-decision-2026010r">EASA: ED Decision 2026/010/R (SORA)</a></li>
+    <li><a href="https://cms.law/en/mne/legal-updates/ready-respond-report-the-cyber-resilience-act-s-reporting-regime-is-here">CMS: the Cyber Resilience Act reporting regime</a></li>
+    <li><a href="https://pgdlisboa.pt/leis/lei_mostra_articulado.php?nid=1924&amp;tabela=leis">Lei 34/2013, private security (Portugal)</a></li>
+    <li><a href="https://www.edpb.europa.eu/system/files/documents/files/file1/edpb_guidelines_201903_video_devices_en_0.pdf">EDPB guidelines 3/2019 on video devices</a></li>
+  </ul>
+</div></section>
+
+</main>
+<footer><div class="w"><span>FSP · an independent project. Scenes and scores are simulated, and there are no field results yet.</span><span><a href="/" style="color:var(--mut)">FSP home</a> · <a href="/hub/#/start" style="color:var(--mut)">Connect a machine</a></span></div></footer>
+<div id="tip"></div>
+<script src="/build/eco.js"></script>
+<script>
+(()=>{const h=location.hash.slice(1),other=['plug', 'stack', 'brains', 'build', 'fleet', 'fusion', 'profiles', 'builders', 'commons', 'now', 'layers', 'ldetail', 'matrix', 'bcard'];if(other.includes(h))location.replace('/build/#'+h)})();
+</script>
+</body>
+</html>

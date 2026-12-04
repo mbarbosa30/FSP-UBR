@@ -1,11 +1,11 @@
-/* ---------- TRAINING: the UBR Simulator as a training ground ---------- */
+/* ---------- TRAINING: the FSP twin as a training ground ---------- */
 const GREEN = 0x7dffb0;
 const M0 = o => o.userData.orig || o.material;
 const syncView = () => { $$('[data-tod]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tod === todName))); $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx === weather))); };
 SCN.lab = {
   id: 'lab', fog: .0022, shadow: [0, -20, 80],
   name: { en: 'Training', pt: 'Treino' },
-  desc: { en: 'The UBR Simulator as a training ground: a grey-box twin where the same Brain that patrols the sites learns, gets attacked and is tested before anything ships.', pt: 'O UBR Simulator como campo de treino: um gémeo em blocos onde o mesmo Brain que patrulha os locais aprende, é atacado e é testado antes de qualquer atualização.' },
+  desc: { en: 'The FSP twin as a training ground: a grey-box twin where a patrol policy learns, gets attacked and is tested before anything ships.', pt: 'O gémeo FSP como campo de treino: um gémeo em blocos onde uma política de patrulha aprende, é atacada e é testada antes de qualquer atualização.' },
   build() {
     const S = this;
     const gridT = drawTex(512, 512, (x, w, h) => {
@@ -21,7 +21,7 @@ SCN.lab = {
     for (const [x, z, n] of [[31, -36, 2], [31, -33.5, 1], [-10, -30, 1]]) for (let k = 0; k < n; k++) cl.push({ x, y: 1.3 + k * 2.6, z });
     inst(cg, S.cm, cl, .16);
     const line = (x, z, c) => put(new T.PlaneGeometry(.35, 5.2).rotateX(-Math.PI / 2), glow(c, 1.4), x, .03, z, .3, { cast: false, nolidar: true });
-    for (const zc of [-8, 8]) { line(-23.5, zc, UBR_Y); line(23, zc, GREEN); }
+    for (const zc of [-8, 8]) { line(-23.5, zc, ACCENT_Y); line(23, zc, GREEN); }
     fence([[-46, -46], [46, -46]], 2.4, 3);
     pads([[46, 6]]);
     /* beat 1: a second, grey rover that only learned from clean demonstrations */
@@ -52,12 +52,12 @@ SCN.lab = {
     }
     /* beat 5: ground station, the case to find, and radio links */
     put(new T.CylinderGeometry(.06, .08, 4.2, 10), STEEL(), -45, 2.1, 8, .2);
-    put(rbox(.9, .5, .6, .06), mat('ubrY'), -45, .25, 8, .5);
-    put(new T.SphereGeometry(.12, 10, 8), glow(UBR_Y, 3), -45, 4.3, 8, .6, { cast: false, nolidar: true });
+    put(rbox(.9, .5, .6, .06), mat('accY'), -45, .25, 8, .5);
+    put(new T.SphereGeometry(.12, 10, 8), glow(ACCENT_Y, 3), -45, 4.3, 8, .6, { cast: false, nolidar: true });
     S.case = put(rbox(.7, .45, .5, .06), mat('case', { color: 0xf07a2a, roughness: .5 }), -46, .23, 44, .5);
     S.caseL = label({ en: 'target: orange case', pt: 'alvo: mala laranja' }, S.case, 'lab-5', '', 1.2);
     const mkL = (n, c, o) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * 6), 3)); const l = new T.LineSegments(g, new T.LineBasicMaterial({ color: c, transparent: true, opacity: o, fog: false })); l.visible = false; l.frustumCulled = false; fx.add(l); return l; };
-    S.baseLn = mkL(4, UBR_Y, .7); S.peerLn = mkL(6, MINT, .85);
+    S.baseLn = mkL(4, ACCENT_Y, .7); S.peerLn = mkL(6, MINT, .85);
     S.lamps = [];
   },
   enter() { D1.g.position.set(46, .3, 6); D1.g.rotation.y = Math.PI; },
@@ -68,7 +68,7 @@ SCN.lab = {
   beats: [
     {
       title: { en: 'Closed loop, not open loop', pt: 'Ciclo fechado, não só ciclo aberto' },
-      text: { en: 'A planner can score well on recorded frames and still fail when it drives: each small error shows it a view it never saw, and the errors compound. Grey learned only from clean demonstrations. Amber also learned from deliberate pushes in the twin, so it knows how to recover. UBR\'s own Codefest note hit this: 0 of 4 goals in closed loop.', pt: 'Um planeador pode ter boa nota em imagens gravadas e falhar a conduzir: cada pequeno erro mostra-lhe uma vista que nunca viu, e os erros acumulam. O cinzento aprendeu só com demonstrações limpas. O âmbar também aprendeu com empurrões propositados no gémeo, por isso sabe recuperar. A própria nota da UBR no Codefest encontrou isto: 0 em 4 no ciclo fechado.' },
+      text: { en: 'A planner can score well on recorded frames and still fail when it drives: each small error shows it a view it never saw, and the errors compound. Grey learned only from clean demonstrations. Amber also learned from deliberate pushes in the twin, so it knows how to recover. A published robotics hackathon write-up hit this: 0 of 4 goals in closed loop.', pt: 'Um planeador pode ter boa nota em imagens gravadas e falhar a conduzir: cada pequeno erro mostra-lhe uma vista que nunca viu, e os erros acumulam. O cinzento aprendeu só com demonstrações limpas. O âmbar também aprendeu com empurrões propositados no gémeo, por isso sabe recuperar. Um relato público de um hackathon de robótica encontrou isto: 0 em 4 no ciclo fechado.' },
       cam: [[-6, 30, 38], [0, 0, -1]], ctrl: true,
       controls() { const S = SCN.lab; return [{ k: 'btn', l: { en: 'Push both off course', pt: 'Desviar os dois' }, on: () => S.agents.forEach(a => { if (!a.wait) { a.yaw += (rand() < .5 ? -1 : 1) * .32; a.z += R(-.5, .5); } }) },
         { k: 'legend', items: [{ c: '#9aa4aa', l: { en: 'clean demos only', pt: 'só demonstrações limpas' } }, { c: '#f2c23a', l: { en: 'with recovery data', pt: 'com dados de recuperação' } }] }]; },
@@ -90,7 +90,7 @@ SCN.lab = {
     },
     {
       title: { en: 'A red team that learns', pt: 'Uma equipa vermelha que aprende' },
-      text: { en: 'The UBR Simulator already red-teams a site. Here the intruders are learning agents too: over training rounds they find the blind spot behind the stacks, and then the patrol learns to cover it. Each side trains against the other, as in self-play.', pt: 'O UBR Simulator já faz red team a um local. Aqui os intrusos também são agentes que aprendem: ao longo das rondas de treino encontram o ângulo morto atrás das pilhas, e depois a patrulha aprende a cobri-lo. Cada lado treina contra o outro, como em self-play.' },
+      text: { en: 'The twin can red-team a site. Here the intruders are learning agents too: over training rounds they find the blind spot behind the stacks, and then the patrol learns to cover it. Each side trains against the other, as in self-play.', pt: 'O gémeo pode fazer red team a um local. Aqui os intrusos também são agentes que aprendem: ao longo das rondas de treino encontram o ângulo morto atrás das pilhas, e depois a patrulha aprende a cobri-lo. Cada lado treina contra o outro, como em self-play.' },
       cam: [[12, 46, -4], [8, 0, -44]], ctrl: true,
       controls() { const S = SCN.lab; return [{ k: 'range', l: { en: 'Training rounds', pt: 'Rondas de treino' }, ends: [{ en: '0', pt: '0' }, { en: '200', pt: '200' }], get: () => S.round, set: v => { S.round = v; } }]; },
       enter() { const S = SCN.lab; S.round = 0; this.sp = 0; this.px = -38; this.dir = 1; placeRover(R1, -38, -41, 0); },
@@ -106,7 +106,7 @@ SCN.lab = {
           if (t) { t.on = true; t.x = rand() < pp ? 34 + R(-4, 4) : R(-42, 42); t.breach = rand() < (t.x > xmax - 2 ? .85 : .1); t.z = -72; t.end = 0; t.m.visible = t.ln.visible = true; M0(t.m).color.set(0xd9483b); M0(t.m).emissiveIntensity = .9; t.ln.material.opacity = .8; }
         }
         for (const t of S.tries) if (t.on) {
-          if (!t.end) { t.z += 10 * dt; if (t.z >= -46.8) { t.end = 1; ping(tv.set(t.x, .2, -46), t.breach ? 6 : 4, 1.2, t.breach ? CORAL : UBR_Y); if (!t.breach) { M0(t.m).color.set(0x5b6368); M0(t.m).emissiveIntensity = 0; } } }
+          if (!t.end) { t.z += 10 * dt; if (t.z >= -46.8) { t.end = 1; ping(tv.set(t.x, .2, -46), t.breach ? 6 : 4, 1.2, t.breach ? CORAL : ACCENT_Y); if (!t.breach) { M0(t.m).color.set(0x5b6368); M0(t.m).emissiveIntensity = 0; } } }
           else { t.end += dt; if (t.breach && t.z < -40) t.z += 6 * dt; t.ln.material.opacity = Math.max(0, .8 - t.end * .3); if (t.end > 2.5) { t.on = false; t.m.visible = t.ln.visible = false; } }
           t.m.position.set(t.x, 1, t.z);
           const a = t.ln.geometry.attributes.position; a.setXYZ(0, t.x, .1, -72); a.setXYZ(1, t.x, .1, t.z); a.needsUpdate = true;
@@ -141,8 +141,8 @@ SCN.lab = {
       }
     },
     {
-      title: { en: 'Every field clip becomes a lesson', pt: 'Cada clipe de campo vira uma lição' },
-      text: { en: 'The flight recorder already indexes events on the robot. When the operator marks a false alarm, the twin rebuilds that moment, multiplies it, and the model retrains on the site\'s own server. Real field frames and past mistakes must pass before a signed update reaches the fleet. Only weights leave the site.', pt: 'O registador de voo já indexa eventos no robô. Quando o operador marca um falso alarme, o gémeo reconstrói esse momento, multiplica-o, e o modelo volta a treinar no servidor do próprio local. Imagens reais de campo e erros passados têm de passar antes de uma atualização assinada chegar à frota. Só os pesos saem do local.' },
+      title: { en: 'Planned: every field clip becomes a lesson', pt: 'Planeado: cada clipe de campo vira uma lição' },
+      text: { en: 'Planned loop, not yet running on a real fleet. When an operator marks a false alarm, the twin would rebuild that moment, multiply it, and the model would retrain on the site\'s own server. Real field frames (none yet) and past mistakes would have to pass before an update reaches the fleet. Only weights would leave the site.', pt: 'Ciclo planeado, ainda não a correr numa frota real. Quando um operador marca um falso alarme, o gémeo reconstruiria esse momento, multiplicá-lo-ia, e o modelo voltaria a treinar no servidor do próprio local. Imagens reais de campo (ainda nenhuma) e erros passados teriam de passar antes de uma atualização chegar à frota. Só os pesos sairiam do local.' },
       cam: [[16, 10, -30], [2, 1, -47]], ctrl: true,
       controls() { return [{ k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() { const S = SCN.lab; this.F = {}; this.nv = 0; this.gate = 0; S.bag.visible = true; S.vars.forEach(v => { v.visible = false; M0(v).color.copy(v.userData.c0 || (v.userData.c0 = M0(v).color.clone())); }); placeRover(R1, 2, -40, Math.PI / 2); D1.flying = true; D1.g.position.set(9, 6, -42); },
@@ -157,14 +157,14 @@ SCN.lab = {
         if (t > 7.5) once('d', () => logLine(7, { en: '400 variations: wind, light, distance, colour, rain', pt: '400 variações: vento, luz, distância, cor, chuva' }));
         if (t > 7.5) { const k = Math.min(S.vars.length, Math.floor((t - 7.5) * 16)); S.vars.forEach((v, i) => { v.visible = i < k; }); this.nv = Math.min(400, Math.floor((t - 7.5) * 133)); }
         if (t > 10.5) once('e', () => logLine(10, { en: 'A larger teacher labels them; the 4B student retrains on site in under two hours', pt: 'Um professor maior rotula-as; o aluno de 4B volta a treinar no local em menos de duas horas' }));
-        if (t > 13.5) { once('f', () => logLine(13, { en: 'Gate: 1,680 cases from field frames and past mistakes, plus closed-loop runs', pt: 'Porta: 1680 casos de imagens de campo e erros passados, mais ensaios em ciclo fechado' })); const k = Math.floor((t - 13.5) * 20); S.vars.forEach((v, i) => { if (i < k) M0(v).color.set(i % 23 === 7 ? UBR_Y : GREEN); }); this.gate = Math.min(1, (t - 13.5) / 2.4); }
+        if (t > 13.5) { once('f', () => logLine(13, { en: 'Gate (illustration, simulated cases only): variations replayed in the twin before any update', pt: 'Porta (ilustração, só casos simulados): variações repetidas no gémeo antes de qualquer atualização' })); const k = Math.floor((t - 13.5) * 20); S.vars.forEach((v, i) => { if (i < k) M0(v).color.set(i % 23 === 7 ? ACCENT_Y : GREEN); }); this.gate = Math.min(1, (t - 13.5) / 2.4); }
         if (t > 16.5) once('g', () => logLine(16, { en: 'Passed. Signed update sent to UGV-1, UGV-2 and UAV-1. Only weights left the site', pt: 'Passou. Atualização assinada enviada para UGV-1, UGV-2 e UAV-1. Só os pesos saíram do local' }));
       },
-      read() { const g = this.gate || 0; return [[{ en: 'Variations', pt: 'Variações' }, String(this.nv || 0)], [{ en: 'Regression gate', pt: 'Porta de regressão' }, g <= 0 ? { en: 'waiting', pt: 'à espera' } : g < 1 ? { en: 'running…', pt: 'a correr…' } : { en: '1,678 of 1,680 pass · 2 kept as hard cases', pt: '1678 de 1680 passam · 2 ficam como casos difíceis' }], [{ en: 'Student model', pt: 'Modelo aluno' }, { en: '4B · Jetson Orin Nano 8 GB', pt: '4B · Jetson Orin Nano 8 GB' }]]; }
+      read() { const g = this.gate || 0; return [[{ en: 'Variations', pt: 'Variações' }, String(this.nv || 0)], [{ en: 'Regression gate', pt: 'Porta de regressão' }, g <= 0 ? { en: 'waiting', pt: 'à espera' } : g < 1 ? { en: 'running…', pt: 'a correr…' } : { en: 'illustration: all variations replayed (sim only)', pt: 'ilustração: todas as variações repetidas (só simulação)' }], [{ en: 'Student model', pt: 'Modelo aluno' }, { en: 'small model for the robot\'s edge computer', pt: 'modelo pequeno para o computador de bordo' }]]; }
     },
     {
       title: { en: 'One brain, many bodies', pt: 'Um cérebro, muitos corpos' },
-      text: { en: 'At EUDIS 2026 the UBR Brain ran a mixed fleet with no GPS and no network: ground robots searched, the drone confirmed, the humanoid acknowledged. Here the link to the base drops at the start, and the robots carry on over peer radio. Patrol skills trained once in the twin run on every body.', pt: 'No EUDIS 2026 o UBR Brain coordenou uma frota mista sem GPS nem rede: os robôs terrestres procuraram, o drone confirmou, o humanoide reconheceu. Aqui a ligação à base cai logo no início e os robôs continuam por rádio entre eles. As competências de patrulha treinadas uma vez no gémeo correm em todos os corpos.' },
+      text: { en: 'A mixed fleet can keep working with no GPS and no network: ground robots search, a drone confirms, a humanoid acknowledges. Here the link to the base drops at the start and the robots carry on over a peer radio link (a simulated assumption). Patrol skills trained once in the twin are meant to run on every body.', pt: 'Uma frota mista pode continuar a trabalhar sem GPS nem rede: os robôs terrestres procuram, um drone confirma, um humanoide reconhece. Aqui a ligação à base cai logo no início e os robôs continuam por um rádio entre eles (um pressuposto simulado). As competências de patrulha treinadas uma vez no gémeo destinam-se a correr em todos os corpos.' },
       cam: [[-30, 17, 58], [-47, 0, 37]], ctrl: true,
       controls() { return [{ k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() {

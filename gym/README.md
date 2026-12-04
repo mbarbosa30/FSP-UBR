@@ -6,8 +6,8 @@ condition, with confidence intervals in the Gym. Everything stays on your machin
 **What the data looks like.** Each capture is one site and one seed: time of day, weather, lens faults, people,
 vehicles, animals and planted changes (left bags, jerrycans, ladders, spills, parked vans, and **fence damage**: a
 crawl hole or a cut slit in the real fence line, with torn wire ends and a bent-back flap). Frames are rendered from a
-small ground robot's RGB camera (`--cam ubr001`: about 0.25 m up, 79.2° horizontal field of view; to be confirmed
-against the real robot). Labels are exact: boxes, masks, depth, LiDAR. Classes for the detector: person, vehicle, robot,
+small ground robot's RGB camera (`--cam low-025-rgbd`, the default: about 0.25 m up, 79.2° horizontal field of view; an assumption to be
+confirmed against any real robot; `low-019`, `tall-060` and `fsp` are the other profiles). Labels are exact: boxes, masks, depth, LiDAR. Classes for the detector: person, vehicle, robot,
 clutter, animal, anomaly, fence_damage.
 
 ## 1 · Make captures (on the Mac: it has a GPU and Chrome)
@@ -40,8 +40,8 @@ What you get in `~/fsp-runs/<date>-<name>/` (one folder per run): checkpoints, `
 class and per time of day × weather, false alarms per image and milliseconds per image. In the Gym: the training curve
 live, and the leaderboard **Benchmarks → Detector by condition** with one row per class × condition.
 
-## 4 · Real data (needs UBR's go-ahead)
-Fine-tune from the synthetic checkpoint on UBR's own labelled frames, and compare with a real-only run on the same
+## 4 · Real data (planned; needs a site owner's go-ahead)
+Fine-tune from the synthetic checkpoint on a partner's own labelled frames, and compare with a real-only run on the same
 real validation split. That comparison answers "does FSP data help?":
 ```sh
 python gym/train_detector.py --data <real-coco> --name "det-A real only" --epochs 30 --model-id hj/patrol-det-a

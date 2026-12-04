@@ -1,4 +1,4 @@
-/* ---------- UBR Station map: top-down snapshot of the site plus live positions ---------- */
+/* ---------- Station map: top-down snapshot of the site plus live positions ---------- */
 const MAPV = { on: false, snap: {}, want: false, t: 0, trail: [], trailT: 0, scId: '' };
 const mapEl = $('#map'), mapC = $('#mapc'), mapX = mapC.getContext('2d');
 const MAPR = { port: [0, -6, 140], energy: [48, 0, 240], forest: [-10, -4, 270], airbase: [0, 30, 440], lab: [0, -18, 120] };

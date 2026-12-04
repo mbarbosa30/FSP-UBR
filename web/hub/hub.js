@@ -13,7 +13,7 @@ const link = (type, id, label) => `<a href="#/item/${type}/${encodeURIComponent(
 
 // ---------- api
 const cache = {};
-async function api(p) { if (cache[p]) return cache[p]; const r = await fetch('/api' + p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); return (cache[p] = await r.json()); }
+async function api(p) { if (cache[p]) return cache[p]; const r = await fetch('/api' + p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); const j = await r.json(); return (cache[p] = j); }
 function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge live'; b.textContent = 'Live'; b.title = 'Connected to the registry database'; } }
 
 // ---------- stats: Clopper–Pearson interval and zero-failure evidence
@@ -127,6 +127,7 @@ function runsTable(runs, d) {
   return `<div class="tw"><table><tr><th>Run</th><th>Status</th><th>Kind</th><th>Model</th><th>Node</th><th>Started</th><th>Time</th><th title="Best validation mAP50 during training, synthetic">Best val</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><b style="font-weight:500">${esc(r.name)}</b><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mut">${esc(r.kind)}</td><td class="mut">${esc(r.model_id || '–')}</td><td class="mono mut">${esc(r.node || '–')}</td><td class="mut">${ago(r.started)}</td><td class="mono">${dur(r.started, r.ended)}</td><td class="mono">${r.summary?.best_map50 != null ? 'val ' + m50(r.summary.best_map50) : r.summary?.trials ? r.summary.trials + ' trials' : '–'}</td></tr>`).join('')}</table></div>`;
 }
 function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
+  if (!tel.length) return `<div class="empty">No machine is reporting right now.</div>`;
   const series = nodes.map((n, i) => ({ name: n.name || n.id, color: C[i + 1], pts: tel.filter(s => s.node === n.id && s[key] != null).map(s => [Date.parse(s.t), s[key]]) }));
   const runCol = {}; runs.forEach((r, i) => runCol[r.id] = C[(i + 2) % C.length]);
   const bands = runs.filter(r => r.started).map(r => ({ x0: Date.parse(r.started), x1: r.ended ? Date.parse(r.ended) : Date.now(), color: runCol[r.id], label: `${r.name} on ${r.node}` }));
@@ -177,7 +178,7 @@ async function vDashboard(pipe = '') {
   const recall = ev?.recall ? Object.entries(ev.recall).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.replace('_', ' '), v, v >= .9 ? 'var(--ok)' : v >= .6 ? C[0] : 'var(--bad)']) : [];
   const rc = ev?.range_check ? Object.entries(ev.range_check) : [];
   const f0 = rp?.man?.frames?.[0];
-  return `<div class="eb">Overview</div><h1>Where everything stands.</h1><p class="sub">The path every model takes, from simulator images to a robot in the field, and the latest of each step. The GPU machines report only numbers here: how training went, what each model finds, and how sure we can be.</p>
+  return `<div class="eb">huggingJorge gym · overview</div><h1>Where everything stands.</h1><p class="sub">The path every model takes, from simulator images to a robot in the field, and the latest of each step. The GPU machines report only numbers here: how training went, what each model finds, and how sure we can be.</p>
   ${pipe}
   <div class="grid g12">
     ${panel('s7', runDetail ? (running.length ? 'Training now: ' : 'Latest run: ') + esc(runDetail.name) : 'Latest run', 'Top: the training loss, how wrong the model still is (should fall). Bottom: the validation score on images it never trained on (should rise). One step on the x-axis is one pass over the training images.',
@@ -185,7 +186,7 @@ async function vDashboard(pipe = '') {
     ${panel('s5', 'What the latest model finds', `Share of objects it found in the test images, by kind of object. Green ≥ 90 %, amber ≥ 60 %, red below. ${ev ? `Measured on ${ev.images} test images.` : ''}`,
       recall.length ? barsH(recall, { w: 460, fmt: v => pct(v, 0) }) + `<div class="note">${esc(evm.id)} · synthetic test mAP50 ${m50(ev.map50)} · ${ev.ms_per_image} ms per image on the DGX</div>` : '<div class="empty">Appears after a run is scored</div>')}
     ${panel('s5', 'Watch the model', 'Sample test images from the robot camera with the model\'s boxes on top: green = found, red dashed = missed, amber = false alarm.',
-      f0 ? `<a href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" class="thumb"><img src="/api/blob/${esc(f0.key)}" alt="">${overlay(f0)}</a><a class="btn a" href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" style="margin-top:10px">Play ${rp.man.frames.length} frames →</a>` : '<div class="empty">Appears after a run is scored with sample frames</div>')}
+      f0 ? `<a href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" class="thumb"><img src="/api/blob/${esc(f0.key)}" alt="Simulated test frame with the detector's boxes">${overlay(f0)}</a><a class="btn a" href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" style="margin-top:10px">Play ${rp.man.frames.length} frames →</a>` : '<div class="empty">Appears after a run is scored with sample frames</div>')}
     ${panel('s7', 'How far it sees', 'Found / tried for the robot\'s claimed detection ranges (30 m by day, 15 m at night: assumed until measured on the robot). Bars show the 95 % range of the true rate.',
       rc.length ? ciRows(rc.map(([k, v]) => ({ label: k, k: v.passes, n: v.trials }))) : '<div class="empty">Appears after a run is scored</div>')}
     ${panel('s7', 'Evidence toward ≥ 95 % detection', 'Each row is one kind of object in one light and weather. The bar fills as tests accumulate: proving ≥ 95 % with no misses takes 59 tries. "Proven" only when even the cautious estimate clears 95 %.',
@@ -224,7 +225,7 @@ async function vExplore(type) {
 }
 async function vItem(type, id) {
   const d = await api(`/items/${type}/${encodeURIComponent(id)}`); setMode(d); const x = d.item, c = x.card || {}; let extra = '';
-  if (type === 'robot') extra = (c.brain ? panel('s12', 'Brain', 'What this robot thinks with and its job in a mixed fleet. Generic profile: values are assumed until measured on the robot. <a href="/ecosystem/#brains" style="color:var(--amb)">Compare all robot brains →</a>',
+  if (type === 'robot') extra = (c.brain ? panel('s12', 'Brain', 'What this robot thinks with and its job in a mixed fleet. Generic profile: values are assumed until measured on the robot. <a href="/build/#brains" style="color:var(--amb)">Compare all robot brains →</a>',
     `<div class="chips" style="margin-bottom:12px">${(c.brain.roles || []).map(x => `<span class="chip">${esc(x)}</span>`).join(' ')}</div><dl class="kv"><dt>compute</dt><dd>${esc(c.brain.compute_tier || '')}</dd><dt>models</dt><dd style="white-space:normal">${esc((c.brain.models || []).join(' · '))}</dd><dt>fusion</dt><dd style="white-space:normal">${esc(c.brain.fusion || '')}</dd><dt>channels</dt><dd style="white-space:normal">${esc((c.brain.channels || []).join(' · '))}</dd><dt>helps by</dt><dd style="white-space:normal">${esc(c.brain.helps_by || '')}</dd></dl>`, esc(c.brain.class || '')) : '') +
     `<div class="panel s12"><div class="hd"><h2>Sensor mounts</h2><span class="mono">side view · what each sensor can and cannot see</span></div>${sensorMount(c)}</div>`;
   if (type === 'dataset' && c.coverage) extra = `<div class="panel s6"><div class="hd"><h2>Conditions coverage</h2><span class="mono">frames</span></div>${heatmap(c.coverage.weather, c.coverage.tod, c.coverage.weather.map((_, wi) => c.coverage.tod.map((__, ti) => c.coverage.grid[ti][wi])), { title: 'frames' })}</div><div class="panel s6"><div class="hd"><h2>Class balance</h2><span class="mono">labelled instances</span></div>${barsH(Object.entries(c.classes || {}).sort((a, b) => b[1] - a[1]))}</div>`;
@@ -237,7 +238,7 @@ async function vItem(type, id) {
       (ev.map50 != null ? panel('s12', 'Indicators', 'Beyond the headline score: is it honest about its confidence, does it hold up in bad conditions, how far does it see, what does each answer cost?', indicatorTiles(ev)) : '') +
       (run ? panel('s6', 'How it trained', 'Validation score per epoch on images it never trained on.', lineChart({ series: [{ name: 'validation score', color: C[2], pts: run.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) }) + `<a class="btn" href="#/run/${run.id}" style="margin-top:8px">Training run →</a>`) : '') +
       (rec.length ? panel('s6', 'What it finds', `Share of objects found in ${ev.images} test images, by class. Synthetic test score (mAP50) ${m50(ev.map50)}; ${ev.ms_per_image} ms per image on the DGX.`, barsH(rec, { fmt: v => pct(v, 0) })) : '') +
-      (rpFrame ? panel('s6', 'Watch it', 'Test frames with its boxes: green found, red missed, amber false alarm.', `<a class="thumb" href="#/evaluate/watch/${encodeURIComponent(x.id)}"><img src="/api/blob/${esc(rpFrame.key)}" alt="">${overlay(rpFrame)}</a>`) : '') +
+      (rpFrame ? panel('s6', 'Watch it', 'Test frames with its boxes: green found, red missed, amber false alarm.', `<a class="thumb" href="#/evaluate/watch/${encodeURIComponent(x.id)}"><img src="/api/blob/${esc(rpFrame.key)}" alt="Simulated test frame with the detector's boxes">${overlay(rpFrame)}</a>`) : '') +
       (ev.range_check ? panel('s6', 'How far it sees', 'Found / tried inside the robot\'s claimed ranges (assumed until measured).', ciRows(Object.entries(ev.range_check).map(([k, v]) => ({ label: k, k: v.passes, n: v.trials })))) : '');
     extra = top + `<div class="panel s7"><div class="hd"><h2>Lineage</h2></div>${lineage(all)}</div><div class="panel s5"><div class="hd"><h2>On the robot</h2></div>${c.jetson ? `<dl class="kv"><dt>board</dt><dd>${esc(c.jetson.board)}</dd><dt>precision</dt><dd>${esc(c.jetson.precision)}</dd><dt>latency</dt><dd>${c.jetson.latency_ms} ms</dd><dt>power</dt><dd>${c.jetson.power_w} W</dd></dl>` : '<div class="empty">No on-robot build measured yet</div>'}</div>` +
       (res.length ? `<div class="panel s12"><div class="hd"><h2>Benchmark evidence</h2><span class="mono">${esc(res[0].suite_id)}</span></div>${evidenceRows(res, x.id)}</div>` : ''); }
@@ -305,7 +306,7 @@ async function vCompute() {
   const d = await api('/telemetry'); setMode(d); const runs = (await api('/runs')).runs;
   const last = n => d.samples.filter(s => s.node === n.id).at(-1) || {}; const r0 = v => v == null ? '–' : Math.round(v);
   const HOW = { gpu_util: ['GPU busy', 'Share of time the GPU was computing. Near 100 % during training is good; low means it waited on data.'],
-    mem_gb: ['Memory in use', 'Memory the machine is using, in GB. The DGX Spark shares 121 GB between CPU and GPU.'],
+    mem_gb: ['Memory in use', 'Memory the machine is using, in GB. The machine shares its memory between CPU and GPU.'],
     power_w: ['Power draw', 'Electrical power in watts. Multiply by hours for energy.'], temp_c: ['Temperature', 'GPU temperature in °C. Sustained readings above about 85 °C would slow it down.'] };
   const hrs = runs.filter(r => r.started).map((r, i) => [r.name, +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), C[i % C.length]]);
   const kwh = n => { const xs = d.samples.filter(x => x.node === n.id && Date.parse(x.t) > Date.now() - 864e5).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); let e = 0;
@@ -442,7 +443,7 @@ async function vPipeline() {   // the strip at the top of the overview: where ea
 async function vTrain() {
   const d = await api('/runs'); setMode(d); const running = d.runs.filter(r => r.status === 'running'); const r0 = running[0] || d.runs[0];
   const det = r0 ? (await api('/runs/' + r0.id)).run : null;
-  return `<div class="eb">Gym</div><h1>Where the robots train.</h1><p class="sub">A recipe is a model architecture plus its data, its compute budget and the tests it must pass. Pick one, run its line on a GPU machine, and the run appears here with its curves.</p>
+  return `<div class="eb">huggingJorge gym · recipes</div><h1>Where the detectors train.</h1><p class="sub">A recipe is a model architecture plus its data, its compute budget and the tests it must pass. Pick one, run its line on a GPU machine, and the run appears here with its curves.</p>
   <div class="grid g12">
   ${det ? panel('s12', (running.length ? 'Training now: ' : 'Latest run: ') + esc(det.name), 'Left: training loss, how wrong the model still is (should fall). Right: validation score on images it never trained on (should rise).',
     `<div class="grid g12" style="gap:12px"><div class="s6">${lineChart({ series: [{ name: 'training loss', pts: det.series['train/loss'] || [] }], h: 170, xlab: 'epoch', area: true })}</div><div class="s6">${lineChart({ series: [{ name: 'validation score', color: C[2], pts: det.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) })}</div></div><a class="btn" href="#/run/${det.id}" style="margin-top:10px">Open run →</a>`, statusEl(det.status)) : ''}

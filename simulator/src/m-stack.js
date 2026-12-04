@@ -1,14 +1,15 @@
 /* ---------- the integration layer: event bus, episode recorder, ROS 2 bridge, live pipeline ---------- */
-/* Contracts are versioned so the UBR stack can consume them as they are:
+/* Contracts are versioned so a robot stack can consume them as they are:
    fsp.event/0.1   one JSON object per event (alerts, notes, decisions, beats)
    fsp.pose/0.1    robot pose samples at 2 Hz
    fsp.episode/0.1 a JSON Lines file: header, then events and poses in time order, then a summary
    fsp.scenario/0.2  conditions, the seed and every randomised value, sensor noise models, planted changes
    fsp.imu/0.1, fsp.odom/0.1 (10 Hz), fsp.gnss/0.1 (1 Hz) noisy navigation sensors with the truth alongside
    fsp.link/0.1 (2 Hz) radio link per rover: RSSI, SINR, throughput, route, what it sends, on-board queue
-   ROS 2 via rosbridge (rosbridge_suite, protocol v2): /fsp/events, /fsp/<robot>/pose, /fsp/scenario, /fsp/ugv1/{scan,imu,odom,fix}, /tf, /diagnostics out; /ubr/ugv1/cmd_vel, /ubr/brain/decision in */
+   Optional simulator-side ROS 2 bridge (rosbridge_suite, protocol v2): /fsp/events, /fsp/<robot>/pose, /fsp/scenario, /fsp/ugv1/{scan,imu,odom,fix}, /tf, /diagnostics out; /fsp/ugv1/cmd_vel, /fsp/brain/decision in.
+   Planned, not built: an alert adapter that maps fsp.event/0.1 onto a robot's own alert message. */
 const BUS = { t0: Date.now(), seq: 0, lines: [], events: 0, alerts: 0, labels: 0, raw: 0, kept: 0, beats: 0, poseT: 0, rawT: 0, view: null };
-const ROBOTS = () => [['ugv1', R1, 'UBR-001 rover'], ['ugv2', R2, 'UBR-001 rover'], ['uav1', D1, 'UAV'], ['hum1', HUM, 'humanoid']].filter(([, r]) => r && r.g.visible);
+const ROBOTS = () => [['ugv1', R1, 'wheeled rover'], ['ugv2', R2, 'wheeled rover'], ['uav1', D1, 'UAV'], ['hum1', HUM, 'humanoid']].filter(([, r]) => r && r.g.visible);
 const poseOf = r => { const p = r.g.position, y = r.g.rotation.y; return { x: +p.x.toFixed(2), y: +(-p.z).toFixed(2), z: +p.y.toFixed(2), yaw: +y.toFixed(3) }; };
 const ctxOf = () => ({ site: cur ? cur.sc.id : null, beat: cur ? cur.id : null, tod: todName, weather, sensor });
 function busPush(rec) {
@@ -44,7 +45,7 @@ function busTick(dt) {
 
 /* ---------- ROS 2 bridge (rosbridge v2 JSON protocol over WebSocket) ---------- */
 const ROS = { ws: null, url: 'ws://localhost:9090', state: 'off', loop: false, twist: null, twT: 0, inCount: 0, outCount: 0 };
-const TOPICS = [['out', '/fsp/events', 'std_msgs/msg/String'], ['out', '/fsp/scenario', 'std_msgs/msg/String'], ['out', '/fsp/ugv1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv2/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/uav1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/hum1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv1/scan', 'sensor_msgs/msg/LaserScan'], ['out', '/fsp/ugv1/imu', 'sensor_msgs/msg/Imu'], ['out', '/fsp/ugv1/odom', 'nav_msgs/msg/Odometry'], ['out', '/fsp/ugv1/fix', 'sensor_msgs/msg/NavSatFix'], ['out', '/tf', 'tf2_msgs/msg/TFMessage'], ['out', '/diagnostics', 'diagnostic_msgs/msg/DiagnosticArray'], ['in', '/ubr/ugv1/cmd_vel', 'geometry_msgs/msg/Twist'], ['in', '/ubr/brain/decision', 'std_msgs/msg/String']];
+const TOPICS = [['out', '/fsp/events', 'std_msgs/msg/String'], ['out', '/fsp/scenario', 'std_msgs/msg/String'], ['out', '/fsp/ugv1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv2/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/uav1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/hum1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv1/scan', 'sensor_msgs/msg/LaserScan'], ['out', '/fsp/ugv1/imu', 'sensor_msgs/msg/Imu'], ['out', '/fsp/ugv1/odom', 'nav_msgs/msg/Odometry'], ['out', '/fsp/ugv1/fix', 'sensor_msgs/msg/NavSatFix'], ['out', '/tf', 'tf2_msgs/msg/TFMessage'], ['out', '/diagnostics', 'diagnostic_msgs/msg/DiagnosticArray'], ['in', '/fsp/ugv1/cmd_vel', 'geometry_msgs/msg/Twist'], ['in', '/fsp/brain/decision', 'std_msgs/msg/String']];
 const rosStamp = () => { const ms = Date.now(); return { sec: Math.floor(ms / 1000), nanosec: (ms % 1000) * 1e6 }; };
 function rosSend(o) { if (ROS.ws && ROS.ws.readyState === 1) { ROS.ws.send(JSON.stringify(o)); ROS.outCount++; } }
 function rosPub(topic, msg) { if (ROS.state === 'on') rosSend({ op: 'publish', topic, msg }); }
@@ -59,8 +60,8 @@ function rosConnect(url) {
   };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (_) { return; } if (m.op !== 'publish') return; ROS.inCount++;
-    if (m.topic === '/ubr/ugv1/cmd_vel') { ROS.twist = m.msg; ROS.twT = 0; }
-    if (m.topic === '/ubr/brain/decision') { const txt = m.msg && m.msg.data ? String(m.msg.data).slice(0, 160) : ''; toast({ en: 'UBR Brain: ' + txt, pt: 'UBR Brain: ' + txt }); busEvent('brain_decision', 'UBR Brain: ' + txt, { source: 'ros2' }); }
+    if (m.topic === '/fsp/ugv1/cmd_vel') { ROS.twist = m.msg; ROS.twT = 0; }
+    if (m.topic === '/fsp/brain/decision') { const txt = m.msg && m.msg.data ? String(m.msg.data).slice(0, 160) : ''; toast({ en: 'Robot brain: ' + txt, pt: 'Cérebro do robô: ' + txt }); busEvent('brain_decision', 'Robot brain: ' + txt, { source: 'ros2' }); }
     stackLive();
   };
   ws.onerror = () => { ROS.state = 'error'; ROS.err = 'Could not reach ' + url; stackLive(); };
@@ -69,9 +70,9 @@ function rosConnect(url) {
 function rosClose() { if (ROS.ws) { try { ROS.ws.close(); } catch (_) {} } ROS.ws = null; ROS.state = 'off'; }
 function rosLoop(on) {
   ROS.loop = on;
-  if (on && !(drive.on && drive.who === 'R1')) { if (planOpen) openPlan(false); driveEnter('R1'); toast({ en: 'UBR Brain is driving UGV-1 over ROS 2. Esc hands control back.', pt: 'O UBR Brain está a conduzir o UGV-1 via ROS 2. Esc devolve o controlo.' }); }
+  if (on && !(drive.on && drive.who === 'R1')) { if (planOpen) openPlan(false); driveEnter('R1'); toast({ en: 'A connected ROS 2 stack is driving UGV-1 (sim-in-the-loop). Esc hands control back.', pt: 'Uma pilha ROS 2 ligada está a conduzir o UGV-1 (simulação em ciclo). Esc devolve o controlo.' }); }
   if (!on && drive.on && drive.who === 'R1') { drive.joy.x = drive.joy.y = 0; }
-  busEvent('loop', on ? { en: 'Sim-in-the-loop on: UBR Brain drives UGV-1', pt: 'Simulação em ciclo: o UBR Brain conduz o UGV-1' } : { en: 'Sim-in-the-loop off', pt: 'Simulação em ciclo desligada' });
+  busEvent('loop', on ? { en: 'Sim-in-the-loop on: a connected stack drives UGV-1', pt: 'Simulação em ciclo: uma pilha ligada conduz o UGV-1' } : { en: 'Sim-in-the-loop off', pt: 'Simulação em ciclo desligada' });
   stackLive();
 }
 function rosDrive(dt) {
@@ -118,13 +119,13 @@ const SCHEMA_SCN = { $schema: 'https://json-schema.org/draft/2020-12/schema', $i
 /* ---------- the console inside the Stack panel ---------- */
 const ST = {
   title: { en: 'Integration console', pt: 'Consola de integração' },
-  lede: { en: 'Everything this simulator does is also data the UBR stack can use: a live event stream, a ROS 2 bridge, and episodes you can drop into a training pipeline.', pt: 'Tudo o que este simulador faz são também dados que o UBR stack pode usar: um fluxo de eventos ao vivo, uma ponte ROS 2 e episódios para um pipeline de treino.' },
+  lede: { en: 'Everything this simulator does is also data a robot stack can use: a live event stream, an optional simulator-side ROS 2 bridge, and episodes you can drop into a training pipeline. Planned: an alert adapter that maps events onto a robot\'s own alert message.', pt: 'Tudo o que este simulador faz são também dados que uma pilha de robô pode usar: um fluxo de eventos ao vivo, uma ponte ROS 2 opcional do lado do simulador e episódios para um pipeline de treino. Planeado: um adaptador de alertas que mapeia os eventos para a mensagem de alerta do próprio robô.' },
   pipe: { en: 'Live data pipeline', pt: 'Pipeline de dados ao vivo' },
   stages: [{ en: 'Sense', pt: 'Sentir' }, { en: 'Understand on board', pt: 'Perceber a bordo' }, { en: 'Event', pt: 'Evento' }, { en: 'Redact', pt: 'Anonimizar' }, { en: 'Keep on site', pt: 'Guardar no local' }, { en: 'Leaves the site', pt: 'Sai do local' }],
   bridge: { en: 'ROS 2 bridge', pt: 'Ponte ROS 2' },
-  bridgeHelp: { en: 'Run rosbridge_server next to the UBR Brain or on a dev machine (ros2 launch rosbridge_server rosbridge_websocket_launch.xml), then connect. Poses, events, a LiDAR scan, IMU, odometry, GNSS, /tf and radio diagnostics are published; the Brain can drive UGV-1 here through /ubr/ugv1/cmd_vel.', pt: 'Corre o rosbridge_server junto ao UBR Brain ou numa máquina de desenvolvimento (ros2 launch rosbridge_server rosbridge_websocket_launch.xml) e liga. São publicados poses, eventos, um varrimento LiDAR, IMU, odometria, GNSS, /tf e diagnóstico de rádio; o Brain pode conduzir aqui o UGV-1 por /ubr/ugv1/cmd_vel.' },
+  bridgeHelp: { en: 'Run rosbridge_server on a dev machine (ros2 launch rosbridge_server rosbridge_websocket_launch.xml), then connect. Poses, events, a LiDAR scan, IMU, odometry, GNSS, /tf and radio diagnostics are published; a connected stack can drive UGV-1 here through /fsp/ugv1/cmd_vel. This is a simulator-side test bridge, not how any robot is integrated.', pt: 'Corre o rosbridge_server numa máquina de desenvolvimento (ros2 launch rosbridge_server rosbridge_websocket_launch.xml) e liga. São publicados poses, eventos, um varrimento LiDAR, IMU, odometria, GNSS, /tf e diagnóstico de rádio; uma pilha ligada pode conduzir aqui o UGV-1 por /fsp/ugv1/cmd_vel. É uma ponte de teste do lado do simulador, não a forma como qualquer robô é integrado.' },
   connect: { en: 'Connect', pt: 'Ligar' }, disconnect: { en: 'Disconnect', pt: 'Desligar' },
-  loop: { en: 'Let the UBR Brain drive UGV-1', pt: 'Deixar o UBR Brain conduzir o UGV-1' },
+  loop: { en: 'Let a connected stack drive UGV-1', pt: 'Deixar uma pilha ligada conduzir o UGV-1' },
   data: { en: 'Episodes for training', pt: 'Episódios para treino' },
   dataHelp: { en: 'One zip per run: episode.jsonl (a header, every event and pose in time order, IMU, wheel odometry and GNSS with their noise and the truth beside them, and a summary), the scenario and both JSON Schemas. Your choices in the scenarios are saved as operator labels.', pt: 'Um zip por corrida: episode.jsonl (um cabeçalho, todos os eventos e poses por ordem, IMU, odometria e GNSS com o seu ruído e a verdade ao lado, e um resumo), o cenário e os dois JSON Schemas. As tuas escolhas nos cenários ficam como rótulos do operador.' },
   dlEp: { en: 'Save episode (.zip)', pt: 'Guardar episódio (.zip)' }, dlSc: { en: 'Scenario (.json)', pt: 'Cenário (.json)' }, dlSch: { en: 'Event schema', pt: 'Esquema de eventos' },

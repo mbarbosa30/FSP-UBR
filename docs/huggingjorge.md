@@ -1,15 +1,18 @@
 # huggingJorge
 
-A lean hub for physical AI: cards for robots, twins, scenarios, datasets, models and benchmark suites, plus live
+The gym for physical AI: models, training and data pipelines: cards for robots, twins, scenarios, datasets, models and benchmark suites, plus live
 training runs, machine load and benchmark evidence. It runs as one Cloudflare Worker at
 `https://fsp-ubr.marco-149.workers.dev`:
 
 | Path | What |
 | --- | --- |
-| `/` | huggingJorge home (`web/index.html`) |
-| `/fsp/` | FSP × UBR proposal and landing page concept (`web/fsp/`) |
-| `/sim/` | FSP simulator (`web/sim/`) |
-| `/hub/` | Hub (cards), Gym (training, benchmarks, compute), Connect (`web/hub/`) |
+| `/` | The FSP story: three proofs, the training loop, the gym (`web/index.html`) |
+| `/build/` | How FSP fits a robot stack: layers, robot and camera profiles, plug-in points (`web/build/`) |
+| `/research/` | Where physical AI is going, new measures, rules, sources (`web/research/`) |
+| `/ubr/` | Private proposal page. Served by the Worker only to signed-in members (Cloudflare Access) and never linked publicly (`web/ubr/`) |
+| `/sim/` | FSP twin (`web/sim/`) |
+| `/hub/` | The huggingJorge gym: cards, training runs, benchmarks, machines, Connect (`web/hub/`) |
+| `/fsp*`, `/ecosystem*` | 301 to `/` and `/build/` (`web/_redirects`) |
 | `/api/*` | the API (`worker/index.js`), backed by Cloudflare D1 |
 
 Until a D1 database is bound and holds at least one run, the API serves **public-safe demo data** and the hub shows a

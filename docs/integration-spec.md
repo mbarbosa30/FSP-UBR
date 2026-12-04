@@ -4,9 +4,9 @@ The live, canonical spec is at https://claude.ai/artifact/9AJnWKV7mdBhgCJsGjq27s
 
 ## Purpose and scope
 
-FSP is a patrol-intelligence layer and test bench for the UBR stack. It plugs in at three optional points: site twins and adversarial scenarios beside the UBR Simulator; sim-in-the-loop for the UBR Brain over ROS 2; and versioned records of every event and operator decision for the UBR Station. Out of scope: firmware, motor control, the Station UI, any cloud service.
+FSP is a patrol-intelligence layer and test bench for the UBR stack. It plugs in at three optional points: site twins and adversarial scenarios beside the UBR Simulator; sim-in-the-loop for the UBR Brain through an optional ROS 2 bridge, for lab tests only; and versioned records of every event and operator decision for the UBR Station, through a JSON alert adapter that is planned and not yet built. Out of scope: firmware, motor control, the Station UI, any cloud service.
 
-## Interfaces (ROS 2 via rosbridge today)
+## Interfaces (optional ROS 2 bridge, simulator side, for lab tests)
 
 | Direction | Topic | Type | Rate |
 | --- | --- | --- | --- |
@@ -17,8 +17,8 @@ FSP is a patrol-intelligence layer and test bench for the UBR stack. It plugs in
 | FSP → UBR | `/fsp/ugv1/imu`, `/fsp/ugv1/odom` | `sensor_msgs/Imu`, `nav_msgs/Odometry` | 10 Hz |
 | FSP → UBR | `/fsp/ugv1/fix` | `sensor_msgs/NavSatFix` | 1 Hz |
 | FSP → UBR | `/tf`, `/diagnostics` | `tf2_msgs/TFMessage`, `diagnostic_msgs/DiagnosticArray` | 10 Hz, 2 Hz |
-| UBR → FSP | `/ubr/ugv1/cmd_vel` | `geometry_msgs/Twist` | ≥ 2 Hz, 0.5 s watchdog |
-| UBR → FSP | `/ubr/brain/decision` | `std_msgs/String` | per decision |
+| Robot brain → FSP (lab) | `/fsp/ugv1/cmd_vel` | `geometry_msgs/Twist` | ≥ 2 Hz, 0.5 s watchdog |
+| Robot brain → FSP (lab) | `/fsp/brain/decision` | `std_msgs/String` | per decision |
 
 Frame `fsp_site`: x east, y north, z up, metres. `ugv1/base_link` follows REP 103. Next step: a native node (rclpy or Zenoh) streaming images and point clouds.
 

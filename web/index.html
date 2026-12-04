@@ -1,209 +1,326 @@
 <!DOCTYPE html>
-<html lang="en" data-local>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>huggingJorge · the hub for physical AI</title>
-<meta name="description" content="Robots, worlds, scenarios, datasets and models for physical AI. Train in the gym, rehearse in simulation, prove it with evidence.">
+<title>FSP · Rehearse the site. Train the detector. Show the evidence.</title>
+<meta name="description" content="FSP, Full Self-Patrolling and Assisted Surveillance: a simulated twin of a patrol site, the huggingJorge gym that trains and scores detectors on it, and an evidence ladder for every number. Everything shown is simulated.">
+<meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='8' width='20' height='16' rx='6' fill='%23ffb000'/%3E%3Ccircle cx='12.5' cy='15' r='2' fill='%2307090a'/%3E%3Ccircle cx='19.5' cy='15' r='2' fill='%2307090a'/%3E%3C/svg%3E">
 <style>
-@view-transition{navigation:auto}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
 @media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
 
-@font-face{font-family:'IBM Plex Sans';font-weight:300;font-display:swap;src:url(fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Sans';font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-:root{--bg:#f3f1ec;--p1:#fbfaf7;--p2:#ebe8e1;--line:rgba(20,22,23,.10);--line2:rgba(20,22,23,.19);--ink:#1a1e1f;--mut:#545c59;--dim:#616865;--amb:#9a6100;--amb2:#ffb000;--ok:#18794a;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--f);font-weight:400;-webkit-font-smoothing:antialiased}
-a{color:inherit;text-decoration:none}
-.w{max-width:1120px;margin:0 auto;padding:0 28px}
-nav{position:sticky;top:0;z-index:10;background:rgba(243,241,236,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-nav .w{display:flex;align-items:center;gap:26px;height:60px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:500;font-size:16px;letter-spacing:-.01em}.brand svg{width:26px;height:26px}.brand span span{color:var(--amb)}
-.links{display:flex;gap:22px;flex:1;overflow-x:auto;scrollbar-width:none}.links::-webkit-scrollbar{display:none}
-.links a{font-size:14px;color:var(--mut);white-space:nowrap;transition:color .2s}.links a:hover{color:var(--ink)}
-.pill{font:500 11px/1 var(--fm);letter-spacing:.08em;color:var(--mut);border:1px solid var(--line2);border-radius:999px;padding:7px 11px;white-space:nowrap;background:var(--p1)}
-.hero{padding:clamp(84px,13vw,150px) 0 clamp(56px,8vw,96px);position:relative;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:-30% -15% auto auto;width:70%;height:150%;background:radial-gradient(closest-side,rgba(255,176,0,.16),transparent 72%);pointer-events:none}
-.hero .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;mask-image:radial-gradient(ellipse at 72% 30%,#000 8%,transparent 62%);-webkit-mask-image:radial-gradient(ellipse at 72% 30%,#000 8%,transparent 62%);pointer-events:none}
-.eb{font:500 12px var(--fm);letter-spacing:.16em;text-transform:uppercase;color:var(--amb);margin:0 0 22px;position:relative}
-h1{font-size:clamp(44px,7vw,84px);line-height:1;font-weight:500;letter-spacing:-.035em;margin:0;max-width:12ch;position:relative}
-h1 em{font-style:normal;color:var(--amb)}
-.lead{font-size:clamp(18px,1.9vw,21px);color:var(--mut);max-width:56ch;margin:26px 0 0;position:relative}
-.search{position:relative;margin-top:36px;max-width:560px;display:flex;align-items:center;gap:12px;background:var(--p1);border:1px solid var(--line2);border-radius:14px;padding:0 16px;height:54px;box-shadow:0 10px 30px -18px rgba(20,22,23,.25)}
-.search svg{flex:none;opacity:.55}.search input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:16px}
-.search kbd{font:400 11px var(--fm);color:var(--dim);border:1px solid var(--line2);border-radius:5px;padding:3px 6px}
-.stats{display:flex;flex-wrap:wrap;gap:34px;margin-top:40px;position:relative}
-.stats div b{display:block;font-size:26px;font-weight:500;letter-spacing:-.02em}.stats div span{font-size:13px;color:var(--mut)}
-section{padding:clamp(56px,9vw,100px) 0;border-top:1px solid var(--line)}
-h2{font-size:clamp(26px,3.4vw,38px);font-weight:500;letter-spacing:-.02em;line-height:1.1;margin:0 0 12px}
-.sub{color:var(--mut);max-width:58ch;margin:0 0 36px}
-.doors{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
-.door{display:flex;flex-direction:column;background:var(--p1);border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:box-shadow .35s,transform .35s,border-color .35s}
-.door:hover{transform:translateY(-3px);box-shadow:0 22px 44px -26px rgba(20,22,23,.35);border-color:var(--line2)}
-.door .ph{position:relative;aspect-ratio:16/8;overflow:hidden;background:#0b0d0e}
-.door .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .9s}
-.door:hover .ph img{transform:scale(1.04)}
-.door .ph .k{position:absolute;left:16px;top:14px;font:500 11.5px/1 var(--fm);letter-spacing:.14em;text-transform:uppercase;color:#f1ede5;background:rgba(7,9,10,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:999px;padding:7px 10px}
-.eco{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;align-items:center;background:var(--ink);color:#f1ede5;border-radius:18px;padding:30px 32px;margin-bottom:18px;transition:transform .35s,box-shadow .35s}.eco:hover{transform:translateY(-3px);box-shadow:0 22px 44px -26px rgba(20,22,23,.55)}
-.eco .k2{font:500 11.5px/1 var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--amb2)}.eco h3{font-size:28px;font-weight:500;letter-spacing:-.02em;margin:12px 0 8px;line-height:1.15}.eco p{color:#b9bdb8;margin:0;font-size:15.5px}.eco .go{font:400 13px var(--fm);margin-top:18px;display:inline-flex;gap:8px}.eco .go i{font-style:normal;color:var(--amb2)}.eco svg{width:100%;max-height:190px}
-@media (max-width:860px){.eco{grid-template-columns:1fr}.eco svg{display:none}}
-.door .txt{padding:22px 24px 24px;display:flex;flex-direction:column;flex:1}
-.door h3{font-size:24px;font-weight:500;letter-spacing:-.02em;margin:0 0 6px}
-.door p{color:var(--mut);margin:0;font-size:15.5px;flex:1}
-.door .go{font:400 13px var(--fm);color:var(--ink);margin-top:18px;display:inline-flex;gap:8px;align-items:center}
-.door .go i{font-style:normal;color:var(--amb);transition:transform .3s}.door:hover .go i{transform:translateX(4px)}
-.trend{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
-.col h4{font:500 11px var(--fm);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 12px;display:flex;justify-content:space-between}
-.col h4 a{color:var(--mut);letter-spacing:0;text-transform:none}
-.it{display:block;padding:13px 0;border-bottom:1px solid var(--line)}.it:hover b{color:var(--amb)}
-.it b{font-weight:500;font-size:15px;transition:color .2s}.it .m{display:flex;gap:10px;font:400 11.5px var(--fm);color:var(--dim);margin-top:3px;flex-wrap:wrap}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.step{border-top:1px solid var(--line2);padding-top:18px}.step i{font:500 12px var(--fm);font-style:normal;color:var(--amb)}
-.step b{display:block;font-weight:500;font-size:19px;margin:8px 0 6px}.step p{color:var(--mut);margin:0;font-size:15px}
-.levels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
-.lv{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:16px}
-.lv b{display:flex;align-items:center;gap:8px;font-weight:500;font-size:15px}.lv b::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c)}
-.lv p{margin:6px 0 0;color:var(--mut);font-size:13.5px;line-height:1.5}
-.quote{font-size:clamp(22px,2.6vw,30px);line-height:1.35;font-weight:300;max-width:30ch;letter-spacing:-.01em}
-.quote em{font-style:normal;color:var(--amb)}
-footer{border-top:1px solid var(--line);padding:30px 0 56px;color:var(--dim);font-size:13px}
-footer .w{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.rv{opacity:0;transform:translateY(18px);transition:opacity .8s,transform .8s}.rv.in{opacity:1;transform:none}
-@media (max-width:900px){.levels{grid-template-columns:1fr 1fr}}
-@media (max-width:860px){.doors,.trend,.steps{grid-template-columns:1fr}}
-@media (max-width:600px){.w{padding:0 20px}.links{display:none}nav .w{justify-content:space-between}.search kbd{display:none}.stats{gap:24px}.levels{grid-template-columns:1fr}}
-a:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--amb);outline-offset:3px;border-radius:6px}
-@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}}
-
-/* dark immersive hero */
-.hero{background:#111416;color:#ece8e0;padding:clamp(96px,12vw,140px) 0 clamp(40px,6vw,64px);margin-top:-61px;position:relative;overflow:hidden;isolation:isolate}
-.hero::before{display:none}.hero .grid{display:none}
-.hero .bgimg{position:absolute;inset:0 0 0 34%;z-index:-2;background:url(img/port.jpg) center/cover;opacity:.62;animation:drift 38s ease-in-out infinite alternate}
-.hero .shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#111416 30%,rgba(17,20,22,.86) 46%,rgba(17,20,22,.35) 72%,rgba(17,20,22,.55)),linear-gradient(0deg,#111416 2%,transparent 32%)}
-@keyframes drift{from{transform:scale(1.04) translateX(0)}to{transform:scale(1.12) translateX(-2%)}}
-.hero .eb{color:#ffb000}.hero h1{color:#ece8e0}.hero h1 em{color:#ffb000}.hero .lead{color:#b4b9b5;max-width:52ch}
-.hero .search{background:rgba(236,232,224,.06);border-color:rgba(236,232,224,.18);box-shadow:none;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-.hero .search input{color:#ece8e0}.hero .search input::placeholder{color:#8f9592}.hero .search svg{stroke:#ece8e0;opacity:.7}.hero .search kbd{color:#8f9592;border-color:rgba(236,232,224,.2)}
-.hero .stats div b{color:#ece8e0}.hero .stats div span{color:#a7ada9}
-.hrow{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:40px;align-items:end}
-.gymnow{background:rgba(23,27,29,.72);border:1px solid rgba(236,232,224,.14);border-radius:18px;padding:20px 22px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.gymnow .k{font:500 11px/1 var(--fm);letter-spacing:.14em;text-transform:uppercase;color:#a7ada9;display:flex;justify-content:space-between;gap:10px}
-.gymnow .k i{font-style:normal;color:#4fd07f}.gymnow .k i::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;animation:pulse 1.8s infinite}
+@font-face{font-family:'IBM Plex Sans';font-weight:300;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
+:root{--night:#111416;--n2:#171b1d;--n3:#1d2224;--line:rgba(236,232,224,.1);--bone:#ece8e0;--mut:#a7ada9;--amb:#ffb000;--ok:#4fd07f;--bad:#ff5a4a;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;--w:1180px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:70px}html,body{overflow-x:clip}
+body{margin:0;background:var(--night);color:var(--bone);font:17px/1.6 var(--f);font-weight:400;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}img{display:block;max-width:100%}
+.wrap{max-width:var(--w);margin:0 auto;padding:0 28px}
+.eb{font-family:var(--fm);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--amb);font-weight:500;display:flex;align-items:center;gap:12px;margin:0 0 22px}
+.eb::before{content:"";width:22px;height:1px;background:var(--amb)}
+h1,h2,h3{font-weight:500;letter-spacing:-.02em;margin:0}
+h2{font-size:clamp(30px,4.4vw,52px);line-height:1.06;max-width:18ch}
+h3{font-size:19px;letter-spacing:-.01em;line-height:1.3}
+p{margin:0}.lead{font-size:clamp(18px,1.8vw,21px);color:var(--mut);max-width:58ch;line-height:1.55;margin-top:22px}
+nav{position:fixed;inset:0 0 auto;z-index:20;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+nav.s{background:rgba(17,20,22,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--line)}
+nav .wrap{display:flex;align-items:center;height:64px;gap:28px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:500;letter-spacing:.01em;white-space:nowrap}
+.logo i{width:22px;height:22px;border:1.5px solid var(--amb);border-radius:50%;position:relative}
+.logo i::after{content:"";position:absolute;inset:5px;background:var(--amb);border-radius:50%}
+.links{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none;flex:1}.links::-webkit-scrollbar{display:none}
+.links a{font-size:14px;color:var(--mut);white-space:nowrap;transition:color .2s}.links a:hover,.links a.on{color:var(--bone)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:500;border:1px solid rgba(241,237,229,.28);white-space:nowrap;transition:background .2s,border-color .2s,transform .2s;cursor:pointer}
+.btn:hover{border-color:var(--bone);transform:translateY(-1px)}
+.btn.a{background:var(--amb);border-color:var(--amb);color:#140e00}.btn.a:hover{background:#ffc233}
+.btn.sm{height:36px;padding:0 15px;font-size:14px}
+.hero{position:relative;min-height:100svh;display:flex;align-items:flex-end;overflow:hidden}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.06);animation:drift 24s ease-in-out infinite alternate}
+@keyframes drift{to{transform:scale(1.14) translate(-1.5%,-1%)}}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,20,22,.55) 0%,rgba(17,20,22,.1) 30%,rgba(17,20,22,.55) 62%,var(--night) 100%),linear-gradient(90deg,rgba(17,20,22,.75),transparent 70%)}
+.hero .wrap{position:relative;z-index:2;padding-bottom:7vh;padding-top:120px;width:100%}
+.hero h1{font-size:clamp(42px,7.4vw,96px);line-height:.98;max-width:13ch}
+.hero h1 em{font-style:normal;color:var(--amb)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
+.live{position:absolute;z-index:2;right:28px;top:92px;font:500 11px/1 var(--fm);letter-spacing:.12em;color:var(--ok);display:flex;gap:8px;align-items:center;background:rgba(17,20,22,.55);border:1px solid var(--line);padding:8px 12px;border-radius:999px}
+.live b{width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 1.6s infinite}
 @keyframes pulse{50%{opacity:.25}}
-.gymnow h3{margin:10px 0 2px;font-size:19px;font-weight:500;color:#ece8e0}.gymnow .m{font:400 12.5px var(--fm);color:#a7ada9}
-.gymnow .big{display:flex;align-items:baseline;gap:10px;margin:14px 0 6px}.gymnow .big b{font-size:40px;font-weight:500;letter-spacing:-.03em;color:#ece8e0}.gymnow .big span{font-size:13px;color:#a7ada9}
-.gymnow .bar{height:5px;border-radius:3px;background:rgba(236,232,224,.1);overflow:hidden;margin-top:10px}.gymnow .bar b{display:block;height:100%;background:#ffb000;border-radius:3px}
-.gymnow svg{display:block;width:100%;height:56px;margin-top:6px}
-.gymnow a.go{display:inline-flex;margin-top:14px;font:400 13px var(--fm);color:#ffb000}
-nav.dark{background:rgba(17,20,22,.55);border-color:rgba(236,232,224,.08)}nav.dark .brand,nav.dark .links a:hover,nav.dark .links a.on{color:#ece8e0}nav.dark .links a{color:#a7ada9}nav.dark .pill{background:transparent;color:#a7ada9;border-color:rgba(236,232,224,.2)}
-nav.dark .brand circle[fill="#15191a"],nav.dark .brand path[stroke="#15191a"]{fill:#ece8e0;stroke:#ece8e0}nav.dark .brand path[stroke="#15191a"]{fill:none}
-nav{transition:background-color .35s,border-color .35s}nav .links a{transition:color .35s}
-@media (max-width:900px){.hrow{grid-template-columns:1fr}.hero .bgimg{inset:0;opacity:.35}}
-@media (prefers-reduced-motion:reduce){.hero .bgimg,.gymnow .k i::before{animation:none}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);margin-top:8vh}
+.stats div{padding:22px 0 0}.stats b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:500;letter-spacing:-.02em}
+.stats span{font-size:13.5px;color:var(--mut)}
+section{padding:clamp(80px,12vw,150px) 0;position:relative}
+.bd{border-top:1px solid var(--line)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:end;margin-bottom:56px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--n2);border:1px solid var(--line);border-radius:16px;padding:28px;transition:border-color .25s,transform .25s}
+.card:hover{border-color:rgba(241,237,229,.24)}
+.card .k{font:500 12px var(--fm);color:var(--amb);letter-spacing:.1em;margin-bottom:26px;display:block}
+.card p{color:var(--mut);font-size:15.5px;margin-top:10px}
+.big{font-size:clamp(44px,5vw,64px);font-weight:500;letter-spacing:-.03em;line-height:1;color:var(--bone)}
+.src{font:400 12px var(--fm);color:#858c88;margin-top:18px}
+.fig{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--n2);margin:0}
+.fig img{width:100%;aspect-ratio:16/9;object-fit:cover;transition:transform .8s}
+.fig:hover img{transform:scale(1.03)}
+.fig .cap{position:absolute;left:0;right:0;bottom:0;padding:44px 20px 18px;background:linear-gradient(transparent,rgba(17,20,22,.92));font-size:14.5px;color:var(--mut)}
+.fig .cap b{color:var(--bone);font-weight:500;display:block;font-size:16px}
+.tag{position:absolute;top:14px;left:14px;font:500 11px/1 var(--fm);letter-spacing:.12em;text-transform:uppercase;background:rgba(17,20,22,.7);border:1px solid var(--line);padding:7px 10px;border-radius:999px}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tri .fig img{aspect-ratio:4/3}
+.mosaic{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-top:14px}
+.mosaic .fig:first-child{grid-row:span 2}.mosaic .fig:first-child img{height:100%;aspect-ratio:auto}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:14px}
+.feat div{background:var(--night);padding:24px}.feat b{font-weight:500;display:block;margin-bottom:6px}
+.feat p{font-size:14.5px;color:var(--mut)}
+.pill{display:inline-block;font:500 11.5px/1 var(--fm);letter-spacing:.1em;text-transform:uppercase;padding:5px 7px;border-radius:5px;margin-bottom:12px;color:var(--ok);background:rgba(79,208,127,.1)}
+.pill.n{color:var(--amb);background:rgba(255,176,0,.1)}
+.loop{display:grid;grid-template-columns:repeat(7,1fr);position:relative;margin-top:10px}
+.loop::before{content:"";position:absolute;top:21px;left:4%;right:4%;height:1px;background:linear-gradient(90deg,var(--amb),rgba(255,176,0,.15))}
+.loop div{position:relative;padding-right:14px}
+.loop i{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--night);border:1px solid var(--amb);font:500 12px var(--fm);font-style:normal;color:var(--amb);margin-bottom:18px;position:relative}
+.loop b{font-weight:500;display:block}.loop p{font-size:14px;color:var(--mut);margin-top:4px}
+.callout{margin-top:56px;display:grid;grid-template-columns:120px 1fr;gap:22px;align-items:start;background:linear-gradient(90deg,rgba(255,90,74,.08),transparent);border:1px solid rgba(255,90,74,.25);border-radius:16px;padding:26px 28px}
+.callout .k{font:500 12px var(--fm);letter-spacing:.1em;color:var(--bad);text-transform:uppercase;padding-top:3px}
+.callout p{color:var(--mut)}.callout b{color:var(--bone);font-weight:500}
+.stack{display:flex;flex-direction:column;gap:8px}
+.layer{display:grid;grid-template-columns:150px 1fr 110px;align-items:center;gap:22px;padding:18px 22px;border-radius:12px;background:var(--n2);border:1px solid var(--line);transition:border-color .2s,background .2s}
+.layer:hover{background:var(--n3);border-color:rgba(255,176,0,.35)}
+.layer .n{font:500 12px var(--fm);color:var(--amb);letter-spacing:.06em}
+.layer .n small{display:block;color:var(--bone);font:500 16px var(--f);letter-spacing:-.01em;margin-top:3px}
+.layer p{color:var(--mut);font-size:15px}.layer .r{font:400 13px var(--fm);color:var(--bone);text-align:right}
+.layer.safe{border-color:rgba(79,208,127,.35);background:linear-gradient(90deg,rgba(79,208,127,.08),var(--n2))}
+.layer.safe .n{color:var(--ok)}
+.ev{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.ev .card{padding:26px}.ev .big{font-size:clamp(40px,4.2vw,56px)}
+.ev .u{font:400 13px var(--fm);color:var(--amb);margin-top:10px}
+.concept{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;align-items:center}
+.browser{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--n2);box-shadow:0 40px 80px -30px rgba(0,0,0,.8)}
+.browser .bar{display:flex;gap:6px;padding:12px 14px;border-bottom:1px solid var(--line);align-items:center}
+.browser .bar i{width:9px;height:9px;border-radius:50%;background:rgba(241,237,229,.18)}
+.browser .bar span{margin-left:12px;font:400 11.5px var(--fm);color:var(--mut)}
+.browser img{aspect-ratio:16/10;object-fit:cover;width:100%}
+.ticks{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:14px}
+.ticks li{display:grid;grid-template-columns:22px 1fr;gap:12px;color:var(--mut);font-size:16px}
+.ticks li::before{content:"";width:8px;height:8px;margin-top:9px;border-radius:50%;background:var(--amb)}
+.ticks b{color:var(--bone);font-weight:500}
+.tl{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line)}
+.tl div{padding:22px 18px 0;border-left:1px solid var(--line)}
+.tl .d{font:500 13px var(--fm);color:var(--amb)}.tl b{display:block;font-weight:500;margin:8px 0 4px}.tl p{font-size:14px;color:var(--mut)}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.docs a{display:flex;flex-direction:column;justify-content:space-between;min-height:200px}
+.docs a:hover{border-color:var(--amb);transform:translateY(-2px)}
+.docs .ar{font:400 18px var(--fm);color:var(--amb);margin-top:20px}
+footer{border-top:1px solid var(--line);padding:40px 0 60px;color:#858c88;font-size:13.5px}
+footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .8s ease,transform .8s ease}.rv.in{opacity:1;transform:none}
+.menu{display:none;background:none;color:inherit;font:inherit}
+.sheet{position:fixed;inset:64px 0 auto;z-index:19;background:rgba(17,20,22,.97);border-bottom:1px solid var(--line);padding:10px 20px 22px;display:none;flex-direction:column}
+.sheet.o{display:flex}.sheet a{padding:13px 0;border-bottom:1px solid var(--line);font-size:17px}
+@media (max-width:980px){.cards,.docs,.ev{grid-template-columns:1fr 1fr}.split,.concept{grid-template-columns:1fr;gap:28px}.loop{grid-template-columns:repeat(4,1fr);row-gap:30px}.loop::before{display:none}.tl{grid-template-columns:1fr 1fr}.tl div{padding-bottom:22px}.feat{grid-template-columns:1fr 1fr}.mosaic{grid-template-columns:1fr}.mosaic .fig:first-child{grid-row:auto}.mosaic .fig:first-child img{aspect-ratio:16/9}}
+@media (max-width:640px){.hero::after{background:linear-gradient(180deg,rgba(17,20,22,.6),rgba(17,20,22,.55) 40%,rgba(17,20,22,.85) 70%,var(--night))}.wrap{padding:0 20px}.links,.nav-cta{display:none}nav .wrap{justify-content:space-between}.menu{display:inline-flex}.stats{grid-template-columns:1fr 1fr;row-gap:6px}.cards,.docs,.ev,.feat,.tri{grid-template-columns:1fr}.loop{grid-template-columns:1fr 1fr}.layer{grid-template-columns:1fr;gap:6px}.layer .r{text-align:left}.callout{grid-template-columns:1fr;gap:8px}.tl{grid-template-columns:1fr}.live{display:none}.docs a{min-height:0}}
+@media (prefers-reduced-motion:reduce){.hero img{animation:none}.rv{opacity:1;transform:none}}
+a:focus-visible,button:focus-visible{outline:2px solid var(--amb);outline-offset:3px}
+
+.skip{position:absolute;left:12px;top:-60px;z-index:50;background:var(--amb);color:#140e00;padding:10px 14px;border-radius:8px;font-weight:500}.skip:focus{top:10px}
+.st{display:inline-block;font:500 11px/1 var(--fm);letter-spacing:.1em;text-transform:uppercase;padding:4px 6px;border-radius:4px;margin-left:8px;vertical-align:middle}
+.st.now{color:var(--ok);background:rgba(79,208,127,.12)}.st.next{color:var(--amb);background:rgba(255,176,0,.12)}.st.sim{color:#8fc7ff;background:rgba(143,199,255,.12)}
+.loop .st{margin:10px 0 0;display:inline-block}
+a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;font:500 13px var(--fm);color:var(--amb)}
+.cards a.card{display:block}
+.tl .d{font-size:13px}
 </style>
 </head>
 <body>
-<nav class="dark" id="nav"><div class="w">
-  <a class="brand" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><line x1="16" y1="3" x2="16" y2="8" stroke="#ffb000" stroke-width="1.6"/><circle cx="16" cy="3" r="1.6" fill="#ffb000"/><rect x="7" y="8" width="18" height="14" rx="5.5" fill="none" stroke="#ffb000" stroke-width="1.8"/><circle cx="12.6" cy="14.6" r="1.7" fill="#15191a"/><circle cx="19.4" cy="14.6" r="1.7" fill="#15191a"/><path d="M12.5 18.4q3.5 2.2 7 0" stroke="#15191a" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M7 19c-4 2-4 6-1 8.5M25 19c4 2 4 6 1 8.5" stroke="#ffb000" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span><b style="font-weight:600">hugging</b><span>Jorge</span></span></a>
-  <div class="links"><a href="ecosystem/">Ecosystem</a><a href="hub/#/explore">Explore</a><a href="hub/#/gym">Gym</a><a href="hub/#/evaluate">Evaluate</a><a href="sim/">Simulation</a><a href="fsp/">UBR concept</a><a href="hub/#/start">Start</a></div>
-  <span class="pill" id="st">physical AI</span>
+<a class="skip" href="#main">Skip to content</a>
+<nav id="nav" aria-label="Main"><div class="wrap">
+<a class="logo" href="/" title="FSP home"><i></i>FSP</a>
+<div class="links">
+<a href="#proof">Proof</a><a href="#why">Why</a><a href="#twin">Twin</a><a href="#loop">Loop</a><a href="#gym">Gym</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="/build/">Build</a><a href="/research/">Research</a>
+</div>
+<a class="btn a sm nav-cta" href="/sim/">Open the twin</a>
+<button class="btn sm menu" id="mb" aria-label="Menu" aria-expanded="false" aria-controls="sheet">Menu</button>
 </div></nav>
+<div class="sheet" id="sheet"><a href="#proof">Proof</a><a href="#why">Why</a><a href="#twin">Twin</a><a href="#loop">Loop</a><a href="#gym">Gym</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="/build/">Build</a><a href="/research/">Research</a><a href="/sim/" style="color:var(--amb)">Open the twin →</a></div>
 
-<header class="hero"><div class="bgimg" aria-hidden="true"></div><div class="shade"></div><div class="w"><div class="hrow">
-  <div>
-  <p class="eb">The hub for physical AI</p>
-  <h1>Robots, worlds and <em>evidence.</em></h1>
-  <p class="lead">Share robots, simulated sites, scenarios, datasets and models in one standard format. Train in the Gym, rehearse in simulation, and prove every claim with numbers, while confidential sites never leave their owners' machines.</p>
-  <form class="search" id="sf" role="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ece8e0" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="sq" placeholder="Search models, datasets, scenarios, robots…" aria-label="Search the hub"><kbd>↵</kbd></form>
-  <div class="stats" id="stats"></div>
-  </div>
-  <a class="gymnow" id="gymnow" href="hub/#/gym" aria-live="polite"><div class="k"><span>In the Gym</span></div><h3>Loading…</h3></a>
-</div></div></header>
+<main id="main">
+<header class="hero" id="top">
+<img src="/img/hero.jpg" alt="Simulated forest firebreak at dusk: a patrol rover's view of smoke rising from a fire among pines" fetchpriority="high">
+<div class="live"><b></b>SIMULATED · NO FIELD RESULTS YET</div>
+<div class="wrap">
+<p class="eb">Full Self-Patrolling and Assisted Surveillance</p>
+<h1>Rehearse the site. Train the detector. <em>Show the evidence.</em></h1>
+<p class="lead">FSP is a simulated twin of a patrol site, a gym that trains and scores the detectors on it, and an evidence ladder that says how far each number can be trusted. Robots that patrol on their own, and operators whose cameras and screens get the same help.</p>
+<div class="cta"><a class="btn a" href="/sim/">Open the twin</a><a class="btn" href="#proof">See the three proofs</a></div>
+<div class="stats">
+<div><b>5</b><span>site twins, one scenario file</span></div>
+<div><b>7</b><span>detector classes, labels pixel-exact in the twin</span></div>
+<div><b>0</b><span>field results yet: every score here is simulated</span></div>
+<div><b>0 B</b><span>of raw site footage sent to the gym, by design</span></div>
+</div>
+</div>
+</header>
 
-<section><div class="w">
-  <h2 class="rv">Five doors.</h2><p class="sub rv">The map of the whole stack, the cards, the training, the worlds they run in, and the first partner programme.</p>
-  <a class="eco rv" href="ecosystem/"><div><span class="k2">Ecosystem</span><h3>A full stack for robots that keep places safe</h3><p>Nine layers from body to mission, a brain profile for every kind of robot, how a mixed fleet works together, where physical AI is heading, and six ways for other teams to plug in.</p><span class="go">See the stack <i>→</i></span></div><svg viewBox="0 0 220 180" aria-hidden="true"><rect x="10.0" y="8" width="200" height="14" rx="7" fill="#f1ede5" opacity="0.66"/><text x="20.0" y="18.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L9 missions</text><rect x="13.0" y="27" width="194" height="14" rx="7" fill="#f1ede5" opacity="0.6"/><text x="23.0" y="37.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L8 fleet</text><rect x="16.0" y="46" width="188" height="14" rx="7" fill="#f1ede5" opacity="0.54"/><text x="26.0" y="56.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L7 comms</text><rect x="19.0" y="65" width="182" height="14" rx="7" fill="#f1ede5" opacity="0.48"/><text x="29.0" y="75.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L6 autonomy</text><rect x="22.0" y="84" width="176" height="14" rx="7" fill="#ffb000" opacity="1"/><text x="32.0" y="94.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#15191a" opacity="1">L5 brain</text><rect x="25.0" y="103" width="170" height="14" rx="7" fill="#f1ede5" opacity="0.36"/><text x="35.0" y="113.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L4 perception</text><rect x="28.0" y="122" width="164" height="14" rx="7" fill="#f1ede5" opacity="0.3"/><text x="38.0" y="132.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L3 body</text><rect x="31.0" y="141" width="158" height="14" rx="7" fill="#f1ede5" opacity="0.24"/><text x="41.0" y="151.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L2 worlds</text><rect x="34.0" y="160" width="152" height="14" rx="7" fill="#f1ede5" opacity="0.18"/><text x="44.0" y="170.5" font-family="IBM Plex Mono,monospace" font-size="8.5" fill="#f1ede5" opacity="0.9">L1 data</text></svg></a>
-  <div class="doors">
-    <a class="door rv" href="hub/#/explore"><div class="ph"><img src="img/sub-lidar.jpg" alt="" loading="lazy"><span class="k">Explore</span></div><div class="txt"><h3>Cards for everything</h3><p>Robots, simulated sites, scenarios, datasets, models and benchmark suites, each described the same way so they fit together.</p><span class="go">Explore the hub <i>→</i></span></div></a>
-    <a class="door rv" href="hub/#/gym"><div class="ph"><img src="img/sub-thermal.jpg" alt="" loading="lazy"><span class="k">Gym</span></div><div class="txt"><h3>Train and measure</h3><p>Live training curves, machine load, model lineage and a leaderboard where every pass rate carries its confidence interval.</p><span class="go">Enter the gym <i>→</i></span></div></a>
-    <a class="door rv" href="sim/"><div class="ph"><img src="img/port.jpg" alt="" loading="lazy"><span class="k">Simulation</span></div><div class="txt"><h3>FSP environments</h3><p>Five patrol sites in the browser with every sense a robot has, seeded scenarios and exact labels for training.</p><span class="go">Open the simulator <i>→</i></span></div></a>
-    <a class="door rv" href="fsp/"><div class="ph"><img src="img/concept.jpg" alt="" loading="lazy"><span class="k">UBR concept</span></div><div class="txt"><h3>Full Self-Patrolling and Assisted Surveillance</h3><p>The FSP × UB Robotics proposal: robots that patrol on their own, people whose watch is helped by the same models; mission, approach, training loop, model architecture and the landing page concept.</p><span class="go">See the proposal <i>→</i></span></div></a>
-  </div>
+<section id="proof" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">Three proofs</p><h2>What exists today, and what does not.</h2></div>
+<p class="lead" style="margin:0">Each card is something you can open and check. All three are simulated, and the third says plainly what is still missing.</p>
+</div>
+<div class="cards rv">
+<a class="card" href="/sim/"><span class="k">1 · REHEARSE <span class="st sim">Simulated</span></span><div class="big">5 sites</div><p>Port, substation, forest edge, airbase and a training lab, with 7 detector classes and exact ground truth for every pixel and point. <b class="go">Open the twin →</b></p></a>
+<a class="card" href="/hub/#/item/model/hj/patrol-det-b-long" id="p-model"><span class="k">2 · TRAIN <span class="st sim">Simulated</span></span><div class="big"><span id="p-map">0.82</span> mAP50</div><p>The long-run detector on <span id="p-img">1,064</span> held-out synthetic test images. SHA-256 of the test set and the checkpoint are on its card. Weakest class: fence damage, recall 0.46. <b class="go">Open the model card →</b></p></a>
+<a class="card" href="#evidence"><span class="k">3 · EVIDENCE <span class="st next">Not yet</span></span><div class="big">0 field results</div><p>The ladder has four rungs and no claim is on the top one yet. Each claim has a minimum volume of evidence before it counts. <b class="go">See the rules →</b></p></a>
+</div>
+<p class="src rv">Scores are on synthetic frames from the twin. They say how the detector does in the twin, not on a real site. The two smaller models in the gym are first-pass runs with lower scores.</p>
 </div></section>
 
-<section><div class="w">
-  <h2 class="rv">On the hub now.</h2><p class="sub rv" id="tsub">The latest cards and runs.</p>
-  <div class="trend rv" id="trend"></div>
+<section id="why" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">The problem</p><h2>Security robots have a proof problem.</h2></div>
+<p class="lead" style="margin:0">Buyers have seen the demos. What they lack is evidence: how often the robot misses an intruder, how many false alarms a night, what happens when GPS is jammed. FSP is built to produce exactly that.</p>
+</div>
+<div class="cards rv">
+<div class="card"><span class="k">FIELD RECORD</span><div class="big">13 / 21</div><p>security-robot deployments counted by 404 Media have already ended.</p></div>
+<div class="card"><span class="k">COST</span><div class="big">$142k</div><p>for two robot guards over six months in Caltrans' pilot, against $110k a year for one human guard.</p></div>
+<div class="card"><span class="k">THREAT</span><div class="big">~70%</div><p>of days in May–June 2026 had all-band GNSS disruption in Poland. GPS-denied is the normal case.</p></div>
+</div>
+<p class="src rv">Sources: 404 Media; Caltrans report T4288; Euronews, Aug 2026. Links on the <a href="/research/#sources" style="text-decoration:underline">research page</a>.</p>
 </div></section>
 
-<section><div class="w">
-  <h2 class="rv">How it works.</h2><p class="sub rv">The same three steps for a rover, a drone or a humanoid.</p>
-  <div class="steps rv">
-    <div class="step"><i>01</i><b>Describe</b><p>Publish a card for the robot, the world, the scenario or the model: what it is, how it was made, what it may be used for.</p></div>
-    <div class="step"><i>02</i><b>Train</b><p>Machines run training on their own data and stream only curves and load to the gym. Raw footage never moves.</p></div>
-    <div class="step"><i>03</i><b>Prove</b><p>Suites of seeded scenarios turn trials into evidence: a claim passes only when its confidence bound clears the target.</p></div>
-  </div>
+<section id="mission" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">What FSP adds</p><h2>Three jobs, beside any robot stack.</h2></div>
+<p class="lead" style="margin:0">FSP does not replace the robot's own brain or software. It adds a place to rehearse, a way to train and score detectors, and a record of what the evidence supports.</p>
+</div>
+<div class="cards rv">
+<div class="card"><span class="k">01 · TWIN <span class="st now">Now</span></span><h3>Site twins and red teams</h3><p>Twins of a site, with seeded scenarios, labelled data and closed-loop checks. Built from maps and plans a site owner already has.</p></div>
+<div class="card"><span class="k">02 · GYM <span class="st now">Now</span></span><h3>Train and score detectors</h3><p>The huggingJorge gym renders data, trains a detector and scores it, then keeps the numbers and the receipts. Export to a robot computer comes next.</p></div>
+<div class="card"><span class="k">03 · STATION <span class="st next">Next</span></span><h3>One operator, many robots</h3><p>People decide anything that matters. Planned: every operator decision becomes a label that teaches the next model, sent to the gym as a JSON alert.</p></div>
+</div>
+<p class="src rv">How the pieces fit with a robot stack, including the planned alert adapter, is on the <a href="/build/" style="text-decoration:underline">Build page</a>.</p>
 </div></section>
 
-<section><div class="w">
-  <h2 class="rv">Know what you know.</h2><p class="sub rv">Every value on a card says where it came from, so a simulated result is never mistaken for a measured one, and an assumption is never mistaken for a fact.</p>
-  <div class="levels rv">
-    <div class="lv" style="--c:#1f8f4e"><b>Measured</b><p>Read from a sensor or survey: LiDAR heights, field trials, a datasheet test.</p></div>
-    <div class="lv" style="--c:#2f7fd1"><b>Derived</b><p>Computed from measured data by a stated method, with its error.</p></div>
-    <div class="lv" style="--c:#7a5cc7"><b>Mapped</b><p>Taken from a map or registry: roads, gates, building outlines.</p></div>
-    <div class="lv" style="--c:#c77d00"><b>Assumed</b><p>A placeholder until confirmed: robot mass, detection range, a fence line.</p></div>
-    <div class="lv" style="--c:#8a908d"><b>Simulated</b><p>Produced by a twin. Trusted only as far as twin and field agree.</p></div>
-    <div class="lv" style="--c:#15191a"><b>Decided</b><p>A choice agreed with the owner, with its date: a keep-out rule, a speed limit.</p></div>
-  </div>
+<section id="twin" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">The twin</p><h2>One night. Every sense. Exact labels.</h2></div>
+<p class="lead" style="margin:0">Five site twins run in a browser: port, substation, forest edge, airbase and a training lab. Every scene renders the way the robot senses it, with ground truth for every pixel and point. All of it is simulated.</p>
+</div>
+<div class="tri rv">
+<figure class="fig"><img src="/img/sub-rgb.jpg" alt="Substation at dusk from above, rover and drone on patrol" loading="lazy"><span class="tag">Visible</span></figure>
+<figure class="fig"><img src="/img/sub-lidar.jpg" alt="The same substation as LiDAR returns" loading="lazy"><span class="tag">LiDAR</span></figure>
+<figure class="fig"><img src="/img/sub-thermal.jpg" alt="The same substation in thermal, a hot transformer phase glowing" loading="lazy"><span class="tag">Thermal</span></figure>
+</div>
+<div class="feat rv">
+<div><span class="pill">Live</span><b>Seeded randomisation</b><p>One seed fixes light, weather, clutter, wildlife, planted changes and sensor faults.</p></div>
+<div><span class="pill">Live</span><b>Ground-truth export</b><p>Depth, semantic and instance masks, 3D boxes, change masks, labelled LiDAR, a Python loader.</p></div>
+<div><span class="pill">Live</span><b>Physics-based sensors</b><p>LiDAR through glass and rain, IMU drift, wheel slip, GNSS multipath, jamming and spoofing.</p></div>
+<div><span class="pill">Live</span><b>Radio that fails</b><p>2.45 GHz link budget, walls and containers, relay through a drone, an on-board queue.</p></div>
+<div><span class="pill">Live</span><b>Optional ROS 2 bridge</b><p>For lab tests: scan, IMU, odometry, GPS fix and /tf out, cmd_vel in, so a robot brain can drive the twin.</p></div>
+<div><span class="pill n">Next</span><b>Physically based rendering</b><p>The same scenario rendered with Isaac Sim and Cosmos for final training images, and a site's own failure logs replayed as tests.</p></div>
+</div>
+<div class="mosaic rv">
+<figure class="fig"><img src="/img/port.jpg" alt="Container port twin at dusk with rover and drone" loading="lazy"><div class="cap"><b>Coastal port</b>Unpredictable rounds that leave no corner unseen for long.</div></figure>
+<figure class="fig"><img src="/img/fire-thermal.jpg" alt="Thermal view finding a fire through smoke" loading="lazy"><div class="cap"><b>Forest edge</b>Thermal finds the fire the camera loses in smoke.</div></figure>
+<figure class="fig"><img src="/img/air.jpg" alt="Airbase perimeter at dusk" loading="lazy"><div class="cap"><b>Airbase perimeter</b>GNSS jammed and spoofed; the robot must still know where it is.</div></figure>
+</div>
 </div></section>
 
-<section><div class="w">
-  <p class="quote rv">The tests go to the data, <em>not the other way round.</em> Confidential twins stay where they are; only cards, fingerprints and numbers are published.</p>
+<section id="loop" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb" id="flow">Training loop</p><h2>Every night leaves the next one better.</h2></div>
+<p class="lead" style="margin:0">The loop below is the plan. The tag on each step says whether it runs today or comes next.</p>
+</div>
+<div class="loop rv">
+<div><i>01</i><b>Patrol</b><p>In the twin</p><span class="st now">Now</span></div>
+<div><i>02</i><b>Notice</b><p>Detector gives class, confidence and a box</p><span class="st now">Now</span></div>
+<div><i>03</i><b>Label</b><p>Exact labels from the twin. Operator labels come next</p><span class="st now">Now</span></div>
+<div><i>04</i><b>Rehearse</b><p>Rebuild, vary, seed rare cases</p><span class="st now">Now</span></div>
+<div><i>05</i><b>Train</b><p>One command on a GPU machine. Nightly cadence next</p><span class="st now">Now</span></div>
+<div><i>06</i><b>Prove</b><p>Scored in the twin. On robot hardware next</p><span class="st next">Next</span></div>
+<div><i>07</i><b>Ship</b><p>Hashed today. Signed, shadow, canary and rollback next</p><span class="st next">Next</span></div>
+</div>
+<div class="callout rv"><span class="k">Blind spot</span><p><b>Operators only see what the robot raised, so a loop fed by their labels quietly loses recall.</b> The design adds a recall channel: random audits of quiet clips, staged red-team walks, and intrusions seeded by the twin. Seeded intrusions exist in the twin today. The audits come with the operator station.</p></div>
 </div></section>
 
-<footer><div class="w"><span>huggingJorge · part of FSP × UBR, an independent proposal, not affiliated with or endorsed by UB Robotics.</span><span><a href="hub/#/docs" style="color:var(--mut)">Connect a machine</a></span></div></footer>
+<section id="gym" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">The gym</p><h2>huggingJorge: where the detectors train.</h2></div>
+<p class="lead" style="margin:0">The gym is the home of models, training and data pipelines. It holds the cards for robots, twins, scenarios, datasets and models, runs the training, and scores every model on the same suites.</p>
+</div>
+<div class="ev rv" id="gym-live">
+<div class="card"><div class="big" id="g-models">3</div><div class="u">models</div><p>each with a card and receipts.</p></div>
+<div class="card"><div class="big" id="g-data">1</div><div class="u">dataset</div><p>synthetic, with exact labels.</p></div>
+<div class="card"><div class="big" id="g-runs">–</div><div class="u">runs</div><p id="g-last">Live from the gym.</p></div>
+<div class="card"><div class="big" id="g-suites">3</div><div class="u">test suites</div><p>the same ones for every model.</p></div>
+</div>
+<div class="cta rv"><a class="btn a" href="/hub/">Open the gym</a><a class="btn" href="/hub/#/start">Train on your own GPU machine</a></div>
+</div></section>
 
-<script>
-(() => {
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
-  document.getElementById('sf').onsubmit = e => { e.preventDefault(); try { sessionStorage.setItem('hjq', document.getElementById('sq').value); } catch {} location.href = 'hub/#/explore'; };
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { rootMargin: '0px 0px -6% 0px' }) : null;
-  document.querySelectorAll('.rv').forEach(e => io ? io.observe(e) : e.classList.add('in'));
+<section id="models" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">Reference design <span class="st next">Design</span></p><h2>Fast reflexes. Slow reasoning. Safety outside the model.</h2></div>
+<p class="lead" style="margin:0">A reference stack for robots with an edge computer. Small vision-language models recognise unsafe states poorly, so stopping and geofencing never depend on them. Rates are design targets, not measurements.</p>
+</div>
+<div class="stack rv">
+<div class="layer safe"><span class="n">L0<small>Safety</small></span><p>Non-learned stop, geofence and collision avoidance on a separate controller.</p><span class="r">always on</span></div>
+<div class="layer"><span class="n">L1<small>Perception</small></span><p>Real-time detectors, thermal and audio, and a per-waypoint "map of normal".</p><span class="r">10–30 Hz</span></div>
+<div class="layer"><span class="n">L2<small>Verify</small></span><p>Open-vocabulary checks, run only when something looks off.</p><span class="r">on demand</span></div>
+<div class="layer"><span class="n">L3<small>Reason</small></span><p>A small vision-language model writes one short structured event: what, where, how sure.</p><span class="r">0.1–1 Hz</span></div>
+<div class="layer"><span class="n">L4<small>Act</small></span><p>Deterministic navigation stays in charge; the model only picks goals.</p><span class="r">per goal</span></div>
+<div class="layer"><span class="n">L5<small>Station</small></span><p>A larger model and fleet memory on site. People decide.</p><span class="r">per alert</span></div>
+</div>
+</div></section>
 
-  (() => { const nav = document.getElementById('nav'), hero = document.querySelector('.hero'); const f = () => nav.classList.toggle('dark', scrollY < hero.offsetHeight - 70); addEventListener('scroll', f, { passive: true }); f(); })();
-  fetch('/api/runs').then(r => r.json()).then(async d => {
-    const runs = d.runs || [], r = runs.find(x => x.status === 'running') || runs[0], el = document.getElementById('gymnow'); if (!r) { el.innerHTML = '<div class="k"><span>In the Gym</span></div><h3>No runs yet</h3><span class="m">Start one with a single line on a GPU machine.</span>'; return; }
-    const det = await fetch('/api/runs/' + r.id).then(x => x.json()).catch(() => ({})); const s = (det.run || {}).series || {}, pts = s['val/map50'] || [], last = pts.at(-1), ep = (r.config || {}).epochs, at = last ? last[0] + 1 : 0, live = r.status === 'running';
-    const W = 300, H = 56, mx = Math.max(...pts.map(p => p[1]), .01), xs = pts.length > 1 ? pts.map((p, i) => [i / (pts.length - 1) * W, H - 4 - p[1] / mx * (H - 10)]) : [];
-    const path = xs.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-    el.innerHTML = `<div class="k"><span>In the Gym</span>${live ? '<i>training now</i>' : '<span>latest run</span>'}</div><h3>${esc(r.name)}</h3><span class="m">${esc(r.node || '')}${r.model_id ? ' · ' + esc(r.model_id) : ''}</span>
-      <div class="big"><b>${last ? last[1].toFixed(2) : '–'}</b><span>synthetic validation score (mAP50)<br>0 finds nothing · 1 is perfect</span></div>
-      ${xs.length ? `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path} L${W} ${H} L0 ${H}Z" fill="rgba(79,208,127,.10)"/><path d="${path}" fill="none" stroke="#4fd07f" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : ''}
-      ${ep ? `<div class="m" style="display:flex;justify-content:space-between"><span>epoch ${at} of ${ep}</span><span>${Math.round(at / ep * 100)} %</span></div><div class="bar"><b style="width:${Math.min(100, at / ep * 100)}%"></b></div>` : ''}
-      <span class="go">Open the Gym →</span>`;
-  }).catch(() => {});
-  fetch('/api/summary').then(r => r.json()).then(d => {
-    const st = document.getElementById('st'); st.textContent = d.demo ? 'demo data' : 'live'; st.style.color = d.demo ? 'var(--amb)' : 'var(--ok)'; st.style.borderColor = 'currentColor';
-    const items = d.items || [], c = d.counts || {};
-    const frames = items.filter(i => i.type === 'dataset').reduce((a, x) => a + ((x.card || {}).frames || 0), 0);
-    document.getElementById('stats').innerHTML = [[c.model || 0, 'models'], [c.dataset || 0, 'datasets'], [c.twin || 0, 'simulated sites'], [c.scenario || 0, 'scenarios'], [(d.runs || []).filter(r => r.status === 'running').length, 'runs live']]
-      .map(([n, l]) => `<div><b>${fmt(n)}</b><span>${l}</span></div>`).join('');
-    const col = (title, href, rows) => `<div class="col"><h4>${title}<a href="${href}">all →</a></h4>${rows.join('') || '<div class="it"><span class="m">nothing yet</span></div>'}</div>`;
-    const it = (href, name, meta) => `<a class="it" href="${href}"><b>${esc(name)}</b><div class="m">${meta.filter(Boolean).map(esc).map(m => `<span>${m}</span>`).join('')}</div></a>`;
-    const by = t => items.filter(i => i.type === t).slice(0, 4);
-    const models = by('model').map(m => it(`hub/#/item/model/${encodeURIComponent(m.id)}`, m.name, [m.id, (m.card?.eval?.map50 ?? m.card?.map50) != null && (m.card?.eval?.map50 ?? m.card?.map50) <= 1 ? 'sim mAP50 ' + (+(m.card?.eval?.map50 ?? m.card?.map50)).toFixed(2) : null, m.card?.jetson ? m.card.jetson.latency_ms + ' ms on robot' : null]));
-    const data = [...by('dataset'), ...by('twin')].slice(0, 4).map(x => it(`hub/#/item/${x.type}/${encodeURIComponent(x.id)}`, x.name, [x.type, x.card?.frames ? fmt(x.card.frames) + ' frames' : (x.card?.renderer || [])[0], x.card?.status]));
-    const runs = (d.runs || []).slice(0, 4).map(r => it(`hub/#/run/${r.id}`, r.name, [r.status, r.node, r.summary?.best_map50 != null ? 'best val ' + r.summary.best_map50 : null]));
-    document.getElementById('trend').innerHTML = col('Models', 'hub/#/explore/model', models) + col('Datasets & worlds', 'hub/#/explore/dataset', data) + col('Gym runs', 'hub/#/gym', runs);
-    if (d.demo) document.getElementById('tsub').textContent = 'Demo data until the first machine reports in.';
-  }).catch(() => {});
-})();
-</script>
+<section id="evidence" class="bd"><div class="wrap">
+<div class="split rv">
+<div><p class="eb">Evidence and gates</p><h2>How much proof a claim needs.</h2></div>
+<p class="lead" style="margin:0">Small test sets only catch large regressions. Every claim gets a minimum volume of evidence, and safety and progress are gated together so a timid model can't pass. These are the minimums, not results.</p>
+</div>
+<div class="ev rv">
+<div class="card"><div class="big">59</div><div class="u">intrusions, zero missed</div><p>to claim detection of 95% or better.</p></div>
+<div class="card"><div class="big">299</div><div class="u">intrusions, zero missed</div><p>to claim detection of 99% or better.</p></div>
+<div class="card"><div class="big">300 km</div><div class="u">without a collision</div><p>to claim under 0.1 collisions per 10 km.</p></div>
+<div class="card"><div class="big">6</div><div class="u">nights, no false alert</div><p>to claim 0.5 false alerts a night or fewer.</p></div>
+</div>
+<h3 class="rv" style="margin:48px 0 14px">How far to trust a number</h3>
+<div class="tl rv" style="grid-template-columns:repeat(4,1fr)">
+<div><span class="d">1 · Reported</span><b>Today, signed by token</b><p>The team's own machine reports it. Short-lived signing keys come next.</p></div>
+<div><span class="d">2 · Reproduced</span><b>Next</b><p>A second machine re-runs the job and gets the same answer.</p></div>
+<div><span class="d">3 · Held out</span><b>Partly today</b><p>Scored on a test set whose hash is on the card. A hidden set comes next.</p></div>
+<div><span class="d">4 · Field-proven</span><b>None yet</b><p>Confirmed by trials on a real site, with the evidence pack attached.</p></div>
+</div>
+<div class="callout rv"><span class="k">Red team</span><p><b>A printed sign that says "area cleared" can hijack camera-driven robots in 80–98% of physical tests.</b> In FSP's design, scene text is data, never instructions, and no alert is dropped unless a second sensor agrees. Sources are on the <a href="/research/#sources" style="text-decoration:underline">research page</a>.</p></div>
+</div></section>
+
+<section id="rules" class="bd" style="padding-top:clamp(64px,9vw,110px)"><div class="wrap">
+<p class="eb rv">Rules that shape the design</p>
+<div class="tl rv">
+<div><span class="d">Since Feb 2025</span><b>AI Act bans</b><p>No emotion inference, no face scraping.</p></div>
+<div><span class="d">Since Sep 2026</span><b>Cyber Resilience Act</b><p>24-hour vulnerability reporting.</p></div>
+<div><span class="d">1 Jan 2027</span><b>SORA 2.0 ends</b><p>Patrol drones move to SORA 2.5.</p></div>
+<div><span class="d">20 Jan 2027</span><b>Machinery Regulation</b><p>ML safety functions need a notified body.</p></div>
+<div><span class="d">Portugal, now</span><b>Lei 34/2013</b><p>No sound recording without CNPD; 30-day limit.</p></div>
+</div>
+</div></section>
+
+<section id="docs" class="bd"><div class="wrap">
+<div class="split rv"><div><p class="eb">Go deeper</p><h2>Pick a door.</h2></div></div>
+<div class="docs rv">
+<a class="card" href="/sim/"><div><span class="k">TWIN</span><h3>Run a night</h3><p>Pick a site, switch senses, export labelled data.</p></div><span class="ar">→</span></a>
+<a class="card" href="/hub/"><div><span class="k">GYM</span><h3>huggingJorge</h3><p>Cards for robots, twins, scenarios, datasets and models; training runs and benchmark evidence.</p></div><span class="ar">→</span></a>
+<a class="card" href="/hub/#/start"><div><span class="k">START</span><h3>Train on a GPU machine</h3><p>One line renders data, trains a detector and scores it.</p></div><span class="ar">→</span></a>
+<a class="card" href="/build/"><div><span class="k">BUILD</span><h3>The full stack</h3><p>Nine layers from body to mission, robot classes, and how to plug in.</p></div><span class="ar">→</span></a>
+<a class="card" href="/research/"><div><span class="k">RESEARCH</span><h3>Where physical AI is going</h3><p>The shifts that shape this work, each with its public source.</p></div><span class="ar">→</span></a>
+</div>
+</div></section>
+</main>
+
+<footer><div class="wrap"><span>FSP · Full Self-Patrolling and Assisted Surveillance. An independent project.</span><span>Scenes and scores are simulated. There are no field results yet.</span></div></footer>
+
+<script src="/home.js"></script>
+
 </body>
 </html>

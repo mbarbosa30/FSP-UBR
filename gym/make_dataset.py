@@ -5,8 +5,9 @@
 
 Each (site, seed) becomes one zip, exactly what the Training data card saves: RGB, depth, masks, boxes, LiDAR, the
 scenario and the episode. The seed randomises time of day, weather, lens faults, people, vehicles, animals and the
-planted changes (fence cuts, left bags, spills...). --cam ubr001 (the default) renders from a small ground robot's
-RGB-D camera, about 0.25 m up with a 79.2 deg horizontal field of view; --cam fsp uses the taller simulator rover.
+planted changes (fence cuts, left bags, spills...). --cam low-025-rgbd (the default) renders from a small ground robot's
+RGB-D camera, about 0.25 m up with a 79.2 deg horizontal field of view (assumed, not measured); other profiles are fsp (0.52 m),
+low-019 (0.19 m, 90 deg) and tall-060 (0.6 m, 90 deg), all assumed.
 
 Runs anywhere with Chrome. A machine with a GPU (a Mac, the DGX) is much faster than a software renderer; on a headless
 Linux GPU box try --gl egl. Already-written zips are skipped, so the command can be stopped and resumed.
@@ -35,7 +36,7 @@ async def main():
     ap.add_argument("--sites", default="port,energy,forest,airbase,lab")
     ap.add_argument("--seeds", default="1-20")
     ap.add_argument("--frames", type=int, default=8)
-    ap.add_argument("--cam", default="ubr001", choices=["ubr001", "fsp"], help="robot camera profile")
+    ap.add_argument("--cam", default="low-025-rgbd", choices=["low-025-rgbd", "low-019", "tall-060", "fsp"], help="robot camera profile")
     ap.add_argument("--no-pairs", action="store_true", help="skip before/after change pairs (faster)")
     ap.add_argument("--overview", action="store_true", help="capture the overview camera instead of the robot camera")
     ap.add_argument("--size", default="1280x720", help="image size; 1280x720 matches the RGB-D camera's 16:9 stream")

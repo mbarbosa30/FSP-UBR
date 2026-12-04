@@ -634,8 +634,8 @@ const coneMat = new T.ShaderMaterial({
   fragmentShader: 'uniform float uO; uniform vec3 uC; varying float vT; varying vec3 vN, vV; void main(){ float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.); float a = uO * (1. - vT) * (1. - vT) * f * smoothstep(0., .08, vT); gl_FragColor = vec4(uC, a); }'
 });
 const coneGeo = new T.ConeGeometry(2.4, 8, 32, 1, true).translate(0, -4, 0).rotateZ(Math.PI / 2);
-/* UBR-001 rover and UBR-style aircraft */
-const UBR_Y = 0xf2c23a;
+/* wheeled patrol rover and a quadcopter, generic yellow-and-black styling */
+const ACCENT_Y = 0xf2c23a;
 const cleatGeo = new T.BoxGeometry(.075, .035, .2);
 function trackPath(L = .96, r = .2) {
   const per = 2 * L + 2 * Math.PI * r;
@@ -648,11 +648,11 @@ function trackPath(L = .96, r = .2) {
   };
 }
 function makeRover() {
-  /* UBR-001: four-wheel skid-steer rover; black chassis, yellow nose shell, depth camera in the nose, status puck on top */
+  /* four-wheel skid-steer rover; black chassis, yellow nose shell, depth camera in the nose, status puck on top */
   const g = new T.Group(), P = { parent: g };
   g.rotation.order = 'YXZ';
   const blk = mat('u1Blk', { color: 0x16181a, metalness: .25, roughness: .6, map: grimeT() }), rub = mat('ugvRub', { color: 0x101112, roughness: .95 });
-  const yel = mat('ubrY', { color: 0xf0b43a, roughness: .55, metalness: .05 });
+  const yel = mat('accY', { color: 0xf0b43a, roughness: .55, metalness: .05 });
   put(rbox(.8, .2, .44, .03), blk, 0, .25, 0, .36, P);
   put(rbox(.6, .05, .46, .02), blk, -.06, .375, 0, .38, P);
   put(rbox(.32, .2, .5, .05), yel, .27, .29, 0, .42, P);
@@ -673,31 +673,31 @@ function makeRover() {
   for (const z of [-.17, .17]) put(new T.BoxGeometry(.012, .025, .06), glow(0xeaf6ff, 3), .44, .31, z, .5, { parent: g, cast: false });
   /* the status puck on top doubles as the LiDAR origin in this simulation */
   const lidar = put(new T.CylinderGeometry(.045, .05, .035, 28), mat('lid', { color: 0x0c0e10, metalness: .3, roughness: .2 }), -.02, .415, 0, .5, P);
-  put(new T.TorusGeometry(.047, .006, 8, 40).rotateX(Math.PI / 2), glow(UBR_Y, 1.6), -.02, .425, 0, .5, { parent: g, cast: false });
+  put(new T.TorusGeometry(.047, .006, 8, 40).rotateX(Math.PI / 2), glow(ACCENT_Y, 1.6), -.02, .425, 0, .5, { parent: g, cast: false });
   put(new T.CylinderGeometry(.005, .008, .3, 6), STEEL(), -.3, .53, .16, .2, P);
-  for (const z of [-.2, .2]) put(new T.SphereGeometry(.016, 10, 8), glow(UBR_Y, 2.2), -.405, .3, z, .45, { parent: g, cast: false });
+  for (const z of [-.2, .2]) put(new T.SphereGeometry(.016, 10, 8), glow(ACCENT_Y, 2.2), -.405, .3, z, .45, { parent: g, cast: false });
   const gim = new T.Group(); gim.position.set(.44, .25, 0); g.add(gim);
-  const halo = new T.Mesh(new T.RingGeometry(1.05, 1.12, 72).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(UBR_Y).multiplyScalar(1.1), transparent: true, opacity: .5, depthWrite: false, fog: false }));
+  const halo = new T.Mesh(new T.RingGeometry(1.05, 1.12, 72).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: new T.Color(ACCENT_Y).multiplyScalar(1.1), transparent: true, opacity: .5, depthWrite: false, fog: false }));
   halo.position.y = .04; halo.userData.keep = true; g.add(halo);
   const head = new T.SpotLight(0xe8f0ff, 0, 48, .52, .6, 1.4); head.position.set(.46, .31, 0); head.target.position.set(7, -.55, 0); g.add(head, head.target);
   const cone = new T.Mesh(coneGeo, coneMat); cone.position.set(.46, .31, 0); cone.rotation.z = -.05; cone.userData.keep = true; cone.renderOrder = 2; g.add(cone);
   g.scale.setScalar(1.6); robots.add(g);
   return { g, wheels, lidar, halo, head, cone, gim, setCleats() {}, trackOff: 0, last: new T.Vector3(), vel: new T.Vector3(), spd: 0 };
 }
-/* UBR-style quadcopter: carbon X frame, blue motor mounts, yellow and red prop guards, yellow brain box, skids */
+/* quadcopter: carbon X frame, blue motor mounts, yellow and red prop guards, yellow brain box, skids */
 function makeUAV(scale) {
   const g = new T.Group(), P = { parent: g }, blades = [];
   g.rotation.order = 'YXZ';
   const carbon = mat('carbon', { color: 0x16181a, metalness: .3, roughness: .35 }), blue = mat('motorMount', { color: 0x2f6fd6, metalness: .6, roughness: .35 });
   put(rbox(.42, .05, .3, .02), carbon, 0, 0, 0, .5, P);
-  put(rbox(.3, .14, .24, .03), mat('ubrY'), -.02, .1, 0, .55, P);
+  put(rbox(.3, .14, .24, .03), mat('accY'), -.02, .1, 0, .55, P);
   put(rbox(.2, .06, .16, .02), mat('stack', { color: 0x23272b, metalness: .4, roughness: .4 }), 0, -.05, 0, .6, P);
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + i * Math.PI / 2, x = Math.cos(a) * .52, z = Math.sin(a) * .52, front = x > 0;
     put(new T.BoxGeometry(.56, .025, .04), carbon, x / 2, 0, z / 2, .45, P).rotation.y = -a;
     put(new T.CylinderGeometry(.05, .055, .04, 14), blue, x, .015, z, .6, P);
     put(new T.CylinderGeometry(.04, .045, .07, 14), mat('mot', { color: 0x101214, metalness: .6, roughness: .3 }), x, .065, z, .75, P);
-    put(new T.TorusGeometry(.27, .016, 6, 40).rotateX(Math.PI / 2), mat(front ? 'ubrY' : 'guardR', { color: 0xe0523e, roughness: .55 }), x, .11, z, .3, P);
+    put(new T.TorusGeometry(.27, .016, 6, 40).rotateX(Math.PI / 2), mat(front ? 'accY' : 'guardR', { color: 0xe0523e, roughness: .55 }), x, .11, z, .3, P);
     put(new T.CircleGeometry(.25, 32).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x9aa7ad, transparent: true, opacity: .1, depthWrite: false, side: T.DoubleSide }), x, .11, z, .3, { parent: g, cast: false });
     for (const r of [0, Math.PI / 2]) { const b = put(new T.BoxGeometry(.48, .006, .035), mat('blade', { color: 0x15181a, roughness: .5 }), x, .112, z, .3, { parent: g, cast: false }); b.rotation.y = r; blades.push(b); }
   }
@@ -883,7 +883,7 @@ const CLASSES = [
 const THINGS = new Set([5, 6, 7, 12, 13, 14]);
 const KEYCLS = [[/^(asph|conc|gravel|dirt|floor|labFloor|mark|markY|quay|grass|pad|hill|crops|slab|ground|rock|decal)/, 1], [/^(roof|bldg|hwall|hangar|hdoor|supW|sup|wood|ac$|wall)/, 2], [/^(link|fence)/, 3], [/^(pine|shrub|tree|leaf)/, 4],
   [/^glass/, 9], [/^(sea|water)/, 8], [/^(steel|crane|crh|cont|trl|stack|tankW|tank|ribT|rib|radar|solar|lid)/, 10], [/^(tfTank|tfFin|porc|charger|case|base|ob|spr|fun|halo)/, 11],
-  [/^(cab2|cab|tyre|fender|hullB|hullR|skid)/, 5], [/^bag/, 14], [/^(skin|cloth)/, 6], [/^(ubrY|ugvRub|ugvHub|u1Cam|u1Blk|humShell|humDark|motorMount|mot|carbon|arm|gim|blade|jk)/, 7]];
+  [/^(cab2|cab|tyre|fender|hullB|hullR|skid)/, 5], [/^bag/, 14], [/^(skin|cloth)/, 6], [/^(accY|ugvRub|ugvHub|u1Cam|u1Blk|humShell|humDark|motorMount|mot|carbon|arm|gim|blade|jk)/, 7]];
 let matKeyMap = null, matKeyN = 0;
 function matKeys() { const n = Object.keys(MAT).length; if (!matKeyMap || n !== matKeyN) { matKeyMap = new Map(Object.entries(MAT).map(([k, m]) => [m, k])); matKeyN = n; } return matKeyMap; }
 function clsOf(o) {
@@ -1813,8 +1813,8 @@ SCN.airbase = {
           J.err.multiplyScalar(Math.exp(-dt * 2.5)); if (J.err.length() < .08) J.err.set(.06, 0, .05);
           J.spoof.multiplyScalar(Math.exp(-dt * 3)); if (J.spoof.length() < .2) J.rejected = false;
         }
-        if (J.q > 0 && !den) { toast({ en: `Link back: ${J.q} alert${J.q > 1 ? 's' : ''} sent to the UBR Station`, pt: `Ligação de volta: ${J.q} alerta${J.q > 1 ? 's' : ''} enviado${J.q > 1 ? 's' : ''} à UBR Station` }); J.q = 0; }
-        [[-30, -64], [-60, -30]].forEach(([x, z], i) => { if (simT - J.cool[i] > 6 && Math.hypot(m.pos.x - x, m.pos.z - z) < 3) { J.cool[i] = simT; if (den) { J.q++; toast({ en: 'Alert stored on the robot: no link', pt: 'Alerta guardado no robô: sem ligação' }, true); } else if (J.mode !== 'spoof') toast({ en: 'Alert sent to the UBR Station', pt: 'Alerta enviado à UBR Station' }); } });
+        if (J.q > 0 && !den) { toast({ en: `Link back: ${J.q} alert${J.q > 1 ? 's' : ''} sent to the Station`, pt: `Ligação de volta: ${J.q} alerta${J.q > 1 ? 's' : ''} enviado${J.q > 1 ? 's' : ''} à Station` }); J.q = 0; }
+        [[-30, -64], [-60, -30]].forEach(([x, z], i) => { if (simT - J.cool[i] > 6 && Math.hypot(m.pos.x - x, m.pos.z - z) < 3) { J.cool[i] = simT; if (den) { J.q++; toast({ en: 'Alert stored on the robot: no link', pt: 'Alerta guardado no robô: sem ligação' }, true); } else if (J.mode !== 'spoof') toast({ en: 'Alert sent to the Station', pt: 'Alerta enviado à Station' }); } });
         if ((this.tt += dt) > .08) { this.tt = 0; trailPush(S.trT, m.pos.x, .3, m.pos.z); trailPush(S.trE, m.pos.x + J.err.x, .35, m.pos.z + J.err.z); if (J.mode === 'spoof') trailPush(S.trG, m.pos.x + J.spoof.x, .4, m.pos.z + J.spoof.z); }
       },
       read() { const S = SCN.airbase, J = S.jam, d = !!this.den, sp = !!this.spf, e = J.err.length(), dec = v => v.toFixed(1).replace('.', lang === 'pt' ? ',' : '.');
@@ -1844,7 +1844,7 @@ SCN.airbase = {
     },
     {
       title: { en: 'Battery low: UGV-2 takes over', pt: 'Bateria fraca: o UGV-2 assume' },
-      text: { en: 'At 15% UGV-1 heads back to its dock. Before it leaves, the UBR Station stretches UGV-2\'s round over both sectors, so no stretch of fence goes unwatched. UAV-1 stays charged as a reserve.', pt: 'Aos 15% o UGV-1 regressa à doca. Antes de sair, a UBR Station estica a ronda do UGV-2 aos dois setores, para nenhum troço da vedação ficar sem vigia. O UAV-1 fica carregado de reserva.' },
+      text: { en: 'At 15% UGV-1 heads back to its dock. Before it leaves, the Station stretches UGV-2\'s round over both sectors, so no stretch of fence goes unwatched. UAV-1 stays charged as a reserve.', pt: 'Aos 15% o UGV-1 regressa à doca. Antes de sair, a Station estica a ronda do UGV-2 aos dois setores, para nenhum troço da vedação ficar sem vigia. O UAV-1 fica carregado de reserva.' },
       cam: [[-30, 150, 46], [-20, 0, -58]], ctrl: true, ctrl2: true,
       controls() { return [{ k: 'legend', items: [{ c: '#8fe3cf', l: { en: 'covered by UGV-1', pt: 'coberto pelo UGV-1' } }, { c: '#86aef0', l: { en: 'covered by UGV-2', pt: 'coberto pelo UGV-2' } }] }, { k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() {
@@ -1859,7 +1859,7 @@ SCN.airbase = {
       update(dt, t) {
         const S = SCN.airbase, F = this.F, once = (k, fn) => { if (!F[k]) { F[k] = true; fn(); } };
         if (t > 1.2) once('a', () => { logLine(1, { en: 'UGV-1 battery at 15%: returning to its dock', pt: 'UGV-1 com 15% de bateria: a regressar à doca' }, true); });
-        if (t > 2.4) once('b', () => { logLine(2, { en: 'UBR Station stretches UGV-2\'s round over both sectors', pt: 'A UBR Station estica a ronda do UGV-2 aos dois setores' }); this.handed = true; setLabel(S.r2L, { en: 'UGV-2 · both sectors', pt: 'UGV-2 · os dois setores' }); });
+        if (t > 2.4) once('b', () => { logLine(2, { en: 'Station stretches UGV-2\'s round over both sectors', pt: 'A Station estica a ronda do UGV-2 aos dois setores' }); this.handed = true; setLabel(S.r2L, { en: 'UGV-2 · both sectors', pt: 'UGV-2 · os dois setores' }); });
         if (t > 1.2) { this.p1.step(dt); placeRover(R1, this.p1.pos.x, this.p1.pos.z, this.p1.yaw); } else placeRover(R1, -90 - t * 3, -64, Math.PI);
         if (this.p1.done) once('c', () => { logLine(Math.round(t), { en: 'UGV-1 docked and charging; UAV-1 on standby at 100%', pt: 'UGV-1 na doca a carregar; UAV-1 de reserva a 100%' }); this.dock = true; });
         this.b1 = this.dock ? Math.min(100, this.b1 + dt * .9) : Math.max(15, this.b1 - dt * .15);
@@ -1875,14 +1875,14 @@ SCN.airbase = {
     }
   ]
 };
-/* ---------- TRAINING: the UBR Simulator as a training ground ---------- */
+/* ---------- TRAINING: the FSP twin as a training ground ---------- */
 const GREEN = 0x7dffb0;
 const M0 = o => o.userData.orig || o.material;
 const syncView = () => { $$('[data-tod]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tod === todName))); $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx === weather))); };
 SCN.lab = {
   id: 'lab', fog: .0022, shadow: [0, -20, 80],
   name: { en: 'Training', pt: 'Treino' },
-  desc: { en: 'The UBR Simulator as a training ground: a grey-box twin where the same Brain that patrols the sites learns, gets attacked and is tested before anything ships.', pt: 'O UBR Simulator como campo de treino: um gémeo em blocos onde o mesmo Brain que patrulha os locais aprende, é atacado e é testado antes de qualquer atualização.' },
+  desc: { en: 'The FSP twin as a training ground: a grey-box twin where a patrol policy learns, gets attacked and is tested before anything ships.', pt: 'O gémeo FSP como campo de treino: um gémeo em blocos onde uma política de patrulha aprende, é atacada e é testada antes de qualquer atualização.' },
   build() {
     const S = this;
     const gridT = drawTex(512, 512, (x, w, h) => {
@@ -1898,7 +1898,7 @@ SCN.lab = {
     for (const [x, z, n] of [[31, -36, 2], [31, -33.5, 1], [-10, -30, 1]]) for (let k = 0; k < n; k++) cl.push({ x, y: 1.3 + k * 2.6, z });
     inst(cg, S.cm, cl, .16);
     const line = (x, z, c) => put(new T.PlaneGeometry(.35, 5.2).rotateX(-Math.PI / 2), glow(c, 1.4), x, .03, z, .3, { cast: false, nolidar: true });
-    for (const zc of [-8, 8]) { line(-23.5, zc, UBR_Y); line(23, zc, GREEN); }
+    for (const zc of [-8, 8]) { line(-23.5, zc, ACCENT_Y); line(23, zc, GREEN); }
     fence([[-46, -46], [46, -46]], 2.4, 3);
     pads([[46, 6]]);
     /* beat 1: a second, grey rover that only learned from clean demonstrations */
@@ -1929,12 +1929,12 @@ SCN.lab = {
     }
     /* beat 5: ground station, the case to find, and radio links */
     put(new T.CylinderGeometry(.06, .08, 4.2, 10), STEEL(), -45, 2.1, 8, .2);
-    put(rbox(.9, .5, .6, .06), mat('ubrY'), -45, .25, 8, .5);
-    put(new T.SphereGeometry(.12, 10, 8), glow(UBR_Y, 3), -45, 4.3, 8, .6, { cast: false, nolidar: true });
+    put(rbox(.9, .5, .6, .06), mat('accY'), -45, .25, 8, .5);
+    put(new T.SphereGeometry(.12, 10, 8), glow(ACCENT_Y, 3), -45, 4.3, 8, .6, { cast: false, nolidar: true });
     S.case = put(rbox(.7, .45, .5, .06), mat('case', { color: 0xf07a2a, roughness: .5 }), -46, .23, 44, .5);
     S.caseL = label({ en: 'target: orange case', pt: 'alvo: mala laranja' }, S.case, 'lab-5', '', 1.2);
     const mkL = (n, c, o) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * 6), 3)); const l = new T.LineSegments(g, new T.LineBasicMaterial({ color: c, transparent: true, opacity: o, fog: false })); l.visible = false; l.frustumCulled = false; fx.add(l); return l; };
-    S.baseLn = mkL(4, UBR_Y, .7); S.peerLn = mkL(6, MINT, .85);
+    S.baseLn = mkL(4, ACCENT_Y, .7); S.peerLn = mkL(6, MINT, .85);
     S.lamps = [];
   },
   enter() { D1.g.position.set(46, .3, 6); D1.g.rotation.y = Math.PI; },
@@ -1945,7 +1945,7 @@ SCN.lab = {
   beats: [
     {
       title: { en: 'Closed loop, not open loop', pt: 'Ciclo fechado, não só ciclo aberto' },
-      text: { en: 'A planner can score well on recorded frames and still fail when it drives: each small error shows it a view it never saw, and the errors compound. Grey learned only from clean demonstrations. Amber also learned from deliberate pushes in the twin, so it knows how to recover. UBR\'s own Codefest note hit this: 0 of 4 goals in closed loop.', pt: 'Um planeador pode ter boa nota em imagens gravadas e falhar a conduzir: cada pequeno erro mostra-lhe uma vista que nunca viu, e os erros acumulam. O cinzento aprendeu só com demonstrações limpas. O âmbar também aprendeu com empurrões propositados no gémeo, por isso sabe recuperar. A própria nota da UBR no Codefest encontrou isto: 0 em 4 no ciclo fechado.' },
+      text: { en: 'A planner can score well on recorded frames and still fail when it drives: each small error shows it a view it never saw, and the errors compound. Grey learned only from clean demonstrations. Amber also learned from deliberate pushes in the twin, so it knows how to recover. A published robotics hackathon write-up hit this: 0 of 4 goals in closed loop.', pt: 'Um planeador pode ter boa nota em imagens gravadas e falhar a conduzir: cada pequeno erro mostra-lhe uma vista que nunca viu, e os erros acumulam. O cinzento aprendeu só com demonstrações limpas. O âmbar também aprendeu com empurrões propositados no gémeo, por isso sabe recuperar. Um relato público de um hackathon de robótica encontrou isto: 0 em 4 no ciclo fechado.' },
       cam: [[-6, 30, 38], [0, 0, -1]], ctrl: true,
       controls() { const S = SCN.lab; return [{ k: 'btn', l: { en: 'Push both off course', pt: 'Desviar os dois' }, on: () => S.agents.forEach(a => { if (!a.wait) { a.yaw += (rand() < .5 ? -1 : 1) * .32; a.z += R(-.5, .5); } }) },
         { k: 'legend', items: [{ c: '#9aa4aa', l: { en: 'clean demos only', pt: 'só demonstrações limpas' } }, { c: '#f2c23a', l: { en: 'with recovery data', pt: 'com dados de recuperação' } }] }]; },
@@ -1967,7 +1967,7 @@ SCN.lab = {
     },
     {
       title: { en: 'A red team that learns', pt: 'Uma equipa vermelha que aprende' },
-      text: { en: 'The UBR Simulator already red-teams a site. Here the intruders are learning agents too: over training rounds they find the blind spot behind the stacks, and then the patrol learns to cover it. Each side trains against the other, as in self-play.', pt: 'O UBR Simulator já faz red team a um local. Aqui os intrusos também são agentes que aprendem: ao longo das rondas de treino encontram o ângulo morto atrás das pilhas, e depois a patrulha aprende a cobri-lo. Cada lado treina contra o outro, como em self-play.' },
+      text: { en: 'The twin can red-team a site. Here the intruders are learning agents too: over training rounds they find the blind spot behind the stacks, and then the patrol learns to cover it. Each side trains against the other, as in self-play.', pt: 'O gémeo pode fazer red team a um local. Aqui os intrusos também são agentes que aprendem: ao longo das rondas de treino encontram o ângulo morto atrás das pilhas, e depois a patrulha aprende a cobri-lo. Cada lado treina contra o outro, como em self-play.' },
       cam: [[12, 46, -4], [8, 0, -44]], ctrl: true,
       controls() { const S = SCN.lab; return [{ k: 'range', l: { en: 'Training rounds', pt: 'Rondas de treino' }, ends: [{ en: '0', pt: '0' }, { en: '200', pt: '200' }], get: () => S.round, set: v => { S.round = v; } }]; },
       enter() { const S = SCN.lab; S.round = 0; this.sp = 0; this.px = -38; this.dir = 1; placeRover(R1, -38, -41, 0); },
@@ -1983,7 +1983,7 @@ SCN.lab = {
           if (t) { t.on = true; t.x = rand() < pp ? 34 + R(-4, 4) : R(-42, 42); t.breach = rand() < (t.x > xmax - 2 ? .85 : .1); t.z = -72; t.end = 0; t.m.visible = t.ln.visible = true; M0(t.m).color.set(0xd9483b); M0(t.m).emissiveIntensity = .9; t.ln.material.opacity = .8; }
         }
         for (const t of S.tries) if (t.on) {
-          if (!t.end) { t.z += 10 * dt; if (t.z >= -46.8) { t.end = 1; ping(tv.set(t.x, .2, -46), t.breach ? 6 : 4, 1.2, t.breach ? CORAL : UBR_Y); if (!t.breach) { M0(t.m).color.set(0x5b6368); M0(t.m).emissiveIntensity = 0; } } }
+          if (!t.end) { t.z += 10 * dt; if (t.z >= -46.8) { t.end = 1; ping(tv.set(t.x, .2, -46), t.breach ? 6 : 4, 1.2, t.breach ? CORAL : ACCENT_Y); if (!t.breach) { M0(t.m).color.set(0x5b6368); M0(t.m).emissiveIntensity = 0; } } }
           else { t.end += dt; if (t.breach && t.z < -40) t.z += 6 * dt; t.ln.material.opacity = Math.max(0, .8 - t.end * .3); if (t.end > 2.5) { t.on = false; t.m.visible = t.ln.visible = false; } }
           t.m.position.set(t.x, 1, t.z);
           const a = t.ln.geometry.attributes.position; a.setXYZ(0, t.x, .1, -72); a.setXYZ(1, t.x, .1, t.z); a.needsUpdate = true;
@@ -2018,8 +2018,8 @@ SCN.lab = {
       }
     },
     {
-      title: { en: 'Every field clip becomes a lesson', pt: 'Cada clipe de campo vira uma lição' },
-      text: { en: 'The flight recorder already indexes events on the robot. When the operator marks a false alarm, the twin rebuilds that moment, multiplies it, and the model retrains on the site\'s own server. Real field frames and past mistakes must pass before a signed update reaches the fleet. Only weights leave the site.', pt: 'O registador de voo já indexa eventos no robô. Quando o operador marca um falso alarme, o gémeo reconstrói esse momento, multiplica-o, e o modelo volta a treinar no servidor do próprio local. Imagens reais de campo e erros passados têm de passar antes de uma atualização assinada chegar à frota. Só os pesos saem do local.' },
+      title: { en: 'Planned: every field clip becomes a lesson', pt: 'Planeado: cada clipe de campo vira uma lição' },
+      text: { en: 'Planned loop, not yet running on a real fleet. When an operator marks a false alarm, the twin would rebuild that moment, multiply it, and the model would retrain on the site\'s own server. Real field frames (none yet) and past mistakes would have to pass before an update reaches the fleet. Only weights would leave the site.', pt: 'Ciclo planeado, ainda não a correr numa frota real. Quando um operador marca um falso alarme, o gémeo reconstruiria esse momento, multiplicá-lo-ia, e o modelo voltaria a treinar no servidor do próprio local. Imagens reais de campo (ainda nenhuma) e erros passados teriam de passar antes de uma atualização chegar à frota. Só os pesos sairiam do local.' },
       cam: [[16, 10, -30], [2, 1, -47]], ctrl: true,
       controls() { return [{ k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() { const S = SCN.lab; this.F = {}; this.nv = 0; this.gate = 0; S.bag.visible = true; S.vars.forEach(v => { v.visible = false; M0(v).color.copy(v.userData.c0 || (v.userData.c0 = M0(v).color.clone())); }); placeRover(R1, 2, -40, Math.PI / 2); D1.flying = true; D1.g.position.set(9, 6, -42); },
@@ -2034,14 +2034,14 @@ SCN.lab = {
         if (t > 7.5) once('d', () => logLine(7, { en: '400 variations: wind, light, distance, colour, rain', pt: '400 variações: vento, luz, distância, cor, chuva' }));
         if (t > 7.5) { const k = Math.min(S.vars.length, Math.floor((t - 7.5) * 16)); S.vars.forEach((v, i) => { v.visible = i < k; }); this.nv = Math.min(400, Math.floor((t - 7.5) * 133)); }
         if (t > 10.5) once('e', () => logLine(10, { en: 'A larger teacher labels them; the 4B student retrains on site in under two hours', pt: 'Um professor maior rotula-as; o aluno de 4B volta a treinar no local em menos de duas horas' }));
-        if (t > 13.5) { once('f', () => logLine(13, { en: 'Gate: 1,680 cases from field frames and past mistakes, plus closed-loop runs', pt: 'Porta: 1680 casos de imagens de campo e erros passados, mais ensaios em ciclo fechado' })); const k = Math.floor((t - 13.5) * 20); S.vars.forEach((v, i) => { if (i < k) M0(v).color.set(i % 23 === 7 ? UBR_Y : GREEN); }); this.gate = Math.min(1, (t - 13.5) / 2.4); }
+        if (t > 13.5) { once('f', () => logLine(13, { en: 'Gate (illustration, simulated cases only): variations replayed in the twin before any update', pt: 'Porta (ilustração, só casos simulados): variações repetidas no gémeo antes de qualquer atualização' })); const k = Math.floor((t - 13.5) * 20); S.vars.forEach((v, i) => { if (i < k) M0(v).color.set(i % 23 === 7 ? ACCENT_Y : GREEN); }); this.gate = Math.min(1, (t - 13.5) / 2.4); }
         if (t > 16.5) once('g', () => logLine(16, { en: 'Passed. Signed update sent to UGV-1, UGV-2 and UAV-1. Only weights left the site', pt: 'Passou. Atualização assinada enviada para UGV-1, UGV-2 e UAV-1. Só os pesos saíram do local' }));
       },
-      read() { const g = this.gate || 0; return [[{ en: 'Variations', pt: 'Variações' }, String(this.nv || 0)], [{ en: 'Regression gate', pt: 'Porta de regressão' }, g <= 0 ? { en: 'waiting', pt: 'à espera' } : g < 1 ? { en: 'running…', pt: 'a correr…' } : { en: '1,678 of 1,680 pass · 2 kept as hard cases', pt: '1678 de 1680 passam · 2 ficam como casos difíceis' }], [{ en: 'Student model', pt: 'Modelo aluno' }, { en: '4B · Jetson Orin Nano 8 GB', pt: '4B · Jetson Orin Nano 8 GB' }]]; }
+      read() { const g = this.gate || 0; return [[{ en: 'Variations', pt: 'Variações' }, String(this.nv || 0)], [{ en: 'Regression gate', pt: 'Porta de regressão' }, g <= 0 ? { en: 'waiting', pt: 'à espera' } : g < 1 ? { en: 'running…', pt: 'a correr…' } : { en: 'illustration: all variations replayed (sim only)', pt: 'ilustração: todas as variações repetidas (só simulação)' }], [{ en: 'Student model', pt: 'Modelo aluno' }, { en: 'small model for the robot\'s edge computer', pt: 'modelo pequeno para o computador de bordo' }]]; }
     },
     {
       title: { en: 'One brain, many bodies', pt: 'Um cérebro, muitos corpos' },
-      text: { en: 'At EUDIS 2026 the UBR Brain ran a mixed fleet with no GPS and no network: ground robots searched, the drone confirmed, the humanoid acknowledged. Here the link to the base drops at the start, and the robots carry on over peer radio. Patrol skills trained once in the twin run on every body.', pt: 'No EUDIS 2026 o UBR Brain coordenou uma frota mista sem GPS nem rede: os robôs terrestres procuraram, o drone confirmou, o humanoide reconheceu. Aqui a ligação à base cai logo no início e os robôs continuam por rádio entre eles. As competências de patrulha treinadas uma vez no gémeo correm em todos os corpos.' },
+      text: { en: 'A mixed fleet can keep working with no GPS and no network: ground robots search, a drone confirms, a humanoid acknowledges. Here the link to the base drops at the start and the robots carry on over a peer radio link (a simulated assumption). Patrol skills trained once in the twin are meant to run on every body.', pt: 'Uma frota mista pode continuar a trabalhar sem GPS nem rede: os robôs terrestres procuram, um drone confirma, um humanoide reconhece. Aqui a ligação à base cai logo no início e os robôs continuam por um rádio entre eles (um pressuposto simulado). As competências de patrulha treinadas uma vez no gémeo destinam-se a correr em todos os corpos.' },
       cam: [[-30, 17, 58], [-47, 0, 37]], ctrl: true,
       controls() { return [{ k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() {
@@ -2375,7 +2375,7 @@ $$('#alt button').forEach(b => {
 $$('[data-drive]').forEach(b => b.addEventListener('click', () => driveEnter(b.dataset.drive)));
 $('#dv-cam').addEventListener('click', driveView);
 $('#dv-exit').addEventListener('click', driveExit);
-/* ---------- UBR Station map: top-down snapshot of the site plus live positions ---------- */
+/* ---------- Station map: top-down snapshot of the site plus live positions ---------- */
 const MAPV = { on: false, snap: {}, want: false, t: 0, trail: [], trailT: 0, scId: '' };
 const mapEl = $('#map'), mapC = $('#mapc'), mapX = mapC.getContext('2d');
 const MAPR = { port: [0, -6, 140], energy: [48, 0, 240], forest: [-10, -4, 270], airbase: [0, 30, 440], lab: [0, -18, 120] };
@@ -2566,16 +2566,17 @@ function realStep(dt) {
   }
 }
 /* ---------- the integration layer: event bus, episode recorder, ROS 2 bridge, live pipeline ---------- */
-/* Contracts are versioned so the UBR stack can consume them as they are:
+/* Contracts are versioned so a robot stack can consume them as they are:
    fsp.event/0.1   one JSON object per event (alerts, notes, decisions, beats)
    fsp.pose/0.1    robot pose samples at 2 Hz
    fsp.episode/0.1 a JSON Lines file: header, then events and poses in time order, then a summary
    fsp.scenario/0.2  conditions, the seed and every randomised value, sensor noise models, planted changes
    fsp.imu/0.1, fsp.odom/0.1 (10 Hz), fsp.gnss/0.1 (1 Hz) noisy navigation sensors with the truth alongside
    fsp.link/0.1 (2 Hz) radio link per rover: RSSI, SINR, throughput, route, what it sends, on-board queue
-   ROS 2 via rosbridge (rosbridge_suite, protocol v2): /fsp/events, /fsp/<robot>/pose, /fsp/scenario, /fsp/ugv1/{scan,imu,odom,fix}, /tf, /diagnostics out; /ubr/ugv1/cmd_vel, /ubr/brain/decision in */
+   Optional simulator-side ROS 2 bridge (rosbridge_suite, protocol v2): /fsp/events, /fsp/<robot>/pose, /fsp/scenario, /fsp/ugv1/{scan,imu,odom,fix}, /tf, /diagnostics out; /fsp/ugv1/cmd_vel, /fsp/brain/decision in.
+   Planned, not built: an alert adapter that maps fsp.event/0.1 onto a robot's own alert message. */
 const BUS = { t0: Date.now(), seq: 0, lines: [], events: 0, alerts: 0, labels: 0, raw: 0, kept: 0, beats: 0, poseT: 0, rawT: 0, view: null };
-const ROBOTS = () => [['ugv1', R1, 'UBR-001 rover'], ['ugv2', R2, 'UBR-001 rover'], ['uav1', D1, 'UAV'], ['hum1', HUM, 'humanoid']].filter(([, r]) => r && r.g.visible);
+const ROBOTS = () => [['ugv1', R1, 'wheeled rover'], ['ugv2', R2, 'wheeled rover'], ['uav1', D1, 'UAV'], ['hum1', HUM, 'humanoid']].filter(([, r]) => r && r.g.visible);
 const poseOf = r => { const p = r.g.position, y = r.g.rotation.y; return { x: +p.x.toFixed(2), y: +(-p.z).toFixed(2), z: +p.y.toFixed(2), yaw: +y.toFixed(3) }; };
 const ctxOf = () => ({ site: cur ? cur.sc.id : null, beat: cur ? cur.id : null, tod: todName, weather, sensor });
 function busPush(rec) {
@@ -2611,7 +2612,7 @@ function busTick(dt) {
 
 /* ---------- ROS 2 bridge (rosbridge v2 JSON protocol over WebSocket) ---------- */
 const ROS = { ws: null, url: 'ws://localhost:9090', state: 'off', loop: false, twist: null, twT: 0, inCount: 0, outCount: 0 };
-const TOPICS = [['out', '/fsp/events', 'std_msgs/msg/String'], ['out', '/fsp/scenario', 'std_msgs/msg/String'], ['out', '/fsp/ugv1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv2/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/uav1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/hum1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv1/scan', 'sensor_msgs/msg/LaserScan'], ['out', '/fsp/ugv1/imu', 'sensor_msgs/msg/Imu'], ['out', '/fsp/ugv1/odom', 'nav_msgs/msg/Odometry'], ['out', '/fsp/ugv1/fix', 'sensor_msgs/msg/NavSatFix'], ['out', '/tf', 'tf2_msgs/msg/TFMessage'], ['out', '/diagnostics', 'diagnostic_msgs/msg/DiagnosticArray'], ['in', '/ubr/ugv1/cmd_vel', 'geometry_msgs/msg/Twist'], ['in', '/ubr/brain/decision', 'std_msgs/msg/String']];
+const TOPICS = [['out', '/fsp/events', 'std_msgs/msg/String'], ['out', '/fsp/scenario', 'std_msgs/msg/String'], ['out', '/fsp/ugv1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv2/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/uav1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/hum1/pose', 'geometry_msgs/msg/PoseStamped'], ['out', '/fsp/ugv1/scan', 'sensor_msgs/msg/LaserScan'], ['out', '/fsp/ugv1/imu', 'sensor_msgs/msg/Imu'], ['out', '/fsp/ugv1/odom', 'nav_msgs/msg/Odometry'], ['out', '/fsp/ugv1/fix', 'sensor_msgs/msg/NavSatFix'], ['out', '/tf', 'tf2_msgs/msg/TFMessage'], ['out', '/diagnostics', 'diagnostic_msgs/msg/DiagnosticArray'], ['in', '/fsp/ugv1/cmd_vel', 'geometry_msgs/msg/Twist'], ['in', '/fsp/brain/decision', 'std_msgs/msg/String']];
 const rosStamp = () => { const ms = Date.now(); return { sec: Math.floor(ms / 1000), nanosec: (ms % 1000) * 1e6 }; };
 function rosSend(o) { if (ROS.ws && ROS.ws.readyState === 1) { ROS.ws.send(JSON.stringify(o)); ROS.outCount++; } }
 function rosPub(topic, msg) { if (ROS.state === 'on') rosSend({ op: 'publish', topic, msg }); }
@@ -2626,8 +2627,8 @@ function rosConnect(url) {
   };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (_) { return; } if (m.op !== 'publish') return; ROS.inCount++;
-    if (m.topic === '/ubr/ugv1/cmd_vel') { ROS.twist = m.msg; ROS.twT = 0; }
-    if (m.topic === '/ubr/brain/decision') { const txt = m.msg && m.msg.data ? String(m.msg.data).slice(0, 160) : ''; toast({ en: 'UBR Brain: ' + txt, pt: 'UBR Brain: ' + txt }); busEvent('brain_decision', 'UBR Brain: ' + txt, { source: 'ros2' }); }
+    if (m.topic === '/fsp/ugv1/cmd_vel') { ROS.twist = m.msg; ROS.twT = 0; }
+    if (m.topic === '/fsp/brain/decision') { const txt = m.msg && m.msg.data ? String(m.msg.data).slice(0, 160) : ''; toast({ en: 'Robot brain: ' + txt, pt: 'Cérebro do robô: ' + txt }); busEvent('brain_decision', 'Robot brain: ' + txt, { source: 'ros2' }); }
     stackLive();
   };
   ws.onerror = () => { ROS.state = 'error'; ROS.err = 'Could not reach ' + url; stackLive(); };
@@ -2636,9 +2637,9 @@ function rosConnect(url) {
 function rosClose() { if (ROS.ws) { try { ROS.ws.close(); } catch (_) {} } ROS.ws = null; ROS.state = 'off'; }
 function rosLoop(on) {
   ROS.loop = on;
-  if (on && !(drive.on && drive.who === 'R1')) { if (planOpen) openPlan(false); driveEnter('R1'); toast({ en: 'UBR Brain is driving UGV-1 over ROS 2. Esc hands control back.', pt: 'O UBR Brain está a conduzir o UGV-1 via ROS 2. Esc devolve o controlo.' }); }
+  if (on && !(drive.on && drive.who === 'R1')) { if (planOpen) openPlan(false); driveEnter('R1'); toast({ en: 'A connected ROS 2 stack is driving UGV-1 (sim-in-the-loop). Esc hands control back.', pt: 'Uma pilha ROS 2 ligada está a conduzir o UGV-1 (simulação em ciclo). Esc devolve o controlo.' }); }
   if (!on && drive.on && drive.who === 'R1') { drive.joy.x = drive.joy.y = 0; }
-  busEvent('loop', on ? { en: 'Sim-in-the-loop on: UBR Brain drives UGV-1', pt: 'Simulação em ciclo: o UBR Brain conduz o UGV-1' } : { en: 'Sim-in-the-loop off', pt: 'Simulação em ciclo desligada' });
+  busEvent('loop', on ? { en: 'Sim-in-the-loop on: a connected stack drives UGV-1', pt: 'Simulação em ciclo: uma pilha ligada conduz o UGV-1' } : { en: 'Sim-in-the-loop off', pt: 'Simulação em ciclo desligada' });
   stackLive();
 }
 function rosDrive(dt) {
@@ -2685,13 +2686,13 @@ const SCHEMA_SCN = { $schema: 'https://json-schema.org/draft/2020-12/schema', $i
 /* ---------- the console inside the Stack panel ---------- */
 const ST = {
   title: { en: 'Integration console', pt: 'Consola de integração' },
-  lede: { en: 'Everything this simulator does is also data the UBR stack can use: a live event stream, a ROS 2 bridge, and episodes you can drop into a training pipeline.', pt: 'Tudo o que este simulador faz são também dados que o UBR stack pode usar: um fluxo de eventos ao vivo, uma ponte ROS 2 e episódios para um pipeline de treino.' },
+  lede: { en: 'Everything this simulator does is also data a robot stack can use: a live event stream, an optional simulator-side ROS 2 bridge, and episodes you can drop into a training pipeline. Planned: an alert adapter that maps events onto a robot\'s own alert message.', pt: 'Tudo o que este simulador faz são também dados que uma pilha de robô pode usar: um fluxo de eventos ao vivo, uma ponte ROS 2 opcional do lado do simulador e episódios para um pipeline de treino. Planeado: um adaptador de alertas que mapeia os eventos para a mensagem de alerta do próprio robô.' },
   pipe: { en: 'Live data pipeline', pt: 'Pipeline de dados ao vivo' },
   stages: [{ en: 'Sense', pt: 'Sentir' }, { en: 'Understand on board', pt: 'Perceber a bordo' }, { en: 'Event', pt: 'Evento' }, { en: 'Redact', pt: 'Anonimizar' }, { en: 'Keep on site', pt: 'Guardar no local' }, { en: 'Leaves the site', pt: 'Sai do local' }],
   bridge: { en: 'ROS 2 bridge', pt: 'Ponte ROS 2' },
-  bridgeHelp: { en: 'Run rosbridge_server next to the UBR Brain or on a dev machine (ros2 launch rosbridge_server rosbridge_websocket_launch.xml), then connect. Poses, events, a LiDAR scan, IMU, odometry, GNSS, /tf and radio diagnostics are published; the Brain can drive UGV-1 here through /ubr/ugv1/cmd_vel.', pt: 'Corre o rosbridge_server junto ao UBR Brain ou numa máquina de desenvolvimento (ros2 launch rosbridge_server rosbridge_websocket_launch.xml) e liga. São publicados poses, eventos, um varrimento LiDAR, IMU, odometria, GNSS, /tf e diagnóstico de rádio; o Brain pode conduzir aqui o UGV-1 por /ubr/ugv1/cmd_vel.' },
+  bridgeHelp: { en: 'Run rosbridge_server on a dev machine (ros2 launch rosbridge_server rosbridge_websocket_launch.xml), then connect. Poses, events, a LiDAR scan, IMU, odometry, GNSS, /tf and radio diagnostics are published; a connected stack can drive UGV-1 here through /fsp/ugv1/cmd_vel. This is a simulator-side test bridge, not how any robot is integrated.', pt: 'Corre o rosbridge_server numa máquina de desenvolvimento (ros2 launch rosbridge_server rosbridge_websocket_launch.xml) e liga. São publicados poses, eventos, um varrimento LiDAR, IMU, odometria, GNSS, /tf e diagnóstico de rádio; uma pilha ligada pode conduzir aqui o UGV-1 por /fsp/ugv1/cmd_vel. É uma ponte de teste do lado do simulador, não a forma como qualquer robô é integrado.' },
   connect: { en: 'Connect', pt: 'Ligar' }, disconnect: { en: 'Disconnect', pt: 'Desligar' },
-  loop: { en: 'Let the UBR Brain drive UGV-1', pt: 'Deixar o UBR Brain conduzir o UGV-1' },
+  loop: { en: 'Let a connected stack drive UGV-1', pt: 'Deixar uma pilha ligada conduzir o UGV-1' },
   data: { en: 'Episodes for training', pt: 'Episódios para treino' },
   dataHelp: { en: 'One zip per run: episode.jsonl (a header, every event and pose in time order, IMU, wheel odometry and GNSS with their noise and the truth beside them, and a summary), the scenario and both JSON Schemas. Your choices in the scenarios are saved as operator labels.', pt: 'Um zip por corrida: episode.jsonl (um cabeçalho, todos os eventos e poses por ordem, IMU, odometria e GNSS com o seu ruído e a verdade ao lado, e um resumo), o cenário e os dois JSON Schemas. As tuas escolhas nos cenários ficam como rótulos do operador.' },
   dlEp: { en: 'Save episode (.zip)', pt: 'Guardar episódio (.zip)' }, dlSc: { en: 'Scenario (.json)', pt: 'Cenário (.json)' }, dlSch: { en: 'Event schema', pt: 'Esquema de eventos' },
@@ -3704,7 +3705,7 @@ function linkLive() {
 }
 /* ---------- UI strings ---------- */
 const UI = {
-  sub: { en: 'Patrol module proposal for the UBR Stack', pt: 'Proposta de módulo de patrulha para o UBR Stack' },
+  sub: { en: 'Patrol module proposal for a robot stack', pt: 'Proposta de módulo de patrulha para uma pilha de robô' },
   plan: { en: 'Stack', pt: 'Stack' }, film: { en: 'Cinematic view', pt: 'Vista cinematográfica' },
   night: { en: 'Night', pt: 'Noite' }, dusk: { en: 'Dusk', pt: 'Ocaso' }, day: { en: 'Day', pt: 'Dia' },
   clear: { en: 'Clear', pt: 'Limpo' }, fog: { en: 'Fog', pt: 'Nevoeiro' }, rain: { en: 'Rain', pt: 'Chuva' }, full: { en: 'Full screen', pt: 'Ecrã inteiro' }, nofull: { en: 'Full screen is not available here', pt: 'O ecrã inteiro não está disponível aqui' }, lost: { en: 'The 3D view stopped. Reload the page to continue.', pt: 'A vista 3D parou. Recarrega a página para continuar.' }, camera: { en: 'Visible', pt: 'Visível' }, thermal: { en: 'Thermal', pt: 'Térmica' }, lidar: { en: 'LiDAR', pt: 'LiDAR' },
@@ -3717,23 +3718,23 @@ const UI = {
   take: { en: 'Take control', pt: 'Assumir o controlo' }, driveR1: { en: 'Drive UGV-1', pt: 'Conduzir o UGV-1' }, flyD1: { en: 'Fly UAV-1', pt: 'Pilotar o UAV-1' },
   nosound: { en: 'Sound is not available in this browser', pt: 'O som não está disponível neste navegador' },
   soundOn: { en: 'Sound on. Headphones give the best sense of direction.', pt: 'Som ligado. Com auscultadores percebe-se melhor a direção.' },
-  mapT: { en: 'UBR Station · live map', pt: 'UBR Station · mapa ao vivo' }
+  mapT: { en: 'Station · live map', pt: 'Station · mapa ao vivo' }
 };
 const PLAN = {
-  title: { en: 'How this plugs into UBR', pt: 'Como isto encaixa na UBR' },
-  lede: { en: 'A patrol-intelligence module that runs on top of the UBR Brain. It adds to what UBR already has and replaces nothing.', pt: 'Um módulo de inteligência de patrulha que corre por cima do UBR Brain. Acrescenta ao que a UBR já tem e não substitui nada.' },
-  stack: [['UBR Simulator', { en: 'Digital twins of these four sites, an anomaly library, a patrol benchmark, and red-team agents that learn (see Training).', pt: 'Gémeos digitais destes quatro locais, uma biblioteca de anomalias, um benchmark de patrulha e agentes de red team que aprendem (ver Treino).' }],
-    ['UBR Brain', { en: 'On the robot, offline, within a Jetson Orin Nano 8 GB budget: change detection, sound bearing, thermal and night-IR inspection, alert triage, all indexed by the flight recorder.', pt: 'No robô, offline, dentro de um Jetson Orin Nano de 8 GB: deteção de mudanças, direção do som, inspeção térmica e IV noturna, triagem de alertas, tudo indexado pelo registador de voo.' }],
-    ['UBR Station', { en: 'One operator, many robots: alerts arrive with a clip and a confidence score, battery handovers keep the fence covered, and every decision becomes training data.', pt: 'Um operador, muitos robôs: os alertas chegam com um clipe e um grau de confiança, as trocas por bateria mantêm a vedação coberta, e cada decisão vira dados de treino.' }]],
+  title: { en: 'How this plugs into a robot stack', pt: 'Como isto encaixa numa pilha de robô' },
+  lede: { en: 'A patrol-intelligence layer that sits beside a robot\'s own brain. It adds scenarios, labelled data and evidence, and replaces nothing the robot already runs. This is a design proposal: no field results yet.', pt: 'Uma camada de inteligência de patrulha ao lado do cérebro do próprio robô. Acrescenta cenários, dados rotulados e provas, e não substitui nada do que o robô já corre. É uma proposta de desenho: ainda sem resultados de campo.' },
+  stack: [['FSP twin', { en: 'Digital twins of these four sites, an anomaly library, a patrol benchmark, and red-team agents that learn (see Training).', pt: 'Gémeos digitais destes quatro locais, uma biblioteca de anomalias, um benchmark de patrulha e agentes de red team que aprendem (ver Treino).' }],
+    ['Robot brain', { en: 'On the robot, offline, within a small edge-computer budget: detection, change detection, thermal and night-IR inspection, alert triage. FSP supplies a per-site trained detector as a drop-in engine; the robot keeps its own code.', pt: 'No robô, offline, dentro do orçamento de um computador de bordo pequeno: deteção, deteção de mudanças, inspeção térmica e IV noturna, triagem de alertas. O FSP fornece um detetor treinado por local como motor de substituição; o robô mantém o seu código.' }],
+    ['Station', { en: 'One operator, many robots: sightings arrive through the alert channel the robot already has, with a clip and a confidence score. Planned: an adapter that maps FSP events onto that alert message, no new ports.', pt: 'Um operador, muitos robôs: os avistamentos chegam pelo canal de alertas que o robô já tem, com um clipe e um grau de confiança. Planeado: um adaptador que mapeia os eventos FSP para essa mensagem de alerta, sem portas novas.' }]],
   sec: [
     [{ en: 'Why now', pt: 'Porquê agora' }, 'ul', [
-      { en: 'Judgement fits on the robot: 4B-parameter physical-AI models are built to run on Jetson edge computers (NVIDIA Cosmos 3 Edge).', pt: 'O juízo cabe no robô: modelos de IA física com 4B parâmetros são feitos para correr em computadores Jetson (NVIDIA Cosmos 3 Edge).' },
+      { en: 'Judgement fits on the robot: small physical-AI models are now built to run on Jetson-class edge computers (NVIDIA Cosmos 3 Edge).', pt: 'O juízo cabe no robô: modelos pequenos de IA física são agora feitos para correr em computadores de bordo tipo Jetson (NVIDIA Cosmos 3 Edge).' },
       { en: 'Signals cannot be assumed: GNSS jamming and spoofing hit about 123,000 flights over the Baltic in January to April 2025.', pt: 'Os sinais já não são garantidos: interferência e falsificação GNSS afetaram cerca de 123 000 voos no Báltico entre janeiro e abril de 2025.' },
       { en: 'Infrastructure is a target: the BKA recorded 321 suspected sabotage cases in Germany in 2025.', pt: 'A infraestrutura é um alvo: a BKA registou 321 casos suspeitos de sabotagem na Alemanha em 2025.' },
       { en: 'Money is moving: NATO allies agreed up to 1.5% of GDP for critical infrastructure and resilience by 2035; EU states named their critical entities under the CER Directive by 17 July 2026.', pt: 'O investimento está a mudar: os aliados da NATO acordaram até 1,5% do PIB para infraestruturas críticas e resiliência até 2035; os Estados da UE designaram as entidades críticas da Diretiva CER até 17 de julho de 2026.' },
       { en: 'Bodies got cheap: humanoids now start around $16,000, and one has been announced at $5,900.', pt: 'Os corpos ficaram baratos: humanoides a partir de cerca de 16 000 dólares, e um anunciado a 5 900.' }]],
     [{ en: 'Where it pays', pt: 'Onde compensa' }, 'ul', [
-      { en: 'Defence: bases and depots patrolled under jamming; soldiers leave static guard.', pt: 'Defesa: bases e paióis patrulhados sob interferência; os militares saem da guarda estática.' },
+      { en: 'Critical sites: substations, energy and water sites patrolled under GPS or radio jamming, with alerts that explain themselves.', pt: 'Locais críticos: subestações, locais de energia e água patrulhados sob interferência GPS ou rádio, com alertas que se explicam.' },
       { en: 'Security: ports, logistics and data centres; explained alerts, one operator per fleet.', pt: 'Segurança: portos, logística e centros de dados; alertas explicados, um operador por frota.' },
       { en: 'Prevention: dawn surveys find heat under smoke; substations read on every round.', pt: 'Prevenção: voos ao amanhecer encontram calor sob o fumo; subestações lidas em cada ronda.' },
       { en: 'Exploration: every survey rebuilds terrain, fuel and access maps.', pt: 'Exploração: cada levantamento refaz mapas de terreno, combustível e acessos.' }]],
@@ -3741,19 +3742,19 @@ const PLAN = {
       { en: 'Closed loop first: train in the twin with deliberate pushes off course, and gate on collision rate, not on scores from recorded frames.', pt: 'Primeiro o ciclo fechado: treinar no gémeo com desvios propositados, e aprovar pela taxa de colisões, não por notas em imagens gravadas.' },
       { en: 'A red team that learns: intruder agents and the patrol train against each other until the breach rate stops falling.', pt: 'Um red team que aprende: agentes intrusos e a patrulha treinam uns contra os outros até a taxa de intrusão deixar de descer.' },
       { en: 'Thousands of nights: randomise light, weather, surfaces and people; a world model repaints the geometry while physics stays exact.', pt: 'Milhares de noites: variar luz, tempo, superfícies e pessoas; um modelo do mundo repinta a geometria e a física continua exata.' },
-      { en: 'Field clips become lessons: events the operator marks are rebuilt in the twin, multiplied, and added to a regression suite of real frames.', pt: 'Os clipes de campo viram lições: os eventos que o operador marca são reconstruídos no gémeo, multiplicados e juntos a um conjunto de regressão com imagens reais.' },
-      { en: 'A large teacher labels, a 4B student fits the 8 GB Jetson; learning is federated, so only weights leave each site.', pt: 'Um professor grande rotula, um aluno de 4B cabe no Jetson de 8 GB; a aprendizagem é federada, por isso só os pesos saem de cada local.' }]],
+      { en: 'Planned: events an operator marks are rebuilt in the twin, multiplied, and added to a regression suite. Field clips would join it once real ones exist (none yet).', pt: 'Planeado: os eventos que o operador marca são reconstruídos no gémeo, multiplicados e juntos a um conjunto de regressão. Os clipes de campo juntam-se quando existirem (ainda nenhum).' },
+      { en: 'A larger teacher labels and a small student runs on the robot\'s edge computer. Planned: federated learning, so only weights leave a site.', pt: 'Um professor maior rotula e um aluno pequeno corre no computador de bordo do robô. Planeado: aprendizagem federada, para que só os pesos saiam de um local.' }]],
     [{ en: 'Proof of concept', pt: 'Prova de conceito' }, 'ol', [
-      { en: 'Build the coastal and energy sites as twins in the UBR Simulator, with a tracked UGV and a UAV.', pt: 'Construir os locais costeiro e energético como gémeos no UBR Simulator, com um UGV de lagartas e um UAV.' },
+      { en: 'Build the coastal and energy sites as twins in the FSP twin, with a wheeled UGV and a UAV.', pt: 'Construir os locais costeiro e energético como gémeos no FSP twin, com um UGV de rodas e um UAV.' },
       { en: 'Inject intrusions by land and water, open gates, hot spots, fire, fog, rain, jamming and spoofing.', pt: 'Injetar intrusões por terra e por mar, portões abertos, pontos quentes, fogo, nevoeiro, chuva, interferência e falsificação.' },
       { en: 'Measure detection rate, false alarms per hour, time to alert, longest unwatched spot (also during battery handovers), position error without GPS and closed-loop collisions.', pt: 'Medir taxa de deteção, falsos alarmes por hora, tempo até ao alerta, maior tempo sem vigia (também nas trocas por bateria), erro de posição sem GPS e colisões em ciclo fechado.' },
-      { en: 'Run it on UBR\'s own UGV and UAV on site, offline, and compare with the twin.', pt: 'Correr no UGV e no UAV da UBR no local, offline, e comparar com o gémeo.' }]],
+      { en: 'Run it on a partner\'s own UGV and UAV on site, offline, and compare with the twin. Sim and field numbers are always reported separately.', pt: 'Correr no UGV e no UAV de um parceiro no local, offline, e comparar com o gémeo. Os números de simulação e de campo são sempre reportados em separado.' }]],
     [{ en: 'Rules of operation', pt: 'Regras de operação' }, 'ul', [
       { en: 'No face recognition: detect that someone is there, not who. Staff carry a badge beacon.', pt: 'Sem reconhecimento facial: deteta que está alguém, não quem. O pessoal usa um crachá com emissor.' },
       { en: 'Robots observe, light up and speak; any action towards people is decided by an operator.', pt: 'Os robôs observam, iluminam e falam; qualquer ação sobre pessoas é decidida por um operador.' },
       { en: 'Video is kept only for incidents, under the site\'s retention rules.', pt: 'O vídeo só é guardado em incidentes, segundo as regras de retenção do local.' },
       { en: 'Biometric identification is among the most tightly regulated uses under the EU AI Act.', pt: 'A identificação biométrica está entre os usos mais regulados pelo AI Act da UE.' }]],
-    [{ en: 'Data stays on site', pt: 'Os dados ficam no local' }, 'ul', [
+    [{ en: 'Data stays on site (design)', pt: 'Os dados ficam no local (desenho)' }, 'ul', [
       { en: 'Encrypted on the robot, with the key held in hardware', pt: 'Cifrado no robô, com a chave guardada em hardware' },
       { en: 'Trained on the site\'s own server; only model updates leave (federated learning)', pt: 'Treinado no servidor da instalação; só saem atualizações do modelo (aprendizagem federada)' },
       { en: 'Signed models, and remote wipe for a lost robot', pt: 'Modelos assinados, e apagamento remoto de um robô perdido' },
@@ -3762,17 +3763,16 @@ const PLAN = {
       { en: 'Stripping coordinates: overlapping clips rebuild the layout. That is what SLAM does.', pt: 'Tirar coordenadas: clipes sobrepostos voltam a montar a planta. É o que o SLAM faz.' },
       { en: 'JEPA-style vectors: they can be partly inverted back into images.', pt: 'Vetores tipo JEPA: podem ser parcialmente revertidos em imagens.' },
       { en: 'Deleting all video: incidents need evidence.', pt: 'Apagar todo o vídeo: os incidentes precisam de prova.' }]],
-    [{ en: 'To ask UBR first', pt: 'Perguntar primeiro à UBR' }, 'ul', [
-      { en: 'Which interfaces does the UBR Brain expose, and which sensors will a patrol UGV carry beyond the camera, lidar ring and sonar?', pt: 'Que interfaces expõe o UBR Brain, e que sensores terá um UGV de patrulha além da câmara, do lidar e do sonar?' },
+    [{ en: 'To ask a robot-maker partner first', pt: 'Perguntar primeiro a um fabricante parceiro' }, 'ul', [
+      { en: 'Which interfaces does the robot brain expose, and which cameras and range sensors does a patrol UGV carry (model, height, tilt)?', pt: 'Que interfaces expõe o cérebro do robô, e que câmaras e sensores de distância leva um UGV de patrulha (modelo, altura, inclinação)?' },
       { en: 'Can the planned open closed-loop harness host these patrol scenarios and metrics?', pt: 'O harness aberto de ciclo fechado que está planeado pode receber estes cenários e métricas de patrulha?' },
       { en: 'Which patrol failures do customers report today?', pt: 'Que falhas de patrulha reportam hoje os clientes?' },
-      { en: 'Which rules of engagement do customers require?', pt: 'Que regras de atuação exigem os clientes?' }]],
+      { en: 'Which operating rules do customers require?', pt: 'Que regras de operação exigem os clientes?' }]],
     [{ en: 'Still open', pt: 'Ainda em aberto' }, 'ul', [
       { en: 'Robot cybersecurity beyond GPS: lasers blinding cameras, tampering, attacks on the model', pt: 'Cibersegurança além do GPS: lasers a cegar câmaras, adulteração, ataques ao modelo' },
       { en: 'Endurance over months of heat, rain and salt air', pt: 'Resistência a meses de calor, chuva e ar salino' },
       { en: 'Standards and certification for robots around people', pt: 'Normas e certificação para robôs perto de pessoas' }]]
-  ],
-  contact: { en: 'UBR contact: info@ubrobotics.com', pt: 'Contacto da UBR: info@ubrobotics.com' }
+  ]
 };
 
 /* ---------- state ---------- */
@@ -3853,7 +3853,6 @@ function renderStatic() {
   p.appendChild(el('h1', '', tr(PLAN.title))); p.appendChild(el('p', 'lede', tr(PLAN.lede))); stackBuild(p);
   const st = el('div', 'stack'); PLAN.stack.forEach(([n, d]) => { const c = el('div', 'layer'); c.appendChild(el('h2', '', n)); c.appendChild(el('p', '', tr(d))); st.appendChild(c); }); p.appendChild(st);
   const gr = el('div', 'grid'); PLAN.sec.forEach(([h, kind, items]) => { const s = el('section'); s.appendChild(el('h2', '', tr(h))); const l = el(kind); items.forEach(it => l.appendChild(el('li', '', tr(it)))); s.appendChild(l); gr.appendChild(s); }); p.appendChild(gr);
-  p.appendChild(el('p', 'contact', tr(PLAN.contact)));
   hudText();
   renderCaption();
 }
@@ -4016,11 +4015,17 @@ go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
 window.fspBatch = {
   version: 2,
   beats: () => ORDER.map(b => ({ id: b.id, site: b.sc.id, pov: !!b.pov })),
-  cams: { fsp: { fwd: .78, h: .52, lookH: .9, hfov: null }, ubr001: { fwd: .86, h: .25, lookH: .2, hfov: 79.2 } },   // ubr001: RGB-D camera ~0.25 m up, 79.2° HFOV (ASSUMED until confirmed); set just ahead of the sim rover's nose so its body stays out of view
+  /* camera profiles: the camera is a per-robot parameter, never a constant. h = lens height (m), fwd = offset ahead of the rover (m), lookH = aim height (m), hfov = horizontal field of view (deg) or null for the default.
+     All values are ASSUMED until a real robot publishes its own measured profile. */
+  cams: { fsp: { fwd: .78, h: .52, lookH: .9, hfov: null },
+          'low-019': { fwd: .86, h: .19, lookH: .19, hfov: 90 },
+          'low-025-rgbd': { fwd: .86, h: .25, lookH: .2, hfov: 79.2 },
+          'tall-060': { fwd: .78, h: .6, lookH: .9, hfov: 90 } },
+  profile(cam) { const c = this.cams[cam]; if (!c) throw new Error('unknown camera profile "' + cam + '"; use one of ' + Object.keys(this.cams).join(', ')); return c; },
   async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
-    Object.assign(POVCFG, this.cams[cam] || this.cams.fsp); layout();
+    Object.assign(POVCFG, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
     DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
@@ -4030,9 +4035,9 @@ window.fspBatch = {
     return { name: GT.name, b64, frames: GT.frames, seed: DR.seed, site: cur.sc.id, cam };
   },
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
-  async probe({ beat, seeds = [1, 2, 3], cam = 'ubr001' } = {}) {
+  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
-    Object.assign(POVCFG, this.cams[cam] || this.cams.fsp); layout(); setPOV(true); povUpdate();
+    Object.assign(POVCFG, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
       DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
@@ -4042,4 +4047,11 @@ window.fspBatch = {
     return out;
   }
 };
+
+/* camera profile buttons: change the robot-camera lens height and field of view (all profiles are assumptions, shown as such) */
+$$('[data-cam]').forEach(b => b.addEventListener('click', () => {
+  Object.assign(POVCFG, window.fspBatch.profile(b.dataset.cam)); layout();
+  $$('[data-cam]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  toast({ en: 'Robot camera: ' + b.textContent + ' (assumed profile). Open the robot view to see it.', pt: 'Câmara do robô: ' + b.textContent + ' (perfil assumido). Abre a vista do robô para ver.' });
+}));
 }

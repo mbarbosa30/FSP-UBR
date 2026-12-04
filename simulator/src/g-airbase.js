@@ -184,8 +184,8 @@ SCN.airbase = {
           J.err.multiplyScalar(Math.exp(-dt * 2.5)); if (J.err.length() < .08) J.err.set(.06, 0, .05);
           J.spoof.multiplyScalar(Math.exp(-dt * 3)); if (J.spoof.length() < .2) J.rejected = false;
         }
-        if (J.q > 0 && !den) { toast({ en: `Link back: ${J.q} alert${J.q > 1 ? 's' : ''} sent to the UBR Station`, pt: `Ligação de volta: ${J.q} alerta${J.q > 1 ? 's' : ''} enviado${J.q > 1 ? 's' : ''} à UBR Station` }); J.q = 0; }
-        [[-30, -64], [-60, -30]].forEach(([x, z], i) => { if (simT - J.cool[i] > 6 && Math.hypot(m.pos.x - x, m.pos.z - z) < 3) { J.cool[i] = simT; if (den) { J.q++; toast({ en: 'Alert stored on the robot: no link', pt: 'Alerta guardado no robô: sem ligação' }, true); } else if (J.mode !== 'spoof') toast({ en: 'Alert sent to the UBR Station', pt: 'Alerta enviado à UBR Station' }); } });
+        if (J.q > 0 && !den) { toast({ en: `Link back: ${J.q} alert${J.q > 1 ? 's' : ''} sent to the Station`, pt: `Ligação de volta: ${J.q} alerta${J.q > 1 ? 's' : ''} enviado${J.q > 1 ? 's' : ''} à Station` }); J.q = 0; }
+        [[-30, -64], [-60, -30]].forEach(([x, z], i) => { if (simT - J.cool[i] > 6 && Math.hypot(m.pos.x - x, m.pos.z - z) < 3) { J.cool[i] = simT; if (den) { J.q++; toast({ en: 'Alert stored on the robot: no link', pt: 'Alerta guardado no robô: sem ligação' }, true); } else if (J.mode !== 'spoof') toast({ en: 'Alert sent to the Station', pt: 'Alerta enviado à Station' }); } });
         if ((this.tt += dt) > .08) { this.tt = 0; trailPush(S.trT, m.pos.x, .3, m.pos.z); trailPush(S.trE, m.pos.x + J.err.x, .35, m.pos.z + J.err.z); if (J.mode === 'spoof') trailPush(S.trG, m.pos.x + J.spoof.x, .4, m.pos.z + J.spoof.z); }
       },
       read() { const S = SCN.airbase, J = S.jam, d = !!this.den, sp = !!this.spf, e = J.err.length(), dec = v => v.toFixed(1).replace('.', lang === 'pt' ? ',' : '.');
@@ -215,7 +215,7 @@ SCN.airbase = {
     },
     {
       title: { en: 'Battery low: UGV-2 takes over', pt: 'Bateria fraca: o UGV-2 assume' },
-      text: { en: 'At 15% UGV-1 heads back to its dock. Before it leaves, the UBR Station stretches UGV-2\'s round over both sectors, so no stretch of fence goes unwatched. UAV-1 stays charged as a reserve.', pt: 'Aos 15% o UGV-1 regressa à doca. Antes de sair, a UBR Station estica a ronda do UGV-2 aos dois setores, para nenhum troço da vedação ficar sem vigia. O UAV-1 fica carregado de reserva.' },
+      text: { en: 'At 15% UGV-1 heads back to its dock. Before it leaves, the Station stretches UGV-2\'s round over both sectors, so no stretch of fence goes unwatched. UAV-1 stays charged as a reserve.', pt: 'Aos 15% o UGV-1 regressa à doca. Antes de sair, a Station estica a ronda do UGV-2 aos dois setores, para nenhum troço da vedação ficar sem vigia. O UAV-1 fica carregado de reserva.' },
       cam: [[-30, 150, 46], [-20, 0, -58]], ctrl: true, ctrl2: true,
       controls() { return [{ k: 'legend', items: [{ c: '#8fe3cf', l: { en: 'covered by UGV-1', pt: 'coberto pelo UGV-1' } }, { c: '#86aef0', l: { en: 'covered by UGV-2', pt: 'coberto pelo UGV-2' } }] }, { k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() {
@@ -230,7 +230,7 @@ SCN.airbase = {
       update(dt, t) {
         const S = SCN.airbase, F = this.F, once = (k, fn) => { if (!F[k]) { F[k] = true; fn(); } };
         if (t > 1.2) once('a', () => { logLine(1, { en: 'UGV-1 battery at 15%: returning to its dock', pt: 'UGV-1 com 15% de bateria: a regressar à doca' }, true); });
-        if (t > 2.4) once('b', () => { logLine(2, { en: 'UBR Station stretches UGV-2\'s round over both sectors', pt: 'A UBR Station estica a ronda do UGV-2 aos dois setores' }); this.handed = true; setLabel(S.r2L, { en: 'UGV-2 · both sectors', pt: 'UGV-2 · os dois setores' }); });
+        if (t > 2.4) once('b', () => { logLine(2, { en: 'Station stretches UGV-2\'s round over both sectors', pt: 'A Station estica a ronda do UGV-2 aos dois setores' }); this.handed = true; setLabel(S.r2L, { en: 'UGV-2 · both sectors', pt: 'UGV-2 · os dois setores' }); });
         if (t > 1.2) { this.p1.step(dt); placeRover(R1, this.p1.pos.x, this.p1.pos.z, this.p1.yaw); } else placeRover(R1, -90 - t * 3, -64, Math.PI);
         if (this.p1.done) once('c', () => { logLine(Math.round(t), { en: 'UGV-1 docked and charging; UAV-1 on standby at 100%', pt: 'UGV-1 na doca a carregar; UAV-1 de reserva a 100%' }); this.dock = true; });
         this.b1 = this.dock ? Math.min(100, this.b1 + dt * .9) : Math.max(15, this.b1 - dt * .15);
