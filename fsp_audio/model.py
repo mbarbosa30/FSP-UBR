@@ -1,4 +1,4 @@
-"""A compact CRNN for sound event detection + direction of arrival (SELD), sized for a Jetson-class edge device.
+"""A compact CRNN for sound event detection + direction of arrival (SELD), sized for an edge robot computer.
 
 Input (B, 10, T, 64): 4 log-mel + 6 GCC-PHAT maps. Three convolution blocks pool time by 8 (12.5 ms -> 100 ms) and
 frequency by 16, a one-directional GRU keeps it streamable (no look-ahead), and the head outputs ACCDOA: for each class a
