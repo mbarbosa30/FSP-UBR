@@ -8,7 +8,7 @@
 # CAMS=1 (~2 h): renders 400 new captures from per-robot camera profiles at 10 to 60 cm, mixes in 300 older ones,
 #   fine-tunes the long model at 640x640 with a 70 min training cap, scores per camera profile and height bin, and
 #   re-scores the two small early models on one shared test set.
-# PATROL=1 (CPU, ~1 to 2 h): trains the patrol decision policy on synthetic sites (fsp_patrol/); ROVERS=3, MICS=1, ITERS, EPS to vary.
+# PATROL=1 (CPU, ~1 to 2 h): trains the patrol decision policy on synthetic sites (fsp_patrol/); ROVERS=3, MICS=1, SENSORS=camera,radar,lidar,mics, ITERS, EPS to vary.
 # CAMS2=1 (~2 h render + ~1 h 10 min train after the 5 Dec sim update): the next cams run. Re-renders captures made with an older camera profile or simulator, renders 200 more from the sweep camera (the weakest
 #   profile), balances rare classes (fence_damage, anomaly) with repeat factor sampling, starts from the better of the last
 #   cams run and its parent, sizes the epochs to the 70 min cap, scores with the shared scorer, posts the score and the
@@ -32,7 +32,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="9f089dccbefa3d6c375506c751bdc8d4466b73da59abfe22333e725ba7904223"
+GYM_SHA256="9549d49f74d2c9cc6f0b8336783efe56bf06cc8a8fa8100a138a3c19aa2210eb"
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
@@ -42,7 +42,7 @@ if [ -n "${PATROL:-}" ]; then   # patrol decision policy (CPU): behaviour clonin
   PPY="$HOME/fsp-gym/bin/python"; [ -x "$PPY" ] || PPY=python3
   POUT="${POUT:-$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-patrol${MICS:+-mics}}"; mkdir -p "$POUT"
   echo "[gym] patrol policy -> $POUT"
-  exec "$PPY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-12}" --rovers "${ROVERS:-2}" ${MICS:+--mics}
+  exec "$PPY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-12}" --rovers "${ROVERS:-2}" ${MICS:+--mics} ${SENSORS:+--sensors "$SENSORS"}
 fi   # curl … | SRC=~/fsp-gym-field FETCH_ONLY=1 bash
 # hide torch/rfdetr/transformers deprecation and compile noise; our [eval]/[fix]/[post] lines and real errors stay.
 # VERBOSE=1 restores everything. Python also applies gym/quiet.py when those scripts start.

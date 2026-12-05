@@ -22,6 +22,11 @@ curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | PATROL=1 ROVERS=3 
   25 m. Seeing resets its staleness.
 - **Intruders.** About one an hour, at a random fence segment, for 15 minutes. A rover that sees the segment detects
   them with a probability for day or night; with microphones it can also hear them within 45 m, through buildings.
+- **Sensors.** Each rover carries a kit: camera (30 m, line of sight, day/night), microphones (45 m, through
+  buildings), radar (10 m), lidar (15 m), each with its own detection probability, false alarms per hour and power, all
+  assumed until measured. Any sensor raises an alert; the camera, or two sensors within 2 minutes, confirms it. An
+  unconfirmed alert cues the nearest free rover to go and look. IMU plus wheel odometry halves stuck risk by catching
+  slip early (assumed).
 - **Reward.** +10 per detection, -5 per stuck, -50 per stranded rover, and a cost for fence left stale.
 
 | value | now | replaced by |

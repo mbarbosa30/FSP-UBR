@@ -43,8 +43,11 @@ def act(net, greedy=False):
     return pol
 
 
+KIT = None   # set from --sensors
+
+
 def episode(net, seed, rovers, mics, policy=None):
-    env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics); tr = []
+    env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=KIT); tr = []
     tot, summ = E.run(env, policy or act(net), trace=tr)
     return tr, summ
 
@@ -59,7 +62,7 @@ def wilson(k, n):
 def evaluate(policy_fn, rovers, mics, sites=range(100, 120)):
     S = []
     for sd in sites:
-        env = E.Patrol(E.Site(sd), rovers, seed=sd, mics=mics); S.append(E.run(env, policy_fn)[1])
+        env = E.Patrol(E.Site(sd), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
     m = lambda key: round(float(np.mean([s[key] for s in S if s[key] is not None])), 3)
     return {"detect_rate": round(k / n, 3) if n else None, "detect_ci95": wilson(k, n), "intruders": n, "ttd_median_s": m("ttd_median_s"),
@@ -71,9 +74,14 @@ def main():
     ap.add_argument("--out", default="runs/patrol"); ap.add_argument("--iters", type=int, default=150); ap.add_argument("--eps", type=int, default=6)
     ap.add_argument("--rovers", type=int, default=2); ap.add_argument("--mics", action="store_true"); ap.add_argument("--bc-eps", type=int, default=40)
     ap.add_argument("--seed", type=int, default=0)
-    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); torch.manual_seed(a.seed)
+    ap.add_argument("--sensors", default=None, help="sensor kit, e.g. camera,radar,lidar,mics (default camera,radar,lidar plus mics with --mics)")
+    a = ap.parse_args()
+    global KIT
+    if a.sensors:
+        KIT = a.sensors.split(","); a.mics = "mics" in KIT
+    a.kit = KIT or (["camera", "radar", "lidar"] + (["mics"] if a.mics else [])); os.makedirs(a.out, exist_ok=True); torch.manual_seed(a.seed)
     net = Net(); opt = torch.optim.Adam(net.parameters(), lr=3e-4); hist = []; t0 = time.time()
-    setup = f"patrol-r{a.rovers}-{'mics' if a.mics else 'cam'}"; model_id = f"hj/patrol-policy-{setup[7:]}"
+    setup = f"patrol-r{a.rovers}-{'-'.join(a.kit)}"; model_id = f"hj/patrol-policy-{setup[7:]}"
     hub = hj.Hub() if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN") else None
     run = None
     if hub:
@@ -128,7 +136,7 @@ def main():
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
-    ev = {"source": "synthetic", "sites": "seeds 100-119, never trained on", "rovers": a.rovers, "mics": a.mics,
+    ev = {"source": "synthetic", "sites": "seeds 100-119, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(E.policy_target, a.rovers, a.mics),
           "random": evaluate(E.policy_random, a.rovers, a.mics)}
@@ -141,10 +149,10 @@ def main():
 def post(hub, run, setup, model_id, ev):
     """Leaderboard fsp/patrol-sim: one scenario per setup; each cell is intruders found / arrived on the held-out sites."""
     hub.publish("suite", "fsp/patrol-sim", "Patrol on synthetic sites",
-                {"scenarios": [f"fsp/{s}" for s in ("patrol-r2-cam", "patrol-r2-mics", "patrol-r3-cam", "patrol-r3-mics")], "source": "synthetic",
+                {"scenarios": "one per rover count and sensor kit, e.g. fsp/patrol-r2-camera-radar-lidar", "source": "synthetic",
                  "assumed": ev["assumed"]}, summary="Intruders found out of those that arrived, 6 h on 20 held-out synthetic sites. Assumed speeds, stuck risk and detection until field data replaces them.")
-    hub.publish("scenario", f"fsp/{setup}", setup.replace("patrol-", "").replace("-", " · "), {"rovers": ev["rovers"], "mics": ev["mics"], "source": "synthetic"},
-                summary=f"{ev['rovers']} rovers, {'camera and microphones' if ev['mics'] else 'camera only'}, 6 h shifts.")
+    hub.publish("scenario", f"fsp/{setup}", setup.replace("patrol-", "").replace("-", " · "), {"rovers": ev["rovers"], "sensors": ev.get("kit"), "source": "synthetic"},
+                summary=f"{ev['rovers']} rovers with {', '.join(ev.get('kit') or [])}, IMU slip guard, 6 h shifts.")
     for mid, key, name in ((model_id, "learned", "Patrol policy (learned)"), ("fsp/patrol-ground-station", "ground_station_baseline", "Ground-station rule"), ("fsp/patrol-random", "random", "Random moves")):
         m = ev[key]
         hub.publish("model", mid, name, {"family": "policy", "source": "synthetic", "eval": {**m, "suite": "fsp/patrol-sim", "setup": setup}}, summary=name + " on synthetic sites.")
