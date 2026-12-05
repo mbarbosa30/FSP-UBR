@@ -1,0 +1,89 @@
+#!/bin/bash
+# One full self-patrolling run, overnight, in one paste (through web/get/gym.sh: FSP_FULL=1). Resumable: paste the same
+# line again and finished stages are skipped. Every stage reports to one 'pipeline' run on the hub, which shows the stage
+# timeline, the live curves of the detector and patrol runs, and at the end the FSP scorecard and what changed.
+#
+# Stages: render + train + eval (CAMS2 detector, operating points)  ->  export (ONNX / TensorRT FP16, DGX latency)
+#         ->  patrol (BC + PPO, 3 rovers, camera,radar,lidar,mics; camera detection rate from the detector's SIM
+#         operating point)  ->  field_fa (only with FIELD_FA_DATA, FIELD, private)  ->  posted (+ scorecard, learnings)
+#
+# Knobs: FULL_DIR=~/fsp-full/current (state; NEW=1 archives a finished one and starts again)  FP_BUDGET=5 (false positives
+#   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
+#   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
+# A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
+set -uo pipefail
+GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
+PY="$HOME/fsp-gym/bin/python"; [ -x "$PY" ] || PY=python3
+FULL_DIR="${FULL_DIR:-$HOME/fsp-full/current}"
+P() { python3 "$GYM/pipeline.py" "$@"; }
+say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
+done_() { P 'done?' "$FULL_DIR" "$1"; }
+
+if [ -f "$FULL_DIR/pipeline.json" ] && done_ posted; then
+  if [ -n "${NEW:-}" ]; then
+    ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
+  else
+    say "this full run is finished ($FULL_DIR). Scorecard: $FULL_DIR/scorecard.json · paste with NEW=1 to start another"; exit 0
+  fi
+fi
+mkdir -p "$FULL_DIR"
+export FSP_PIPELINE="$FULL_DIR"
+P init "$FULL_DIR" ${FULL_NAME:+--name "$FULL_NAME"}
+trap 'P finish "$FULL_DIR" >/dev/null 2>&1' EXIT
+
+# ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
+DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("paths") or {}).get("detector_out",""))')"
+if done_ eval && [ -f "$DET/eval.json" ]; then
+  say "detector already trained and scored: $DET (skipping)"
+else
+  DET="$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-640-full"
+  P link "$FULL_DIR" detector_out "$DET"
+  say "detector: CAMS2 render + train + eval -> $DET"
+  export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
+         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-120}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
+         EPOCHS="${EPOCHS:-auto}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-best}" BASELINE="${BASELINE:-init}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
+         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B cams2 640 (full run)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams2}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
+         GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" OUT="$DET"
+  if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then :; else
+    P stage "$FULL_DIR" train failed --note "detector stage failed; see the terminal log"; say "detector stage failed: nothing downstream can run. Fix and paste again (finished stages are skipped)"; exit 1
+  fi
+fi
+COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}"
+
+# ---- 2. export: ONNX and TensorRT FP16 at 512 and 640, latency on this machine (DGX GPU, not the robot computer)
+if done_ export; then say "export already done (skipping)"; else
+  P stage "$FULL_DIR" export start
+  "$PY" -c "import onnx" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q "rfdetr[onnxexport]" onnxruntime 2>/dev/null || true
+  if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}"; then P stage "$FULL_DIR" export done; else P stage "$FULL_DIR" export failed; fi
+fi
+
+# ---- 3. patrol policy: behaviour cloning, then PPO; the camera's detection rate comes from the detector's SIM operating point
+POUT="$FULL_DIR/patrol"; P link "$FULL_DIR" patrol_out "$POUT"
+if done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
+  P stage "$FULL_DIR" patrol start
+  DRUN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("run_id") or "")' "$DET/summary.json" 2>/dev/null || true)"
+  mkdir -p "$POUT"
+  if "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-12}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
+       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"}; then P stage "$FULL_DIR" patrol done; else P stage "$FULL_DIR" patrol failed; fi
+fi
+
+# ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
+if [ -n "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
+  P stage "$FULL_DIR" field_fa start
+  FOUT="$FULL_DIR/field-fa"; P link "$FULL_DIR" field_fa_out "$FOUT"
+  if FIELD_FA_DATA="$FIELD_FA_DATA" MODELS="${FA_MODELS:-ours=$DET:classmaps/ours-7.yaml}" FA_OUT="$FOUT" CALIB="$COCO/test" bash "$GYM/field_fa.sh"; then P stage "$FULL_DIR" field_fa done; else P stage "$FULL_DIR" field_fa failed; fi
+elif [ -z "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
+  P stage "$FULL_DIR" field_fa skipped --note "no FIELD_FA_DATA: no field number this run"
+fi
+
+# ---- 5. post: the run's summary with the DGX export numbers, then the scorecard and learnings on the pipeline run
+P stage "$FULL_DIR" posted start
+if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
+  "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B cams2 640 (full run)}" --model-id "${MODEL_ID:-hj/patrol-det-b-cams2}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
+fi
+P scorecard "$FULL_DIR" --runs "$HOME/fsp-runs"
+P stage "$FULL_DIR" posted done
+say "done. scorecard: $FULL_DIR/scorecard.json · learnings: $FULL_DIR/learnings.md · ledger: $(dirname "$FULL_DIR")/LEARNINGS.md"
+RID="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run_id") or "")')"
+[ -n "${HJ_URL:-}" ] && [ -n "$RID" ] && echo "  on the hub: $HJ_URL/hub/#/run/$RID"
+exit 0

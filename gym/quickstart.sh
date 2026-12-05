@@ -47,6 +47,7 @@ SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$
 OUT="${OUT:-$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-$SLUG}"   # one folder per run, never overwritten
 
 say() { printf '\n\033[1m[quickstart] %s\033[0m\n' "$*"; }
+st() { [ -n "${FSP_PIPELINE:-}" ] && python3 "$GYM/pipeline.py" stage "$FSP_PIPELINE" "$@" >/dev/null 2>&1; return 0; }   # full run: stage timeline on the hub
 
 if [ ! -x "$PY" ]; then say "setting up ~/fsp-gym"; sh "$GYM/setup.sh"; fi
 "$PY" -c "import rfdetr" 2>/dev/null || { say "installing RF-DETR"; "$HOME/fsp-gym/bin/pip" install -q "rfdetr[train,loggers]"; }
@@ -59,6 +60,7 @@ else
   say "HJ_URL and HJ_RUNNER_TOKEN are not set: this run will NOT show on the hub (it still trains and scores locally)"
   echo "  to post it afterwards: export both, then  python3 $GYM/post_run.py $OUT"
 fi
+st render start
 if [ "${GEN:-}" = "here" ]; then
   say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
   "$PY" -c "import playwright" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q playwright
@@ -82,6 +84,7 @@ if [ "${GEN:-}" = "here" ] && [ -n "${ADD_CAPTURES:-}" ]; then   # a second rend
   done
 fi
 N=$(ls "$DATA"/*.zip 2>/dev/null | wc -l | tr -d ' ')
+[ "$N" -ge 20 ] && st render done || st render failed
 if [ "$N" -lt 20 ]; then
   echo "Only $N captures in $DATA. Make them on the Mac and copy them here:"
   echo "  python3 gym/make_dataset.py --out ~/fsp-data --seeds 1-60 --workers 3 --no-pairs"
@@ -112,13 +115,17 @@ if [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ]; then
 fi
 
 say "training $SIZE for $EPOCHS epochs -> $OUT"
+st train start
 "$PY" "$GYM/train_detector.py" --data "$COCO" --name "$NAME" --size "$SIZE" --epochs "$EPOCHS" --batch "$BATCH" --accum "$ACCUM" \
       --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public --dataset-id "$DATASET_ID" \
       ${RES:+--resolution "$RES"} ${MAX_MIN:+--max-minutes "$MAX_MIN"}
 
+st train done
 say "scoring on the held-out split"
+st eval start
 RUN_ID=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1])).get('run_id') or '')" "$OUT/summary.json" 2>/dev/null || true)
 "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$OUT" --size "$SIZE" --model-id "$MODEL_ID" ${RUN_ID:+--run-id "$RUN_ID"}
+st eval done
 if [ -n "${COMPARE:-}" ]; then   # new model against the one it started from and the long run: same test split, sim only, nothing posted
   say "comparing the new model with the one it started from (sim only, local)"
   CMP=(--model "new=$OUT:$GYM/classmaps/ours-7.yaml")

@@ -1,0 +1,77 @@
+"""FSP_FULL end to end on a laptop: a stub detector run is already scored, so the pipeline resumes at export, trains a
+tiny patrol policy fed by the detector's SIM operating point, posts progress to a fake hub, writes the scorecard and the
+learnings, and a second paste does nothing. Needs torch (the patrol policy); skipped without it."""
+import json, os, subprocess, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import pytest
+pytest.importorskip("torch")
+GYM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STUB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stub_rfdetr")
+from test_train_eval_stub import coco_set
+
+
+@pytest.fixture
+def fake_hub():
+    got = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_POST(self):
+            got.append(json.loads(self.rfile.read(int(self.headers["content-length"])))); self.send_response(200); self.end_headers(); self.wfile.write(b"{}")
+        def do_GET(self):
+            self.send_response(404); self.end_headers()
+    srv = HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}", got
+    srv.shutdown()
+
+
+def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, fsp_home):
+    url, got = fake_hub
+    home = tmp_path / "home"; (home / "fsp-gym" / "bin").mkdir(parents=True)
+    py = home / "fsp-gym" / "bin" / "python"
+    py.write_text(f"#!/bin/sh\nPYTHONPATH={STUB}${{PYTHONPATH:+:$PYTHONPATH}} exec {sys.executable} \"$@\"\n"); py.chmod(0o755)
+    data = coco_set(tmp_path / "coco", n=8)
+    from PIL import Image
+    import numpy as np
+    coco = json.load(open(data / "test" / "_annotations.coco.json"))
+    for j in range(4):   # frames with nobody in them, so a false-positive budget means something
+        fn = f"neg_{j}.jpg"; Image.fromarray(np.full((64, 96, 3), 200 + j, np.uint8)).save(data / "test" / fn)
+        coco["images"].append({"id": 100 + j, "file_name": fn, "width": 96, "height": 64})
+    json.dump(coco, open(data / "test" / "_annotations.coco.json", "w"))
+    conds = {f"test_{i}.jpg": {"tod": "day" if i % 2 else "night", "weather": "clear"} for i in range(8)}
+    (data / "test" / "_conditions.json").write_text(json.dumps(conds))
+    preds = {str(20 * i): [[0, [10, 10, 40, 40], 0.9]] for i in range(8) if i != 2}
+    preds["200"] = [[0, [5, 5, 20, 20], 0.1]]
+    (tmp_path / "preds.json").write_text(json.dumps(preds))
+    env = dict(os.environ, HOME=str(home), PYTHONPATH=STUB, STUB_PREDS=str(tmp_path / "preds.json"), HJ_URL=url, HJ_RUNNER_TOKEN="t",
+               HJ_CURRENT_RUN_FILE=str(tmp_path / ".cur"), FULL_DIR=str(home / "fsp-full" / "current"), COCO=str(data),
+               ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512")
+    det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
+    run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
+    r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]
+    r = run(os.path.join(GYM, "eval_detector.py"), "--data", data, "--ckpt", det, "--size", "small", "--replay", "0"); assert r.returncode == 0, r.stderr[-2000:]
+    ev = json.load(open(det / "eval.json")); assert ev["operating_points"]["by_class"]["person"]["5"]["by_tod"]["day"]["n_gt"] == 4
+    fd = env["FULL_DIR"]; P = os.path.join(GYM, "pipeline.py")
+    for args in (("init", fd), ("link", fd, "detector_out", det), ("stage", fd, "render", "done"), ("stage", fd, "train", "done"), ("stage", fd, "eval", "done")):
+        assert run(P, *args).returncode == 0
+    got.clear()
+    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    st = json.load(open(os.path.join(fd, "pipeline.json")))
+    S = st["stages"]
+    assert S["export"]["status"] == "done" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
+    layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
+    assert {"perception", "edge", "patrol", "provenance", "field false alarms"} <= set(layers)
+    assert layers["perception"]["rows"][0]["label"] == "SIM" and any(r_["label"] == "DGX" for r_ in layers["edge"]["rows"])
+    src = layers["patrol"]["param_sources"]; assert src["camera.p_day"].startswith("SIM detector") and src["camera.fa_h"].startswith("assumed")
+    assert any(r_["label"] == "ASSUMED" for r_ in layers["patrol"]["rows"])
+    assert st["learnings"] and os.path.exists(os.path.join(fd, "learnings.md"))
+    pev = json.load(open(os.path.join(fd, "patrol", "eval.json"))); assert pev["camera_p"] == [1.0, 0.75]   # 4/4 day, 3/4 night from STUB_PREDS
+    ups = [b for b in got if b["kind"] == "run_end" and b["run_id"] == st["run_id"]]
+    assert ups and ups[0]["status"] == "running" and ups[-1]["status"] == "done" and "scorecard" in ups[-1]["summary"]
+    assert any(b["kind"] == "run_start" and b["run"].get("parent_id") for b in got)   # the patrol run points at the detector run
+    assert "patrol_run" in st["links"]
+    # a second paste of the same line: nothing runs again
+    got.clear()
+    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
+    assert r.returncode == 0 and "finished" in r.stdout and not any(b["kind"] == "run_start" for b in got)

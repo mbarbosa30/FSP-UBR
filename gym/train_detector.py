@@ -102,6 +102,11 @@ def main():
         run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private", source=label,
                             **({"parent_id": parent_run} if parent_run else {}))
         print(f"[gym] logging to huggingJorge as {run.id}")
+        if os.environ.get("FSP_PIPELINE"):   # a full run (gym/fsp_full.sh) links this run to its scorecard as soon as it starts
+            try:
+                import pipeline; pipeline.link(os.environ["FSP_PIPELINE"], "detector_run", run.id, detector_out=out)
+            except Exception as e:
+                print(f"[gym] pipeline link skipped: {e}")
 
     log = open(os.path.join(out, "hj_metrics.jsonl"), "a")
     best = {"map50": 0.0, "map": 0.0}
@@ -134,7 +139,7 @@ def main():
             if ep in sent:
                 continue
             d = by_epoch[ep]
-            vals = {k: v for k, v in d.items() if "/" in k and ("loss" in k or "mAP" in k or "lr" in k)}
+            vals = {k: v for k, v in d.items() if "/" in k and ("loss" in k or "mAP" in k or "AP" in k or "lr" in k)}   # per-class AP too, when the trainer logs it
             m50 = d.get("val/ema_mAP_50", d.get("val/mAP_50"))
             m = d.get("val/ema_mAP_50_95", d.get("val/mAP_50_95"))
             if m50 is not None:

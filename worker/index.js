@@ -226,7 +226,7 @@ async function ingest(env, body) {
   }
   if (k === 'run_end') {
     if (body.summary && typeof body.summary === 'object') await stampAttestations(body.summary, env);
-    const ended = typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;
+    const ended = body.status === 'running' ? null : typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;   // a progress update keeps the run open
     const parent = typeof body.parent_id === 'string' && /^[\w.-]{1,80}$/.test(body.parent_id) ? body.parent_id : null;   // fills a missing lineage link, never rewrites one
     await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', JSON.stringify(body.summary || {}), ended, parent, body.run_id).run();
     if (isField(body.summary)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(body.run_id).run();

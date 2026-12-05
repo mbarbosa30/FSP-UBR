@@ -18,6 +18,12 @@
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
 # FIELD=1 FIELD_DATA=<labelled real frames> MODELS="ours=<run>:classmaps/ours-7.yaml …" scores checkpoints on real frames
 #   locally (gym/field_eval.sh). Every number is FIELD; nothing is posted unless POST_FIELD=1 (private metrics only).
+# FSP_FULL=1 (or RUN_ALL=1), overnight: CAMS2 detector -> eval with operating points -> EXPORT -> PATROL policy (3 rovers,
+#   camera,radar,lidar,mics; camera detection rate from the detector's SIM operating point) -> post, with a live stage timeline
+#   and the FSP scorecard on the hub. Resumable: paste it again and finished stages are skipped (NEW=1 starts a new one).
+# EXPORT=1 (or EXPORT=~/fsp-runs/<folder>): ONNX + TensorRT FP16 at 512 and 640, p50/p95 latency and fps, labelled DGX GPU.
+# FIELD_FA=1 FIELD_FA_DATA=<ingested folder or a video>: FIELD false alarms per hour without labels (ABSENT=fence_damage,anomaly),
+#   blurred review crops stay local; POST_FIELD=1 posts the numbers as a private FIELD run.
 # VERBOSE=1 keeps torch/rfdetr/transformers warnings (hidden by default; our [eval]/[fix]/[post] lines always print).
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
@@ -57,6 +63,20 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
+if [ -n "${FSP_FULL:-}" ] || [ -n "${RUN_ALL:-}" ]; then   # the whole night in one paste: detector -> eval -> export -> patrol -> post (resumable)
+  exec bash "$SRC/gym/fsp_full.sh"
+fi
+if [ -n "${EXPORT:-}" ]; then   # ONNX + TensorRT FP16 export and latency at 512 and 640 (DGX GPU, not the robot computer): EXPORT=1 or EXPORT=~/fsp-runs/<folder>
+  RUN_DIR="$([ "$EXPORT" = 1 ] && ls -dt "$HOME"/fsp-runs/*/ 2>/dev/null | while read -r d; do [ -f "$d/eval.json" ] && { echo "$d"; break; }; done || echo "$EXPORT")"; RUN_DIR="${RUN_DIR%/}"
+  [ -d "$RUN_DIR" ] || { echo "No scored run folder found (looked in ~/fsp-runs)"; exit 1; }
+  "$HOME/fsp-gym/bin/python" -c "import onnx" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q "rfdetr[onnxexport]" onnxruntime || true
+  "$HOME/fsp-gym/bin/python" "$SRC/gym/export_detector.py" --run "$RUN_DIR" --data "${COCO:-$HOME/fsp-data-v4-cams2-coco}" --sizes "${EXPORT_SIZES:-512,640}"
+  [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && exec "$HOME/fsp-gym/bin/python" "$SRC/gym/post_run.py" "$RUN_DIR"
+  exit 0
+fi
+if [ -n "${FIELD_FA:-}" ]; then   # FIELD false alarms on real footage, no labels, this machine only: FIELD_FA=1 FIELD_FA_DATA=<ingested folder or video>
+  exec bash "$SRC/gym/field_fa.sh"
+fi
 if [ -n "${FIX_SCORES:-}" ]; then   # corrected scores for a finished run and its parent: curl … | FIX_SCORES=1 bash
   exec bash "$SRC/gym/rescore_run.sh"
 fi

@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""One full self-patrolling run (gym/fsp_full.sh): its stages, its live hub card, its scorecard and its learnings.
+
+    python3 gym/pipeline.py init  <state dir> [--name ...]      # once: state file + a public 'pipeline' run on the hub
+    python3 gym/pipeline.py stage <state dir> <stage> start|done|failed|skipped [--note ...]
+    python3 gym/pipeline.py done? <state dir> <stage>            # exit 0 when that stage already finished (resume)
+    python3 gym/pipeline.py scorecard <state dir>               # writes scorecard.json + learnings.md, posts them
+
+State lives in <state dir>/pipeline.json, so a re-paste of the same command skips finished stages. With HJ_URL and
+HJ_RUNNER_TOKEN set, every change is posted to the pipeline run as a progress update (status stays 'running' until the
+end) and the hub draws the stage timeline, the live curves of the linked detector and patrol runs, and the scorecard.
+Every indicator carries its label: SIM (synthetic), FIELD (real footage, private), DGX (training machine latency, not
+the robot computer) or ASSUMED (a simulator value nobody measured). Numbers only: never frames, crops or paths.
+"""
+import argparse, datetime, glob, json, os, socket, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
+STAGES = ["render", "train", "eval", "export", "patrol", "field_fa", "posted"]
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def load(p, d=None):
+    try:
+        return json.load(open(p))
+    except (OSError, ValueError):
+        return d
+
+
+def state_path(d):
+    return os.path.join(os.path.abspath(os.path.expanduser(d)), "pipeline.json")
+
+
+def read(d):
+    return load(state_path(d), None) or {"stages": {}, "links": {}}
+
+
+def write(d, st):
+    p = state_path(d); os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"; json.dump(st, open(tmp, "w"), indent=1); os.replace(tmp, p)
+
+
+def hub():
+    if not (os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN")):
+        return None
+    try:
+        import hj
+        return hj.Hub()
+    except Exception:
+        return None
+
+
+def public_summary(st):
+    """What the hub run carries: stage times and statuses, linked run ids, the scorecard and learnings. No paths."""
+    return {"label": "SIM", "kind": "pipeline", "stages": st.get("stages", {}), "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},
+            **({"scorecard": st["scorecard"]} if st.get("scorecard") else {}), **({"learnings": st["learnings"]} if st.get("learnings") else {})}
+
+
+def push(st, status="running"):
+    h = hub()
+    if not h or not st.get("run_id"):
+        return
+    h.ingest({"kind": "run_end", "run_id": st["run_id"], "status": status, "summary": public_summary(st)})
+
+
+def init(d, name=None):
+    st = read(d)
+    if not st.get("created"):
+        st.update({"created": now(), "name": name or "FSP full run " + time.strftime("%Y-%m-%d %H:%M"), "node": socket.gethostname()})
+    h = hub()
+    if h and not st.get("run_id"):
+        r = h.start_run(st["name"], kind="pipeline", visibility="public", track=False, model_id="hj/fsp-full", suite_id="fsp/full-run",
+                        config={"label": "SIM", "source": "synthetic", "stages": STAGES, "recipe": "fsp-full",
+                                "what": "detector (CAMS2) -> eval and operating point -> export (DGX) -> patrol policy (BC+PPO) -> post"})
+        st["run_id"] = r.id
+    write(d, st); push(st)
+    print(f"[full] state {state_path(d)}" + (f" · hub run {st['run_id']}" if st.get("run_id") else " · no hub (HJ_URL/HJ_RUNNER_TOKEN not set)"))
+    return st
+
+
+def stage(d, name, status, note=None):
+    st = read(d); s = st["stages"].setdefault(name, {})
+    s["status"] = status
+    if status == "start":
+        s["status"] = "running"; s["started"] = now(); s.pop("ended", None)
+    else:
+        s["ended"] = now()
+    if note:
+        s["note"] = note
+    write(d, st); push(st)
+
+
+def link(d, key, value, **extra):
+    st = read(d); st.setdefault("links", {})[key] = value
+    for k, v in extra.items():
+        st.setdefault("paths", {})[k] = v
+    write(d, st); push(st)
+
+
+def is_done(d, name):
+    return read(d).get("stages", {}).get(name, {}).get("status") in ("done", "skipped")
+
+
+# ------------------------------------------------------------------ scorecard
+def _sig(att):
+    if not att:
+        return "none"
+    return "signed" if att.get("signed") else "hashed" if att.get("manifest_sha256") else "none"
+
+
+def previous_best(ev, runs_root):
+    """The best other eval.json on the same test set (same sha256) under runs_root, for before/after. None if there is none."""
+    sha, best = ev.get("test_set_sha256"), None
+    for p in glob.glob(os.path.join(runs_root, "*", "eval.json")) + glob.glob(os.path.join(runs_root, "*", "baseline-*", "eval.json")) + glob.glob(os.path.join(runs_root, "*", "fixed-eval", "eval.json")):
+        e = load(p)
+        if not e or e.get("test_set_sha256") != sha or e.get("checkpoint_sha256") == ev.get("checkpoint_sha256") or e.get("map50") is None:
+            continue
+        if (e.get("scorer") or {}).get("version", 1) != (ev.get("scorer") or {}).get("version", 1):
+            continue
+        if not best or e["map50"] > best[1]["map50"]:
+            best = (p, e)
+    return best
+
+
+def build_scorecard(st, runs_root):
+    P = st.get("paths", {}); out = P.get("detector_out")
+    ev = load(os.path.join(out, "eval.json")) if out else None
+    exp = load(os.path.join(out, "export", "export.json")) if out else None
+    pat = load(os.path.join(P.get("patrol_out", ""), "eval.json")) if P.get("patrol_out") else None
+    ffa = load(os.path.join(P.get("field_fa_out", ""), "field_fa.json")) if P.get("field_fa_out") else None
+    sc = {"made": now(), "layers": []}
+    if ev:
+        prev = previous_best(ev, runs_root)
+        pe = prev[1] if prev else None
+        op = (ev.get("operating_points") or {}).get("by_class", {})
+        rows = [{"name": "mAP50 (all classes)", "value": ev.get("map50"), "label": "SIM", "before": pe.get("map50") if pe else None}]
+        for c, v in (ev.get("ap50") or {}).items():
+            rows.append({"name": f"AP50 {c}", "value": v, "label": "SIM", "before": (pe.get("ap50") or {}).get(c) if pe else None})
+        for c, v in op.items():
+            for b in ("1", "5"):
+                r = v.get(b) or {}
+                if r.get("recall") is not None:
+                    bp = (((pe or {}).get("operating_points") or {}).get("by_class", {}).get(c) or {}).get(b, {}) if pe else {}
+                    rows.append({"name": f"recall {c} at <= {b} FP / 1,000 frames", "value": r["recall"], "ci95": r.get("ci95"), "label": "SIM",
+                                 "n": r.get("n_gt"), "threshold": round(r["threshold"], 3), "before": bp.get("recall")})
+        sc["layers"].append({"layer": "perception", "rows": rows, "test_set_sha256": ev.get("test_set_sha256"), "images": ev.get("images"),
+                             "before_from": ({"file": os.path.relpath(prev[0], runs_root), "map50": pe.get("map50")} if prev else None),
+                             "note": "held-out synthetic frames; 'before' is the best other model scored on the same test set (same sha256, same scorer)"})
+    if ffa:
+        rows = []
+        for m in ffa.get("models", []):
+            for c, r in m["classes"].items():
+                if r.get("absent_in_footage"):
+                    rows.append({"name": f"{m['name']}: false alarm alerts per hour, {c}", "value": r["alerts_per_hour"], "ci95": r["alerts_per_hour_ci95"], "label": "FIELD"})
+        sc["layers"].append({"layer": "field false alarms", "rows": rows, "hours": ffa.get("hours"), "tag": ffa.get("tag"), "test_set_sha256": ffa.get("manifest_sha256"),
+                             "note": "real footage, unlabelled: only classes a reviewer marked absent; posted private"})
+    else:
+        sc["layers"].append({"layer": "field false alarms", "rows": [], "note": "not run yet (FIELD_FA_DATA unset); no field number exists"})
+    if exp:
+        rows = []
+        for res, row in (exp.get("by_input") or {}).items():
+            for k in ("pytorch", "onnx", "trt_fp16"):
+                v = row.get(k) or {}
+                if v.get("p50_ms") is not None:
+                    rows.append({"name": f"{k} @ {res}: p50 / p95 ms, fps", "value": v["p50_ms"], "p95": v.get("p95_ms"), "fps": v.get("fps"), "label": "DGX"})
+                elif v.get("skipped") or v.get("error") or v.get("latency_error"):
+                    rows.append({"name": f"{k} @ {res}", "value": None, "label": "DGX", "note": (v.get("skipped") or v.get("error") or v.get("latency_error"))[:120]})
+        sc["layers"].append({"layer": "edge", "rows": rows, "note": exp.get("latency_label")})
+    if pat:
+        L, G = pat.get("learned", {}), pat.get("ground_station_baseline", {})
+        rows = [{"name": "intruders detected (learned policy)", "value": L.get("detect_rate"), "ci95": L.get("detect_ci95"), "n": L.get("intruders"), "label": "SIM", "before": G.get("detect_rate"), "before_name": "ground-station rule"},
+                {"name": "time to detect, median s", "value": L.get("ttd_median_s"), "label": "SIM", "before": G.get("ttd_median_s"), "before_name": "ground-station rule"},
+                {"name": "fence coverage (share not stale)", "value": round(1 - L["stale_share"], 3) if L.get("stale_share") is not None else None, "label": "SIM", "before": round(1 - G["stale_share"], 3) if G.get("stale_share") is not None else None, "before_name": "ground-station rule"},
+                {"name": "stuck per 6 h", "value": L.get("stuck_per_6h"), "label": "SIM", "before": G.get("stuck_per_6h"), "before_name": "ground-station rule"},
+                {"name": "stranded per 6 h", "value": L.get("stranded_per_6h"), "label": "SIM", "before": G.get("stranded_per_6h"), "before_name": "ground-station rule"},
+                {"name": "false alerts per rover-hour", "value": L.get("false_alerts_per_h"), "label": "ASSUMED", "note": "comes from assumed sensor false-alarm rates"}]
+        src = pat.get("param_sources") or {}
+        sc["layers"].append({"layer": "patrol", "rows": rows, "kit": pat.get("kit"), "rovers": pat.get("rovers"), "param_sources": src,
+                             "note": "synthetic sites never trained on; sensor values assumed except those listed as fed from the SIM detector run"})
+    prov = []
+    if ev:
+        prov.append({"name": "test score", "value": _sig(ev.get("attestation") or load(os.path.join(out, "fsp-manifest-eval.json.sig"))), "test_set_sha256": ev.get("test_set_sha256")})
+        tr = load(os.path.join(out, "summary.json"), {}).get("attestation")
+        prov.append({"name": "training artefacts", "value": _sig(tr)})
+    if exp:
+        prov.append({"name": "export", "value": "signed" if os.path.exists(os.path.join(out, "export", "fsp-manifest-export.json.sig")) else "hashed"})
+    if pat:
+        prov.append({"name": "patrol policy", "value": "signed" if os.path.exists(os.path.join(P["patrol_out"], "fsp-manifest-patrol.json.sig")) else "hashed" if os.path.exists(os.path.join(P["patrol_out"], "fsp-manifest-patrol.json")) else "none"})
+    sc["layers"].append({"layer": "provenance", "rows": prov, "note": "the hub re-checks each ed25519 signature when it is posted"})
+    return sc
+
+
+def learnings(sc, prev_sc):
+    """Short plain sentences from the deltas. Only says 'better' or 'worse' when the 95% intervals do not overlap or the
+    change is a plain count difference on the same test set."""
+    out = []
+    lay = {l["layer"]: l for l in sc["layers"]}
+    pz = lay.get("perception")
+    if pz:
+        rows = pz["rows"]; m = rows[0]
+        if m.get("before") is not None:
+            d = (m["value"] - m["before"]) * 100
+            out.append(f"Detector mAP50 {m['value']:.3f} vs {m['before']:.3f} for the best earlier model on the same test set ({d:+.1f} pts, SIM).")
+        else:
+            out.append(f"Detector mAP50 {m['value']:.3f} on test set {str(pz.get('test_set_sha256'))[:8]} (SIM); no earlier model scored on this exact test set.")
+        ap = [r for r in rows if r["name"].startswith("AP50 ") and r.get("before") is not None]
+        if ap:
+            up = max(ap, key=lambda r: r["value"] - r["before"]); dn = min(ap, key=lambda r: r["value"] - r["before"])
+            out.append(f"Biggest class gain: {up['name'][5:]} {100 * (up['value'] - up['before']):+.1f} pts; biggest drop or smallest gain: {dn['name'][5:]} {100 * (dn['value'] - dn['before']):+.1f} pts.")
+        weak = sorted([r for r in rows if r["name"].startswith("recall ") and "<= 5" in r["name"]], key=lambda r: r["value"])
+        if weak:
+            w = weak[0]; ci = w.get("ci95") or [None, None]
+            out.append(f"Weakest class at a 5 per 1,000 false-positive budget: {w['name'].split(' at ')[0][7:]}, recall {w['value']:.2f} (95% CI {ci[0]} to {ci[1]}, SIM). That is the next thing to fix in the data.")
+    pt = lay.get("patrol")
+    if pt:
+        r = pt["rows"][0]
+        if r.get("value") is not None and r.get("before") is not None:
+            out.append(f"Learned patrol policy finds {r['value']:.0%} of intruders vs {r['before']:.0%} for the ground-station rule (SIM, {r.get('n')} intruders, assumed sensor values).")
+        src = pt.get("param_sources") or {}
+        fed = [k for k, v in src.items() if isinstance(v, str) and v.startswith("SIM detector")]
+        if fed:
+            out.append("Camera detection rates in the patrol sim now come from this run's detector (" + ", ".join(fed) + "); everything else in the patrol sim is still assumed.")
+    if prev_sc:
+        pl = {l["layer"]: l for l in prev_sc.get("layers", [])}
+        a, b = (lay.get("patrol") or {}).get("rows", [{}])[0], (pl.get("patrol") or {}).get("rows", [{}])[0]
+        if a.get("ci95") and b.get("ci95"):
+            word = "better" if a["ci95"][0] > b["ci95"][1] else "worse" if a["ci95"][1] < b["ci95"][0] else "no clear change"
+            out.append(f"Patrol detect rate vs the previous full run: {b['value']:.0%} -> {a['value']:.0%}, {word} (95% intervals).")
+    if not (lay.get("field false alarms") or {}).get("rows"):
+        out.append("No FIELD number yet: run FIELD_FA on real footage for false alarms per hour.")
+    return out
+
+
+def scorecard(d, runs_root):
+    st = read(d)
+    sc = build_scorecard(st, runs_root)
+    root = os.path.dirname(os.path.abspath(os.path.expanduser(d)))
+    prev = None
+    for p in sorted(glob.glob(os.path.join(root, "*", "pipeline.json")), key=os.path.getmtime, reverse=True):
+        if os.path.abspath(p) != state_path(d):
+            x = load(p, {})
+            if x.get("scorecard"):
+                prev = x["scorecard"]; break
+    st["scorecard"] = sc; st["learnings"] = learnings(sc, prev)
+    write(d, st)
+    json.dump(sc, open(os.path.join(os.path.dirname(state_path(d)), "scorecard.json"), "w"), indent=1)
+    md = "# What changed\n\n" + "\n".join(f"- {x}" for x in st["learnings"]) + "\n"
+    open(os.path.join(os.path.dirname(state_path(d)), "learnings.md"), "w").write(md)
+    with open(os.path.join(root, "LEARNINGS.md"), "a") as f:   # the running ledger across full runs
+        f.write(f"\n## {st.get('name')} ({now()})\n" + "\n".join(f"- {x}" for x in st["learnings"]) + "\n")
+    push(st, status="running")
+    print(md)
+    return st
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show"]); ap.add_argument("dir")
+    ap.add_argument("rest", nargs="*"); ap.add_argument("--name"); ap.add_argument("--note"); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
+    a = ap.parse_args()
+    if a.cmd == "init":
+        init(a.dir, a.name)
+    elif a.cmd == "stage":
+        stage(a.dir, a.rest[0], a.rest[1], a.note)
+    elif a.cmd == "done?":
+        sys.exit(0 if is_done(a.dir, a.rest[0]) else 1)
+    elif a.cmd == "link":
+        st = read(a.dir)
+        if a.rest[0].endswith("_out"):
+            st.setdefault("paths", {})[a.rest[0]] = os.path.abspath(os.path.expanduser(a.rest[1])); write(a.dir, st)
+        else:
+            link(a.dir, a.rest[0], a.rest[1])
+    elif a.cmd == "scorecard":
+        scorecard(a.dir, a.runs)
+    elif a.cmd == "finish":
+        st = read(a.dir); push(st, status="done" if all(s.get("status") in ("done", "skipped") for s in st["stages"].values()) else "failed")
+    elif a.cmd == "show":
+        print(json.dumps(read(a.dir), indent=1))
+
+
+if __name__ == "__main__":
+    main()
