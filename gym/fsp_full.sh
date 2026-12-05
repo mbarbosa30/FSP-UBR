@@ -40,7 +40,7 @@ else
   P link "$FULL_DIR" detector_out "$DET"
   say "detector: CAMS2 render + train + eval -> $DET"
   export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
-         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-120}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
+         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
          EPOCHS="${EPOCHS:-auto}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-best}" BASELINE="${BASELINE:-init}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
          COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B cams2 640 (full run)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams2}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
          GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" OUT="$DET"

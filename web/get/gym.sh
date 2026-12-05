@@ -9,7 +9,7 @@
 #   fine-tunes the long model at 640x640 with a 70 min training cap, scores per camera profile and height bin, and
 #   re-scores the two small early models on one shared test set.
 # PATROL=1 (CPU, ~1 to 2 h): trains the patrol decision policy on synthetic sites (fsp_patrol/); ROVERS=3, MICS=1, SENSORS=camera,radar,lidar,mics, ITERS, EPS to vary.
-# CAMS2=1 (~2 h render + ~1 h 10 min train after the 5 Dec sim update): the next cams run. Re-renders captures made with an older camera profile or simulator, renders 200 more from the sweep camera (the weakest
+# CAMS2=1 (~1.5 h render + ~1 h 10 min train after the 5 Dec sim update): the next cams run. Re-renders captures made with an older camera profile or simulator, renders 100 more from the sweep camera (the weakest
 #   profile), balances rare classes (fence_damage, anomaly) with repeat factor sampling, starts from the better of the last
 #   cams run and its parent, sizes the epochs to the 70 min cap, scores with the shared scorer, posts the score and the
 #   baseline, then compares the new model with its start and the long run on this machine (sim, local, nothing posted).
@@ -100,9 +100,9 @@ if [ -n "${CAMS:-}" ]; then   # ~2 h on one DGX Spark: camera profiles, 640 inpu
          EPOCHS="${EPOCHS:-15}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-auto}" BASELINE="${BASELINE:-auto}" \
          RESCORE_SMALL="${RESCORE_SMALL:-1}" NAME="${NAME:-det-B cams 640}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v1}"
 fi
-if [ -n "${CAMS2:-}" ]; then   # ~1 h 50 min: more sweep captures, repeat factor sampling, best start, epochs sized to the 70 min cap, compare at the end
+if [ -n "${CAMS2:-}" ]; then   # ~2 h 40 min: 100 more sweep captures, repeat factor sampling, best start, epochs sized to the 70 min cap, compare at the end
   export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
-         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-120}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
+         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
          EPOCHS="${EPOCHS:-auto}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-best}" BASELINE="${BASELINE:-init}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
          COMPARE="${COMPARE:-1}" RESCORE_SMALL="${RESCORE_SMALL:-}" NAME="${NAME:-det-B cams2 640}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams2}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}"
 fi
