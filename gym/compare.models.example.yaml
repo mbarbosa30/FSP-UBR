@@ -18,5 +18,5 @@ models:
     path: /private/models/yolo.onnx
     arch: yolo
     classmap: classmaps/coco80-to-fsp7.yaml
-  # A TensorRT plan only loads on the GPU and TensorRT version that built it (a Jetson plan will not load on a DGX):
-  # - {name: reference-trt, path: /on/the/jetson/reference.plan, arch: rfdetr, classmap: classmaps/local/reference-10.yaml}
+  # A TensorRT plan only loads on the GPU and TensorRT version that built it (a plan built on the robot computer will not load on a DGX):
+  # - {name: reference-trt, path: /path/to/reference.plan, arch: rfdetr, classmap: classmaps/local/reference-10.yaml}

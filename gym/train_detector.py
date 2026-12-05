@@ -23,6 +23,23 @@ import quiet; quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
 
 
+def previous_best_ref():
+    """{name, val_map50, test_map50, test_set_sha256, label} from the files quickstart.sh wrote (BASELINE_VAL=1), or None.
+    Scored by the gym's own scorer (eval_detector.py), so the validation number is close to, not identical with, the
+    trainer's per-epoch validation mAP50."""
+    def m(path, key="map50"):
+        try:
+            return json.load(open(path)).get(key)
+        except (OSError, ValueError, TypeError):
+            return None
+    v, t = os.environ.get("PREV_BEST_VAL"), os.environ.get("PREV_BEST_TEST")
+    val, test = (m(v) if v else None), (m(t) if t else None)
+    if val is None and test is None:
+        return None
+    return {"name": os.environ.get("PREV_BEST_NAME") or "previous best", "val_map50": val, "test_map50": test,
+            "test_set_sha256": m(t, "test_set_sha256") if t else None, "label": "SIM", "scorer": "gym eval_detector"}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="COCO folder with train/ valid/ (test/)")
@@ -87,18 +104,20 @@ def main():
             split_counts[sp] = len(json.load(open(os.path.join(a.data, sp, "_annotations.coco.json")))["images"])
         except Exception:
             pass
+    prev_best = previous_best_ref()   # the earlier best model, scored before training: a reference line on the live curve
     json.dump({"name": a.name, "model_id": a.model_id, "dataset_id": a.dataset_id, "parent_run": parent_run, "params_m": params_m, "images": split_counts,
                "size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
                "data": os.path.abspath(a.data), "init": os.path.abspath(a.init) if a.init else "coco", "max_minutes": a.max_minutes,
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
-               "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label}, open(os.path.join(out, "config.json"), "w"), indent=1)
+               "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label, **({"previous_best": prev_best} if prev_best else {})}, open(os.path.join(out, "config.json"), "w"), indent=1)
 
     run = None
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         from hj import Hub
         hub = Hub()
         cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
-               "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label}
+               "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label,
+               **({"previous_best": prev_best} if prev_best else {})}
         run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private", source=label,
                             **({"parent_id": parent_run} if parent_run else {}))
         print(f"[gym] logging to huggingJorge as {run.id}")

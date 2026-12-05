@@ -3,7 +3,7 @@
     "cmd": ["~/fsp-gym/bin/python", "train_detector.py", "--data", "~/fsp-coco", "--name", "{name}", "--size", "{size}",
             "--epochs", "{epochs}", "--model-id", "{model_id}", "--public"],
     "params": { "name": "*", "size": ["nano", "small", "medium"], "epochs": ["10", "20", "40", "60"], "model_id": "*" },
-    "cwd": "~/FSP-UBR/gym",
+    "cwd": "~/fsp-gym-src/gym",
     "log": "~/fsp-logs/detector_ab.log",
     "timeout_h": 12
   },
@@ -11,14 +11,14 @@
     "cmd": ["~/fsp-gym/bin/python", "eval_detector.py", "--data", "~/fsp-coco", "--split", "test", "--ckpt", "runs/{run}",
             "--size", "{size}", "--model-id", "{model_id}"],
     "params": { "run": "*", "size": ["nano", "small", "medium"], "model_id": "*" },
-    "cwd": "~/FSP-UBR/gym",
+    "cwd": "~/fsp-gym-src/gym",
     "log": "~/fsp-logs/bench_suite.log",
     "timeout_h": 2
   },
   "render_batch": {
     "cmd": ["~/fsp-gym/bin/python", "make_dataset.py", "--out", "~/fsp-data", "--seeds", "{seeds}", "--workers", "4", "--gl", "egl", "--no-pairs"],
     "params": { "seeds": "*" },
-    "cwd": "~/FSP-UBR/gym",
+    "cwd": "~/fsp-gym-src/gym",
     "log": "~/fsp-logs/render_batch.log",
     "timeout_h": 8
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export the best checkpoint of a run to ONNX (and to a TensorRT FP16 engine when TensorRT is installed), then measure
 latency on THIS machine. Every number is labelled 'DGX GPU, not the robot computer': it says how fast the network runs
-on the training machine, not on the robot. Nothing here touches a robot or a Jetson.
+on the training machine, not on the robot. Nothing here touches a robot or its computer.
 
     python3 gym/export_detector.py --run ~/fsp-runs/<run> --sizes 512,640 [--data <coco folder> --split test]
 

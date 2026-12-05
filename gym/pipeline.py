@@ -57,7 +57,8 @@ def public_summary(st):
     """What the hub run carries: stage times and statuses, linked run ids, the scorecard and learnings. No paths."""
     return {"label": "SIM", "kind": "pipeline", "stages": st.get("stages", {}), "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},
             **({"scorecard": st["scorecard"]} if st.get("scorecard") else {}), **({"learnings": st["learnings"]} if st.get("learnings") else {}),
-            **({"data_card": st["data_card"]} if st.get("data_card") else {}), **({"telemetry": st["telemetry"]} if st.get("telemetry") else {})}
+            **({"data_card": st["data_card"]} if st.get("data_card") else {}), **({"telemetry": st["telemetry"]} if st.get("telemetry") else {}),
+            **({"supersedes": st["supersedes"]} if st.get("supersedes") else {}), **({"bundle_sha256": st["bundle_sha256"]} if st.get("bundle_sha256") else {})}
 
 
 def refresh_cards(st):
@@ -91,11 +92,13 @@ def init(d, name=None):
     st = read(d)
     if not st.get("created"):
         st.update({"created": now(), "name": name or "FSP full run " + time.strftime("%Y-%m-%d %H:%M"), "node": socket.gethostname()})
+        if os.environ.get("GYM_SHA256"):
+            st["bundle_sha256"] = os.environ["GYM_SHA256"]   # the bundle this run started with; a newer bundle starts a new run
     h = hub()
     if h and not st.get("run_id"):
         r = h.start_run(st["name"], kind="pipeline", visibility="public", track=False, model_id="hj/fsp-full", suite_id="fsp/full-run",
-                        config={"label": "SIM", "source": "synthetic", "stages": STAGES, "recipe": "fsp-full",
-                                "what": "detector (CAMS2) -> eval and operating point -> export (DGX) -> patrol policy (BC+PPO) -> post"})
+                        config={"label": "SIM", "source": "synthetic", "stages": STAGES, "recipe": "fsp-full", "bundle_sha256": os.environ.get("GYM_SHA256"),
+                                "what": "detector (from the pretrained RF-DETR weights) -> eval and operating point -> export (DGX) -> patrol policy (BC+PPO) -> post"})
         st["run_id"] = r.id
     write(d, st); push(st)
     print(f"[full] state {state_path(d)}" + (f" · hub run {st['run_id']}" if st.get("run_id") else " · no hub (HJ_URL/HJ_RUNNER_TOKEN not set)"))
@@ -124,6 +127,31 @@ def link(d, key, value, **extra):
     for k, v in extra.items():
         st.setdefault("paths", {})[k] = v
     write(d, st); push(st)
+
+
+def supersede(d, old_dir):
+    """Mark an earlier, unfinished full run (archived in old_dir) as cancelled on the hub and point it at this one, with
+    the plain run_end the runner token already sends (nothing is deleted). Its linked detector or patrol run is marked
+    cancelled too when the hub still shows it running. Records the link both ways."""
+    old = read(old_dir); old_id = old.get("run_id")
+    st = read(d)
+    if old_id:
+        st["supersedes"] = old_id
+    write(d, st)
+    h = hub()
+    if h and st.get("run_id") and old_id and old_id != st["run_id"]:
+        note = f"cancelled and replaced by {st.get('name')}, a fresh run on a newer bundle"
+        try:
+            h.ingest({"kind": "run_end", "run_id": old_id, "status": "cancelled", "summary": {"superseded_by": st["run_id"], "superseded_note": note}})
+            for k, rid in (old.get("links") or {}).items():
+                if k.endswith("_run") and rid:
+                    r = h.run(rid)
+                    if r and r.get("status") == "running":
+                        h.ingest({"kind": "run_end", "run_id": rid, "status": "cancelled", "summary": {"superseded_by": st["run_id"], "superseded_note": note}})
+            print(f"[full] {old_id} marked cancelled on the hub, superseded by {st['run_id']}")
+        except Exception as e:
+            print(f"[full] could not mark {old_id} superseded: {e}")
+    push(st)
 
 
 def is_done(d, name):
@@ -301,7 +329,7 @@ def scorecard(d, runs_root):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show"]); ap.add_argument("dir")
+    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "supersede"]); ap.add_argument("dir")
     ap.add_argument("rest", nargs="*"); ap.add_argument("--name"); ap.add_argument("--note"); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
     a = ap.parse_args()
     if a.cmd == "init":
@@ -320,6 +348,10 @@ def main():
         scorecard(a.dir, a.runs)
     elif a.cmd == "finish":
         st = read(a.dir); push(st, status="done" if all(s.get("status") in ("done", "skipped") for s in st["stages"].values()) else "failed")
+    elif a.cmd == "bundle":
+        print(read(a.dir).get("bundle_sha256") or "")
+    elif a.cmd == "supersede":
+        supersede(a.dir, a.rest[0])
     elif a.cmd == "show":
         print(json.dumps(read(a.dir), indent=1))
 

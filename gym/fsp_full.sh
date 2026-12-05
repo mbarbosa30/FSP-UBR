@@ -7,6 +7,8 @@
 #         ->  patrol (BC + PPO, 3 rovers, camera,radar,lidar,mics; camera detection rate from the detector's SIM
 #         operating point)  ->  field_fa (only with FIELD_FA_DATA, FIELD, private)  ->  posted (+ scorecard, learnings)
 #
+# Detector: trained from the public pretrained RF-DETR weights (its curve climbs), epochs sized to the 70 min cap; the previous
+#   best model is scored on the same test split for before/after. DET_FROM=ckpt fine-tunes from the previous best instead.
 # Knobs: FULL_DIR=~/fsp-full/current (state; NEW=1 archives a finished one and starts again)  FP_BUDGET=5 (false positives
 #   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
@@ -19,6 +21,14 @@ P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 
+# a run left unfinished by an older bundle (stopped, or cancelled for a newer recipe) is archived and marked superseded on
+# the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run). Same bundle: it
+# resumes. KEEP_RUN=1 resumes it anyway.
+OLD_DIR=""
+if [ -f "$FULL_DIR/pipeline.json" ] && ! done_ posted && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P bundle "$FULL_DIR")" != "${GYM_SHA256:-unknown}" ]; }; then
+  OLD_DIR="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-superseded"; mv "$FULL_DIR" "$OLD_DIR"
+  say "the unfinished run in $FULL_DIR came from an older bundle: archived to $OLD_DIR and marked superseded on the hub; starting a new run"
+fi
 if [ -f "$FULL_DIR/pipeline.json" ] && done_ posted; then
   if [ -n "${NEW:-}" ]; then
     ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
@@ -29,7 +39,8 @@ fi
 mkdir -p "$FULL_DIR"
 export FSP_PIPELINE="$FULL_DIR"
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-P init "$FULL_DIR" ${FULL_NAME:+--name "$FULL_NAME"}
+P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v2 $(date +%Y-%m-%d)}"
+[ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1' EXIT
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
@@ -39,11 +50,14 @@ if done_ eval && [ -f "$DET/eval.json" ]; then
 else
   DET="$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-640-full"
   P link "$FULL_DIR" detector_out "$DET"
-  say "detector: CAMS2 render + train + eval -> $DET"
+  # the detector learns from the public pretrained RF-DETR weights, so its curve climbs; the previous best model is scored
+  # on the same test split (and the validation frames, for a reference line). DET_FROM=ckpt fine-tunes from it instead.
+  if [ "${DET_FROM:-pretrained}" = "ckpt" ]; then DET_INIT="${INIT:-best}"; DET_BASE="${BASELINE:-init}"; else DET_INIT="${INIT:-coco}"; DET_BASE="${BASELINE:-best}"; fi
+  say "detector: render + train (from ${DET_INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
   export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
          ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
-         EPOCHS="${EPOCHS:-auto}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="${INIT:-best}" BASELINE="${BASELINE:-init}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
-         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B cams2 640 (full run)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-cams2}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
+         EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.046}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
+         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B 640 from pretrained (full run v2)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
          GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" OUT="$DET"
   if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then :; else
     P stage "$FULL_DIR" train failed --note "detector stage failed; see the terminal log"; say "detector stage failed: nothing downstream can run. Fix and paste again (finished stages are skipped)"; exit 1
@@ -56,6 +70,8 @@ if done_ export; then say "export already done (skipping)"; else
   P stage "$FULL_DIR" export start
   "$PY" -c "import onnx" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q "rfdetr[onnxexport]" onnxruntime 2>/dev/null || true
   if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}"; then P stage "$FULL_DIR" export done; else P stage "$FULL_DIR" export failed; fi
+  # the speed chapter reads the detector run's DGX latency: post it now rather than after patrol (post_run skips what is there)
+  [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && { "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" >/dev/null 2>&1 || say "posting the DGX latency failed; it is posted again at the end"; }
 fi
 
 # ---- 3. patrol policy: behaviour cloning, then PPO; the camera's detection rate comes from the detector's SIM operating point
@@ -80,7 +96,7 @@ fi
 # ---- 5. post: the run's summary with the DGX export numbers, then the scorecard and learnings on the pipeline run
 P stage "$FULL_DIR" posted start
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
-  "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B cams2 640 (full run)}" --model-id "${MODEL_ID:-hj/patrol-det-b-cams2}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
+  "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
 fi
 P scorecard "$FULL_DIR" --runs "$HOME/fsp-runs"
 P stage "$FULL_DIR" posted done

@@ -75,14 +75,14 @@ same predictions. AP above 1, or more hits than ground truth, raises `ScoreError
 the checkpoint records, else the class default with a warning. On 4 Dec `compare.py` built `RFDETRSmall(pretrain_weights=...)`
 with no resolution, which gives the class default of 512 and does not read the checkpoint, so the 640 run was scored at 512
 (0.856) while `eval_detector.py` scored it at its own 640 (0.907). The parent was trained at 512, so it agreed. Any .pth that
-was trained at another size and compared this way was scored too low, UBR's s640 checkpoints included.
+was trained at another size and compared this way was scored too low.
 
 **Terminal noise.** torch, rfdetr and transformers warnings (jit deprecations, TracerWarnings, `loss_type=None`, and "Model is not optimized for inference" which fires on the source model even after `inference(compile)`) are hidden by default. Our `[eval]`/`[fix]`/`[post]` lines and real errors still print. `VERBOSE=1` restores everything.
 
 **Inference path.** `.pth` models run through `model.inference()` (rfdetr's optimized predictor) when it exists, checked against
 plain `predict` on the first test image, with a clean fallback (`--no-optimize` turns it off). The mode used is in `eval.json`
 and in the compare table. ONNX tries TensorRT, then CUDA, then CPU (`--ort-providers`), and the table shows what ran. All
-latency is HOST (the machine that ran it), never a Jetson number.
+latency is HOST (the machine that ran it), never a robot-computer number.
 
 **Re-score a finished run** (the old score stays, marked superseded; the run page lists both):
 ```
@@ -111,7 +111,7 @@ Without the HJ_ variables every script still runs and writes its files locally.
 
 ## 5 · Compare detectors (sim only)
 `compare.py` scores N detectors on the same held-out synthetic frames and writes `compare.json` + `compare.md`. Every number is labelled
-SIM. Latency is measured on the machine you run it on and labelled HOST, so it says nothing about a Jetson.
+SIM. Latency is measured on the machine you run it on and labelled HOST, so it says nothing about the robot computer.
 ```sh
 python gym/compare.py --config gym/compare.models.example.yaml --out ~/fsp-runs/compare-1 --dump-frames 80
 ```
@@ -125,8 +125,8 @@ Class maps (`classmaps/*.yaml`) say which output channel is which class and how 
 names is refused. Use `classmaps/import_classes.py` to read a model's list from its own profile file; the result goes under
 `classmaps/local/`, which is git ignored. The map onto our classes is a proposal until the model owner confirms it.
 
-`--dump-frames N` also writes `frames.json` (thumbnails and boxes of every model). Open `web/ubr/compare/index.html` (served only
-through the gated `/ubr/` path, or from disk) and load that file in the browser to flip through frames with each model in its own
+`--dump-frames N` also writes `frames.json` (thumbnails and boxes of every model). Open the private compare viewer from the repo
+(from disk, or the gated path on the hub) and load that file in the browser to flip through frames with each model in its own
 colour. Keep `frames.json` and the model files private. `compare_smoke.py` is the CPU smoke test (no real model needed).
 
 ## 4 · Real robot data (FIELD)

@@ -23,11 +23,11 @@ def has_ckpt(d):
 
 def pick(runs, pattern="*det-b-cams*", fallback="*det-b-synth-long*"):
     """-> (run folder or None, reason)"""
-    def latest(pat):
+    def latest(pat, scored=False):   # scored: a run stopped before it was scored (no eval.json) is never picked
         for d in sorted(glob.glob(os.path.join(runs, pat)), key=os.path.getmtime, reverse=True):
-            if os.path.isdir(d) and has_ckpt(d):
+            if os.path.isdir(d) and has_ckpt(d) and (not scored or os.path.exists(os.path.join(d, "eval.json"))):
                 return d
-    cams = latest(pattern)
+    cams = latest(pattern, scored=True)
     if not cams:
         d = latest(fallback)
         return d, "no cams run found: the latest long run" if d else "no earlier run found: training from the COCO weights"

@@ -127,6 +127,18 @@ def test_pick_init_prefers_the_better_start(tmp_path):
     assert pick_init.pick(str(tmp_path / "nothing"))[0] is None
 
 
+def test_pick_init_skips_a_cams_run_stopped_before_scoring(tmp_path):
+    """A full run cancelled mid-training leaves checkpoints but no eval.json: it must never become the 'previous best'."""
+    import pick_init, time as _t
+    runs = tmp_path / "runs"
+    good = runs / "20261205-1500-det-b-cams2-640"; stopped = runs / "20261205-2222-det-b-cams2-640-full"
+    for d in (good, stopped):
+        d.mkdir(parents=True); (d / "checkpoint_best_total.pth").write_bytes(b"x")
+    (good / "eval.json").write_text(json.dumps(ev(0.779)))
+    os.utime(good, (_t.time() - 3600, _t.time() - 3600))
+    assert pick_init.pick(str(runs))[0] == str(good)
+
+
 # ------------------------------------------------------------------ repeat factor sampling
 
 def test_repeat_factor_only_touches_train_and_favours_rare_classes(tmp_path):

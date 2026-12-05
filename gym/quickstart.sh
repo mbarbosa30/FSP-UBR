@@ -22,6 +22,8 @@
 #   ADD_CAPTURES="sweep@81-120" (render more captures after the first pass: <profiles>@<seeds>, several separated by spaces; resumable, new seeds only)
 #   RFS_T=0.1 RFS_MAX=3 (repeat factor sampling on the train split: rare classes such as fence_damage and anomaly repeat more)
 #   EPOCHS=auto (as many epochs as fit MAX_MIN, from the size of the train split; SEC_PER_IMG=0.044 is what the DGX did on the cams run)
+#   INIT=coco (train from the public pretrained RF-DETR weights)  BASELINE=best (score the previous best model, by gym/pick_init.py, on this test split)
+#   BASELINE_VAL=1 (also score it on the validation frames: a 'previous best' reference line on the live curve)
 #   COMPARE=1 (at the end, compare the new model with the one it started from and the long run, sim only, local; writes <run>/compare/)
 set -euo pipefail
 # hide torch/rfdetr/transformers deprecation and compile noise; our [eval]/[fix]/[post] lines and real errors stay.
@@ -39,8 +41,13 @@ if [ "${INIT:-}" = "best" ]; then
   INIT="$(python3 "$GYM/pick_init.py" "$HOME/fsp-runs" || true)"
   [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] nothing to start from: training from COCO weights"
 fi
+if [ "${INIT:-}" = "coco" ]; then INIT=""; echo "[quickstart] training from the public pretrained RF-DETR weights (COCO), not from an earlier run"; fi
 if [ "${BASELINE:-}" = "auto" ]; then BASELINE="$(latest_long)"; fi
 if [ "${BASELINE:-}" = "init" ]; then BASELINE="${INIT:-}"; fi
+if [ "${BASELINE:-}" = "best" ]; then   # the previous best model, scored on this run's test split as the 'previous best' line
+  BASELINE="$(python3 "$GYM/pick_init.py" "$HOME/fsp-runs" || true)"
+  [ -n "$BASELINE" ] && echo "[quickstart] previous best for before/after: $BASELINE" || echo "[quickstart] no earlier model found: no previous best line this run"
+fi
 NAME="${NAME:-det-B synth pre-train}"; SIZE="${SIZE:-small}"; EPOCHS="${EPOCHS:-40}"; BATCH="${BATCH:-8}"; ACCUM="${ACCUM:-2}"
 MODEL_ID="${MODEL_ID:-hj/patrol-det-b}"
 SLUG="$(echo "$NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/-/g; s/^-//; s/-$//')"
@@ -112,6 +119,15 @@ if [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ]; then
   say "baseline: scoring $(basename "$BASELINE") on this test split (posted with the run at the end, for new vs parent)"
   "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$BASELINE" --size "$SIZE" --model-id baseline --no-publish --replay 0 \
     --out "$OUT/baseline-$(basename "$BASELINE")" || echo "[quickstart] baseline scoring failed; carrying on"
+  if [ -n "${BASELINE_VAL:-}" ]; then   # same model on the validation frames, so the live curve has a 'previous best' reference line
+    say "previous best on the validation frames (reference line for the live curve)"; mkdir -p "$OUT"
+    if CORRUPT= "$PY" "$GYM/eval_detector.py" --data "$COCO" --split valid --ckpt "$BASELINE" --size "$SIZE" --model-id baseline --no-publish --replay 0 \
+         --out "$OUT/.prevbest-val" >/dev/null 2>&1 && [ -f "$OUT/.prevbest-val/eval.json" ]; then
+      mv "$OUT/.prevbest-val/eval.json" "$OUT/prevbest_val.json"; export PREV_BEST_VAL="$OUT/prevbest_val.json"
+    else echo "[quickstart] validation score of the previous best failed; the curve just has no reference line"; fi
+    rm -rf "$OUT/.prevbest-val"
+    export PREV_BEST_TEST="$OUT/baseline-$(basename "$BASELINE")/eval.json" PREV_BEST_NAME="$(basename "$BASELINE")"
+  fi
 fi
 
 say "training $SIZE for $EPOCHS epochs -> $OUT"

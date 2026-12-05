@@ -13,9 +13,9 @@ made by fsp_to_coco.py, maps every model's classes onto the dataset's classes wi
     compared model can name ("common", the fair headline)
   * AP50 and recall per class, recall at one fixed confidence with a Clopper-Pearson 95% interval, false alarms per image
   * the same split by camera profile and by camera height bin
-  * latency on THIS host (labelled HOST; it says nothing about a Jetson)
+  * latency on THIS host (labelled HOST; it says nothing about the robot computer)
 
-Output: <out>/compare.json, <out>/compare.md and, with --dump-frames, <out>/frames.json for web/ubr/compare/index.html
+Output: <out>/compare.json, <out>/compare.md and, with --dump-frames, <out>/frames.json for the private compare viewer in the repo
 (side by side replay, loads the file in the browser, nothing is uploaded).
 
 Architectures (per model, `arch`):
@@ -23,7 +23,7 @@ Architectures (per model, `arch`):
           dets [Q,4] (cx,cy,w,h normalised) and logits [Q,C] (one sigmoid per class, no background slot, top 300).
   yolo    letterbox to a square on grey 114, RGB, /255. Output (N,6) x0,y0,x1,y1,conf,cls in input pixels (NMS free), or
           an (84,N)/(N,84) head with its own NMS.
-A TensorRT plan only loads on the GPU architecture and TensorRT version it was built for: a plan built on a Jetson will
+A TensorRT plan only loads on the GPU architecture and TensorRT version it was built for: a plan built on the robot computer will
 not load on a DGX. Run plans on the device that built them, or compare the ONNX export on the DGX.
 """
 import argparse, glob, hashlib, io, json, math, os, platform, re, sys, time
@@ -186,7 +186,7 @@ class OrtRunner:
     """onnxruntime with the best provider this build has. Order: TensorRT, CUDA, CPU (or --ort-providers). A provider that is
     listed but fails to start (no CUDA 13 libraries, plan build error) is skipped and the next one is tried. `providers`
     is what the session actually runs on, and it is shown in the report. A CPU-only wheel is common on aarch64: then the
-    latency of this model is a CPU number and says nothing about a GPU or a Jetson."""
+    latency of this model is a CPU number and says nothing about a GPU or the robot computer."""
     kind = "onnxruntime"
     wanted = []   # set from --ort-providers
     ALIAS = {"trt": "TensorrtExecutionProvider", "tensorrt": "TensorrtExecutionProvider", "cuda": "CUDAExecutionProvider", "cpu": "CPUExecutionProvider"}
@@ -238,7 +238,7 @@ class TrtRunner:
         eng = trt.Runtime(trt.Logger(trt.Logger.WARNING)).deserialize_cuda_engine(open(path, "rb").read())
         if eng is None:
             raise SystemExit(f"{os.path.basename(path)}: TensorRT could not load this plan. A plan only loads on the GPU architecture and "
-                             "TensorRT version it was built for (a Jetson plan will not load on a DGX). Use the ONNX export here.")
+                             "TensorRT version it was built for (a plan built on the robot computer will not load on a DGX). Use the ONNX export here.")
         self.eng, self.ctx = eng, eng.create_execution_context()
         names = [eng.get_tensor_name(i) for i in range(eng.num_io_tensors)]
         self.inp = [n for n in names if eng.get_tensor_mode(n) == trt.TensorIOMode.INPUT][0]
@@ -547,7 +547,7 @@ def host_info():
         cpu = next(l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name"))
     except Exception:
         cpu = platform.processor()
-    return {"label": "HOST (this machine, not a Jetson)", "platform": platform.platform(), "cpu": cpu, "python": platform.python_version(), "resize": RESIZE_IMPL}
+    return {"label": "HOST (this machine, not the robot computer)", "platform": platform.platform(), "cpu": cpu, "python": platform.python_version(), "resize": RESIZE_IMPL}
 
 
 def pct(v):
@@ -563,7 +563,7 @@ def markdown(res):
     L = [f"# Detector comparison: {lab} ({'real robot frames, local only' if lab == 'FIELD' else 'synthetic held-out frames only'})", "",
          f"- test set sha256 `{res['test_set_sha256'][:16]}`, {res['images']} images, IoU {res['iou']}, recall at conf {res['conf']} for every model, GT shorter than {res['min_px']} px ignored",
          (f"- every accuracy number is FIELD: real robot frames scored on this machine. Keep this report private. Latency" if lab == "FIELD" else f"- every accuracy number is SIM. There is no field data in this report. Latency")
-         + f" is HOST, measured on {res['host']['cpu'] or res['host']['platform']}, not on a Jetson.",
+         + f" is HOST, measured on {res['host']['cpu'] or res['host']['platform']}, not on the robot computer.",
          f"- common classes (named by every model): {', '.join(res['common_classes']) or 'none'}", ""]
     names = [m["name"] for m in res["models"]]
     L += ["## Headline", "", f"| model | arch / backend | classes it can name | mAP50 {lab} (common) | mAP50 {lab} (own) | recall {lab} @conf [95% CI] | false alarms / img {lab} | latency HOST ms (median, p95) |", "|---|---|---|---|---|---|---|---|"]
@@ -726,7 +726,7 @@ def main():
                  "arch": m.arch, "backend": m.backend, "device": m.device, "input_size": m.size, "inference": m.info, "class_offset": offsets[m.name],
                  "class_map_status": cm.get("status", "unspecified"), "covered": covered[m.name], "model_classes": cm["model_classes"]}
         L = [x for x in lat[m.name] if x]
-        entry["latency_host_ms"] = {"label": "HOST (not a Jetson)", "device": m.device, "n": len(L), "median": r4(np.median(L)) if L else None, "p95": r4(np.percentile(L, 95)) if L else None,
+        entry["latency_host_ms"] = {"label": "HOST (not the robot computer)", "device": m.device, "n": len(L), "median": r4(np.median(L)) if L else None, "p95": r4(np.percentile(L, 95)) if L else None,
                                     "includes": "preprocess + inference + decode, batch 1" if L else "n/a"}
         entry["own"] = score(recs, preds[m.name], covered[m.name], a.conf, a.iou, a.min_px)
         entry["common"] = score(recs, preds[m.name], common, a.conf, a.iou, a.min_px)
@@ -749,7 +749,7 @@ def main():
              f"scorer: gym/detscore.py v{SCORER_VERSION}, the same code eval_detector.py runs. Small ground truth never counts and can never push AP above 1.",
              "a model is only scored on classes its class map covers. A dataset class it cannot name is not counted as a miss for 'own', and is left out of 'common'.",
              f"resize implementation: {RESIZE_IMPL}. For .pth the rfdetr package does its own resize. Input size per model: " + ", ".join(f"{m.name} {m.size or '?'} ({(m.info or {}).get('resolution_source', 'n/a')})" for m in models) + ".",
-             "latency is HOST: this machine, batch 1, preprocess + inference + decode. It is not a Jetson number. Inference path per model: " + ", ".join(f"{m.name} {(m.info or {}).get('mode', 'n/a')}" for m in models) + ".",
+             "latency is HOST: this machine, batch 1, preprocess + inference + decode. It is not a robot-computer number. Inference path per model: " + ", ".join(f"{m.name} {(m.info or {}).get('mode', 'n/a')}" for m in models) + ".",
              "class maps are proposals until the model owner confirms them." ]
     for m in models:
         if str((m.info or {}).get("resolution_source", "")).startswith("class default"):
@@ -806,7 +806,7 @@ def dump_frames(a, recs, models, preds, raw, cmaps, offsets, canon, res):
     p = os.path.join(a.out, "frames.json")
     with open(p, "w") as fh:
         json.dump(out, fh)
-    print(f"[compare] wrote {p} ({len(frames)} frames, {os.path.getsize(p) // 1024} KB). Open web/ubr/compare/index.html and load it; keep the file private.")
+    print(f"[compare] wrote {p} ({len(frames)} frames, {os.path.getsize(p) // 1024} KB). Open the private compare viewer from the repo and load it; keep the file private.")
 
 
 if __name__ == "__main__":

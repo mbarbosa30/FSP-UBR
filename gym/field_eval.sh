@@ -82,4 +82,4 @@ print('[field] posted private run', run.id)
 " "$OUT"
 fi
 say "done (FIELD, local): $OUT/compare.md"
-echo "  keep $OUT private: it describes real frames. frames.json (DUMP_FRAMES=N) holds thumbnails; open it in web/ubr/compare/ locally."
+echo "  keep $OUT private: it describes real frames. frames.json (DUMP_FRAMES=N) holds thumbnails; open it in the private compare viewer locally."
