@@ -165,7 +165,7 @@ async function vDashboard(pipe = '') {
   const d = await api('/summary'); setMode(d);
   const byNew = (a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0);
   const models = d.items.filter(i => i.type === 'model').sort(byNew), datasets = d.items.filter(i => i.type === 'dataset');
-  const running = d.runs.filter(r => r.status === 'running'), latest = running[0] || d.runs.find(r => r.kind === 'train') || d.runs[0];
+  const running = d.runs.filter(r => r.status === 'running' && r.kind !== 'pipeline'), latest = running[0] || d.runs.find(r => r.kind === 'train') || d.runs.find(r => r.kind !== 'pipeline');
   const gpuH = d.runs.reduce((a, r) => a + (r.ended ? (Date.parse(r.ended) - Date.parse(r.started)) / 3600e3 : 0), 0);
   const frames = datasets.reduce((a, x) => a + (x.card?.frames || 0), 0);
   const results = d.results; const evm = d.runs.map(r => models.find(m => m.card?.eval?.run_id === r.id)).find(Boolean) || models.find(m => m.card?.eval); const ev = evm?.card?.eval;   // the model of the newest scored run, not the card edited last
@@ -302,7 +302,8 @@ export HJ_URL=https://${esc(location.host)}
 export HJ_RUNNER_TOKEN='…'      # the RUNNER_TOKEN secret set in Cloudflare
 curl -fsSL https://${esc(location.host)}/get/gym.sh | bash             # quick: ~10 min
 curl -fsSL https://${esc(location.host)}/get/gym.sh | FULL=1 bash      # proper: ~1.5 h
-curl -fsSL https://${esc(location.host)}/get/gym.sh | LONG=1 bash      # overnight: ~8–10 h</pre>`)}
+curl -fsSL https://${esc(location.host)}/get/gym.sh | LONG=1 bash      # overnight: ~8–10 h
+curl -fsSL https://${esc(location.host)}/get/gym.sh | FSP_FULL=1 bash  # the full run: detector, scoring, export, patrol policy, scorecard (paste again to resume)</pre>`)}
   <div class="panel s6"><div class="hd"><h2>1 · Log a training run</h2><span class="mono">runner/hj.py</span></div><pre>from hj import Hub
 hub = Hub("https://${esc(location.host)}", token=os.environ["HJ_RUNNER_TOKEN"])
 run = hub.start_run("det-B synth→real", kind="train",
@@ -425,9 +426,11 @@ async function vPipeline() {   // the strip at the top of the overview: where ea
 }
 
 async function vTrain() {
-  const d = await api('/runs'); setMode(d); const running = d.runs.filter(r => r.status === 'running'); const r0 = running[0] || d.runs[0];
+  const d = await api('/runs'); setMode(d); const running = d.runs.filter(r => r.status === 'running' && r.kind !== 'pipeline'); const r0 = running[0] || d.runs.find(r => r.kind !== 'pipeline');
+  const full = d.runs.find(r => r.kind === 'pipeline');
   const det = r0 ? (await api('/runs/' + r0.id)).run : null;
   return `<div class="eb">huggingJorge gym · recipes</div><h1>Where the detectors train.</h1><p class="sub">A recipe is a model architecture plus its data, its compute budget and the tests it must pass. Pick one, run its line on a GPU machine, and the run appears here with its curves.</p>
+  ${full ? `<p class="hub-note"><b>${full.status === 'running' ? 'Full run in progress' : 'Latest full run'}:</b> <a href="#/run/${esc(full.id)}" style="color:var(--amb)">${esc(full.name)}</a>, stage timeline, live curves and the FSP scorecard ${'<span class="lab sim">SIM</span>'}.</p>` : ''}
   <div class="grid g12">
   ${det ? panel('s12', (running.length ? 'Training now: ' : 'Latest run: ') + esc(det.name), 'Left: training loss, how wrong the model still is (should fall). Right: validation score on images it never trained on (should rise).',
     `<div class="grid g12" style="gap:12px"><div class="s6">${lineChart({ series: [{ name: 'training loss', pts: det.series['train/loss'] || [] }], h: 170, xlab: 'epoch', area: true })}</div><div class="s6">${lineChart({ series: [{ name: 'validation score', color: C[2], pts: det.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) })}</div></div><a class="btn" href="#/run/${det.id}" style="margin-top:10px">Open run →</a>`, statusEl(det.status)) : ''}
@@ -486,9 +489,11 @@ async function render(top = true) {
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
-    app.innerHTML = html; if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
+    const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
+    app.innerHTML = html; if (openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
 }
 addEventListener('hashchange', () => render(true)); render(true);
-setInterval(() => { if (!location.hash.slice(2) || location.hash.startsWith('#/run/') || location.hash === '#/machines' || location.hash === '#/gym') { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 60000);
+let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s
+setInterval(() => { TICK++; const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/machines' || location.hash === '#/gym'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);

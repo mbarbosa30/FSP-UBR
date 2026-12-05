@@ -141,6 +141,7 @@ def main():
         print(f"[bc] epoch {ep} loss {L / len(data):.3f}", flush=True)
     # 2. PPO
     gamma, lam, clip = 0.995, 0.95, 0.2
+    last_post = 0.0
     for it in range(a.iters):
         batch = []; S = []; EP_R = []
         for k in range(a.eps):
@@ -172,7 +173,8 @@ def main():
              "reward": round(float(np.mean(EP_R)), 2) if EP_R else None,
              "stuck": round(float(np.mean([s["stuck"] for s in S])), 2), "stranded": round(float(np.mean([s["stranded"] for s in S])), 2), "min": round((time.time() - t0) / 60, 1)}
         hist.append(h); print(json.dumps(h), flush=True)
-        if run:
+        if run and (time.time() - last_post >= 30 or it == a.iters - 1):   # the hub gets a point at most every 30 s
+            last_post = time.time()
             try: run.log(it, {k: v for k, v in h.items() if k not in ("iter", "min") and v is not None})
             except Exception: pass
         if (it + 1) % 25 == 0:

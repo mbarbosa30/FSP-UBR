@@ -17,9 +17,10 @@ fetch('/api/home').then(r=>r.json()).then(d=>{
   if(d.last)$('#g-last').textContent='Latest: '+d.last.name+', '+d.last.status+'.';
 }).catch(()=>{});
 fetch('/api/items?type=model').then(r=>r.json()).then(d=>{
-  const m=(d.items||[]).filter(i=>i.card&&i.card.eval&&i.card.eval.source==='synthetic'&&i.card.eval.map50!=null).sort((a,b)=>b.card.eval.map50-a.card.eval.map50)[0];
+  const v2=e=>(e.scorer_version||(e.scorer&&e.scorer.version)||1)>=2;   // only scores from the corrected scorer count here
+  const m=(d.items||[]).filter(i=>i.card&&i.card.eval&&i.card.eval.source==='synthetic'&&i.card.eval.map50!=null&&v2(i.card.eval)).sort((a,b)=>b.card.eval.map50-a.card.eval.map50)[0];
   if(!m)return;
-  $('#p-map').textContent=m.card.eval.map50.toFixed(2);$('#p-img').textContent=n(m.card.eval.images);
+  $('#p-map').textContent=m.card.eval.map50.toFixed(3);$('#p-img').textContent=n(m.card.eval.images);
   $('#p-model').href='/hub/#/item/model/'+m.id;
 }).catch(()=>{});
 })();

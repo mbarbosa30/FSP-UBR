@@ -241,6 +241,8 @@ async function archPanel(r, model, dataset, chain) {
 // ---------- the run page: three answers on top, everything else folded
 async function vRun(id) {
   const d = await api('/runs/' + id); setMode(d); const r = d.run, s = r.series || {}, c = r.config || {};
+  if (r.kind === 'pipeline') return vFullRun(r);
+  LIVE = r.status === 'running';
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
   let samp = []; try { samp = (await api(`/runs/${id}/telemetry`)).samples; } catch { const tel = await api('/telemetry'); samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3); }
   let [model, dataset, evs] = await Promise.all([r.model_id ? api('/items/model/' + r.model_id).then(x => x.item).catch(() => null) : null, r.dataset_id ? api('/items/dataset/' + r.dataset_id).then(x => x.item).catch(() => null) : null, api(`/evals?run=${encodeURIComponent(id)}&full=1`).then(x => x.evals).catch(() => [])]);
@@ -305,6 +307,8 @@ async function vRun(id) {
   ${trio}
   <div class="folds">
   ${fin ? evalDetail(fin, ref, refName) : `<div class="grid g12">${noScore}</div>`}
+  ${fin?.operating_points || r.summary?.edge ? fold('Operating points and speed', 'recall at a false-alarm budget (SIM), latency after export (DGX)', `<div class="grid g12">${opPanel(fin)}${edgePanel(r.summary?.edge)}</div>`) : ''}
+  ${patrolCurves(r)}
   ${fold('Learning curves ' + SIMB, 'validation score, loss, time per epoch, learning rate', curves)}
   ${fold('Machine and time budget', 'GPU, power, memory, temperature, time against the cap', machine)}
   ${fold('Model, data and lineage ' + SIMB, 'architecture, split counts, parent chain', `<div class="grid g12">${arch}</div>`)}
@@ -356,4 +360,77 @@ async function vCompare(shaSel) {
   ${keys.length > 1 ? `<div class="seg" role="tablist" aria-label="Test sets">${keys.map(k => `<a href="#/compare/${esc(k.slice(0, 12))}" class="${k === sel ? 'on' : ''}" role="tab" aria-selected="${k === sel}">${esc(groups[k][0].eval.images)} images · ${esc(k.slice(0, 8))} · ${groups[k].length} scores</a>`).join('')}</div>` : ''}
   <div class="grid g12">${body || panel('s12', 'No shared scores yet', 'Scores land here when a run is scored with the current scripts (eval_detector.py with the token, or post_run.py afterwards).', '<div class="empty">Nothing to compare yet</div>')}
   ${panel('s12', 'Latest score on each model card ' + SIMB, 'Headline numbers as each card has them. Rows on different test sets are not comparable: follow the test-set link to see models scored on the same images.', cards)}</div>`;
+}
+
+
+// ---------- the full run (gym/fsp_full.sh): stage timeline, live curves, FSP scorecard, what changed
+// Every row carries its own label: SIM (rendered frames or the patrol sim), FIELD (real footage, never public here),
+// DGX (the training GPU, not the robot computer) or ASSUMED (a sensor value nobody has measured yet).
+const STAGE_NAMES = { render: 'render images', train: 'train detector', eval: 'score + operating points', export: 'export (DGX)', patrol: 'patrol policy', field_fa: 'field false alarms', posted: 'posted' };
+const DGXB = '<span class="lab dgx" title="Measured on the DGX training GPU, not the robot computer">DGX</span>';
+const ASSB = '<span class="lab warn" title="An assumed value: nobody has measured it yet">ASSUMED</span>';
+const tagFor = l => ({ SIM: SIMB, FIELD: '<span class="lab field" title="Measured on real footage">FIELD</span>', DGX: DGXB, ASSUMED: ASSB }[String(l || '').toUpperCase()] || '');
+let LIVE = false;   // the page on screen is a running run: refresh every 20 s instead of every 60 s
+const tLocal = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–';
+function stageTimeline(stages, order) {
+  const now = Date.now();
+  return `<ol class="stages" aria-label="Stages of this run">${order.map(k => { const s = stages[k] || {}, st = s.status || 'waiting';
+    const took = s.started ? dur(s.started, s.ended || (st === 'running' ? new Date(now).toISOString() : s.started)) : '';
+    return `<li class="stg ${esc(st)}"><b>${esc(STAGE_NAMES[k] || k)}</b><span class="mono">${esc(st === 'running' ? 'running ' + took : st === 'done' ? (took ? 'done · ' + took : 'done') : st)}</span>${s.note ? `<span class="dim">${esc(s.note)}</span>` : ''}${s.ended ? `<span class="dim mono">${esc(tLocal(s.ended))}</span>` : ''}</li>`; }).join('')}</ol>`;
+}
+const num = (v, d = 3) => v == null ? '–' : typeof v === 'number' ? String(+v.toFixed(d)) : esc(v);
+function scoreRow(x) {
+  const ci = x.ci95 ? ` <span class="dim">(95% CI ${num(x.ci95[0])} to ${num(x.ci95[1])}${x.n ? ', n=' + fmtN(x.n) : ''})</span>` : x.n ? ` <span class="dim">(n=${fmtN(x.n)})</span>` : '';
+  const before = x.before != null ? `${num(x.before)}${x.before_name ? ` <span class="dim">${esc(x.before_name)}</span>` : ''}` : '–';
+  const d = x.before != null && typeof x.value === 'number' ? x.value - x.before : null;
+  const extra = x.p95 != null ? ` <span class="dim">p95 ${num(x.p95)} ms · ${fmtN(x.fps)} fps</span>` : '';
+  return `<tr><td>${esc(x.name)}</td><td>${tagFor(x.label)}</td><td class="mono">${num(x.value)}${extra}${ci}${x.note ? `<div class="dim" style="font-size:12px">${esc(x.note)}</div>` : ''}</td><td class="mono">${before}</td><td class="mono">${d == null ? '–' : (d >= 0 ? '+' : '') + num(d)}</td></tr>`;
+}
+function scorecardTable(sc) {
+  if (!sc?.layers?.length) return '<div class="empty">The scorecard is written when the run posts (last stage).</div>';
+  return sc.layers.map(L => `<div class="layer"><h3>${esc(L.layer)}</h3>${L.note ? `<p class="how">${esc(L.note)}${L.test_set_sha256 ? ` · test set <span class="mono">${esc(L.test_set_sha256.slice(0, 12))}</span>` : ''}${L.before_from ? ` · before = ${esc(L.before_from)}` : ''}</p>` : ''}
+    ${L.rows?.length ? `<div class="tw"><table><tr><th>Indicator</th><th>Label</th><th>Value</th><th>Before</th><th>Change</th></tr>${L.rows.map(scoreRow).join('')}</table></div>` : '<p class="dim">Nothing measured in this layer yet.</p>'}
+    ${L.param_sources ? `<details class="fold"><summary><span>Where each patrol sensor value came from</span><em>fed from the detector vs assumed</em></summary><div class="fb"><dl class="kv">${Object.entries(L.param_sources).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `<dt>${esc(k)}</dt><dd style="white-space:normal">${esc(v)}</dd>`).join('')}</dl></div></details>` : ''}</div>`).join('');
+}
+async function vFullRun(r) {
+  const S = r.summary || {}, stages = S.stages || {}, order = r.config?.stages || Object.keys(STAGE_NAMES), links = S.links || {};
+  LIVE = r.status === 'running';
+  const [det, pat] = await Promise.all([links.detector_run ? api('/runs/' + links.detector_run).then(x => x.run).catch(() => null) : null, links.patrol_run ? api('/runs/' + links.patrol_run).then(x => x.run).catch(() => null) : null]);
+  const ds = det?.series || {}, ps = pat?.series || {};
+  const v50 = ds['val/map50'] || ds['val/ema_mAP_50'] || [], loss = ds['train/loss'] || [];
+  const perCls = Object.keys(ds).filter(k => /AP/.test(k) && !/mAP/.test(k)).slice(0, 8);
+  const now = order.find(k => stages[k]?.status === 'running');
+  const detPanel = det ? `<div class="grid g12">
+    ${panel('s6', 'Detector: validation mAP50 per epoch ' + SIMB, `Validation split of rendered frames (not the test split). ${v50.length ? `Epoch ${v50.at(-1)[0]}: ${(+v50.at(-1)[1]).toFixed(3)}.` : 'Appears after the first epoch.'}`, alt(lineChart({ series: [{ name: 'mAP50', color: C[2], pts: v50 }, ...perCls.map((k, i) => ({ name: k.replace(/^val\//, ''), color: C[(i + 3) % C.length], pts: ds[k], dash: true }))].filter(x => x.pts.length), xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(2), h: 210 }), 'Detector validation mAP50 per epoch'))}
+    ${panel('s6', 'Detector: training loss', 'Should fall, then flatten.', alt(lineChart({ series: [{ name: 'loss', color: C[0], pts: loss }], xfmt: v => 'ep ' + v, yfmt: v => v.toFixed(2), h: 210 }), 'Detector training loss per epoch'))}</div>` : '<div class="empty">The detector run links here as soon as training starts.</div>';
+  const pk = [['detect_rate', 'intruders detected (share)', C[2], v => pct(v, 0)], ['false_alerts_per_h', 'false alerts per rover-hour (assumed sensor rates)', C[4], v => v.toFixed(1)], ['reward', 'episode reward', C[0], v => fmtN(v)], ['ttd_median_s', 'time to detect, median s', C[1], v => v.toFixed(0)]];
+  const patPanel = pat ? `<div class="grid g12">${pk.filter(([k]) => ps[k]?.length).map(([k, n, col, f]) => panel('s6', 'Patrol: ' + n + ' ' + SIMB, k === 'false_alerts_per_h' ? 'From assumed sensor false-alarm rates, so the trend matters more than the level.' : 'Per training iteration, on the training sites.', alt(lineChart({ series: [{ name: n, color: col, pts: ps[k] }], xfmt: v => 'it ' + v, yfmt: f, h: 190 }), 'Patrol ' + n + ' per iteration'))).join('') || '<div class="empty s12">Appears after the first patrol iteration.</div>'}</div>` : '<div class="empty">The patrol policy links here when its stage starts.</div>';
+  const sig = S.attestation ? await signBadge(S.attestation, 'run') : '';
+  const learn = (S.learnings || []).length ? `<ul class="learn">${S.learnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="dim">Written when the run posts: what changed against the previous best on the same test set.</p>';
+  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">full run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>
+  <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${now ? ` · now: <b>${esc(STAGE_NAMES[now] || now)}</b>` : ''}${LIVE ? ' · <span class="dim">refreshes every 20 s</span>' : ''}</p>
+  <p class="hub-note">One paste on the training machine: render synthetic frames, train the detector, score it on held-out synthetic frames with operating points, export it and time it on the DGX GPU, then train a multi-rover patrol policy whose camera detection rates come from that detector. Synthetic and simulated only: no field data, no robot computer.</p>
+  ${panel('s12', 'Stages', 'Times are your local clock. A stage that failed can be resumed by pasting the same line again.', stageTimeline(stages, order))}
+  <div class="folds">
+  ${fold('Live: detector ' + SIMB, det ? `<a href="#/run/${esc(det.id)}" style="color:var(--amb)">${esc(det.name)}</a> · ${esc(det.status)}` : 'not started', detPanel, true)}
+  ${fold('Live: patrol policy ' + SIMB + ' ' + ASSB, pat ? `<a href="#/run/${esc(pat.id)}" style="color:var(--amb)">${esc(pat.name)}</a> · ${esc(pat.status)}` : 'not started', patPanel, !!pat)}
+  ${fold('FSP scorecard', 'every indicator with its label, interval and the previous best', scorecardTable(S.scorecard), !!S.scorecard)}
+  ${fold('What changed since the last run', 'written by the gym, plain sentences', learn, !!(S.learnings || []).length)}
+  </div>`;
+}
+function opPanel(ev) {   // recall at a fixed false-positive budget, from gym/detscore.operating_points
+  const op = ev?.operating_points; if (!op?.by_class) return '';
+  const B = op.budgets_fp_per_1k_frames || [1, 5, 10];
+  const rows = Object.entries(op.by_class).map(([c, v]) => `<tr><td>${esc(c.replace('_', ' '))}</td>${B.map(b => { const x = v[String(b)] || {}; return `<td class="mono">${x.recall == null ? `<span class="dim">${esc(x.note || '–')}</span>` : `${pct(x.recall, 0)} <span class="dim">(${pct(x.ci95?.[0], 0)} to ${pct(x.ci95?.[1], 0)})</span>${x.budget_not_reached ? ' <span class="dim" title="Even the lowest threshold stays under this budget">floor</span>' : ''}`}</td>`; }).join('')}</tr>`).join('');
+  return panel('s12', 'Recall at a fixed false-alarm budget ' + SIMB, esc(op.metric || '') + '. In brackets: 95% Clopper-Pearson interval. Synthetic frames only; field false alarms are measured separately on real footage.', `<div class="tw"><table><tr><th>Class</th>${B.map(b => `<th>≤ ${b} FP / 1,000 frames</th>`).join('')}</tr>${rows}</table></div>`);
+}
+function edgePanel(e) {
+  if (!e?.by_input) return '';
+  const rows = Object.entries(e.by_input).flatMap(([res, row]) => Object.entries(row).map(([k, v]) => `<tr><td class="mono">${esc(res)}</td><td>${esc(k.replace('_', ' '))}</td><td class="mono">${v.p50_ms != null ? num(v.p50_ms, 2) + ' / ' + num(v.p95_ms, 2) + ' ms' : `<span class="dim">${esc(v.skipped || v.error || v.latency_error || '–')}</span>`}</td><td class="mono">${v.fps != null ? fmtN(v.fps) : '–'}</td></tr>`)).join('');
+  return panel('s12', 'Speed after export ' + DGXB, esc(e.latency_label || 'DGX GPU, not the robot computer') + '. p50 / p95 latency at batch 1. The robot computer was not touched; its latency is unknown until measured there.', `<div class="tw"><table><tr><th>Input</th><th>Engine</th><th>p50 / p95</th><th>fps</th></tr>${rows}</table></div>`);
+}
+function patrolCurves(r) {   // patrol policy runs (fsp_patrol/train.py): per-iteration curves, sensor values partly assumed
+  const s = r.series || {}; if (!s.detect_rate?.length) return '';
+  const k = [['detect_rate', 'intruders detected (share)', C[2], v => pct(v, 0)], ['false_alerts_per_h', 'false alerts per rover-hour', C[4], v => v.toFixed(1)], ['reward', 'episode reward', C[0], v => fmtN(v)], ['stale_share', 'fence share gone stale', C[1], v => pct(v, 0)]];
+  return fold('Patrol curves ' + SIMB + ' ' + ASSB, 'per training iteration; sensor values assumed unless fed from a detector', `<div class="grid g12">${k.filter(([x]) => s[x]?.length).map(([x, n, col, f]) => panel('s6', n, '', alt(lineChart({ series: [{ name: n, color: col, pts: s[x] }], xfmt: v => 'it ' + v, yfmt: f, h: 190 }), n + ' per iteration'))).join('')}</div>`, true);
 }

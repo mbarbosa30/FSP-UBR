@@ -156,3 +156,11 @@ details.more{margin-top:10px}details.more>summary{cursor:pointer;color:var(--amb
 @media (max-width:720px){.gr{grid-template-columns:84px 1fr;gap:4px 8px}.gr .gv{grid-column:2}.gl{text-align:left}.q .qa{font-size:26px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media (max-width:720px){details.fold>.fb{padding:0 10px 14px}details.fold .panel{padding:12px}details.fold>summary{padding:14px}}
+.lab.dgx{color:#c792ff;border:1px solid rgba(199,146,255,.5);background:rgba(199,146,255,.08)}
+.stages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stg{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.stg.done{border-color:rgba(79,208,127,.5)}.stg.running{border-color:var(--amb);box-shadow:0 0 0 1px var(--amb) inset}.stg.failed{border-color:rgba(255,90,74,.7)}.stg.skipped,.stg.waiting{opacity:.65}
+.stg .dim{font-size:12px}
+.layer{margin-bottom:18px}.layer h3{font-size:15px;text-transform:capitalize;margin:0 0 4px}
+.learn{margin:0;padding-left:20px;line-height:1.6}
+@media (prefers-reduced-motion:reduce){.st.running::before{animation:none}}

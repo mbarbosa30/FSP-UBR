@@ -171,7 +171,7 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 </div>
 <div class="cards rv">
 <a class="card" href="/sim/"><span class="k">1 · REHEARSE <span class="st sim">Simulated</span></span><div class="big">5 sites</div><p>Port, substation, forest edge, airbase and a training lab, with 7 detector classes and exact ground truth for every pixel and point. <b class="go">Open the twin →</b></p></a>
-<a class="card" href="/hub/#/item/model/hj/patrol-det-b-long" id="p-model"><span class="k">2 · TRAIN <span class="st sim">Simulated</span></span><div class="big"><span id="p-map">0.82</span> mAP50</div><p>The long-run detector on <span id="p-img">1,064</span> held-out synthetic test images. SHA-256 of the test set and the checkpoint are on its card. Weakest class: fence damage, recall 0.46. <b class="go">Open the model card →</b></p></a>
+<a class="card" href="/hub/#/item/model/hj/patrol-det-b-cams" id="p-model"><span class="k">2 · TRAIN <span class="st sim">Simulated</span></span><div class="big"><span id="p-map">0.907</span> mAP50</div><p>The best detector so far, at 640 px, on <span id="p-img">512</span> held-out synthetic test images (scorer v2). Fence damage AP50 0.779, anomaly 0.790. The long-run detector scores 0.853 at 512 px on the same split. Test-set and checkpoint hashes are on its card. Synthetic only: no field number yet. <b class="go">Open the model card →</b></p></a>
 <a class="card" href="#evidence"><span class="k">3 · EVIDENCE <span class="st next">Not yet</span></span><div class="big">0 field results</div><p>The ladder has four rungs and no claim is on the top one yet. Each claim has a minimum volume of evidence before it counts. <b class="go">See the rules →</b></p></a>
 </div>
 <p class="src rv">Scores are on synthetic frames from the twin. They say how the detector does in the twin, not on a real site. The two smaller models in the gym are first-pass runs with lower scores.</p>
@@ -197,7 +197,7 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 </div>
 <div class="cards rv">
 <div class="card"><span class="k">01 · TWIN <span class="st now">Now</span></span><h3>Site twins and red teams</h3><p>Twins of a site, with seeded scenarios, labelled data and closed-loop checks. Built from maps and plans a site owner already has.</p></div>
-<div class="card"><span class="k">02 · GYM <span class="st now">Now</span></span><h3>Train and score detectors</h3><p>The huggingJorge gym renders data, trains a detector and scores it, then keeps the numbers and the receipts. Export to a robot computer comes next.</p></div>
+<div class="card"><span class="k">02 · GYM <span class="st now">Now</span></span><h3>Train and score detectors</h3><p>The huggingJorge gym renders data, trains a detector and scores it, then keeps the numbers and the receipts. Export speed is measured on the training GPU only; the robot computer is not touched.</p></div>
 <div class="card"><span class="k">03 · STATION <span class="st next">Next</span></span><h3>One operator, many robots</h3><p>People decide anything that matters. Planned: every operator decision becomes a label that teaches the next model, sent to the gym as a JSON alert.</p></div>
 </div>
 <p class="src rv">How the pieces fit with a robot stack, including the planned alert adapter, is on the <a href="/build/" style="text-decoration:underline">Build page</a>.</p>
