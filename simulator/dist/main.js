@@ -224,7 +224,42 @@ const grimeT = () => tex('grime', () => pixTex(256, speckle([235, 232, 226], .12
 
 /* ---------- materials ---------- */
 const MAT = {};
-const mat = (k, o) => MAT[k] || (MAT[k] = new T.MeshStandardMaterial(Object.assign({ roughness: .8, metalness: 0 }, o)));
+const mat = (k, o) => MAT[k] || (MAT[k] = groundDetail(k, new T.MeshStandardMaterial(Object.assign({ roughness: .8, metalness: 0 }, o))));
+/* close-range ground detail: cracks, joints and grit laid in world space, so a camera 10 to 30 cm above the ground sees
+   paving and asphalt texture instead of a smooth blur (field clip review, docs/field-calibration-ugv-a.md) */
+const GROUND_DETAIL = /^(asph|conc|quay|slab|floor|pad|labFloor|ground|dirt|gravel)/;
+const detailU = { uCrack: { value: null }, uCrackK: { value: .4 } };
+let crackTex = null;
+function crackT() {
+  if (crackTex) return crackTex;
+  const S = 512, N = 22, px = [], pz = [];
+  for (let i = 0; i < N; i++) { px.push(Math.random()); pz.push(Math.random()); }
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const u = i / S, v = j / S; let d1 = 9, d2 = 9;
+    for (let k = 0; k < N; k++) {
+      let dx = Math.abs(u - px[k]), dz = Math.abs(v - pz[k]); dx = Math.min(dx, 1 - dx); dz = Math.min(dz, 1 - dz);
+      const e = dx * dx + dz * dz; if (e < d1) { d2 = d1; d1 = e; } else if (e < d2) d2 = e;
+    }
+    const gap = Math.sqrt(d2) - Math.sqrt(d1), w = .004 + .003 * fbm(u * 24, v * 24, 2, 24);
+    const crack = gap < w ? .25 + .75 * gap / w : 1, grit = .75 + .5 * fbm(u * 96, v * 96, 3, 96) + (Math.random() - .5) * .18;
+    const k4 = (j * S + i) * 4; d[k4] = Math.round(clamp(crack, 0, 1) * 255); d[k4 + 1] = Math.round(clamp(grit, 0, 1) * 255); d[k4 + 2] = 255; d[k4 + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  return (crackTex = finishTex(new T.CanvasTexture(c), false, 1));
+}
+function groundDetail(k, m) {
+  if (!GROUND_DETAIL.test(k)) return m;
+  m.onBeforeCompile = sh => {
+    detailU.uCrack.value = crackT(); sh.uniforms.uCrack = detailU.uCrack; sh.uniforms.uCrackK = detailU.uCrackK;
+    sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform sampler2D uCrack; uniform float uCrackK; varying vec3 vGW;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\n  { float c1 = texture2D(uCrack, vGW.xz * .55).r, g2 = texture2D(uCrack, vGW.xz * 2.3 + .37).g; diffuseColor.rgb *= mix(1., c1 * g2, uCrackK); }');
+  };
+  m.customProgramCacheKey = () => 'groundDetail';
+  return m;
+}
 const STEEL = () => mat('steel', { color: 0x8c979c, metalness: .75, roughness: .38 });
 const TYRE = () => mat('tyre', { color: 0x141618, roughness: .92 });
 const GLASS = () => mat('glass', { color: 0x0b1418, metalness: .9, roughness: .06 });
@@ -1016,18 +1051,28 @@ function setPOV(on) {
   if (!on) detEl.style.display = 'none';
 }
 /* robot camera: default = FSP rover; the batch API can switch to a real robot's camera (height, field of view) */
-const POVCFG = { fwd: .78, h: .52, lookH: .9, hfov: null };
+const POVCFG = { fwd: .78, h: .52, lookH: .9, hfov: null, jit: 0 };
 function povUpdate() {
   if (drive.on && drive.who === 'D1') {
     const g = D1.g, y = g.rotation.y; tv.set(Math.cos(y), 0, -Math.sin(y));
     pov.position.set(g.position.x + tv.x * .3, g.position.y - .45, g.position.z + tv.z * .3);
-    pov.lookAt(g.position.x + tv.x * 30, g.position.y - 9, g.position.z + tv.z * 30);
+    pov.up.set(0, 1, 0); pov.lookAt(g.position.x + tv.x * 30, g.position.y - 9, g.position.z + tv.z * 30);
     return;
   }
-  const r = R1.g, y = r.rotation.y, c = POVCFG; tv.set(Math.cos(y), 0, -Math.sin(y));
-  pov.position.set(r.position.x + tv.x * c.fwd, r.position.y + c.h, r.position.z + tv.z * c.fwd);
-  pov.lookAt(r.position.x + tv.x * 40, r.position.y + c.lookH, r.position.z + tv.z * 40);
+  /* the camera is bolted to the body: it pitches and rolls with the rover on slopes and kerbs, plus a mount jitter
+     (POVCFG.jit, deg) when domain randomisation is on; the field clip shows >10 deg of roll in about 4 of 10 frames */
+  const r = R1.g, c = POVCFG, q = r.quaternion;
+  pov.position.set(c.fwd, c.h, 0).applyQuaternion(q).add(r.position);
+  povAim.set(40, c.lookH, 0).applyQuaternion(q).add(r.position);
+  pov.up.set(0, 1, 0).applyQuaternion(q);
+  pov.lookAt(povAim);
+  if (c.jit && typeof DR !== 'undefined' && DR.faults && DR.params) {
+    const t = simT, ph = (DR.seed % 997) * .37, a = c.jit * Math.PI / 180;
+    pov.rotateX(a * (.62 * Math.sin(8.2 * t + ph) + .3 * Math.sin(19.5 * t + 2 * ph) + .18 * Math.sin(45.9 * t + 3 * ph)));
+    pov.rotateZ(a * .8 * (.62 * Math.sin(6.9 * t + 5 * ph) + .3 * Math.sin(17.3 * t + ph) + .18 * Math.sin(41.1 * t + 7 * ph)));
+  }
 }
+const povAim = new T.Vector3();
 const dBox = new T.Box3();
 function showDet(box, text, ok) {
   if (!ok) { detEl.style.display = 'none'; return; }
@@ -2971,7 +3016,7 @@ void main(){
     vec4 bl = (texture2D(tDiffuse, uv + vec2(.009, .006)) + texture2D(tDiffuse, uv - vec2(.009, .006)) + texture2D(tDiffuse, uv + vec2(-.007, .01)) + texture2D(tDiffuse, uv + vec2(.007, -.01))) * .25;
     c.rgb = mix(c.rgb, bl.rgb * vec3(.84, .77, .66) + .025, k);
   }
-  if (uFlick > 0.) c.rgb *= 1. - uFlick * .2 * (.5 + .5 * sin(vUv.y * 150. + uT * 63.));
+  if (uFlick > 0.) c.rgb *= 1. - uFlick * .12 * (.5 + .5 * sin(vUv.y * 18.85 + uT * 63.));   /* mains flicker under a rolling shutter: about 3 broad bands */
   c.rgb += (h1(vUv * 913. + fract(uT) * 37.) - .5) * uGrain;
   gl_FragColor = c;
 }` });
@@ -2981,7 +3026,7 @@ function lensSet(robotCam) {
   const P = DR.params, on = robotCam && DR.faults && P ? 1 : 0;
   lensU.uOn.value = on; lensU.uTh.value = sensor === 'thermal' ? 1 : 0; lensU.uIr.value = sensor === 'ir' ? 1 : 0; lensU.uT.value = simT; lensU.uAsp.value = W / H; lensU.uRes.value.set(Math.round(512 * W / H), 512);
   if (!P) return;
-  lensU.uRain.value = weather === 'rain' ? Math.max(P.camera.lens_rain, .35) : 0; lensU.uDirt.value = P.camera.lens_dirt; lensU.uFlick.value = todName === 'day' ? 0 : P.camera.led_flicker; lensU.uRS.value = P.camera.rolling_shutter;
+  lensU.uRain.value = weather === 'rain' ? Math.max(P.camera.lens_rain, .35) : 0; lensU.uDirt.value = P.camera.lens_dirt; lensU.uFlick.value = todName === 'day' ? 0 : P.camera.led_flicker * clamp((todNow.lamps - .2) / .6, 0, 1);   /* only when the site lights are on */ lensU.uRS.value = P.camera.rolling_shutter;
   lensU.uT.value = simT; lensU.uYaw.value = NAV.w || 0; lensU.uAsp.value = W / H;
   lensU.uGrain.value = P.camera.grain;
 }
@@ -4025,7 +4070,7 @@ window.fspBatch = {
   async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
-    Object.assign(POVCFG, this.profile(cam)); layout();
+    Object.assign(POVCFG, { jit: 0 }, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
     DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
@@ -4037,7 +4082,7 @@ window.fspBatch = {
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
   async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
-    Object.assign(POVCFG, this.profile(cam)); layout(); setPOV(true); povUpdate();
+    Object.assign(POVCFG, { jit: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
       DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
@@ -4050,7 +4095,7 @@ window.fspBatch = {
 
 /* camera profile buttons: change the robot-camera lens height and field of view (all profiles are assumptions, shown as such) */
 $$('[data-cam]').forEach(b => b.addEventListener('click', () => {
-  Object.assign(POVCFG, window.fspBatch.profile(b.dataset.cam)); layout();
+  Object.assign(POVCFG, { jit: 0 }, window.fspBatch.profile(b.dataset.cam)); layout();
   $$('[data-cam]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   toast({ en: 'Robot camera: ' + b.textContent + ' (assumed profile). Open the robot view to see it.', pt: 'Câmara do robô: ' + b.textContent + ' (perfil assumido). Abre a vista do robô para ver.' });
 }));

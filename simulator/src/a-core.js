@@ -223,7 +223,42 @@ const grimeT = () => tex('grime', () => pixTex(256, speckle([235, 232, 226], .12
 
 /* ---------- materials ---------- */
 const MAT = {};
-const mat = (k, o) => MAT[k] || (MAT[k] = new T.MeshStandardMaterial(Object.assign({ roughness: .8, metalness: 0 }, o)));
+const mat = (k, o) => MAT[k] || (MAT[k] = groundDetail(k, new T.MeshStandardMaterial(Object.assign({ roughness: .8, metalness: 0 }, o))));
+/* close-range ground detail: cracks, joints and grit laid in world space, so a camera 10 to 30 cm above the ground sees
+   paving and asphalt texture instead of a smooth blur (field clip review, docs/field-calibration-ugv-a.md) */
+const GROUND_DETAIL = /^(asph|conc|quay|slab|floor|pad|labFloor|ground|dirt|gravel)/;
+const detailU = { uCrack: { value: null }, uCrackK: { value: .4 } };
+let crackTex = null;
+function crackT() {
+  if (crackTex) return crackTex;
+  const S = 512, N = 22, px = [], pz = [];
+  for (let i = 0; i < N; i++) { px.push(Math.random()); pz.push(Math.random()); }
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const u = i / S, v = j / S; let d1 = 9, d2 = 9;
+    for (let k = 0; k < N; k++) {
+      let dx = Math.abs(u - px[k]), dz = Math.abs(v - pz[k]); dx = Math.min(dx, 1 - dx); dz = Math.min(dz, 1 - dz);
+      const e = dx * dx + dz * dz; if (e < d1) { d2 = d1; d1 = e; } else if (e < d2) d2 = e;
+    }
+    const gap = Math.sqrt(d2) - Math.sqrt(d1), w = .004 + .003 * fbm(u * 24, v * 24, 2, 24);
+    const crack = gap < w ? .25 + .75 * gap / w : 1, grit = .75 + .5 * fbm(u * 96, v * 96, 3, 96) + (Math.random() - .5) * .18;
+    const k4 = (j * S + i) * 4; d[k4] = Math.round(clamp(crack, 0, 1) * 255); d[k4 + 1] = Math.round(clamp(grit, 0, 1) * 255); d[k4 + 2] = 255; d[k4 + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  return (crackTex = finishTex(new T.CanvasTexture(c), false, 1));
+}
+function groundDetail(k, m) {
+  if (!GROUND_DETAIL.test(k)) return m;
+  m.onBeforeCompile = sh => {
+    detailU.uCrack.value = crackT(); sh.uniforms.uCrack = detailU.uCrack; sh.uniforms.uCrackK = detailU.uCrackK;
+    sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform sampler2D uCrack; uniform float uCrackK; varying vec3 vGW;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      '#include <map_fragment>\n  { float c1 = texture2D(uCrack, vGW.xz * .55).r, g2 = texture2D(uCrack, vGW.xz * 2.3 + .37).g; diffuseColor.rgb *= mix(1., c1 * g2, uCrackK); }');
+  };
+  m.customProgramCacheKey = () => 'groundDetail';
+  return m;
+}
 const STEEL = () => mat('steel', { color: 0x8c979c, metalness: .75, roughness: .38 });
 const TYRE = () => mat('tyre', { color: 0x141618, roughness: .92 });
 const GLASS = () => mat('glass', { color: 0x0b1418, metalness: .9, roughness: .06 });

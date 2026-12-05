@@ -26,6 +26,7 @@ import hashlib, io, json, os, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cameras
 import lens
+import look as fieldlook
 
 KEEP = {6: "person", 5: "vehicle", 7: "robot", 12: "clutter", 13: "animal", 14: "anomaly"}
 CATS = list(KEEP.values()) + ["fence_damage"]
@@ -158,7 +159,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
             zsha = zsha or sha256_file(zp)
             cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: (sc.get("conditions") or {}).get(k) for k in ("tod", "weather")},
                     "profile": cam.get("profile"), "cam_h": cam.get("h"), "hbin": cameras.height_bin(cam.get("h"), cfg),
-                    "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov"), "lens": bool(cam.get("lens"))}
+                    "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov"), "lens": bool(cam.get("lens")), "look": bool(cam.get("look"))}
             s = split_of(stem, sc.get("site"), test_site, cam.get("profile"), test_profile)
             caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"]})
             for fr in frames:
@@ -170,6 +171,9 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                     rgb = lens.warp(rgb, cam["lens"], cam["hfov"])
                     for b in boxes:
                         b["box2d"] = lens.map_box(b["box2d"], w, h, cam["lens"], cam["hfov"])
+                body = None
+                if cam.get("look"):   # field look, seeded by the output file name (gym/look.py)
+                    rgb, body = fieldlook.apply(rgb, cam["look"], f"{stem}_{fr}")
                 img_id = len(coco[s]["images"]) + 1
                 fn = f"{stem}_{fr}.png"
                 with open(os.path.join(dst, s, fn), "wb") as f:
@@ -177,13 +181,15 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                 coco[s]["images"].append({"id": img_id, "file_name": fn, "width": w, "height": h})
                 conds[s][fn] = cond
                 man[s].append({"file": fn, "sha256": hashlib.sha256(rgb).hexdigest(), "capture": os.path.basename(zp), "capture_sha256": zsha,
-                               "frame": fr, "width": w, "height": h, "source": "synthetic", "camera": {k: cond[k] for k in ("profile", "cam_h", "hbin", "pitch_deg", "hfov", "lens")},
+                               "frame": fr, "width": w, "height": h, "source": "synthetic", "camera": {k: cond[k] for k in ("profile", "cam_h", "hbin", "pitch_deg", "hfov", "lens", "look")},
                                "conditions": {k: cond[k] for k in ("site", "seed", "tod", "weather")}})
                 for b in boxes:
                     if b["class_id"] not in KEEP or (b.get("visibility") is not None and b["visibility"] < min_vis):
                         continue
                     x0, y0, x1, y1 = b["box2d"]
                     x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+                    if body is not None and fieldlook.hidden_share((x0, y0, x1, y1), body) > 0.7:
+                        continue   # mostly behind the robot's own wheel
                     if x1 - x0 < min_px or y1 - y0 < min_px:
                         continue
                     name = "fence_damage" if b.get("change") == "fence_cut" else KEEP[b["class_id"]]

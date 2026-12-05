@@ -52,6 +52,20 @@ class T(unittest.TestCase):
         self.assertIn("lens", c); self.assertGreater(c["hfov"], c["hfov_real"])
         self.assertTrue(108 <= c["hfov_real"] <= 112.5, c["hfov_real"])
 
+    def test_look_is_seeded_and_hides_boxes_behind_the_wheel(self):
+        import io, look
+        import numpy as np
+        from PIL import Image
+        L = cameras.load()["profiles"]["ugv-a"]["look"]
+        a = (np.random.default_rng(0).random((376, 672, 3)) * 255).astype(np.uint8)
+        buf = io.BytesIO(); Image.fromarray(a).save(buf, format="PNG"); png = buf.getvalue()
+        on = {**L, "p": 1.0}
+        o1, m1 = look.apply(png, on, "k1"); o2, m2 = look.apply(png, on, "k1")
+        self.assertEqual(o1, o2)                                   # reproducible per key
+        self.assertGreater(look.hidden_share([0, 300, 40, 376], m1), 0.9)
+        self.assertEqual(look.hidden_share([300, 100, 400, 200], m1), 0.0)
+        self.assertEqual(look.apply(png, {**L, "p": 0.0}, "k1"), (png, None))
+
     def test_height_bins(self):
         self.assertEqual(cameras.height_bin(0.19), "15-20cm")
         self.assertEqual(cameras.height_bin(0.10), "10-15cm")

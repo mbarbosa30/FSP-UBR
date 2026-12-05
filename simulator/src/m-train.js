@@ -225,7 +225,7 @@ void main(){
     vec4 bl = (texture2D(tDiffuse, uv + vec2(.009, .006)) + texture2D(tDiffuse, uv - vec2(.009, .006)) + texture2D(tDiffuse, uv + vec2(-.007, .01)) + texture2D(tDiffuse, uv + vec2(.007, -.01))) * .25;
     c.rgb = mix(c.rgb, bl.rgb * vec3(.84, .77, .66) + .025, k);
   }
-  if (uFlick > 0.) c.rgb *= 1. - uFlick * .2 * (.5 + .5 * sin(vUv.y * 150. + uT * 63.));
+  if (uFlick > 0.) c.rgb *= 1. - uFlick * .12 * (.5 + .5 * sin(vUv.y * 18.85 + uT * 63.));   /* mains flicker under a rolling shutter: about 3 broad bands */
   c.rgb += (h1(vUv * 913. + fract(uT) * 37.) - .5) * uGrain;
   gl_FragColor = c;
 }` });
@@ -235,7 +235,7 @@ function lensSet(robotCam) {
   const P = DR.params, on = robotCam && DR.faults && P ? 1 : 0;
   lensU.uOn.value = on; lensU.uTh.value = sensor === 'thermal' ? 1 : 0; lensU.uIr.value = sensor === 'ir' ? 1 : 0; lensU.uT.value = simT; lensU.uAsp.value = W / H; lensU.uRes.value.set(Math.round(512 * W / H), 512);
   if (!P) return;
-  lensU.uRain.value = weather === 'rain' ? Math.max(P.camera.lens_rain, .35) : 0; lensU.uDirt.value = P.camera.lens_dirt; lensU.uFlick.value = todName === 'day' ? 0 : P.camera.led_flicker; lensU.uRS.value = P.camera.rolling_shutter;
+  lensU.uRain.value = weather === 'rain' ? Math.max(P.camera.lens_rain, .35) : 0; lensU.uDirt.value = P.camera.lens_dirt; lensU.uFlick.value = todName === 'day' ? 0 : P.camera.led_flicker * clamp((todNow.lamps - .2) / .6, 0, 1);   /* only when the site lights are on */ lensU.uRS.value = P.camera.rolling_shutter;
   lensU.uT.value = simT; lensU.uYaw.value = NAV.w || 0; lensU.uAsp.value = W / H;
   lensU.uGrain.value = P.camera.grain;
 }

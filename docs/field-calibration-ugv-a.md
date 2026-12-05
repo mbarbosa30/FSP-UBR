@@ -85,6 +85,10 @@ and roll change at about 5 deg/s on average, with jolts of several degrees betwe
 
 ## How the simulator should change for this robot
 
+Done so far (5 Dec): items 1 (camera follows the body, plus jitter), 2 (close-range cracks and grit on ground
+surfaces; kerbs and slopes as geometry still to do), 3, 4 and 6 as a gym post-process (`gym/look.py`), and 7. See
+[sim-stack.md](sim-stack.md) for which simulator does what.
+
 Ordered by how much each change should close the gap for a 19 cm camera. Each names where it goes.
 
 1. **Camera follows the body.** `povUpdate()` in `c-robots.js` levels the camera (yaw only), so a sim frame is never

@@ -37,9 +37,11 @@ def sample(name, site, seed, cfg=None):
     k = f"{name}|{site}|{seed}"
     cam = {"profile": name, "builtin": bool(p.get("builtin")), "size": p.get("size", "1280x720"),
            "h": _pick(p["h"], k + "|h"), "hfov": (round(_pick(p.get("hfov"), k + "|hfov"), 1) if p.get("hfov") is not None else None), "fwd": _pick(p.get("fwd", 0.86), k + "|fwd"),
-           "status": p.get("status", "assumed")}
+           "jit": float(p.get("jit", 0.0)), "status": p.get("status", "assumed")}
     if not cam["builtin"]:
         cam["pitch_deg"] = _pick(p.get("pitch_deg", 0.0), k + "|pitch")
+    if p.get("look"):   # field look (gym/look.py): sky-metered exposure, vignetting, colour drift, motion blur, body in view
+        cam["look"] = {**p["look"], "size": p["look"].get("size", cam["size"])}
     if p.get("lens"):   # a measured unrectified lens: render a wider pinhole, fsp_to_coco.py bends it into the lens
         L = p["lens"]
         ln = {"model": L.get("model", "division"), "size": L.get("size", cam["size"]), "f_px": _pick(L["f_px"], k + "|f_px"),
@@ -51,9 +53,9 @@ def sample(name, site, seed, cfg=None):
 
 
 def to_sim(cam):
-    """Batch-API camera for fspBatch.cams (the simulator reads fwd, h, lookH, hfov)."""
+    """Batch-API camera for fspBatch.cams (the simulator reads fwd, h, lookH, hfov, jit = mount jitter in deg)."""
     look = cam["h"] + AIM_M * math.tan(math.radians(cam.get("pitch_deg") or 0.0))
-    return {"fwd": cam["fwd"], "h": cam["h"], "lookH": round(look, 3), "hfov": cam["hfov"]}
+    return {"fwd": cam["fwd"], "h": cam["h"], "lookH": round(look, 3), "hfov": cam["hfov"], "jit": cam.get("jit", 0.0)}
 
 
 def sim_name(cam):
