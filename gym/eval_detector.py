@@ -195,6 +195,7 @@ def main():
     rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
     cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
     neg_scores, n_neg = defaultdict(list), defaultdict(int)   # operating points: predictions on frames without that class
+    tps_tod, ngt_tod = defaultdict(list), defaultdict(int)       # the same threshold, recall split by time of day (feeds the patrol sim)
     cam_keys = lambda cd: [("profile", cd.get("profile") or "unknown"), ("hbin", cd.get("hbin") or "unknown"),
                            ("profile_hbin", f"{cd.get('profile') or 'unknown'}|{cd.get('hbin') or 'unknown'}")]   # joint cell, for the hub's heatmap
     for im, preds in raw:
@@ -212,11 +213,11 @@ def main():
             if c not in present:
                 neg_scores[c].append(s)
         for c, s, ok in r["ap"]:
-            tps[c].append((s, ok))
+            tps[c].append((s, ok)); tps_tod[(c, cd.get("tod") or "any")].append((s, ok))
             for ck_ in cam_keys(cd):
                 cam_tps[(ck_, c)].append((s, ok))
         for c, _ in gts:
-            n_gt[c] += 1
+            n_gt[c] += 1; ngt_tod[(c, cd.get("tod") or "any")] += 1
             for ck_ in cam_keys(cd):
                 cam_ngt[(ck_, c)] += 1
         for ck_ in cam_keys(cd):
@@ -246,6 +247,18 @@ def main():
     op_points = {"label": label, "budgets_fp_per_1k_frames": list(FP_PER_1K),
                  "metric": "recall at IoU 0.5 when the threshold is set so false positives on frames without that class stay at or under the budget",
                  "by_class": {names.get(c, str(c)): operating_points(tps[c], n_gt[c], neg_scores[c], n_neg[c], ci=clopper_pearson) for c in names if n_gt[c] or neg_scores[c]}}
+    tods = sorted({t for (_c, t) in ngt_tod})
+    for c in names:
+        v = op_points["by_class"].get(names.get(c, str(c)))
+        for b, row in (v or {}).items():
+            if row.get("threshold") is None:
+                continue
+            row["by_tod"] = {}
+            for t in tods:
+                n_ = ngt_tod[(c, t)]
+                if n_:
+                    k_ = sum(1 for sc_, ok in tps_tod[(c, t)] if ok and sc_ >= row["threshold"])
+                    row["by_tod"][t] = {"tp": k_, "n_gt": n_, "recall": round(k_ / n_, 4), "ci95": list(clopper_pearson(k_, n_))}
     for cls_, v in op_points["by_class"].items():
         r1 = v.get("1") or {}
         if r1.get("recall") is not None:

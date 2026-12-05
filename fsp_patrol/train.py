@@ -44,6 +44,31 @@ def act(net, greedy=False):
 
 
 KIT = None   # set from --sensors
+PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
+
+
+def camera_from_detector(eval_path, budget="5", cls="person"):
+    """Swap the camera's per-look detection probability (day, night) for the detector's SIM recall at a fixed false-positive
+    budget (eval_detector.py operating_points, <= budget FP per 1,000 frames without that class). Night pools night and dusk.
+    The camera false-alarm rate stays assumed: a per-frame FP rate is not a per-hour alert rate without the robot's frame
+    rate and alert rule. -> {param: source} and changes E.CFG in place."""
+    ev = json.load(open(eval_path))
+    op = ((ev.get("operating_points") or {}).get("by_class") or {}).get(cls, {}).get(str(budget))
+    if not op or not op.get("by_tod"):
+        raise SystemExit(f"[patrol] {eval_path} has no operating point for {cls} at {budget} FP per 1,000 frames (re-score with the current eval_detector.py)")
+    bt = op["by_tod"]
+    def pooled(keys):
+        k = sum(bt[t]["tp"] for t in keys if t in bt); n = sum(bt[t]["n_gt"] for t in keys if t in bt)
+        return (k / n, n) if n else (None, 0)
+    day, nd = pooled(["day"]); night, nn_ = pooled(["night", "dusk"])
+    old = E.CFG["sensors"]["camera"]["p"]
+    new = (round(day, 4) if day is not None else old[0], round(night, 4) if night is not None else old[1])
+    E.CFG["sensors"]["camera"]["p"] = new
+    tag = f"SIM detector {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: {cls} recall at <= {budget} FP per 1,000 frames (threshold {round(op['threshold'], 3)}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
+    return {"camera.p_day": (tag + f", day n={nd}") if day is not None else "assumed (no day frames in the test set)",
+            "camera.p_night": (tag + f", night+dusk n={nn_}") if night is not None else "assumed (no night frames in the test set)",
+            "camera.fa_h": "assumed (a per-frame FP rate is not a per-hour alert rate)",
+            "radar, lidar, mics, speeds, energy, stuck risk": "assumed", "_values": {"camera.p": list(new), "was": list(old)}}
 
 
 def episode(net, seed, rovers, mics, policy=None):
@@ -66,7 +91,8 @@ def evaluate(policy_fn, rovers, mics, sites=range(100, 120)):
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
     m = lambda key: round(float(np.mean([s[key] for s in S if s[key] is not None])), 3)
     return {"detect_rate": round(k / n, 3) if n else None, "detect_ci95": wilson(k, n), "intruders": n, "ttd_median_s": m("ttd_median_s"),
-            "stale_share": m("stale_share"), "key_watched_share": m("key_watched_share"), "stuck_per_6h": m("stuck"), "stranded_per_6h": m("stranded"), "km_per_6h": m("km")}
+            "stale_share": m("stale_share"), "key_watched_share": m("key_watched_share"), "stuck_per_6h": m("stuck"), "stranded_per_6h": m("stranded"), "km_per_6h": m("km"),
+            "false_alerts_per_h": m("false_alerts_per_h"), "confirmed_rate": m("confirmed_rate")}
 
 
 def main():
@@ -75,8 +101,13 @@ def main():
     ap.add_argument("--rovers", type=int, default=2); ap.add_argument("--mics", action="store_true"); ap.add_argument("--bc-eps", type=int, default=40)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--sensors", default=None, help="sensor kit, e.g. camera,radar,lidar,mics (default camera,radar,lidar plus mics with --mics)")
+    ap.add_argument("--detector-eval", default=os.environ.get("DETECTOR_EVAL"), help="eval.json of a detector run: camera detection probability from its SIM operating point")
+    ap.add_argument("--budget", default=os.environ.get("FP_BUDGET", "5"), help="false positives per 1,000 frames for that operating point (1, 5 or 10)")
+    ap.add_argument("--parent-run", default=os.environ.get("PARENT_RUN"), help="hub run id of the detector run that fed the camera numbers")
     a = ap.parse_args()
-    global KIT
+    global KIT, PARAM_SOURCES
+    PARAM_SOURCES = camera_from_detector(a.detector_eval, a.budget) if a.detector_eval else {"all sensor values": "assumed (fsp_patrol/env.py CFG)"}
+    print("[patrol] parameter sources: " + json.dumps(PARAM_SOURCES), flush=True)
     if a.sensors:
         KIT = a.sensors.split(","); a.mics = "mics" in KIT
     a.kit = KIT or (["camera", "radar", "lidar"] + (["mics"] if a.mics else [])); os.makedirs(a.out, exist_ok=True); torch.manual_seed(a.seed)
@@ -87,8 +118,15 @@ def main():
     if hub:
         try:
             rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="public", model_id=model_id, suite_id="fsp/patrol-sim",
-                                config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic"})
+                                config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
+                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
+            if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
+                try:
+                    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym")); import pipeline
+                    pipeline.link(os.environ["FSP_PIPELINE"], "patrol_run", run.id)
+                except Exception as e:
+                    print("[patrol] pipeline link skipped:", e)
         except Exception as e:
             print("[hub] not reporting:", e); hub = None
     # 1. behaviour cloning from the ground-station baseline
@@ -104,9 +142,10 @@ def main():
     # 2. PPO
     gamma, lam, clip = 0.995, 0.95, 0.2
     for it in range(a.iters):
-        batch = []; S = []
+        batch = []; S = []; EP_R = []
         for k in range(a.eps):
             tr, summ = episode(net, a.seed * 100000 + 10000 + it * a.eps + k, a.rovers, a.mics); S.append(summ)
+            EP_R.append(sum(r for _, _, _, r in tr))
             Fs = [torch.as_tensor(F) for F, _, _, _ in tr]
             with torch.no_grad():
                 V = torch.stack([net.value(F) for F in Fs]); LP = torch.stack([torch.log_softmax(net.logits(F), -1)[a_] for F, (_, a_, _, _) in zip(Fs, tr)])
@@ -127,7 +166,10 @@ def main():
                 n = len(idx[s0:s0 + 256]); loss = (pl + 0.5 * vl - 0.01 * ent) / n
                 opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(net.parameters(), 0.5); opt.step()
         dr = [s["detect_rate"] for s in S if s["detect_rate"] is not None]
+        tt = [s["ttd_median_s"] for s in S if s["ttd_median_s"] is not None]
         h = {"iter": it, "detect_rate": round(float(np.mean(dr)), 3) if dr else None, "stale_share": round(float(np.mean([s["stale_share"] for s in S])), 3),
+             "false_alerts_per_h": round(float(np.mean([s["false_alerts_per_h"] for s in S])), 3), "ttd_median_s": round(float(np.mean(tt)), 1) if tt else None,
+             "reward": round(float(np.mean(EP_R)), 2) if EP_R else None,
              "stuck": round(float(np.mean([s["stuck"] for s in S])), 2), "stranded": round(float(np.mean([s["stranded"] for s in S])), 2), "min": round((time.time() - t0) / 60, 1)}
         hist.append(h); print(json.dumps(h), flush=True)
         if run:
@@ -138,9 +180,16 @@ def main():
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     ev = {"source": "synthetic", "sites": "seeds 100-119, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
+          "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(E.policy_target, a.rovers, a.mics),
           "random": evaluate(E.policy_random, a.rovers, a.mics)}
     json.dump(ev, open(os.path.join(a.out, "eval.json"), "w"), indent=1); print(json.dumps(ev, indent=1))
+    try:   # hash, chain and sign the policy and its score like the detector runs
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym")); import provenance
+        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "eval.json", "history.json")],
+                                              [a.detector_eval] if a.detector_eval else [], label="SIM")
+    except Exception as e:
+        print("[patrol] provenance skipped:", e)
     if hub:
         try: post(hub, run, setup, model_id, ev)
         except Exception as e: print("[hub] posting failed:", e)
@@ -159,7 +208,10 @@ def post(hub, run, setup, model_id, ev):
         hub.result("fsp/patrol-sim", f"fsp/{setup}", mid, int(m["intruders"]), int(round(m["detect_rate"] * m["intruders"])) if m["detect_rate"] is not None else 0,
                    run_id=getattr(run, "id", None), stale_share=m["stale_share"], key_watched_share=m["key_watched_share"], stuck_per_6h=m["stuck_per_6h"], stranded_per_6h=m["stranded_per_6h"])
     if run:
-        run.finish("done", {"detect_rate": ev["learned"]["detect_rate"], "baseline_detect_rate": ev["ground_station_baseline"]["detect_rate"], "source": "synthetic"})
+        L = ev["learned"]
+        run.finish("done", {"detect_rate": L["detect_rate"], "detect_ci95": L.get("detect_ci95"), "baseline_detect_rate": ev["ground_station_baseline"]["detect_rate"],
+                            "source": "synthetic", "label": "SIM", "assumed_parameters": True, "param_sources": ev.get("param_sources"), "patrol": {k: ev[k] for k in ("learned", "ground_station_baseline", "random")},
+                            "attestation": ev.get("attestation")})
 
 
 if __name__ == "__main__":
