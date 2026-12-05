@@ -75,6 +75,32 @@ converts.
 The patrol sim reads the intrusion-cue operating point at 1 false alarm per hour (`fsp_patrol/train.py --audio-eval`)
 and tags its mic parameters `SIM audio ...`; range stays assumed.
 
+## 3b. Listening changes how the rovers patrol (fsp_patrol, SIM)
+
+Hearing is not a bolt-on detection rate. With `fsp_patrol/train.py --audio-eval <eval.json>` (on by default in FSP_FULL
+once the audio stage has run) the patrol sim runs in listening mode:
+
+- **Observations.** Each candidate move also sees: an audio cue is active, how well the move points at the cue's guessed
+  fence point, how much closer it gets, how much stale fence the rover would cover by ear if it parked there, and whether
+  its microphones work. Cues carry a bearing with the audio model's SIM direction error and fade if nobody hears them again.
+- **Behaviours.** Turn the camera to a bearing and look (the camera has a field of view in listening episodes); drive to a
+  sound out of sight; the closest free rover takes a cue another rover heard (handoff); park as a listening sentinel at low
+  power instead of driving home on a low battery; at night and in bad weather, audio leads and the camera confirms.
+- **Families.** Behind a wall, beyond camera range (fog, a loud event far away), noisy night (rain, gusts, animals, a
+  generator), microphone fault (one dead, one 60 deg off), several sounds at once, listening sentinel (35% battery, one far dock).
+- **Metrics.** Time to cue, audio-led detections (behind cover, outside the camera's view, beyond camera range, at night),
+  false investigations per hour, handoffs and their delay, parked share, W parked vs driving, detections while parked,
+  coverage by ear.
+- **Ablation.** The same learned policy (and the rule) on the same seeds, microphones on vs off: same layouts, intruders,
+  arrival times, camera field of view and parking power; only the ears differ. Plus per-look range curves (camera vs
+  hearing vs fused, ASSUMED models) and rover scaling with and without ears ("how many rovers with ears match 3 without").
+
+Listening parameters (`env.CFG["audio"]`) are ASSUMED and conservative: hearing range 60 / 30 / 12 m for loud / normal /
+quiet events, 0.7x through a wall, shrunk by rain (0.7x) and wind (0.6x); camera field of view 110 deg; a parked sentinel
+draws 6 W with its camera looking a quarter of the time. Only hearing recall, false alarms per hour and bearing error come
+from the SIM audio model, and the run's parameter sources say which. With listening off, every episode is exactly the
+original one (tested).
+
 ## 4. What SIM can and cannot tell us
 
 Can: whether the pipeline learns at all, which classes and traps are hard, how bearing error grows as SNR drops and
@@ -129,7 +155,9 @@ On the DGX, one paste (after the site is deployed with this gym bundle):
 curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=... AUDIO=1 bash
 ```
 
-It is resumable: run the same line again and it picks up where it stopped. `NEW=1` starts over (the old run is kept).
+It is resumable: run the same line again and it picks up where it stopped. On a full run that finished before hearing
+existed, pasting the same `FSP_FULL=1` line again with the new bundle adds the audio stage and re-trains patrol listening
+(into `patrol-listen/`, keeping the earlier patrol for comparison) on the same run page; detector and export are reused. `NEW=1` starts over (the old run is kept).
 `FSP_FULL=1` includes the audio stage after the detector; `NO_AUDIO=1` skips it. Locally:
 `python -m fsp_audio.train --preset tiny --out /tmp/a/run --data /tmp/a/data --no-post`.
 
@@ -141,3 +169,6 @@ It is resumable: run the same line again and it picks up where it stopped. `NEW=
 - Real motor and track noise by speed and surface (Monday).
 - Which sounds matter most per site type, and the false-alarm budget per hour the operators can live with.
 - Whether the Jetson has compute to spare for this, or the board's own bearing and VAD are enough (section 6).
+- The rover's real power draw parked with the drive off and the array on (the sentinel's 6 W is assumed).
+- Real hearing range per event type on site, and how much a wall or the rover's shell costs (Monday's clap behind a wall
+  is the first number).

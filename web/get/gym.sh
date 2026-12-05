@@ -24,7 +24,8 @@
 # AUDIO=1 (~45-60 min): simulated hearing for the rover's 4-microphone array (fsp_audio/, docs/audio.md): FSD50K CC0/CC-BY clips,
 #   seeded outdoor scenes, a small sound event + direction model, SIM evals (per-class F1, direction error, false alarms per hour,
 #   recall at a false-alarm budget, energy + SRP-PHAT baseline), DGX latency, posted as fsp/audio-synth-v1. Resumable; NEW=1 starts another.
-#   FSP_FULL=1 runs it as its own stage after the detector and feeds its numbers to the patrol sim's microphones (NO_AUDIO=1 skips it).
+#   FSP_FULL=1 runs it as its own stage after the detector, then trains patrol listening (audio cues, slewing, sentinels, audio on/off
+#   ablation). A full run that finished before audio existed: paste the same FSP_FULL=1 line again to add both (NO_AUDIO=1 skips them).
 # EXPORT=1 (or EXPORT=~/fsp-runs/<folder>): ONNX + TensorRT FP16 at 512 and 640, p50/p95 latency and fps, labelled DGX GPU.
 # FIELD_FA=1 FIELD_FA_DATA=<ingested folder or a video>: FIELD false alarms per hour without labels (ABSENT=fence_damage,anomaly),
 #   blurred review crops stay local; POST_FIELD=1 posts the numbers as a private FIELD run.
