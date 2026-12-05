@@ -12,6 +12,8 @@
 # Knobs: FULL_DIR=~/fsp-full/current (state; NEW=1 archives a finished one and starts again)  FP_BUDGET=5 (false positives
 #   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
+# Add-on: a run that finished before the audio stage existed, pasted again, gets the audio stage and a listening patrol
+#   re-run on the same run page (detector and export reused). NO_AUDIO=1 skips both.
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
 set -uo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
