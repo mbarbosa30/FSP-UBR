@@ -50,3 +50,28 @@ async function vAudioRun(r) {
   ${curves ? `<div class="grid g12">${curves}</div>` : ''}
   ${body}`;
 }
+
+// ---------- what listening unlocks (fsp_patrol/listening.py): the same patrol policy with microphones on vs off, same seeds.
+// Every number SIM; the audio parameters are ASSUMED unless the patrol run says they came from the SIM audio run.
+function vListening(L) {
+  if (!L || !L.benefits) return '<div class="empty">Appears when a listening patrol run posts.</div>';
+  const ASS = typeof ASSB === 'string' ? ASSB : 'ASSUMED', on = C[2], off = C[4];
+  const f0 = v => v == null ? '–' : pct(v, 0), s0 = v => v == null ? '–' : `${Math.round(v)} s`;
+  const pair = (h, n) => hbarsCI([{ label: 'microphones on', v: h.detect_on, col: on }, { label: 'microphones off', v: h.detect_off, col: off }], { w: 420, lw: 120 }) + `<p class="dim" style="font-size:13px">intruders detected, ${n} episodes per arm</p>`;
+  const lines = { sentinel: h => `Parked share ${f0(h.parked_share)} · coverage by ear ${f0(h.ear_coverage)} · ${h.parked_w ?? '–'} W parked vs ${h.moving_w ?? '–'} W driving · detections while parked ${h.parked_detections ?? '–'} · parked cue to mobile confirmation ${s0(h.parked_handoff_median_s)} · stranded ${h.stranded_on ?? '–'} (on) vs ${h.stranded_off ?? '–'} (off)`,
+    behind_wall: h => `Audio-led detections ${h.audio_led ?? '–'} (behind cover ${h.audio_led_occluded ?? '–'}, outside the camera's view ${h.audio_led_out_of_fov ?? '–'}) · time to cue, median ${s0(h.time_to_cue_median_s)}`,
+    far_hearing: h => `Audio-led beyond camera range ${h.audio_led_beyond_camera ?? '–'} · time to cue, median ${s0(h.time_to_cue_median_s)}`,
+    noisy_night: h => `Audio led, vision confirmed at night ${h.audio_led_night ?? '–'} · camera slewed and confirmed ${h.slew_confirms ?? '–'} · false investigations ${h.false_investigations_per_h ?? '–'} per hour` };
+  const what = Object.fromEntries(Object.entries(L.families || {}).map(([k, v]) => [k, v.what]));
+  const cards = L.benefits.filter(b => b.key !== 'fleet').map(b => `<div class="card s6"><h3 style="margin:0 0 4px">${esc(b.title)} ${SIMB}</h3><p class="dim" style="margin:0 0 8px">${esc(what[b.family] || '')}</p>${pair(b.headline || {}, L.episodes_per_family)}<p style="font-size:14px">${esc((lines[b.key] || (() => ''))(b.headline || {}))}</p></div>`).join('');
+  const F = L.fleet || {}, fl = F.on && F.off ? alt(lineChart({ series: [{ name: 'microphones on', color: on, pts: F.on.map(x => [x.rovers, x.detect_rate]) }, { name: 'microphones off', color: off, pts: F.off.map(x => [x.rovers, x.detect_rate]) }], xfmt: v => Number.isInteger(v) ? v + ' rovers' : '', yfmt: v => pct(v, 0), ylo: 0, yhi: 1, h: 220 }), 'Intruders detected vs number of rovers, microphones on and off') : '';
+  const fleetTxt = F.rovers_with_ears_to_match != null ? `${F.rovers_with_ears_to_match} rover(s) with ears match the detection share of ${L.rovers} without (${f0(F.reference_value)}), held-out sites ${esc(F.sites || '')}.` : `With ears, no tested fleet size matched ${L.rovers} rovers without (${f0(F.reference_value)}) on these sites.`;
+  const R = L.range_curves || {}, d = R.distance_m || [], ser = (o, k, name, col) => o?.[k] ? [{ name, color: col, pts: d.map((x, i) => [x, o[k][i]]) }] : [];
+  const rc = d.length ? alt(lineChart({ series: [...ser(R.camera, 'day', 'camera, day', C[0]), ...ser(R.camera, 'night', 'camera, night', C[1]), ...ser(R.camera, 'fog_day', 'camera, fog', C[5 % C.length]), ...ser(R.hearing, 'loud_clear', 'hearing, loud event', C[2]), ...ser(R.hearing, 'normal_clear', 'hearing, normal (voices, rattle)', C[3]), ...ser(R.hearing, 'loud_wind', 'hearing, loud, in wind', C[4]), ...ser(R.fused_normal_voice, 'night', 'fused, night', C[6 % C.length])], xfmt: v => v + ' m', yfmt: v => pct(v, 0), ylo: 0, yhi: 1, h: 240 }), 'Per-look detection probability vs distance, camera vs hearing vs fused (assumed models)') : '';
+  const fam = Object.entries(L.learned || {}).map(([k, v]) => `<tr><td>${esc(L.families?.[k]?.title || k)}</td><td class="mono">${f0(v.on.detect_rate)} <span class="dim">(${f0(v.on.detect_ci95?.[0])} to ${f0(v.on.detect_ci95?.[1])})</span></td><td class="mono">${f0(v.off.detect_rate)} <span class="dim">(${f0(v.off.detect_ci95?.[0])} to ${f0(v.off.detect_ci95?.[1])})</span></td><td class="mono">${f0(v.on.confirmed_share)} / ${f0(v.off.confirmed_share)}</td><td class="mono">${v.on.audio?.false_investigations_per_h ?? '–'}</td><td class="mono">${v.on.stranded} / ${v.off.stranded}</td></tr>`).join('');
+  return `<p class="hub-note">The same learned patrol policy on the same seeds, once with its 4-microphone array and once without. Same layouts, intruders, arrival times, camera field of view and parking power; only the ears differ. Simulated sites; hearing range, wall loss, wind and the sentinel's power are ${ASS} and conservative, and hearing recall, false alarms and bearing error come from the SIM audio model when the run says so.</p>
+  <div class="grid g12">${cards}
+  ${panel('s6', 'Fewer rovers for the same detection ' + SIMB, fleetTxt, fl)}
+  ${panel('s6', 'Hearing beyond camera range ' + ASS, 'The sim\'s per-look models: a loud event is heard further than the camera sees, wind and rain shrink it, and at night the fused curve is what the rover gets.', rc)}
+  ${panel('s12', 'Every listening family, microphones on vs off ' + SIMB, 'Detection share with 95% intervals; confirmed share (camera or two sensors); false investigations per hour with ears; stranded rovers on / off.', `<div class="tw"><table><tr><th>family</th><th>detected, on</th><th>detected, off</th><th>confirmed on / off</th><th>false investigations / h</th><th>stranded on / off</th></tr>${fam}</table></div>`)}</div>`;
+}
