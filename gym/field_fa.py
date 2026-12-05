@@ -2,8 +2,8 @@
 """FIELD false alarms without labels: how often does each detector fire on real footage, per hour, and how often does it
 raise an alert an operator would see. Runs on the GPU machine only; frames, crops and boxes never leave it.
 
-    python3 gym/field_fa.py --data ~/fsp-field/zed-clip --model ours=~/fsp-runs/<run>:classmaps/ours-7.yaml \\
-        --absent fence_damage,anomaly --out ~/fsp-field-fa/zed-clip
+    python3 gym/field_fa.py --data ~/fsp-field/field-clip --model ours=~/fsp-runs/<run>:classmaps/ours-7.yaml \\
+        --absent fence_damage,anomaly --out ~/fsp-field-fa/field-clip
 
 --data      an ingest_robot.py output folder (all/_manifest.jsonl, all/*.jpg, dataset_card.json). Ingest the video with
             --fps 0 --min-motion 0 if you can: every frame kept means the per-hour rates are exact, not lower bounds.
