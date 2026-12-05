@@ -51,7 +51,8 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
                HJ_CURRENT_RUN_FILE=str(tmp_path / ".cur"), FULL_DIR=str(home / "fsp-full" / "current"), COCO=str(data),
                ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics",
                CORRUPT="fog,rain,glare", CORRUPT_N="4", SUITE_EPS="1", SUITE_EVERY="1",
-               AUDIO_PRESET="tiny", NO_OPEN_CLIPS="1", AUDIO_ENGINE="freefield", AUDIO_DATA=str(home / "fsp-data-audio"))
+               AUDIO_PRESET="tiny", NO_OPEN_CLIPS="1", AUDIO_ENGINE="freefield", AUDIO_DATA=str(home / "fsp-data-audio"),
+               LISTEN_EPS="1", LISTEN_FLEET_SITES="1")
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
     r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]
@@ -62,17 +63,15 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     for args in (("init", fd), ("link", fd, "detector_out", det), ("stage", fd, "render", "done"), ("stage", fd, "train", "done"), ("stage", fd, "eval", "done")):
         assert run(P, *args).returncode == 0
     got.clear()
-    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
+    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, NO_AUDIO="1"))   # the run as it was before hearing
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     st = json.load(open(os.path.join(fd, "pipeline.json")))
     S = st["stages"]
-    assert S["audio"]["status"] == "done" and S["export"]["status"] == "done" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
+    assert S["audio"]["status"] == "skipped" and S["export"]["status"] == "done" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
     layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
-    assert {"perception", "edge", "hearing", "patrol", "provenance", "field false alarms"} <= set(layers)
-    assert layers["hearing"]["rows"][0]["label"] == "SIM"
+    assert {"perception", "edge", "patrol", "provenance", "field false alarms"} <= set(layers) and "hearing" not in layers
     assert layers["perception"]["rows"][0]["label"] == "SIM" and any(r_["label"] == "DGX" for r_ in layers["edge"]["rows"])
     src = layers["patrol"]["param_sources"]; assert src["camera.p_day"].startswith("SIM detector") and src["camera.fa_h"].startswith("assumed")
-    assert src["mics.p_day"].startswith("SIM audio") and src["mics.range"] == "assumed"
     assert any(r_["label"] == "ASSUMED" for r_ in layers["patrol"]["rows"])
     assert st["learnings"] and os.path.exists(os.path.join(fd, "learnings.md"))
     dcard = st["data_card"]; det_c = dcard["detector"]
@@ -97,7 +96,27 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     assert det_end, "post_run puts the data card on the detector run"
     assert any(b["kind"] == "run_start" and b["run"].get("parent_id") for b in got)   # the patrol run points at the detector run
     assert "patrol_run" in st["links"]
-    # a second paste of the same line: nothing runs again
+    assert not json.load(open(os.path.join(fd, "patrol", "eval.json"))).get("listen")
+    # the add-on: a run finished by an older bundle (no audio stage at all), then the same line pasted again with this one
+    stj = json.load(open(os.path.join(fd, "pipeline.json"))); stj["stages"].pop("audio"); json.dump(stj, open(os.path.join(fd, "pipeline.json"), "w"))
+    got.clear()
+    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "adding the audio stage" in r.stdout and "detector already trained" in r.stdout and "export already done" in r.stdout
+    st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
+    assert S["audio"]["status"] == "done" and S["patrol"]["status"] == "done" and S["posted"]["status"] == "done"
+    assert st["paths"]["patrol_out"].endswith("patrol-listen") and st["paths"]["patrol_noaudio_out"].endswith("patrol")
+    lev = json.load(open(os.path.join(fd, "patrol-listen", "eval.json"))); assert lev["listen"] is True
+    lis = lev["listening"]; assert lis["label"] == "SIM" and [b["key"] for b in lis["benefits"]] == ["sentinel", "behind_wall", "far_hearing", "noisy_night", "fleet"]
+    assert set(lis["learned"]) == {"behind_wall", "far_hearing", "noisy_night", "mic_fault", "multi_source", "sentinel"} and lis["range_curves"]["label"] == "ASSUMED"
+    assert all(v["on"]["episodes"] == v["off"]["episodes"] == 1 for v in lis["learned"].values())
+    layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
+    assert layers["hearing"]["rows"][0]["label"] == "SIM" and layers["listening"]["rows"][0]["before_name"] == "microphones off"
+    assert "before_hearing" in layers["patrol"]
+    src = layers["patrol"]["param_sources"]; assert src["mics.p_day"].startswith("SIM audio") and src["mics.range"] == "assumed"
+    assert src["listening.p"].startswith("SIM audio") and src["listening.range_m"] == "assumed"
+    assert any(b["kind"] == "run_end" and (b.get("summary") or {}).get("listening") for b in got)   # the listening patrol run posts its ablation
+    # a further paste of the same line: nothing runs again
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
     assert r.returncode == 0 and "finished" in r.stdout and not any(b["kind"] == "run_start" for b in got)

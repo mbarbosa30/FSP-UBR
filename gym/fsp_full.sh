@@ -22,6 +22,8 @@ done_() { P 'done?' "$FULL_DIR" "$1"; }
 if [ -f "$FULL_DIR/pipeline.json" ] && done_ posted; then
   if [ -n "${NEW:-}" ]; then
     ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
+  elif [ -z "${NO_AUDIO:-}" ] && ! done_ audio; then
+    say "this full run finished without hearing: adding the audio stage and a listening patrol re-run to the same run page (detector and export are reused)"
   else
     say "this full run is finished ($FULL_DIR). Scorecard: $FULL_DIR/scorecard.json · paste with NEW=1 to start another"; exit 0
   fi
@@ -69,8 +71,18 @@ else
 fi
 AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
 
-# ---- 3. patrol policy: behaviour cloning, then PPO; the camera's detection rate comes from the detector's SIM operating point
-POUT="$FULL_DIR/patrol"; P link "$FULL_DIR" patrol_out "$POUT"
+# ---- 3. patrol policy: behaviour cloning, then PPO; the camera's detection rate comes from the detector's SIM operating point.
+#      With an audio eval the rovers listen (audio cues, slewing, investigating, sentinels, listening families, audio on/off
+#      ablation). A patrol trained before hearing existed is kept as patrol_noaudio_out and re-trained listening in patrol-listen/.
+POUT="$FULL_DIR/patrol"
+if [ ${#AEV[@]} -gt 0 ]; then
+  if [ -f "$POUT/eval.json" ] && ! python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("listen") else 1)' "$POUT/eval.json" 2>/dev/null; then
+    P link "$FULL_DIR" patrol_noaudio_out "$POUT"; POUT="$FULL_DIR/patrol-listen"
+    if ! [ -f "$POUT/eval.json" ]; then P stage "$FULL_DIR" patrol start --note "re-training with hearing (the earlier patrol is kept for comparison)"; fi
+  fi
+  [ -d "$FULL_DIR/patrol-listen" ] && POUT="$FULL_DIR/patrol-listen"
+fi
+P link "$FULL_DIR" patrol_out "$POUT"
 if done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
   P stage "$FULL_DIR" patrol start
   DRUN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("run_id") or "")' "$DET/summary.json" 2>/dev/null || true)"
