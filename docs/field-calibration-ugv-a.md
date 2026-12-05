@@ -54,6 +54,61 @@ What that means for training:
 6. **Repeated frames.** About a third of frames are repeats. Dedup before labelling (`gym/dedup.py`), and do not count
    repeats as independent test frames.
 
+## What the clip shows, frame by frame
+
+Reviewed at one frame every 5 seconds (84 frames), plus measurements over all 4,200.
+
+**Route and terrain.** Asphalt road with lane markings and a zebra crossing; cracked irregular paving; concrete kerbs,
+which the robot climbs; gravel shoulders; grass verges; a steep grass embankment, where the robot sits tilted for about
+30 seconds; tall dry grass, weeds and pampas grass; bare earth with rubble and a metal stake sticking up. Long stops
+(for example 40 seconds parked next to a post on paving).
+
+**Things in view.** Lamp posts with disc tops, road signs, steel crowd barriers (a fence-like object at close range),
+concrete blocks and bollards, parked cars, low office buildings, pine trees, a billboard. People are the operators: from
+a 19 cm lens they are mostly legs and shoes within 1 to 3 m, often cut off at the top of the frame, and sometimes
+holding a tablet.
+
+**Pose.** The horizon is rarely level. In the frames where tilt could be measured from vertical edges, 39% had more
+than 10 deg of roll and 25% more than 10 deg of pitch; on the embankment and kerbs it reaches about 30 deg. Body pitch
+and roll change at about 5 deg/s on average, with jolts of several degrees between frames.
+
+**Image quality.**
+- Exposure is set by the sky. The ground's median brightness is 10 to 17 out of 255 in almost every frame, so the lower
+  half (where a 19 cm camera sees most objects) is close to black at dusk.
+- The robot's own body is in the frame: the left edge, lower half, is dark in 96% of frames, and a tyre tread is
+  visible there when the scene is bright.
+- Dark corners (vignetting), and a haze or flare when facing the sun.
+- Motion blur on the ground when driving and on jolts; roughly 30% of frames are soft.
+- Grass stems sweep across the lens at a few centimetres, blurred and partly see-through.
+- Colour shifts between frames: magenta and green casts in the sky and shadows.
+- No banding from lights: there are no artificial lights in this clip.
+
+## How the simulator should change for this robot
+
+Ordered by how much each change should close the gap for a 19 cm camera. Each names where it goes.
+
+1. **Camera follows the body.** `povUpdate()` in `c-robots.js` levels the camera (yaw only), so a sim frame is never
+   tilted. Take pitch and roll from the robot's pose on the terrain, then add the measured jitter (about 5 deg/s, jolts
+   of 1 to 3 deg per frame). Real frames have more than 10 deg of roll in about 4 of 10 measurable frames.
+2. **Ground at 19 cm.** Ground planes use a 512 px speckle texture (`groundMat` in `a-core.js`). At 19 cm that is a
+   smooth blur. Add paving and asphalt textures with cracks and joints, lane markings, gravel and grass, and real
+   geometry for kerbs (10 to 15 cm steps) and slopes (up to 30 deg).
+3. **Exposure metered on the sky.** Tone mapping uses a fixed exposure per time of day. Add auto-exposure that meters
+   the whole frame, so a bright sky crushes the ground as it does in the field, and sample a backlit tone curve as an
+   augmentation.
+4. **The robot's own body in view.** Add the front wheel and bumper as a fixed occluder in the left part of the frame
+   for `ugv-a`, and exclude that area from the boxes' visible fraction.
+5. **Near-field vegetation and close people.** Grass stems and weeds at 0 to 30 cm from the lens, moving with the
+   robot; operators' legs at 1 to 3 m, cut off by the frame. Add steel crowd barriers, kerbs, bollards and lamp posts to
+   the props, since the detector must not confuse them with fence damage or anomalies.
+6. **Lens effects.** Vignetting (dark corners), flare toward the sun, motion blur from the body rate, and per-frame
+   white-balance drift. The lens shape itself is done (`gym/lens.py`).
+7. **Banding only when lights call for it.** The flicker effect (`uFlick` in the lens pass, `m-train.js`) draws about 24
+   stripes per frame at up to 18% strength whenever it is dusk or night. Mains flicker under a rolling shutter gives a few
+   broad bands, and only when LED or sodium lights are in view. Tie it to lights in the scene and use 2 to 4 bands.
+8. **Repeated frames and stops.** About a third of frames are repeats, and the robot spends long stretches still.
+   Dedup before labelling and test, and include parked views in the sim schedule.
+
 ## Content of the clip
 
 A COCO detector (pretrained, not ours) on the 1,917 new frames found people in 573 frames (median 223 px tall, so most
