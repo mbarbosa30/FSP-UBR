@@ -71,6 +71,28 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
             "radar, lidar, mics, speeds, energy, stuck risk": "assumed", "_values": {"camera.p": list(new), "was": list(old)}}
 
 
+def mics_from_audio(eval_path, budget="1.0"):
+    """Swap the mic array's detection probability and false-alarm rate for the audio model's SIM operating point
+    (fsp_audio/train.py eval.json, intrusion cues pooled, at <= budget false alarms per hour on validation background audio).
+    Same value for day and night: the simulated soundscapes have no day/night difference. Range stays assumed.
+    -> {param: source}; changes E.CFG in place."""
+    ev = json.load(open(eval_path))
+    ops = (ev.get("operating_points") or {}).get("intrusion_cues") or {}
+    op = ops.get(str(budget)) or {}
+    if op.get("recall") is None:
+        return {"mics.p": f"assumed (audio run {eval_path} has no operating point at {budget} false alarms per hour)"}
+    old = dict(E.CFG["sensors"]["mics"])
+    E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
+    if op.get("test_false_alarms_per_h") is not None:
+        E.CFG["sensors"]["mics"]["fa_h"] = float(op["test_false_alarms_per_h"])
+    tag = (f"SIM audio {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
+           f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
+           + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background"))
+    return {"mics.p_day": tag, "mics.p_night": tag + " (same as day: simulated scenes have no day/night difference)",
+            "mics.fa_h": f"SIM audio: false alarms per hour on background-only test audio at that threshold ({op.get('test_false_alarms_per_h')})",
+            "mics.range": "assumed", "_values_mics": {"p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
+
+
 def episode(net, seed, rovers, mics, policy=None, scen=None):
     """scen=(family, seed, gen): a scenario episode on a fresh procedural layout (fsp_patrol/scenarios.py)."""
     if scen:
@@ -113,9 +135,14 @@ def main():
     ap.add_argument("--curriculum", type=int, default=int(os.environ.get("CURRICULUM", "1")), help="1: train on scenario families with regret-driven replay (fresh layout per episode); 0: the original fixed site pool")
     ap.add_argument("--suite-every", type=int, default=int(os.environ.get("SUITE_EVERY", "25")), help="quick scenario-suite eval every N iterations (live family cards)")
     ap.add_argument("--suite-eps", type=int, default=int(os.environ.get("SUITE_EPS", "8")), help="episodes per family in the final suite eval")
+    ap.add_argument("--audio-eval", default=os.environ.get("AUDIO_EVAL"), help="eval.json of an fsp_audio run: mic detection rate and false alarms per hour from its SIM operating point")
     a = ap.parse_args()
     global KIT, PARAM_SOURCES
     PARAM_SOURCES = camera_from_detector(a.detector_eval, a.budget) if a.detector_eval else {"all sensor values": "assumed (fsp_patrol/env.py CFG)"}
+    if a.audio_eval:
+        PARAM_SOURCES = dict(PARAM_SOURCES, **mics_from_audio(a.audio_eval))
+        if "radar, lidar, mics, speeds, energy, stuck risk" in PARAM_SOURCES:
+            PARAM_SOURCES["radar, lidar, speeds, energy, stuck risk"] = PARAM_SOURCES.pop("radar, lidar, mics, speeds, energy, stuck risk")
     print("[patrol] parameter sources: " + json.dumps(PARAM_SOURCES), flush=True)
     if a.sensors:
         KIT = a.sensors.split(","); a.mics = "mics" in KIT

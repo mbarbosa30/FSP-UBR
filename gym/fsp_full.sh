@@ -4,7 +4,7 @@
 # timeline, the live curves of the detector and patrol runs, and at the end the FSP scorecard and what changed.
 #
 # Stages: render + train + eval (CAMS2 detector, operating points)  ->  export (ONNX / TensorRT FP16, DGX latency)
-#         ->  patrol (BC + PPO, 3 rovers, camera,radar,lidar,mics; camera detection rate from the detector's SIM
+#         ->  audio (4-mic hearing, SIM; fsp_audio/audio.sh)  ->  patrol (BC + PPO, 3 rovers, camera,radar,lidar,mics; camera detection rate from the detector's SIM
 #         operating point)  ->  field_fa (only with FIELD_FA_DATA, FIELD, private)  ->  posted (+ scorecard, learnings)
 #
 # Knobs: FULL_DIR=~/fsp-full/current (state; NEW=1 archives a finished one and starts again)  FP_BUDGET=5 (false positives
@@ -58,6 +58,17 @@ if done_ export; then say "export already done (skipping)"; else
   if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}"; then P stage "$FULL_DIR" export done; else P stage "$FULL_DIR" export failed; fi
 fi
 
+# ---- 2b. audio: simulated hearing for the 4-microphone array (fsp_audio/audio.sh, SIM). Its recall at 1 false alarm per hour
+#      and its false alarms per hour become the patrol sim's mic sensor values. NO_AUDIO=1 skips it.
+AOUT="$FULL_DIR/audio"; P link "$FULL_DIR" audio_out "$AOUT"
+if done_ audio && [ -f "$AOUT/eval.json" ]; then say "audio already trained and scored (skipping)"
+elif [ -n "${NO_AUDIO:-}" ]; then P stage "$FULL_DIR" audio skipped --note "NO_AUDIO set"
+else
+  P stage "$FULL_DIR" audio start
+  if AUDIO_OUT="$AOUT" bash "$SRC/fsp_audio/audio.sh" && [ -f "$AOUT/eval.json" ]; then P stage "$FULL_DIR" audio done; else P stage "$FULL_DIR" audio failed --note "see the terminal log; the patrol sim keeps the assumed mic values"; fi
+fi
+AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
+
 # ---- 3. patrol policy: behaviour cloning, then PPO; the camera's detection rate comes from the detector's SIM operating point
 POUT="$FULL_DIR/patrol"; P link "$FULL_DIR" patrol_out "$POUT"
 if done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
@@ -65,7 +76,7 @@ if done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already tra
   DRUN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("run_id") or "")' "$DET/summary.json" 2>/dev/null || true)"
   mkdir -p "$POUT"
   if "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-12}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
-       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"}; then P stage "$FULL_DIR" patrol done; else P stage "$FULL_DIR" patrol failed; fi
+       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"}; then P stage "$FULL_DIR" patrol done; else P stage "$FULL_DIR" patrol failed; fi
 fi
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
