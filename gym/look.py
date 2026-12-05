@@ -1,6 +1,6 @@
 """Field look for synthetic frames: what a cheap unrectified webcam does to a scene that the renderer does not.
 
-Measured on a real 19 cm field clip (docs/field-calibration-ugv-a.md): auto-exposure is metered on the sky, so the sky
+Measured on real field video from a low ground camera: auto-exposure is metered on the sky, so the sky
 clips and the ground goes nearly black; dark corners; colour casts that drift between frames; motion blur on jolts;
 and the robot's own wheel in the lower-left corner. A profile's "look" block turns these on, with ranges that apply()
 samples per frame from a key (the output file name), so a dataset is reproducible.

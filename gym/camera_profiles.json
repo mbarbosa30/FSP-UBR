@@ -1,6 +1,6 @@
 {
  "schema": "fsp.camera-profiles/0.1",
- "note": "Every robot camera is a per-robot profile, never a constant. A field is either a fixed value or a [min, max] range that make_dataset.py samples per capture (seeded, so a capture is reproducible). 'status' says where each number comes from. A value marked 'estimated by FSP' comes from FSP's own self-calibration of a field video and is not a factory calibration; anything else is not a measurement made by FSP. Replace a range with a measured value once the robot owner publishes one. Profiles are generic on purpose: this file ships in the public gym bundle, so it names no robot owner and no vendor.",
+ "note": "Every robot camera is a per-robot profile, never a constant. A field is a fixed value or a [min, max] range that make_dataset.py samples per capture (seeded, so a capture is reproducible). 'status' gives each number's source in one word: reported, estimated (FSP's own estimate from field video), vendor spec or assumed. Profiles are generic: no robot owner, vendor, place or date.",
  "defaults": {
   "fwd": 0.86,
   "pitch_deg": [
@@ -19,7 +19,7 @@
    "status": {
     "h": "assumed",
     "hfov": "assumed",
-    "pitch": "fixed aim, assumed"
+    "pitch": "assumed"
    }
   },
   "ugv-a": {
@@ -31,14 +31,14 @@
     3
    ],
    "status": {
-    "h": "reported by the robot owner on 4 Dec: 19 cm above the ground; not measured by FSP. The 0.15 m in the robot's geometry file was copied from another unit's camera, so it is not used. Other heights and cameras are covered by the sweep profile, since the rig is not final",
-    "size": "reported: 672x376, left eye of a side-by-side webcam stream",
-    "hfov": "estimated by FSP (5 Dec) from a 7-minute field clip of the left-eye stream: rotation self-calibration on 768 frame pairs gives f = 252 px (90% interval 247-257) at 672x376, unrectified horizontal field of view 110 deg (108-112), vertical 74 deg, diagonal about 120 deg, close to the vendor's 110/70/120 for the wide lens. Principal point assumed at the image centre. The renderer draws a wider pinhole (render_hfov) and gym/lens.py bends it into this lens",
-    "pitch": "estimated by FSP from the same clip: mount close to level (vertical vanishing points +0.8 deg, 90% 0.35 to 1.5; horizon from standing people -0.5 deg, 90% -1.0 to -0.2). The range covers body pitch while driving: the median pitch rate is about 5 deg/s and the middle half of per-frame pitch lies within about +-3 deg",
-    "fps": "estimated by FSP: the stream is 10 fps with about 37% repeated frames, about 6.3 new frames/s while moving; not used by the renderer",
-    "lens": "estimated by FSP, see hfov; division model on the focal-normalised radius; replace with the factory calibration file when the owner shares it",
-    "jit": "estimated by FSP from the field clip: frame-to-frame pitch steps of 0.8 deg median and 2.9 deg at the 90th percentile; the simulator adds this mount jitter on top of the body's slope-following pitch and roll",
-    "look": "estimated by FSP from one 7-minute dusk clip: sky-metered exposure (11% blown and 25% crushed pixels in the tuned sim output against 10% and 26% in the field), vignetting, colour drift, motion blur in about 30% of frames, and the robot's own wheel, which is dark in the lower-left corner in 96% of real frames. Applied to 60% of frames, since it was measured at dusk only; boxes more than 70% behind the wheel are dropped"
+    "h": "reported",
+    "size": "reported",
+    "hfov": "estimated",
+    "pitch": "estimated",
+    "fps": "estimated",
+    "lens": "estimated",
+    "jit": "estimated",
+    "look": "estimated"
    },
    "lens": {
     "model": "division",
@@ -129,10 +129,10 @@
     3
    ],
    "status": {
-    "h": "unknown: different from variant A, so the whole 10 to 60 cm sweep is sampled",
-    "size": "vendor spec: 1280x800 is the colour sensor's native mode; the stream mode in use is unknown",
-    "hfov": "vendor spec: colour sensor 90 x 65 deg",
-    "pitch": "unknown"
+    "h": "assumed",
+    "size": "vendor spec",
+    "hfov": "vendor spec",
+    "pitch": "assumed"
    }
   },
   "sweep": {
@@ -151,9 +151,9 @@
     3
    ],
    "status": {
-    "h": "design range 10 to 60 cm",
-    "hfov": "design range",
-    "pitch": "design range"
+    "h": "assumed",
+    "hfov": "assumed",
+    "pitch": "assumed"
    }
   }
  },

@@ -19,6 +19,8 @@ Runs anywhere with Chrome. A machine with a GPU (a Mac, the DGX) is much faster 
 Linux GPU box try --gl egl. Already-written zips are skipped, so the command can be stopped and resumed.
 """
 import argparse, asyncio, base64, hashlib, json, os, sys, time
+
+SIM_GEN = 2   # bump when the simulator changes what a capture looks like (2: camera follows the body, ground detail, 5 Dec)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cameras
 
@@ -77,7 +79,23 @@ async def main():
         return c
     todo = [(s, sd) for s in a.sites.split(",") for sd in seeds(a.seeds)]
     todo = [(s, sd, camera_for(s, sd)) for s, sd in todo]
-    todo = [t for t in todo if not os.path.exists(os.path.join(a.out, f"fsp-dataset-{t[0]}-seed{t[1]}-{t[2]['profile']}.zip"))]
+    def current(t):
+        """An existing capture is reused only if it was rendered with this camera and this simulator generation.
+        A changed profile (lens, look, height, jitter) or a newer simulator re-renders it instead of silently reusing it."""
+        z = os.path.join(a.out, f"fsp-dataset-{t[0]}-seed{t[1]}-{t[2]['profile']}.zip")
+        if not os.path.exists(z):
+            return False
+        try:
+            side = json.load(open(z + ".cam.json"))
+        except (OSError, ValueError):
+            return t[2]["builtin"] and SIM_GEN == 1   # legacy fixed-camera captures had no sidecar
+        want = {k: v for k, v in t[2].items() if k not in ("builtin", "status")}
+        have = {k: v for k, v in (side.get("camera") or {}).items() if k != "status"}
+        return side.get("sim_gen", 1) == SIM_GEN and have == want
+    stale = [t for t in todo if os.path.exists(os.path.join(a.out, f"fsp-dataset-{t[0]}-seed{t[1]}-{t[2]['profile']}.zip")) and not current(t)]
+    if stale:
+        print(f"re-rendering {len(stale)} captures made with an older camera profile or simulator", flush=True)
+    todo = [t for t in todo if not current(t)]
     todo.sort(key=lambda t: t[2]["size"])   # fewer viewport changes
     w, h = map(int, (todo[0][2]["size"] if todo else a.size).split("x"))
     print(f"{len(todo)} captures to make, {a.frames} frames each, camera {a.profiles or a.cam} -> {a.out}")
@@ -146,7 +164,7 @@ async def main():
                     f.write(data)
                 side = {"schema": "fsp.capture-camera/0.1", "file": os.path.basename(name), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
                         "site": site, "seed": sd, "beat": beat, "frames": a.frames, "camera": {k: v for k, v in cam.items() if k != "builtin"},
-                        "sim_camera": sim_cam, "sim_camera_name": cam_name, "sim_url": a.url, "gl": a.gl, "source": "synthetic",
+                        "sim_camera": sim_cam, "sim_camera_name": cam_name, "sim_gen": SIM_GEN, "sim_url": a.url, "gl": a.gl, "source": "synthetic",
                         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                 with open(name + ".cam.json", "w") as f:
                     json.dump(side, f, indent=1)
