@@ -12,6 +12,8 @@ the shipped profiles carry only the numbers and a one-word source.
 
 ## ugv-a
 
+- tilt: from the field clip, 39% of measurable frames had more than 10 deg of roll and 25% more than 10 deg of pitch, up to about 30 deg on banks and kerbs (118 frames with enough vertical edges, so rough). tilt_mix: 40% of captures get a roll of 10 to 25 deg either way, the rest within +-4 deg; 25% get an extra 10 to 25 deg of pitch. The twin renders the roll, so labels stay exact.
+
 - label: variant A: wide-angle stereo camera used as a plain webcam, left eye only
 - h: reported by the robot owner on 4 Dec: 19 cm above the ground; not measured by FSP. The 0.15 m in the robot's geometry file was copied from another unit's camera, so it is not used. Other heights and cameras are covered by the sweep profile, since the rig is not final
 - size: reported: 672x376, left eye of a side-by-side webcam stream

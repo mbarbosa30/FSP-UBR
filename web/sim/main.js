@@ -1051,7 +1051,7 @@ function setPOV(on) {
   if (!on) detEl.style.display = 'none';
 }
 /* robot camera: default = FSP rover; the batch API can switch to a real robot's camera (height, field of view) */
-const POVCFG = { fwd: .78, h: .52, lookH: .9, hfov: null, jit: 0 };
+const POVCFG = { fwd: .78, h: .52, lookH: .9, hfov: null, jit: 0, roll: 0 };
 function povUpdate() {
   if (drive.on && drive.who === 'D1') {
     const g = D1.g, y = g.rotation.y; tv.set(Math.cos(y), 0, -Math.sin(y));
@@ -1066,6 +1066,7 @@ function povUpdate() {
   povAim.set(40, c.lookH, 0).applyQuaternion(q).add(r.position);
   pov.up.set(0, 1, 0).applyQuaternion(q);
   pov.lookAt(povAim);
+  if (c.roll) pov.rotateZ(-c.roll * Math.PI / 180);   /* per-capture body tilt from the camera profile (kerbs, banks) */
   if (c.jit && typeof DR !== 'undefined' && DR.faults && DR.params) {
     const t = simT, ph = (DR.seed % 997) * .37, a = c.jit * Math.PI / 180;
     pov.rotateX(a * (.62 * Math.sin(8.2 * t + ph) + .3 * Math.sin(19.5 * t + 2 * ph) + .18 * Math.sin(45.9 * t + 3 * ph)));
@@ -4070,7 +4071,7 @@ window.fspBatch = {
   async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
-    Object.assign(POVCFG, { jit: 0 }, this.profile(cam)); layout();
+    Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
     DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
@@ -4082,7 +4083,7 @@ window.fspBatch = {
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
   async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
-    Object.assign(POVCFG, { jit: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
+    Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
       DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
@@ -4095,7 +4096,7 @@ window.fspBatch = {
 
 /* camera profile buttons: change the robot-camera lens height and field of view (all profiles are assumptions, shown as such) */
 $$('[data-cam]').forEach(b => b.addEventListener('click', () => {
-  Object.assign(POVCFG, { jit: 0 }, window.fspBatch.profile(b.dataset.cam)); layout();
+  Object.assign(POVCFG, { jit: 0, roll: 0 }, window.fspBatch.profile(b.dataset.cam)); layout();
   $$('[data-cam]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   toast({ en: 'Robot camera: ' + b.textContent + ' (assumed profile). Open the robot view to see it.', pt: 'Câmara do robô: ' + b.textContent + ' (perfil assumido). Abre a vista do robô para ver.' });
 }));

@@ -12,7 +12,7 @@ window.fspBatch = {
   async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
-    Object.assign(POVCFG, { jit: 0 }, this.profile(cam)); layout();
+    Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
     DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
@@ -24,7 +24,7 @@ window.fspBatch = {
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
   async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
-    Object.assign(POVCFG, { jit: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
+    Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
       DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
@@ -37,7 +37,7 @@ window.fspBatch = {
 
 /* camera profile buttons: change the robot-camera lens height and field of view (all profiles are assumptions, shown as such) */
 $$('[data-cam]').forEach(b => b.addEventListener('click', () => {
-  Object.assign(POVCFG, { jit: 0 }, window.fspBatch.profile(b.dataset.cam)); layout();
+  Object.assign(POVCFG, { jit: 0, roll: 0 }, window.fspBatch.profile(b.dataset.cam)); layout();
   $$('[data-cam]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   toast({ en: 'Robot camera: ' + b.textContent + ' (assumed profile). Open the robot view to see it.', pt: 'Câmara do robô: ' + b.textContent + ' (perfil assumido). Abre a vista do robô para ver.' });
 }));

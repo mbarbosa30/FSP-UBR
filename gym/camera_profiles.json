@@ -38,7 +38,8 @@
     "fps": "estimated",
     "lens": "estimated",
     "jit": "estimated",
-    "look": "estimated"
+    "look": "estimated",
+    "tilt": "estimated"
    },
    "lens": {
     "model": "division",
@@ -114,6 +115,15 @@
      ]
     ],
     "size": "672x376"
+   },
+   "tilt_mix": {
+    "p": 0.4,
+    "small_deg": 4,
+    "big_deg": [
+     10,
+     25
+    ],
+    "p_pitch": 0.25
    }
   },
   "ugv-b": {

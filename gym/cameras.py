@@ -40,6 +40,14 @@ def sample(name, site, seed, cfg=None):
            "jit": float(p.get("jit", 0.0)), "status": p.get("status", "assumed")}
     if not cam["builtin"]:
         cam["pitch_deg"] = _pick(p.get("pitch_deg", 0.0), k + "|pitch")
+        cam["roll_deg"] = 0.0
+        tm = p.get("tilt_mix")   # field tilt: with probability p a large body tilt (kerbs, banks), else a small one
+        if tm:
+            big = _u(k + "|tilt_big", 0, 1) < tm["p"]
+            sgn = -1 if _u(k + "|tilt_sgn", 0, 1) < 0.5 else 1
+            cam["roll_deg"] = round(sgn * (_u(k + "|roll", *tm["big_deg"]) if big else _u(k + "|roll", -tm["small_deg"], tm["small_deg"])), 2)
+            if _u(k + "|ptilt_big", 0, 1) < tm.get("p_pitch", 0):
+                cam["pitch_deg"] = round(cam["pitch_deg"] + (-1 if _u(k + "|psgn", 0, 1) < 0.5 else 1) * _u(k + "|pbig", *tm["big_deg"]), 2)
     if p.get("look"):   # field look (gym/look.py): sky-metered exposure, vignetting, colour drift, motion blur, body in view
         cam["look"] = {**p["look"], "size": p["look"].get("size", cam["size"])}
     if p.get("lens"):   # a measured unrectified lens: render a wider pinhole, fsp_to_coco.py bends it into the lens
@@ -53,16 +61,16 @@ def sample(name, site, seed, cfg=None):
 
 
 def to_sim(cam):
-    """Batch-API camera for fspBatch.cams (the simulator reads fwd, h, lookH, hfov, jit = mount jitter in deg)."""
+    """Batch-API camera for fspBatch.cams (the simulator reads fwd, h, lookH, hfov, jit = mount jitter in deg, roll in deg)."""
     look = cam["h"] + AIM_M * math.tan(math.radians(cam.get("pitch_deg") or 0.0))
-    return {"fwd": cam["fwd"], "h": cam["h"], "lookH": round(look, 3), "hfov": cam["hfov"], "jit": cam.get("jit", 0.0)}
+    return {"fwd": cam["fwd"], "h": cam["h"], "lookH": round(look, 3), "hfov": cam["hfov"], "jit": cam.get("jit", 0.0), "roll": cam.get("roll_deg", 0.0)}
 
 
 def sim_name(cam):
     """Name the camera is registered under in the page, unique per concrete camera."""
     if cam["builtin"]:
         return cam["profile"]
-    return f"{cam['profile']}-h{int(round(cam['h'] * 1000)):03d}-p{cam['pitch_deg']:+.1f}-f{cam['hfov']}"
+    return f"{cam['profile']}-h{int(round(cam['h'] * 1000)):03d}-p{cam['pitch_deg']:+.1f}-r{cam.get('roll_deg', 0.0):+.1f}-f{cam['hfov']}"
 
 
 def height_bin(h, cfg=None):

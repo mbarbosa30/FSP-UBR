@@ -1,44 +1,26 @@
 # Which simulator does what
 
-FSP uses three simulators, each for the part it does best. Field data decides the targets for all three
-(docs/field-calibration-ugv-a.md).
+Field data sets the targets for every simulator (docs/field-calibration-ugv-a.md).
 
-| job | simulator | why |
+| job | where it runs | status |
 |---|---|---|
-| Shareable twin, hub demos, cheap synthetic frames at volume on any machine | browser twin (`simulator/`, three.js) | runs in any browser and headless on the DGX; labelled frames, depth, lidar and scenarios in one capture; no licence or GPU vendor lock |
-| Rover body on terrain: kerbs, slopes, paving, skid-steer turns, stops; the camera's pitch and roll | MuJoCo (`sim3d/rover_terrain.py`), later MuJoCo Warp on the GPU | accurate contact physics with height fields, fast, runs on aarch64 (the DGX Spark); MuJoCo Warp runs thousands of worlds in parallel and has a batch camera renderer |
-| Camera-accurate frames: real exposure, glare, motion blur, the stereo pair and depth as the camera computes them | Isaac Sim with the camera vendor's extension, on the DGX Spark | ray-traced rendering and a stereo-camera model of this exact camera family; synthetic-data tooling for labels |
+| Camera-accurate frames on the real site stages: ray-traced light, the real terrain, kerbs, slab lips, fences, vegetation | the partner's Isaac Sim stages, rendered headless on the DGX Sparks | **exists** on the partner side. FSP adds scenarios as a session layer (`fsp_to_usd.py`, Replicator labels in FSP's class table) and never writes into a stage |
+| Rover body on kerbs, slab lips and slopes | the partner's PhysX bench for the rover | **exists** on the partner side (kerb and slab-lip crossing tests). FSP takes its pose traces instead of modelling the rover itself |
+| Shareable twin, hub demos, cheap labelled frames at volume, public generic sites | browser twin (`simulator/`) | runs now; the only one that can be public |
 
-## Why not only Isaac Sim
+An earlier draft here proposed an Isaac Sim pilot and a separate MuJoCo rover model. Both duplicated what the partner
+already runs, so they were dropped.
 
-- Isaac Sim's aarch64 build is supported on the DGX Spark only, and has to be built from source. Users report GPU
-  physics and renderer start-up problems on that machine, fixed by specific driver versions. Worth a pilot, not a
-  dependency.
-- The camera vendor's Isaac Sim extension models this stereo camera for capture without its SDK; its streaming path is
-  built around the newer camera family.
-- It cannot run in a browser, so it cannot be the public twin or the hub's demo.
+## What the browser twin and the gym now take from the field
 
-## Why not only MuJoCo
+- Camera bolted to the body: pitch and roll follow the terrain, plus measured mount jitter, plus a per-capture body
+  tilt drawn to match the clip (about 4 in 10 captures rolled 10 to 25 deg, 1 in 4 pitched as much).
+- Close-range cracks and grit on ground surfaces; mains flicker as a few broad bands only with site lights on.
+- Gym post-process: the measured lens (`gym/lens.py`) and field look (`gym/look.py`).
+- Captures re-render when the camera profile or the simulator generation changes (`SIM_GEN` in `make_dataset.py`).
 
-- Its strength is contact physics. Its renderer is plain, so it does not by itself reproduce the camera faults the field
-  clip shows.
+## Rover camera
 
-## What runs now
-
-- Browser twin: camera bolted to the body (pitch and roll follow slopes and kerbs, plus the measured mount jitter),
-  close-range cracks and grit on ground surfaces, mains flicker as a few broad bands only when site lights are on.
-- Gym post-process: the measured lens (`gym/lens.py`) and the measured field look (`gym/look.py`): sky-metered
-  exposure, vignetting, colour drift, motion blur and the robot's own wheel in view.
-- MuJoCo check (`sim3d/rover_terrain.py`): a skid-steer rover on a height field with paving joints, an 8 cm kerb, a
-  25 deg bank and gravel. With **assumed** dimensions (0.60 x 0.44 m body, 10 cm wheels, 14 kg) and 1.2 to 2 cm surface
-  roughness, it shakes the camera at about 3 deg/s median pitch rate against 5.4 in the field, and it stalls on the
-  kerb. The real rover climbs kerbs, so its wheels or suspension differ: the rover's geometry file (dimensions, wheel
-  radius, mass) is the next input. When the rates match, its pose traces replace the jitter model in the twin.
-
-## Next
-
-1. Rover geometry from the robot's own geometry file into `sim3d/` (dimensions, wheels, camera mount), then fit surface
-   roughness until the pitch and roll rates match the field.
-2. Export pose traces from MuJoCo and replay them in the browser twin's captures.
-3. Isaac Sim pilot on the DGX Spark: one site, the stereo camera model, 500 frames; score the same detector on them and
-   on the browser twin's frames against the field clip's labelled frames. Keep whichever gets closer to the field.
+The camera is 0.19 m above the ground (confirmed). Any renderer that uses a rover camera, the partner's stages included,
+renders from 0.19 m. Older planning figures of 0.40 m are superseded. The field clip from that camera is the reference
+for every look and motion setting.
