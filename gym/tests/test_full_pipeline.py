@@ -51,7 +51,7 @@ def _prepared(tmp_path, url):   # a detector trained and scored by hand, then FS
                ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics",
                CORRUPT="fog,rain,glare", CORRUPT_N="4", SUITE_EPS="1", SUITE_EVERY="1",
                AUDIO_PRESET="tiny", NO_OPEN_CLIPS="1", AUDIO_ENGINE="freefield", AUDIO_DATA=str(home / "fsp-data-audio"),
-               LISTEN_EPS="1", LISTEN_FLEET_SITES="1", GYM_SHA256="test-bundle")   # same bundle as the run it resumes
+               LISTEN_EPS="1", LISTEN_FLEET_SITES="1", GYM_SHA256="test-bundle", FULL_RECIPE="fsp-full-v2")   # same recipe as the run it resumes
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
     r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]
