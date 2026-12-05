@@ -57,8 +57,51 @@ the captures were rendered with; older captures say "not recorded"), sites and s
 the profiles file, the test-set hash, the gym bundle hash, the patrol sites and the telemetry stream hash. It holds
 counts and hashes only, never local paths or capture names.
 
+## Scenario families and the curriculum
+
+The patrol policy trains and is scored on six seeded scenario families (`fsp_patrol/scenarios.py`). Each episode gets a
+procedural layout (buildings, internal fences with gaps, docks, key spots). Every weather, fault and battery number
+below is assumed and listed in `env.py` CFG.
+
+| Family | What happens | What it tests |
+|---|---|---|
+| Unseen layout | a layout never used in training | general patrol habits, not a memorised map |
+| Weather degradation | two hours of rain lower camera and lidar; wind raises mic false alarms | leaning on the sensors that still work |
+| Sensor fault | one rover's camera goes blind; another's battery drains faster | covering for a degraded teammate |
+| Comms loss | two hours of link loss with packet loss | acting on what each rover senses itself |
+| Distraction | a loud cue on one fence with nothing there while a quiet person nears a key spot | checking the cue without abandoning key spots |
+| Low-battery handover | three rovers start low and the site has one dock | taking turns at the dock without leaving key spots unwatched |
+
+Each family has a metric and a pass bar. The pass bars are targets, mostly "at least as good as the ground-station
+rule on the same seeds", and the hub shows them as targets, not results. Evaluation seeds (from 20000) never overlap
+training seeds (from 200000).
+
+Curriculum: every training episode is drawn from a family; an episode that fails (missed intruder, stuck or stranded
+rover, key spot unwatched too long) goes into a replay buffer and comes back mutated at 3x weight. The run logs the
+failure share per family per iteration (`fail/<family>`) and a quick 2-episode check per family every `SUITE_EVERY`
+iterations (`suite/<family>`). At the end it runs the full suite (`SUITE_EPS` episodes per family, Wilson 95%
+intervals), rover scaling from 1 to 5 rovers on held-out sites, and the per-sensor detection-vs-distance curves.
+
+## Detector under weather and lens effects
+
+`eval_detector.py --corrupt fog,rain,glare` (on by default in the full run, `CORRUPT=`) scores a fixed subsample of
+the same held-out test images (`CORRUPT_N`, default 300) clean and with image-space fog, lens raindrops and dusk glare
+(`gym/corrupt.py`, deterministic per image, assumed strengths). Both numbers use the same scorer and the same test-set
+hash, so the drop is comparable. These are synthetic effects on synthetic frames, labelled SIM, and say nothing about
+real weather on a real lens.
+
+## Charts on the full-run page
+
+Live while training: stage timeline, detector validation mAP50, loss and per-class AP, patrol curves (detection,
+false alerts, reward), the curriculum failure chart and each family card's quick-check value. After the stages finish:
+family cards with the final value, interval and target, the efficiency vs coverage frontier, rover scaling, detection
+vs distance per sensor, time to detect per family, the site coverage map with rover tracks, false alarms vs recall,
+energy per rover, the weather and lens bars, the scorecard radar, telemetry and the data card. "Presenter view" on the
+page enlarges type for a projector; charts honour reduced motion and carry a text label.
+
 ## What a full run proves, and what it does not
 
 It shows that the pipeline is reproducible end to end and how the detector and the patrol policy do on synthetic data,
 with every number labelled. It does not show field performance: there is no labelled FIELD test set yet, the
-robot computer is not touched, and all non-camera sensor numbers are assumed.
+robot computer is not touched, and all non-camera sensor numbers are assumed. Scenario results show how the policy
+behaves under assumed conditions in the simulator; they are not a safety claim about any robot.

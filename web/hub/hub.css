@@ -164,3 +164,12 @@ details.more{margin-top:10px}details.more>summary{cursor:pointer;color:var(--amb
 .layer{margin-bottom:18px}.layer h3{font-size:15px;text-transform:capitalize;margin:0 0 4px}
 .learn{margin:0;padding-left:20px;line-height:1.6}
 @media (prefers-reduced-motion:reduce){.st.running::before{animation:none}}
+.fams{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:14px}
+.fam{border:1px solid var(--line2);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.fam h3{margin:0;font-size:17px}.fam p{margin:0;font-size:14px;line-height:1.5}.fam .fv{font-size:26px;font-family:var(--fm);margin-top:4px}
+.lab.ok-t{color:#4fd07f;border:1px solid rgba(79,208,127,.55);align-self:flex-start}.fam .lab.warn{align-self:flex-start}
+.present-btn{float:right;margin-top:4px}
+body.present{font-size:19px}body.present h1{font-size:44px}body.present .panel h2,body.present .fam h3{font-size:23px}
+body.present .how,body.present .fam p,body.present .sub,body.present .hub-note{font-size:18px;line-height:1.55}
+body.present svg.ch text{font-size:15px}body.present .fam .fv{font-size:34px}body.present .stg{font-size:17px}
+body.present .dim,body.present .mut{color:#d4d0c8}body.present table{font-size:17px}

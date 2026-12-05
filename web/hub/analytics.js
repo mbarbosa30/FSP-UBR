@@ -307,6 +307,7 @@ async function vRun(id) {
   ${trio}
   <div class="folds">
   ${fin ? evalDetail(fin, ref, refName) : `<div class="grid g12">${noScore}</div>`}
+  ${fin?.corruptions?.by ? fold('Weather and lens effects ' + SIMB + ' ' + ASSB, 'the same test images with fog, lens raindrops and dusk glare', `<div class="grid g12">${corruptionPanel(fin.corruptions)}</div>`) : ''}
   ${fin?.operating_points || r.summary?.edge ? fold('Operating points and speed', 'recall at a false-alarm budget (SIM), latency after export (DGX)', `<div class="grid g12">${opPanel(fin)}${edgePanel(r.summary?.edge)}</div>`) : ''}
   ${patrolCurves(r)}
   ${r.summary?.telemetry?.summary ? fold('Simulated sensor telemetry ' + SIMB + ' ' + ASSB, 'detections per sensor, DoA bearings, battery, slip events', telemetryView({ ...r.summary.telemetry.summary, sha256: r.summary.telemetry.sha256 })) : ''}
@@ -390,7 +391,7 @@ function scoreRow(x) {
 }
 function scorecardTable(sc) {
   if (!sc?.layers?.length) return '<div class="empty">The scorecard is written when the run posts (last stage).</div>';
-  return sc.layers.map(L => `<div class="layer"><h3>${esc(L.layer)}</h3>${L.note ? `<p class="how">${esc(L.note)}${L.test_set_sha256 ? ` · test set <span class="mono">${esc(L.test_set_sha256.slice(0, 12))}</span>` : ''}${L.before_from ? ` · before = ${esc(L.before_from)}` : ''}</p>` : ''}
+  return sc.layers.map(L => `<div class="layer"><h3>${esc(L.layer)}</h3>${L.note ? `<p class="how">${esc(L.note)}${L.test_set_sha256 ? ` · test set <span class="mono">${esc(L.test_set_sha256.slice(0, 12))}</span>` : ''}${L.before_from ? ` · before = ${esc(typeof L.before_from === 'object' ? `${L.before_from.file || ''} (mAP50 ${L.before_from.map50 ?? '–'})` : L.before_from)}` : ''}</p>` : ''}
     ${L.rows?.length ? `<div class="tw"><table><tr><th>Indicator</th><th>Label</th><th>Value</th><th>Before</th><th>Change</th></tr>${L.rows.map(scoreRow).join('')}</table></div>` : '<p class="dim">Nothing measured in this layer yet.</p>'}
     ${L.param_sources ? `<details class="fold"><summary><span>Where each patrol sensor value came from</span><em>fed from the detector vs assumed</em></summary><div class="fb"><dl class="kv">${Object.entries(L.param_sources).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `<dt>${esc(k)}</dt><dd style="white-space:normal">${esc(v)}</dd>`).join('')}</dl></div></details>` : ''}</div>`).join('');
 }
@@ -409,13 +410,15 @@ async function vFullRun(r) {
   const patPanel = pat ? `<div class="grid g12">${pk.filter(([k]) => ps[k]?.length).map(([k, n, col, f]) => panel('s6', 'Patrol: ' + n + ' ' + SIMB, k === 'false_alerts_per_h' ? 'From assumed sensor false-alarm rates, so the trend matters more than the level.' : 'Per training iteration, on the training sites.', alt(lineChart({ series: [{ name: n, color: col, pts: ps[k] }], xfmt: v => 'it ' + v, yfmt: f, h: 190 }), 'Patrol ' + n + ' per iteration'))).join('') || '<div class="empty s12">Appears after the first patrol iteration.</div>'}</div>` : '<div class="empty">The patrol policy links here when its stage starts.</div>';
   const sig = S.attestation ? await signBadge(S.attestation, 'run') : '';
   const learn = (S.learnings || []).length ? `<ul class="learn">${S.learnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="dim">Written when the run posts: what changed against the previous best on the same test set.</p>';
-  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">full run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>
+  return `<a class="back" href="#/gym">&larr; Runs</a><button class="btn present-btn" onclick="togglePresent()" aria-pressed="${!!document.body?.classList.contains('present')}">Presenter view</button><div class="eb">full run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>
   <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${now ? ` · now: <b>${esc(STAGE_NAMES[now] || now)}</b>` : ''}${LIVE ? ' · <span class="dim">refreshes every 20 s</span>' : ''}</p>
   <p class="hub-note">One paste on the training machine: render synthetic frames, train the detector, score it on held-out synthetic frames with operating points, export it and time it on the DGX GPU, then train a multi-rover patrol policy whose camera detection rates come from that detector. Synthetic and simulated only: no field data, no robot computer. ${esc(ONLY_CAMERA)}</p>
   ${panel('s12', 'Stages', 'Times are your local clock. A stage that failed can be resumed by pasting the same line again.', stageTimeline(stages, order))}
   <div class="folds">
   ${fold('Live: detector ' + SIMB, det ? `<a href="#/run/${esc(det.id)}" style="color:var(--amb)">${esc(det.name)}</a> · ${esc(det.status)}` : 'not started', detPanel, true)}
   ${fold('Live: patrol policy ' + SIMB + ' ' + ASSB, pat ? `<a href="#/run/${esc(pat.id)}" style="color:var(--amb)">${esc(pat.name)}</a> · ${esc(pat.status)}` : 'not started', patPanel, !!pat)}
+  ${fold('Scenario families ' + SIMB + ' ' + ASSB, 'what each test does, its metric, its target (a goal, not a claim) and the live value', familyCards(pat?.summary?.scenarios, pat?.series) + (Object.keys(pat?.series || {}).some(k => k.startsWith('fail/')) ? panel('s12', 'Learning from failures (curriculum) ' + SIMB, 'Share of training episodes per family that failed (missed an intruder, got stuck, ran flat or two sensors were wrong together). Failed seeds come back mutated at 3x weight; falling lines mean it is learning from its misses.', alt(lineChart({ series: Object.keys(pat.series).filter(k => k.startsWith('fail/')).map((k, i) => ({ name: (pat.summary?.scenarios?.families?.[k.slice(5)]?.title) || k.slice(5).replace('_', ' '), color: C[i % C.length], pts: pat.series[k] })), xfmt: v => Number.isInteger(v) ? 'it ' + v : '', yfmt: v => pct(v, 0), ylo: 0, yhi: 1, w: 1100, h: 260 }), 'Failure rate per scenario family over training')) : ''), true)}
+  ${fold('Charts: efficiency, coverage, distance, time to detect ' + SIMB, 'frontier, scaling, range curves, site map, operating curve, energy, weather, radar', await advancedCharts(pat, det, S), !!pat?.summary?.scenarios)}
   ${fold('FSP scorecard', 'every indicator with its label, interval and the previous best', scorecardTable(S.scorecard), !!S.scorecard)}
   ${fold('What changed since the last run', 'written by the gym, plain sentences', learn, !!(S.learnings || []).length)}
   ${S.telemetry ? fold('Simulated sensor telemetry ' + SIMB + ' ' + ASSB, 'detections per sensor, DoA bearings, battery, slip events', telemetryView(S.telemetry)) : ''}
@@ -485,4 +488,105 @@ function telemetryView(t) {
     ${panel('s6', 'IMU slip guard, stuck and stranded ' + SIMB + ' ' + ASSB, 'Each dot is one event by rover and time. Green: a slip the IMU caught; yellow: stuck anyway; red: battery empty away from a charger.', slips.length ? alt(scatter(slips, { w: 520, h: 200, xlab: 'hours', ylab: 'rover', xfmt: v => v.toFixed(1), yfmt: v => v.toFixed(0) }), 'Slip, stuck and stranded events') : '<div class="empty">No slip, stuck or stranded events.</div>')}
     ${panel('s6', 'Odometry and comms ' + SIMB + ' ' + ASSB, 'Distance driven per rover on the first site, and the share of decisions on LTE vs the LoRa fallback (a 2-state assumed model).', `<dl class="kv">${Object.entries(t.odometry_km || {}).map(([r, km]) => `<dt>rover ${esc(r)}</dt><dd>${esc(km)} km</dd>`).join('')}${Object.entries(t.comms_share || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${pct(v, 0)}</dd>`).join('')}${t.sha256 ? `<dt>stream</dt><dd class="mono">${esc(t.schema || '')} · ${esc(String(t.sha256).slice(0, 12))}</dd>` : ''}</dl>`)}
   </div>`;
+}
+
+// ---------- scenario families, curriculum and the advanced charts of a full run (fsp_patrol/scenarios.py)
+function boxes(rows, { w = 560, fmt = v => v.toFixed(0), unit = '' } = {}) {   // one horizontal box per row: min, q1, median, q3, max
+  if (MOB()) w = Math.min(w, MW());
+  rows = rows.filter(r => r.vals?.length); if (!rows.length) return '<div class="empty">No detections yet</div>';
+  const q = (a, p) => { const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
+  const lw = 190, bh = 26, hi = Math.max(...rows.flatMap(r => r.vals)), X = scale(0, hi || 1, lw, w - 16); let g = '';
+  rows.forEach((r, i) => { const y = i * (bh + 10) + 6, [a, b, m, c, d] = [0, .25, .5, .75, 1].map(p => q(r.vals, p));
+    g += `<text x="${lw - 8}" y="${y + bh / 2 + 4}" text-anchor="end">${esc(r.label)}</text><line x1="${X(a)}" x2="${X(d)}" y1="${y + bh / 2}" y2="${y + bh / 2}" stroke="var(--mut)"/>
+      <rect x="${X(b)}" y="${y + 3}" width="${Math.max(2, X(c) - X(b))}" height="${bh - 6}" rx="3" fill="${C[1]}" fill-opacity=".3" stroke="${C[1]}" data-tip="${esc(r.label)}: median ${esc(fmt(m))}${unit}, middle half ${esc(fmt(b))} to ${esc(fmt(c))}${unit}, n=${r.vals.length}"/>
+      <line x1="${X(m)}" x2="${X(m)}" y1="${y + 2}" y2="${y + bh - 2}" stroke="var(--ink)" stroke-width="2"/><text x="${X(d) + 6}" y="${y + bh / 2 + 4}" style="fill:var(--mut)">n=${r.vals.length}</text>`; });
+  for (const v of ticks(0, hi || 1, 5)) g += `<text x="${X(v)}" y="${rows.length * (bh + 10) + 18}" text-anchor="middle">${esc(fmt(v))}${unit}</text>`;
+  return `<svg class="ch" viewBox="0 0 ${w} ${rows.length * (bh + 10) + 26}">${g}</svg>`;
+}
+function spider(axes, { size = 340, series = [] } = {}) {   // axes: [{name}], series: [{name, color, vals: [0..1 or null]}]
+  const n = axes.length; if (n < 3) return '<div class="empty">Needs at least three measured indicators</div>';
+  const cx = size / 2 + 130, cy = size / 2 + 10, R = size / 2 - 30, pt = (i, v) => [cx + R * v * Math.sin(2 * Math.PI * i / n), cy - R * v * Math.cos(2 * Math.PI * i / n)];
+  let g = [0.25, 0.5, 0.75, 1].map(r => `<polygon points="${axes.map((_, i) => pt(i, r).join(',')).join(' ')}" fill="none" stroke="var(--line2)"/>`).join('');
+  axes.forEach((a, i) => { const [x, y] = pt(i, 1.13); g += `<line x1="${cx}" y1="${cy}" x2="${pt(i, 1)[0]}" y2="${pt(i, 1)[1]}" stroke="var(--line2)"/><text x="${x}" y="${y + 4}" text-anchor="${x < cx - 5 ? 'end' : x > cx + 5 ? 'start' : 'middle'}">${esc(a.name)}</text>`; });
+  series.forEach(s => { const ps = s.vals.map((v, i) => pt(i, v ?? 0)); g += `<polygon points="${ps.map(p => p.join(',')).join(' ')}" fill="${s.color}" fill-opacity=".18" stroke="${s.color}" stroke-width="2" ${s.dash ? 'stroke-dasharray="5 4"' : ''}/>` + ps.map((p, i) => s.vals[i] == null ? '' : `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${s.color}" data-tip="${esc(s.name)} · ${esc(axes[i].name)}: ${(s.vals[i] * 100).toFixed(0)}%"/>`).join(''); });
+  return `<svg class="ch" viewBox="0 0 ${size + 260} ${size + 20}">${g}</svg>` + legend(series.map(s => [s.name, s.color]));
+}
+function siteMap(m, stale, tracks, { w = 520 } = {}) {   // obstacles, fence segments coloured by staleness, key spots, docks, rover tracks
+  if (!m?.obst) return '<div class="empty">No site map yet</div>';
+  if (MOB()) w = Math.min(w, MW());
+  const G = m.grid, k = w / G; let g = '';
+  m.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#' && x > 1 && y > 1 && x < G - 2 && y < G - 2) g += `<rect x="${x * k}" y="${y * k}" width="${k + .3}" height="${k + .3}" fill="var(--line2)"/>`; });
+  g += `<rect x="${1.5 * k}" y="${1.5 * k}" width="${(G - 3) * k}" height="${(G - 3) * k}" fill="none" stroke="var(--mut)" stroke-dasharray="3 3"/>`;
+  Object.values(tracks || {}).forEach((t, i) => { g += `<polyline points="${t.map(([x, y]) => `${(x + .5) * k},${(y + .5) * k}`).join(' ')}" fill="none" stroke="${C[(i + 1) % C.length]}" stroke-width="1.6" stroke-opacity=".75"/>`; });
+  const mx = 15; (m.segs || []).forEach(([x, y], i) => { const v = Math.min(1, (stale?.[i] ?? 0) / mx); g += `<circle cx="${(x + .5) * k}" cy="${(y + .5) * k}" r="${k * 0.75}" fill="rgb(${Math.round(79 + 176 * v)},${Math.round(208 - 118 * v)},${Math.round(127 - 53 * v)})" data-tip="fence segment ${i}: ${stale?.[i] ?? '–'} min since seen"/>`; });
+  (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.4; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="#ffb000" stroke="#140e00" data-tip="key spot ${i + 1}"/>`; });
+  (m.docks || []).forEach(([x, y]) => { g += `<rect x="${(x - .6) * k}" y="${(y - .6) * k}" width="${k * 2.2}" height="${k * 2.2}" fill="#5cc8ff" stroke="#00121c" data-tip="dock"/>`; });
+  return `<svg class="ch" viewBox="0 0 ${w} ${w}">${g}</svg>` + legend([['fence seen recently', '#4fd07f'], ['fence stale 15 min+', '#ff5a4a'], ['key spot', '#ffb000'], ['dock', '#5cc8ff'], ...Object.keys(tracks || {}).map((r, i) => ['rover ' + r + ' track', C[(i + 1) % C.length]])]);
+}
+function staleStrip(stale, { w = 520 } = {}) {   // fence segments (rows) x time (columns), colour = minutes since seen
+  if (!stale?.length) return '';
+  if (MOB()) w = Math.min(w, MW());
+  const nS = stale[0][1].length, cw = (w - 40) / stale.length, rh = Math.max(3, Math.min(6, 180 / nS)); let g = '';
+  stale.forEach(([h, v], j) => v.forEach((m, i) => { const t = Math.min(1, m / 15); g += `<rect x="${40 + j * cw}" y="${14 + i * rh}" width="${cw + .3}" height="${rh + .3}" fill="rgb(${Math.round(79 + 176 * t)},${Math.round(208 - 118 * t)},${Math.round(127 - 53 * t)})" data-tip="${h} h · segment ${i}: ${m} min"/>`; }));
+  g += `<text x="40" y="10">fence segments (rows) over the shift</text><text x="40" y="${nS * rh + 28}">0 h</text><text x="${w}" y="${nS * rh + 28}" text-anchor="end">${stale.at(-1)[0]} h</text>`;
+  return `<svg class="ch" style="margin-top:12px" viewBox="0 0 ${w} ${nS * rh + 34}">${g}</svg>`;
+}
+const PRESENT_KEY = 'hj-present';
+function togglePresent() { document.body.classList.toggle('present'); try { localStorage.setItem(PRESENT_KEY, document.body.classList.contains('present') ? '1' : ''); } catch { } }
+try { if (localStorage.getItem(PRESENT_KEY)) document.body.classList.add('present'); } catch { }
+function familyCards(scn, ps) {
+  const fam = scn?.families || FAMILY_FALLBACK, live = f => (ps?.['suite/' + f] || []);
+  return `<div class="fams">${Object.entries(fam).map(([f, m]) => { const L = scn?.learned?.[f], B = scn?.ground_station?.[f], lv = live(f), last = lv.at(-1);
+    const lb = f === 'low_battery', fmt = v => v == null ? '–' : lb ? (v / 60).toFixed(0) + ' min' : pct(v, 0);
+    const val = L ? `${fmt(L.value)}${L.ci95 ? ` <span class="dim">(${pct(L.ci95[0], 0)} to ${pct(L.ci95[1], 0)})</span>` : lb && L.pass_ci95 ? ` <span class="dim">pass ${pct(L.pass_share, 0)} of episodes</span>` : ''}` : last ? `${fmt(last[1])} <span class="dim">live, quick check (2 episodes)</span>` : '<span class="dim">waiting for the first check</span>';
+    const met = scn?.pass ? (scn.pass[f] ? '<span class="lab ok-t">target met</span>' : '<span class="lab warn">target not met</span>') : '';
+    return `<section class="fam" aria-label="${esc(m.title)}"><h3>${esc(m.title)} ${SIMB} ${ASSB}</h3><p><b>What happens.</b> ${esc(m.what)}</p><p><b>What it tests.</b> ${esc(m.tests)}</p>
+      <p><b>Metric.</b> ${esc(m.metric)} · <b>Target</b>: ${esc(m.pass_bar.replace(/\s*\(target\)\s*$/, ''))}</p><div class="fv">${val}</div>${B ? `<div class="dim">ground-station rule: ${fmt(B.value)}</div>` : ''}${met}${lv.length > 1 ? spark(lv, C[2], 220, 34) : ''}</section>`; }).join('')}</div>`;
+}
+const FAMILY_FALLBACK = { unseen_layout: { title: 'Unseen layout', what: 'A site layout never seen in training.', tests: 'General patrol habits.', metric: 'intruders detected', pass_bar: 'at least the ground-station rule' } };
+async function advancedCharts(pat, det, S) {
+  const P = pat?.summary || {}, scn = P.scenarios, sc = P.scaling, rc = P.range_curves, ps = pat?.series || {}, tel = P.telemetry?.summary;
+  let fin = null; if (det) { const evs = await api(`/evals?run=${encodeURIComponent(det.id)}&full=1`).then(x => x.evals).catch(() => []); fin = (evs.filter(x => !x.eval.superseded_by && x.eval.role === 'final').at(-1) || evs.at(-1))?.eval || null; }
+  const out = [];
+  // 1-2. efficiency vs coverage frontier, and rover-count scaling
+  if (sc?.learned) {
+    const pts = [...sc.learned.map(r => ({ x: r.wh_per_km2_h, y: r.coverage, label: String(r.rovers), color: C[2], r: 7, tip: `learned, ${r.rovers} rovers: ${fmtN(r.wh_per_km2_h)} Wh/km²/h, coverage ${pct(r.coverage, 0)}, detected ${pct(r.detect_rate, 0)}` })),
+      ...(sc.ground_station || []).map(r => ({ x: r.wh_per_km2_h, y: r.coverage, label: String(r.rovers), color: C[4], r: 5, tip: `ground-station rule, ${r.rovers} rovers: ${fmtN(r.wh_per_km2_h)} Wh/km²/h, coverage ${pct(r.coverage, 0)}` }))];
+    out.push(panel('s6', 'Efficiency vs coverage ' + SIMB + ' ' + ASSB, 'Energy per km² of site per hour against the share of fence seen in the last 15 min, for 1 to 5 rovers (the number by each dot). Up and left is better. Green: learned policy; orange: ground-station rule.', alt(scatter(pts, { w: 560, h: 280, xlab: 'Wh per km² per hour', ylab: 'coverage', yfmt: v => pct(v, 0) }), 'Energy vs coverage frontier')));
+    out.push(panel('s6', 'More rovers: detection and coverage ' + SIMB + ' ' + ASSB, 'Held-out sites, 1 to 5 rovers. Solid: learned policy; dashed: ground-station rule.', alt(lineChart({ series: [{ name: 'detected (learned)', color: C[2], pts: sc.learned.map(r => [r.rovers, r.detect_rate]) }, { name: 'coverage (learned)', color: C[1], pts: sc.learned.map(r => [r.rovers, r.coverage]) }, { name: 'detected (rule)', color: C[2], dash: true, pts: (sc.ground_station || []).map(r => [r.rovers, r.detect_rate]) }, { name: 'coverage (rule)', color: C[1], dash: true, pts: (sc.ground_station || []).map(r => [r.rovers, r.coverage]) }].filter(s => s.pts.every(p => p[1] != null)), w: 560, h: 260, ylo: 0, yhi: 1, xfmt: v => v + ' rovers', yfmt: v => pct(v, 0) }), 'Detection and coverage vs number of rovers')));
+  }
+  // 3. efficacy vs distance
+  if (rc?.model) {
+    const ser = Object.entries(rc.model).map(([k, v], i) => ({ name: `${k} (assumed model, day)`, color: C[(i + 1) % C.length], dash: true, pts: [[0, v.p_day], [v.range_m, v.p_day], [v.range_m + 0.01, 0], [50, 0]] }));
+    const mid = { '0-10m': 5, '10-20m': 15, '20-35m': 27.5, '35m+': 42 };
+    const camD = {}; (rc.camera_detector || []).forEach(r => { if (r.recall != null && mid[r.band] != null) (camD[r.tod] ||= []).push([mid[r.band], r.recall]); });
+    Object.entries(camD).forEach(([tod, pts], i) => ser.push({ name: `camera detector, person, ${tod} (SIM frames)`, color: i ? C[3] : C[0], width: 3, pts: pts.sort((a, b) => a[0] - b[0]) }));
+    out.push(panel('s6', 'Detection vs distance per sensor ' + SIMB + ' ' + ASSB, 'Dashed: the patrol sim\'s assumed sensor models (probability per look inside range). Solid: the detector\'s measured recall for people by distance band on held-out synthetic frames.', alt(lineChart({ series: ser, w: 560, h: 260, ylo: 0, yhi: 1, xfmt: v => v + ' m', yfmt: v => pct(v, 0) }), 'Detection probability vs range per sensor')));
+  }
+  // 4. time to detect per family
+  if (scn?.learned) out.push(panel('s6', 'Time to detect per scenario family ' + SIMB + ' ' + ASSB, 'Seconds from an intruder arriving to the first sensor hit, learned policy, unseen layouts. Box: middle half; line: median.', alt(boxes(Object.entries(scn.learned).map(([f, v]) => ({ label: scn.families?.[f]?.title || f, vals: v.ttd_s || [] })), { unit: ' s' }), 'Time to detect by scenario family')));
+  // 5. coverage heatmap
+  if (tel?.map) { const last = tel.stale_min?.at(-1)?.[1]; out.push(panel('s6', 'Site coverage map ' + SIMB, `Held-out site ${esc(tel.sites?.[0] ?? '')}: fence segments coloured by minutes since a rover last saw them at the end of the shift, key spots, docks and each rover's track. Below: every segment over the shift.`, alt(siteMap(tel.map, last, tel.tracks), 'Site map with staleness, key spots, docks and rover tracks') + alt(staleStrip(tel.stale_min), 'Fence staleness over time'))); }
+  // 6. false alarms vs recall
+  const op = fin?.operating_points;
+  if (op?.by_class) { const B = op.budgets_fp_per_1k_frames || [1, 5, 10]; const ser = Object.entries(op.by_class).map(([c, v], i) => ({ name: c.replace('_', ' '), color: C[i % C.length], pts: B.map(b => [b, v[String(b)]?.recall]).filter(p => p[1] != null) })).filter(s => s.pts.length);
+    out.push(panel('s6', 'False alarms vs recall (detector) ' + SIMB, 'Recall per class when the threshold allows 1, 5 or 10 false positives per 1,000 frames without that class. Per hour needs the field frame rate, so it is not converted here.', alt(lineChart({ series: ser, w: 560, h: 260, ylo: 0, yhi: 1, xfmt: v => v + ' / 1k', yfmt: v => pct(v, 0) }), 'Recall vs false positives per 1,000 frames'))); }
+  if (scn?.learned) { const pts = Object.entries(scn.learned).map(([f, v], i) => ({ x: v.false_alerts_per_h, y: v.detect_rate ?? 0, label: scn.families?.[f]?.title || f, color: C[i % C.length], r: 7, tip: `${f}: ${v.false_alerts_per_h} false alerts per rover-hour, ${pct(v.detect_rate, 0)} detected` }));
+    out.push(panel('s6', 'Patrol: false alerts vs detection per family ' + SIMB + ' ' + ASSB, 'Each family on unseen layouts. False alerts come from assumed sensor rates, so read the spread between families, not the level.', alt(scatter(pts, { w: 560, h: 260, xlab: 'false alerts per rover-hour', ylab: 'detected', yfmt: v => pct(v, 0) }), 'False alerts vs detection by family'))); }
+  // 7. energy per rover
+  if (tel?.battery) out.push(panel('s6', 'Energy timeline per rover ' + SIMB + ' ' + ASSB, `Battery Wh over a 6 h shift on site ${esc(tel.sites?.[0] ?? '')}; rises are charging at a dock. Capacity and draw are assumed.`, alt(lineChart({ series: Object.entries(tel.battery).map(([r, pts], i) => ({ name: 'rover ' + r, color: C[(i + 1) % C.length], pts })), w: 560, h: 240, ylo: 0, yhi: tel.battery_wh, xfmt: v => v.toFixed(1) + ' h', yfmt: v => v.toFixed(0) }), 'Battery per rover')));
+  // 8. detector under weather
+  const cor = fin?.corruptions;
+  if (cor?.by) out.push(corruptionPanel(cor));
+  // 9. scorecard spider
+  const row = (layer, re) => S.scorecard?.layers?.find(l => l.layer === layer)?.rows?.find(r => re.test(r.name));
+  const ax = [['mAP50', row('perception', /^mAP50 \(all/)], ['recall ≤5 FP/1k', (S.scorecard?.layers?.find(l => l.layer === 'perception')?.rows || []).filter(r => /<= 5 FP/.test(r.name)).sort((a, b) => a.value - b.value)[0]], ['intruders detected', row('patrol', /^intruders detected/)], ['fence coverage', row('patrol', /^fence coverage/)],
+    ['scenario targets met', scn?.pass ? { value: Object.values(scn.pass).filter(Boolean).length / Object.values(scn.pass).length } : null], ['key spots watched', scn?.learned ? { value: Object.values(scn.learned).reduce((a, v) => a + (v.key_watched_share || 0), 0) / Object.keys(scn.learned).length } : null]].filter(([, r]) => r?.value != null);
+  if (ax.length >= 3) out.push(panel('s6', 'Scorecard at a glance ' + SIMB, 'Each axis 0 to 100%: detector quality, recall at a fixed false-alarm budget, patrol detection, coverage, scenario targets met and key-spot watching. Dashed: the ground-station rule, drawn only when it has a number on every axis. FIELD and DGX numbers are not on this chart.', alt(spider(ax.map(([n]) => ({ name: n })), { series: [{ name: 'this run', color: C[2], vals: ax.map(([, r]) => r.value) }, { name: 'ground-station rule', color: C[4], dash: true, vals: ax.map(([, r]) => r.before ?? null) }].filter(s => s.vals.every(v => v != null)) }), 'Scorecard radar chart')));
+  return out.length ? `<div class="grid g12">${out.join('')}</div>` : '<div class="empty">These fill in when the patrol stage finishes (scaling, scenario suite, maps) and when the detector is scored.</div>';
+}
+
+function corruptionPanel(cor) {
+  return panel('s6', 'Detector under weather and lens effects ' + SIMB + ' ' + ASSB, `mAP50 on the same ${esc(cor.images)} held-out test images (test set ${esc(String(cor.test_set_sha256 || '').slice(0, 10))}), clean and with image-space fog, lens raindrops and dusk glare (assumed strengths). Synthetic effects, not field weather.`,
+    alt(barsH([['clean', cor.clean?.map50 ?? 0, C[2]], ...Object.entries(cor.by).map(([k, v], i) => [k, v.map50 ?? 0, C[(i + 3) % C.length]])], { w: 560, fmt: v => v.toFixed(3) }), 'Detector mAP50 clean vs corrupted'));
 }
