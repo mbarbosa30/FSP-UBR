@@ -6,6 +6,8 @@ simulator's batch-API camera (fwd, h, lookH, hfov): pitch becomes an aim point 4
 """
 import hashlib, json, math, os, re
 
+import lens as _lens
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILES_FILE = os.path.join(HERE, "camera_profiles.json")
 AIM_M = 40.0   # the simulator aims the robot camera at a point this far ahead (c-robots.js povUpdate)
@@ -38,6 +40,13 @@ def sample(name, site, seed, cfg=None):
            "status": p.get("status", "assumed")}
     if not cam["builtin"]:
         cam["pitch_deg"] = _pick(p.get("pitch_deg", 0.0), k + "|pitch")
+    if p.get("lens"):   # a measured unrectified lens: render a wider pinhole, fsp_to_coco.py bends it into the lens
+        L = p["lens"]
+        ln = {"model": L.get("model", "division"), "size": L.get("size", cam["size"]), "f_px": _pick(L["f_px"], k + "|f_px"),
+              "lambda1": L["lambda1"], "lambda2": L.get("lambda2", 0.0)}
+        cam["lens"] = ln
+        cam["hfov"] = _lens.render_hfov(cam["size"], ln)
+        cam["hfov_real"] = _lens.real_hfov(cam["size"], ln)
     return cam
 
 

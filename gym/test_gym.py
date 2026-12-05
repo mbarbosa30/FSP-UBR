@@ -28,6 +28,30 @@ class T(unittest.TestCase):
         hs = [cameras.sample("sweep", "lab", s, cfg)["h"] for s in range(300)]
         self.assertLess(min(hs), 0.13); self.assertGreater(max(hs), 0.57)
 
+    def test_lens_roundtrip_cover_and_boxes(self):
+        import io, lens
+        import numpy as np
+        from PIL import Image
+        L = {"model": "division", "size": "672x376", "f_px": 252.0, "lambda1": -0.0085, "lambda2": -0.0174}
+        ux, uy = lens.undistort_norm(*lens.distort_norm(np.array([0.9, -0.4]), np.array([0.3, 0.5]), L), L)
+        self.assertTrue(np.allclose(ux, [0.9, -0.4], atol=1e-6) and np.allclose(uy, [0.3, 0.5], atol=1e-6))
+        self.assertAlmostEqual(lens.real_hfov("672x376", L), 110.2, delta=0.3)   # the measured lens
+        hf = lens.render_hfov("672x376", L)
+        w, h = 672, 376
+        a = np.full((h, w, 3), 255, np.uint8); a[150:230, 500:560] = 0          # white render with one dark block
+        buf = io.BytesIO(); Image.fromarray(a).save(buf, format="PNG")
+        out = np.asarray(Image.open(io.BytesIO(lens.warp(buf.getvalue(), L, hf))))
+        border = np.concatenate([out[0], out[-1], out[:, 0], out[:, -1]])
+        self.assertGreater(border.min(), 200)                                     # the wider render fills every corner
+        ys, xs = np.where(out[..., 0] < 128)
+        bx = lens.map_box([500, 150, 560, 230], w, h, L, hf)
+        self.assertTrue(all(abs(p - q) <= 2 for p, q in zip(bx, [xs.min(), ys.min(), xs.max() + 1, ys.max() + 1])), (bx, xs.min(), ys.min(), xs.max(), ys.max()))
+
+    def test_ugv_a_profile_has_lens(self):
+        c = cameras.sample("ugv-a", "lab", 3)
+        self.assertIn("lens", c); self.assertGreater(c["hfov"], c["hfov_real"])
+        self.assertTrue(108 <= c["hfov_real"] <= 112.5, c["hfov_real"])
+
     def test_height_bins(self):
         self.assertEqual(cameras.height_bin(0.19), "15-20cm")
         self.assertEqual(cameras.height_bin(0.10), "10-15cm")

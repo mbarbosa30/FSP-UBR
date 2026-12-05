@@ -1,6 +1,6 @@
 {
  "schema": "fsp.camera-profiles/0.1",
- "note": "Every robot camera is a per-robot profile, never a constant. A field is either a fixed value or a [min, max] range that make_dataset.py samples per capture (seeded, so a capture is reproducible). 'status' says where each number comes from. Nothing here is a measurement made by FSP. Replace a range with a measured value once the robot owner publishes one. Profiles are generic on purpose: this file ships in the public gym bundle, so it names no robot owner and no vendor.",
+ "note": "Every robot camera is a per-robot profile, never a constant. A field is either a fixed value or a [min, max] range that make_dataset.py samples per capture (seeded, so a capture is reproducible). 'status' says where each number comes from. A value marked 'estimated by FSP' comes from FSP's own self-calibration of a field video and is not a factory calibration; anything else is not a measurement made by FSP. Replace a range with a measured value once the robot owner publishes one. Profiles are generic on purpose: this file ships in the public gym bundle, so it names no robot owner and no vendor.",
  "defaults": {
   "fwd": 0.86,
   "pitch_deg": [
@@ -25,26 +25,28 @@
   "ugv-a": {
    "label": "variant A: wide-angle stereo camera used as a plain webcam, left eye only",
    "size": "672x376",
-   "h": [
-    0.15,
-    0.21
-   ],
-   "h_nominal": 0.19,
-   "hfov": [
-    95,
-    110
-   ],
-   "hfov_nominal": 103,
+   "h": 0.19,
    "pitch_deg": [
-    -6,
+    -3,
     3
    ],
    "status": {
-    "h": "approx: the owner reported about 19 cm, the robot config says 0.15 m; neither is a measurement, so the range covers both",
+    "h": "reported by the robot owner on 4 Dec: 19 cm above the ground; not measured by FSP. The 0.15 m in the robot's geometry file was copied from another unit's camera, so it is not used. Other heights and cameras are covered by the sweep profile, since the rig is not final",
     "size": "reported: 672x376, left eye of a side-by-side webcam stream",
-    "hfov": "vendor spec for the wide lens: about 103 deg rectified at this mode, up to 110 deg unrectified; the webcam stream is unrectified; a narrow-lens variant would be near 70 deg and is not covered",
-    "pitch": "unknown",
-    "fps": "unknown, not used by the renderer"
+    "hfov": "estimated by FSP (5 Dec) from a 7-minute field clip of the left-eye stream: rotation self-calibration on 768 frame pairs gives f = 252 px (90% interval 247-257) at 672x376, unrectified horizontal field of view 110 deg (108-112), vertical 74 deg, diagonal about 120 deg, close to the vendor's 110/70/120 for the wide lens. Principal point assumed at the image centre. The renderer draws a wider pinhole (render_hfov) and gym/lens.py bends it into this lens",
+    "pitch": "estimated by FSP from the same clip: mount close to level (vertical vanishing points +0.8 deg, 90% 0.35 to 1.5; horizon from standing people -0.5 deg, 90% -1.0 to -0.2). The range covers body pitch while driving: the median pitch rate is about 5 deg/s and the middle half of per-frame pitch lies within about +-3 deg",
+    "fps": "estimated by FSP: the stream is 10 fps with about 37% repeated frames, about 6.3 new frames/s while moving; not used by the renderer",
+    "lens": "estimated by FSP, see hfov; division model on the focal-normalised radius; replace with the factory calibration file when the owner shares it"
+   },
+   "lens": {
+    "model": "division",
+    "size": "672x376",
+    "f_px": [
+     247,
+     257
+    ],
+    "lambda1": -0.0085,
+    "lambda2": -0.0174
    }
   },
   "ugv-b": {

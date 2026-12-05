@@ -13,7 +13,7 @@ about every other height. So the camera is a per-robot profile, and the score is
 | profile | image | lens height | h. field of view | pitch | where the numbers come from |
 | --- | --- | --- | --- | --- | --- |
 | `low-025-rgbd` | 1280x720 | 0.25 m | 79.2 deg | fixed | assumed (legacy default, kept) |
-| `ugv-a` | 672x376 | 0.15 to 0.21 m | 95 to 110 deg | -6 to +3 deg | size reported; height approx, not measured; FOV vendor spec; pitch unknown |
+| `ugv-a` | 672x376 | 0.19 m | 110 deg unrectified (lens model, f 247 to 257 px) | -3 to +3 deg | size and height reported by the owner; lens, FOV and pitch estimated by FSP from a field clip, see [field-calibration-ugv-a.md](field-calibration-ugv-a.md) |
 | `ugv-b` | 1280x800 | 0.10 to 0.60 m | 90 deg | -6 to +3 deg | FOV and native size vendor spec; height and stream mode unknown; pitch unknown |
 | `sweep` | 1280x720 | 0.10 to 0.60 m | 75 to 110 deg | -6 to +3 deg | design range for robots that do not exist yet |
 
