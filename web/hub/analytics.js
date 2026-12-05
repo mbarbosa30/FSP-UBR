@@ -13,8 +13,9 @@ const SIMB = '<span class="lab sim" title="Simulated: held-out rendered frames, 
 // numbers are right; compare the key id with the one the gym machine prints (python gym/sign.py pubkey).
 const b64bytes = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
 const hexOf = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-async function verifyAtt(a) {   // -> verified | signed | bad | hashed | unsigned
+async function verifyAtt(a) {   // -> hub | verified | signed | bad | hashed | unsigned
   if (!a || typeof a !== 'object') return 'unsigned';
+  if (a.hub_check && a.signed) return a.hub_check.ok ? 'hub' : 'bad';   // the Worker checked it when it was posted
   if (!a.signed || !a.sig || !a.pubkey) return a.manifest_sha256 ? 'hashed' : 'unsigned';
   if (!a.manifest_b64 || !globalThis.crypto?.subtle) return 'signed';
   try {
@@ -27,7 +28,9 @@ async function verifyAtt(a) {   // -> verified | signed | bad | hashed | unsigne
 function sigTag(a, st, what = 'artefacts') {
   st = st || (a?.signed ? 'signed' : a?.manifest_sha256 ? 'hashed' : 'unsigned');
   const kid = a?.key_id ? ` · key ${a.key_id}` : '';
-  const T = { verified: ['ok', 'signed', `Ed25519 signature over the ${what} manifest, checked in this browser${kid}`], signed: ['ok', 'signed', `Ed25519 signature present${kid}; not re-checked in this browser`],
+  const hc = a?.hub_check, fp = hc?.key_fp ? ` · key fingerprint ${hc.key_fp.slice(0, 16)}…` : kid;
+  if (!st || st === 'signed') st = hc?.ok && a?.signed ? 'hub' : st;
+  const T = { hub: ['ok', 'signed ✓', `Ed25519 signature over the ${what} manifest, checked by the hub when it was posted (${hc?.at ? String(hc.at).slice(0, 10) : ''})${fp}${hc?.trusted_key === false ? ' · NOT one of the gym machine keys' : ''}. It says who signed these hashes, not that the numbers are right.`], verified: ['ok', 'signed', `Ed25519 signature over the ${what} manifest, checked in this browser${kid}`], signed: ['ok', 'signed', `Ed25519 signature present${kid}; not re-checked in this browser`],
     bad: ['bad', 'bad signature', `The signature or manifest hash does not check out${kid}. Do not trust these ${what}.`], hashed: ['no', 'unsigned', `The ${what} are hashed and chained on the gym machine, but not signed (no key there yet)`],
     unsigned: ['no', 'unsigned', `No signature: posted before signing existed, or by an older gym script`] }[st];
   return `<span class="lab sig ${T[0]}" title="${esc(T[2])}">${T[1]}</span>`;

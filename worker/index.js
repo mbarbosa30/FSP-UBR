@@ -170,6 +170,38 @@ async function getJobs(env, demo, r = 'public') {
   return results.map(x => r === 'public' ? { id: x.id, type: x.type, status: x.status, node: nodeAlias(env, x.node), created: x.created, updated: x.updated } : { ...x, params: parse(x.params) });
 }
 
+// ---------- signatures: the ed25519 attestation gym/provenance.py attaches (manifest bytes, their sha256, signature, public key)
+// Checked once, when a result is posted. The verdict is stored next to it as hub_check {ok, key_id, key_fp, reason, at}; a
+// hub_check sent by a client is thrown away first. ok says the holder of that key signed these hashes, not that the numbers
+// are right. TRUSTED_KEYS (optional, comma separated key ids, a plain var) marks which keys are the gym machine's.
+const hexOf = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64bytes = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function checkAttestation(a, env) {
+  const at = nowIso();
+  if (!a || typeof a !== 'object') return null;
+  if (!a.signed || !a.sig || !a.pubkey) return { ok: false, reason: a.manifest_sha256 ? 'hashed, not signed' : 'no signature', at };
+  try {
+    const pub = b64bytes(a.pubkey); if (pub.length !== 32) return { ok: false, reason: 'public key is not 32 bytes', at };
+    const fp = hexOf(await crypto.subtle.digest('SHA-256', pub)), kid = fp.slice(0, 16);
+    if (a.key_id && a.key_id !== kid) return { ok: false, key_fp: fp, key_id: kid, reason: 'key id does not match the public key', at };
+    if (!a.manifest_b64) return { ok: false, key_fp: fp, key_id: kid, reason: 'manifest not attached (too large), signature not checked', at };
+    const m = b64bytes(a.manifest_b64);
+    if (hexOf(await crypto.subtle.digest('SHA-256', m)) !== a.manifest_sha256) return { ok: false, key_fp: fp, key_id: kid, reason: 'manifest sha256 mismatch', at };
+    const k = await crypto.subtle.importKey('raw', pub, { name: 'Ed25519' }, false, ['verify']);
+    const ok = await crypto.subtle.verify({ name: 'Ed25519' }, k, b64bytes(a.sig), m);
+    const trusted = String(env.TRUSTED_KEYS || '').split(',').map(x => x.trim()).filter(Boolean);
+    return { ok, key_fp: fp, key_id: kid, reason: ok ? 'good ed25519 signature' : 'bad signature', ...(trusted.length ? { trusted_key: trusted.includes(kid) } : {}), at };
+  } catch (e) { return { ok: false, reason: 'could not check: ' + String(e && e.message || e).slice(0, 80), at }; }
+}
+async function stampAttestations(o, env) {   // every .attestation one level down (summary, summary.edge, an eval) gets a fresh hub_check
+  if (!o || typeof o !== 'object') return o;
+  const one = async a => { if (!a || typeof a !== 'object') return a; const { hub_check, ...rest } = a; const c = await checkAttestation(rest, env); return c ? { ...rest, hub_check: c } : rest; };
+  if (o.attestation) o.attestation = await one(o.attestation);
+  for (const v of Object.values(o)) if (v && typeof v === 'object' && !Array.isArray(v) && v.attestation) v.attestation = await one(v.attestation);
+  return o;
+}
+
 // ---------- writes (runner / admin)
 async function ingest(env, body) {
   const db = env.DB; const t = nowIso(); const k = body.kind;
@@ -193,6 +225,7 @@ async function ingest(env, body) {
     if (rows.length) await db.batch(rows); return json({ ok: true, n: rows.length });
   }
   if (k === 'run_end') {
+    if (body.summary && typeof body.summary === 'object') await stampAttestations(body.summary, env);
     const ended = typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;
     const parent = typeof body.parent_id === 'string' && /^[\w.-]{1,80}$/.test(body.parent_id) ? body.parent_id : null;   // fills a missing lineage link, never rewrites one
     await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', JSON.stringify(body.summary || {}), ended, parent, body.run_id).run();
@@ -227,6 +260,7 @@ async function ingest(env, body) {
     if (ek && b.ctype === 'application/json') {
       let e = null; try { e = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.b64), c => c.charCodeAt(0)))); } catch { /* not JSON: stored as is */ }
       if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(ek[1]).run();
+      if (e && typeof e === 'object' && e.attestation) { await stampAttestations(e, env); b.b64 = toB64(new TextEncoder().encode(JSON.stringify(e))); }
     }
     await db.prepare('INSERT OR REPLACE INTO blobs (key, ctype, b64, size, t) VALUES (?,?,?,?,?)').bind(b.key, b.ctype, b.b64, Math.round(b.b64.length * .75), t).run();
     return json({ ok: true, key: b.key });
