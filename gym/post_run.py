@@ -361,6 +361,12 @@ def main():
     heads = {k: v for k, v in heads.items() if v is not None}
     if summ:
         body = {**{k: v for k, v in summ.items() if k not in ("run_id",) and v is not None}, **heads}
+        exp = load(os.path.join(run_dir, "export", "export.json"))
+        if exp:   # DGX latency of the exported network: numbers only, labelled DGX (not the robot computer)
+            body["edge"] = {"label": "DGX", "latency_label": exp.get("latency_label"), "checkpoint_sha256": exp.get("checkpoint_sha256"),
+                            "by_input": {r: {k: {x: v.get(x) for x in ("p50_ms", "p95_ms", "fps", "providers", "built_with", "skipped", "error", "latency_error", "note") if v.get(x) is not None}
+                                             for k, v in row.items() if isinstance(v, dict)} for r, row in (exp.get("by_input") or {}).items()},
+                            "attestation": provenance.public_attestation(os.path.join(run_dir, "export"), "export")}
         if not body.get("attestation"):
             att = provenance.public_attestation(run_dir, "train")
             if att:

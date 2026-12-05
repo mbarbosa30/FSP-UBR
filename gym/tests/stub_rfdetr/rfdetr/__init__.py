@@ -51,3 +51,12 @@ class _Base:
 
 
 RFDETRNano = RFDETRSmall = RFDETRMedium = RFDETRBase = _Base
+
+
+def _export(self, output_dir="output", shape=None, **kw):
+    """Stub export: writes a placeholder file named like rfdetr's (not a loadable ONNX graph)."""
+    os.makedirs(output_dir, exist_ok=True)
+    open(os.path.join(output_dir, "inference_model.onnx"), "wb").write(b"stub onnx " + str(shape).encode())
+
+
+_Base.export = _export
