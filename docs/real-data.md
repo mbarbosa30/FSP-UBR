@@ -105,5 +105,5 @@ signing is optional (`sign.py sign <manifest> --sigstore`, needs `pip install si
 | field scoring of ours and partner models | done (`gym/field_eval.sh`, `FIELD=1`) |
 | real camera values (topics, height, pitch) | open: null until the robot owner confirms them |
 | labelled real frames, permission for them | open |
-| face blurring before labelling | open |
+| face blurring before labelling | done (`gym/blur_faces.py`: heads of pre-labelled people, plus face detectors where OpenCV ships them) |
 | key trust (which key ids are ours) | open: the hub shows the key id; there is no allow-list yet |
