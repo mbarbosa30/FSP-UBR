@@ -1,0 +1,407 @@
+{
+ "schema": "fsp.plan/v1",
+ "label": "SIM",
+ "created": "2026-12-05T00:00:00Z",
+ "base_map": "grid",
+ "map": {
+  "width_m": 240,
+  "height_m": 240,
+  "cell_m": 5,
+  "blocked": [
+   978,
+   979,
+   980,
+   981,
+   982,
+   983,
+   984,
+   985
+  ]
+ },
+ "ground": "paving",
+ "perimeter": [
+  [
+   12,
+   12
+  ],
+  [
+   228,
+   12
+  ],
+  [
+   228,
+   200
+  ],
+  [
+   120,
+   228
+  ],
+  [
+   12,
+   228
+  ]
+ ],
+ "key_spots": [
+  {
+   "id": "k1",
+   "x_m": 120,
+   "y_m": 110,
+   "preset": "protect",
+   "importance": 5,
+   "revisit_s": 120
+  },
+  {
+   "id": "k2",
+   "x_m": 60,
+   "y_m": 180,
+   "preset": "watch",
+   "importance": 3,
+   "revisit_s": 900
+  },
+  {
+   "id": "k3",
+   "x_m": 190,
+   "y_m": 60,
+   "preset": "prevent",
+   "importance": 2,
+   "revisit_s": 1950
+  }
+ ],
+ "docks": [
+  {
+   "x_m": 97.5,
+   "y_m": 127.5
+  }
+ ],
+ "fleet": [
+  {
+   "type": "rover",
+   "count": 3,
+   "kit": [
+    "camera",
+    "lidar",
+    "mics"
+   ],
+   "trainer": "supported"
+  },
+  {
+   "type": "overwatch",
+   "count": 1,
+   "kit": [
+    "camera",
+    "radar",
+    "lidar",
+    "mics"
+   ],
+   "trainer": "supported"
+  }
+ ],
+ "params": {
+  "cfg": "fsp_patrol/env.py CFG (same values)",
+  "sources": {
+   "surfaces.*.speed": "R planning 1.0 m/s on asphalt; M 0.22 m/s median on rough test ground; others A",
+   "surfaces.*.draw_w and stuck risk": "A",
+   "battery_wh": "A",
+   "charge_w": "A",
+   "idle_w": "A",
+   "reserve": "A",
+   "sensors.*": "A (range, line of sight, detection per look, false alarms per hour, extra W)",
+   "see_m": "A",
+   "key_m": "A",
+   "mic_m": "A",
+   "weather": "A",
+   "faults": "A",
+   "intruder_rate_per_h": "A",
+   "intruder_dwell_s": "A",
+   "stuck_recover_s": "A",
+   "max_stale_s": "A",
+   "types.drone.*": "A, planner only: the patrol trainer has no aerial model yet",
+   "presets.*.revisit_s": "A, planner defaults"
+  },
+  "drone": {
+   "speed_ms": 8,
+   "flight_s": 1800,
+   "recharge_s": 3600,
+   "see_m": 40
+  }
+ },
+ "routes": {
+  "UGV-1": [
+   [
+    22.5,
+    22.5
+   ],
+   [
+    52.5,
+    22.5
+   ],
+   [
+    97.5,
+    22.5
+   ],
+   [
+    187.5,
+    37.5
+   ],
+   [
+    127.5,
+    22.5
+   ],
+   [
+    172.5,
+    22.5
+   ],
+   [
+    202.5,
+    22.5
+   ],
+   [
+    217.5,
+    37.5
+   ]
+  ],
+  "UGV-2": [
+   [
+    217.5,
+    67.5
+   ],
+   [
+    217.5,
+    112.5
+   ],
+   [
+    217.5,
+    157.5
+   ],
+   [
+    217.5,
+    202.5
+   ],
+   [
+    187.5,
+    202.5
+   ],
+   [
+    157.5,
+    217.5
+   ],
+   [
+    112.5,
+    217.5
+   ]
+  ],
+  "UGV-3": [
+   [
+    82.5,
+    217.5
+   ],
+   [
+    37.5,
+    217.5
+   ],
+   [
+    22.5,
+    202.5
+   ],
+   [
+    52.5,
+    157.5
+   ],
+   [
+    22.5,
+    172.5
+   ],
+   [
+    22.5,
+    127.5
+   ],
+   [
+    22.5,
+    97.5
+   ],
+   [
+    22.5,
+    52.5
+   ]
+  ]
+ },
+ "rehearsal": {
+  "label": "SIM",
+  "policy": "planner port of env.policy_target with key-spot presets",
+  "horizon_s": 3600,
+  "overall": {
+   "robots": 4,
+   "detect_rate": 0.667,
+   "detect_ci95": [
+    0.437,
+    0.837
+   ],
+   "perimeter_recent_share": 0.801,
+   "key_over_share": 0.118,
+   "wh_per_h": 170.447,
+   "wh_per_km2_h": 3775.629,
+   "false_alerts_per_h": 8,
+   "stranded": 0
+  },
+  "families": {
+   "unseen_layout": {
+    "episodes": 2,
+    "detect_rate": null,
+    "detect_ci95": null,
+    "intruders": 0,
+    "ttd_median_s": null,
+    "perimeter_recent_share": 0.942,
+    "key_over_share": 0,
+    "key_gap_max_s": 685,
+    "wh_per_h": 198.856,
+    "false_alerts_per_h": 10,
+    "stranded": 0,
+    "stuck": 0
+   },
+   "weather": {
+    "episodes": 2,
+    "detect_rate": 1,
+    "detect_ci95": [
+     0.51,
+     1
+    ],
+    "intruders": 4,
+    "ttd_median_s": 408,
+    "perimeter_recent_share": 0.945,
+    "key_over_share": 0,
+    "key_gap_max_s": 744,
+    "wh_per_h": 194.679,
+    "false_alerts_per_h": 6.5,
+    "stranded": 0,
+    "stuck": 1
+   },
+   "sensor_fault": {
+    "episodes": 2,
+    "detect_rate": null,
+    "detect_ci95": null,
+    "intruders": 0,
+    "ttd_median_s": null,
+    "perimeter_recent_share": 0.761,
+    "key_over_share": 0,
+    "key_gap_max_s": 1352,
+    "wh_per_h": 228.011,
+    "false_alerts_per_h": 9.5,
+    "stranded": 0,
+    "stuck": 1
+   },
+   "comms_loss": {
+    "episodes": 2,
+    "detect_rate": 1,
+    "detect_ci95": [
+     0.51,
+     1
+    ],
+    "intruders": 4,
+    "ttd_median_s": 337,
+    "perimeter_recent_share": 0.944,
+    "key_over_share": 0,
+    "key_gap_max_s": 685,
+    "wh_per_h": 198.802,
+    "false_alerts_per_h": 5.5,
+    "stranded": 0,
+    "stuck": 0
+   },
+   "distraction": {
+    "episodes": 2,
+    "detect_rate": 1,
+    "detect_ci95": [
+     0.51,
+     1
+    ],
+    "intruders": 4,
+    "ttd_median_s": 95.5,
+    "perimeter_recent_share": 0.944,
+    "key_over_share": 0,
+    "key_gap_max_s": 685,
+    "wh_per_h": 194.931,
+    "false_alerts_per_h": 8.5,
+    "stranded": 0,
+    "stuck": 1,
+    "key_caught_share": 1,
+    "key_caught_ci95": [
+     0.342,
+     1
+    ]
+   },
+   "low_battery": {
+    "episodes": 2,
+    "detect_rate": 0,
+    "detect_ci95": [
+     0,
+     0.39
+    ],
+    "intruders": 6,
+    "ttd_median_s": null,
+    "perimeter_recent_share": 0.267,
+    "key_over_share": 0.709,
+    "key_gap_max_s": 3600,
+    "wh_per_h": 7.402,
+    "false_alerts_per_h": 8,
+    "stranded": 0,
+    "stuck": 0
+   }
+  },
+  "alternatives": [
+   {
+    "tag": "leanest",
+    "label": "1 rover",
+    "overall": {
+     "robots": 1,
+     "detect_rate": 0.167,
+     "detect_ci95": [
+      0.058,
+      0.392
+     ],
+     "perimeter_recent_share": 0.361,
+     "key_over_share": 0.284,
+     "wh_per_h": 53.402,
+     "wh_per_km2_h": 1182.926,
+     "false_alerts_per_h": 1.917,
+     "stranded": 0
+    }
+   },
+   {
+    "tag": "leaner",
+    "label": "2 rovers",
+    "overall": {
+     "robots": 2,
+     "detect_rate": 0.667,
+     "detect_ci95": [
+      0.437,
+      0.837
+     ],
+     "perimeter_recent_share": 0.672,
+     "key_over_share": 0.208,
+     "wh_per_h": 112.398,
+     "wh_per_km2_h": 2489.766,
+     "false_alerts_per_h": 3.667,
+     "stranded": 0
+    }
+   },
+   {
+    "tag": "recommended",
+    "label": "3 rovers + 1 overwatch",
+    "overall": {
+     "robots": 4,
+     "detect_rate": 0.667,
+     "detect_ci95": [
+      0.437,
+      0.837
+     ],
+     "perimeter_recent_share": 0.801,
+     "key_over_share": 0.118,
+     "wh_per_h": 170.447,
+     "wh_per_km2_h": 3775.629,
+     "false_alerts_per_h": 8,
+     "stranded": 0
+    }
+   }
+  ]
+ },
+ "sha256": "376f448c2f6911800e11c75147db2bedd8029b94c44d1c30db83a582d18f2043"
+}
