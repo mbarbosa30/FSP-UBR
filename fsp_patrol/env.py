@@ -51,7 +51,30 @@ CFG = {
                 "wind": {"mics_fa": 3.0, "mics": 0.8}},
     "faults": {"battery_drain_factor": 2.5, "quiet_mics_factor": 0.2},
 }
+# Listening (fsp_patrol/listening.py): what a 4-mic array adds to patrol behaviour. Off unless a Patrol gets audio=...
+# Every value is ASSUMED and conservative; train.py --audio-eval replaces p, fa_h and doa_sigma_deg with the audio model's
+# SIM operating point. Ranges are per-look hearing ranges for a loud event (cutting, glass, a bang), a normal one (a fence
+# rattle, voices) and a quiet one (footsteps), shrunk by rain, wind and a running generator.
+CFG["audio"] = {
+    "p": 0.60, "fa_h": 1.0, "doa_sigma_deg": 12.0,
+    "range_m": {"loud": 60.0, "normal": 30.0, "quiet": 12.0}, "loudness_mix": {"loud": 0.25, "normal": 0.5, "quiet": 0.25},
+    "occluded_factor": 0.7,                          # a wall or building in the way (sound bends round, light does not)
+    "noise_range": {"rain": 0.7, "wind": 0.6, "generator": 0.8},
+    "noise_fa": {"rain": 1.5, "wind": 2.0, "animals": 1.5, "generator": 2.0},   # combined additively: 1 + sum(m - 1)
+    "false_cue_ttl_s": 180.0,                        # a transient noise is not heard again; a cue nobody re-hears fades
+    "cam_fov_deg": 110.0,                            # camera field of view in listening episodes (both arms of an ablation)
+    "sentinel_w": 6.0,                               # a parked rover: drive off, compute low, mics on (both arms)
+    "sentinel_cam_duty": 0.25,                       # its camera looks a quarter of the time
+    "fog": {"camera": 0.5, "lidar": 0.6},
+}
+AUDIO_NF = 5          # extra per-candidate features in listening episodes
+AUDIO_DEFAULT = None  # train.py sets {"listen": True} so every Patrol it builds (suite, scaling, telemetry) listens
+SOURCES_AUDIO = {k: "assumed" for k in CFG["audio"]}
 SURF = list(CFG["surfaces"])
+
+
+def _angdiff(a, b):
+    return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
 class Site:
@@ -176,7 +199,7 @@ class Patrol:
     """Event-driven episode. obs(i) -> candidate features for rover i; step(i, a) -> reward. Candidates: neighbours + stay."""
     NF = 15
 
-    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True, telemetry=None, events=None, start_bat=1.0):
+    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True, telemetry=None, events=None, start_bat=1.0, audio=None):
         self.s, self.c, self.n = site, cfg, n_rovers
         # events (fsp_patrol/scenarios.py): weather windows, faults, comms loss, a decoy cue, a quiet key-spot intruder.
         # They use their own random stream; with no events an episode is exactly the original one.
@@ -195,13 +218,88 @@ class Patrol:
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
                       "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
                       "wh": 0.0, "key_gap_max": 0.0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0}
+        # listening mode: audio=None takes AUDIO_DEFAULT; False forces the original episode; a dict turns on the camera field
+        # of view, sentinel power and (with "listen" and mics in the kit) audio cues, slewing and investigating. All its
+        # random draws use their own stream, so the two arms of an ablation share layout, intruders and arrivals.
+        audio = AUDIO_DEFAULT if audio is None else (audio or None)
+        self.au = audio is not None; self.listen = bool(self.au and audio.get("listen") and "mics" in self.kit)
+        self.NF = Patrol.NF + (AUDIO_NF if self.au else 0)
+        if self.au:
+            self.A = cfg["audio"]; self.ra = np.random.default_rng(seed + 65537); self.heading = np.zeros(n_rovers); self.parked = np.zeros(n_rovers, bool)
+            self.stats.update({"cue_s": [], "audio_led": 0, "audio_led_night": 0, "audio_led_occluded": 0, "audio_led_out_of_fov": 0, "audio_led_beyond_camera": 0,
+                               "false_cues": 0, "false_investigations": 0, "handoffs": 0, "handoff_s": [], "parked_handoff_s": [], "slew_confirms": 0,
+                               "parked_s": 0.0, "parked_wh": 0.0, "moving_s": 0.0, "moving_wh": 0.0, "parked_detections": 0, "ear_area": 0.0,
+                               "heard_by_distance": [], "seen_by_distance": []})
+            site.__dict__.setdefault("seg_m", np.linalg.norm(site.nodes[:, None, :] - site.segs[None, :, :], axis=2) * cfg["cell_m"])
         for i in range(n_rovers):
             self._observe(i)
+
+    # ---- listening helpers (only used when self.au)
+    def _noise(self):
+        rf, ff = 1.0, 1.0
+        for k in ("rain", "wind", "generator", "animals"):
+            if self._on(k):
+                rf *= self.A["noise_range"].get(k, 1.0); ff += self.A["noise_fa"].get(k, 1.0) - 1.0
+        return rf, ff
+
+    def _ears(self, i):
+        return self.listen and not self._on("mic_dead", i)
+
+    def _fov_ok(self, i, seg):
+        return _angdiff(self._bearing(i, seg), self.heading[i]) <= self.A["cam_fov_deg"] / 2
+
+    def _seg_on_bearing(self, i, deg, rng_m):
+        """The fence point the rover would guess from a bearing: the one closest in angle within the hearing range."""
+        v = self.pos[i]; near = np.flatnonzero(self.s.seg_m[v] <= rng_m * 1.2)
+        near = near if len(near) else np.arange(len(self.s.segs))
+        return int(min(near, key=lambda g: _angdiff(self._bearing(i, g), deg)))
+
+    def _listen(self, i, night):
+        """Hear unconfirmed intruders in range (no line of sight needed, a wall costs some), raise a cue with a noisy
+        bearing, slew the camera to it, and look."""
+        s, A = self.s, self.A; v = self.pos[i]; rf, _ = self._noise(); bias = (self._on("doa_bias", i) or {}).get("deg", 0.0)
+        for it in self.intr:
+            if it.get("confirmed") or it.get("decoy") or it.get("false_audio"):
+                continue
+            seg = it["seg"]; d = float(s.seg_m[v, seg]); R = self.A["range_m"][it.get("loud", "normal")] * rf
+            if d > R:
+                continue
+            los = bool(s.vis_seg[v, seg]); p = A["p"] * (1 - 0.5 * (d / R) ** 2) * (1.0 if los else A["occluded_factor"])
+            if self.ra.random() >= p:
+                continue
+            self.stats["heard_by_distance"].append(round(d, 1))
+            true = self._bearing(i, seg); est = (true + bias + self.ra.normal(0, A["doa_sigma_deg"]) + 180) % 360 - 180
+            if "cue" not in it:
+                it["cue"] = {"t": self.t, "by": i, "deg": est, "occluded": not los, "out_of_fov": not self._fov_ok(i, seg),
+                             "beyond_camera": d > self.c["sensors"]["camera"]["range"], "parked": bool(self.parked[i])}
+                it["cue_seg"] = self._seg_on_bearing(i, est, R); self.stats["cue_s"].append(self.t - it["t0"])
+            it.setdefault("hits", {}).setdefault("mics", self.t)
+            if "camera" in self.kit and not self._on("camera_blind", i):   # slew to the bearing and look
+                self.heading[i] = est
+                if s.cover["camera"][v, seg] and self._fov_ok(i, seg) and self.r.random() < self._p("camera", night, i):
+                    if "camera" not in it["hits"]:
+                        it["hits"]["camera"] = self.t; self.stats["slew_confirms"] += 1
+            self._t(t=self.t, r=i, ev="hit", sensor="mics", seg=seg, range_m=d, night=bool(night), doa_deg=est, true_deg=true)
+
+    def _audio_obs(self, i, cand):
+        s, c = self.s, self.c; u = self.pos[i]; X = np.zeros((len(cand), AUDIO_NF), np.float32)
+        ac = [it.get("cue_seg", it["seg"]) for it in self.intr if it.get("cue") is not None and not it.get("confirmed")
+              and (it.get("shared", True) or it["cue"]["by"] == i)]
+        ears = self._ears(i); rf, _ = self._noise(); R = self.A["range_m"]["normal"] * rf
+        stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, 3)
+        tgt = min(ac, key=lambda g: s.seg_m[u, g]) if ac else None
+        for k, v in enumerate(cand):
+            if tgt is not None:
+                d = (s.segs[tgt] - s.nodes[u]).astype(float); d /= (np.linalg.norm(d) or 1); mv = (s.nodes[v] - s.nodes[u]).astype(float); mv /= (np.linalg.norm(mv) or 1)
+                X[k, 0] = 1.0; X[k, 1] = float(mv @ d); X[k, 2] = (s.seg_m[u, tgt] - s.seg_m[v, tgt]) / 100
+            X[k, 3] = float(v == u and v not in s.chargers) * (float(stale[s.seg_m[v] <= R].sum()) / 10 if ears else 0.0)
+            X[k, 4] = float(ears)
+        return X
 
     def cues(self, i=None):
         """Unconfirmed alerts a rover knows about. During comms loss a rover only knows its own, plus the ones whose
         message got through (packet loss decided once per alert)."""
-        return [it["seg"] for it in self.intr if it["found"] and not it.get("confirmed") and (i is None or it.get("shared", True) or it.get("by") == i)]
+        return [it.get("cue_seg", it["seg"]) for it in self.intr if it["found"] and not it.get("confirmed") and (i is None or it.get("shared", True) or it.get("by") == i)]
 
     def _on(self, kind, rover=None, t=None):
         t = self.t if t is None else t
@@ -216,6 +314,10 @@ class Patrol:
             return 0.0
         if self._on("rain"):
             p *= self.c["weather"]["rain"].get(k, 1.0)
+        if self._on("fog"):
+            p *= self.c["audio"]["fog"].get(k, 1.0)
+        if k == "camera" and self.au and self.parked[i]:
+            p *= self.A["sentinel_cam_duty"]
         if k == "mics" and self._on("wind"):
             p *= self.c["weather"]["wind"]["mics"]
         return p
@@ -223,6 +325,8 @@ class Patrol:
     def _fa(self, i):
         tot = 0.0
         for k in self.kit:
+            if k == "mics" and self.au:   # listening: false audio cues are simulated as cues (_advance), not counted here
+                continue
             f = self.c["sensors"][k]["fa_h"]
             if k == "camera" and self._on("camera_blind", i):
                 f = 0.0
@@ -245,7 +349,7 @@ class Patrol:
         u = self.pos[i]; return list(self.s.nbr[u]) + [u]
 
     def obs(self, i):
-        s, c = self.s, self.c; u = self.pos[i]; cand = self.candidates(i); F = np.zeros((len(cand), self.NF), np.float32)
+        s, c = self.s, self.c; u = self.pos[i]; cand = self.candidates(i); F = np.zeros((len(cand), Patrol.NF), np.float32)
         stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, 3); kstale = np.clip((self.t - self.key_seen) / c["max_stale_s"], 0, 3)
         others = [self.pos[k] for k in range(self.n) if k != i and not self.stranded[k]]
         night = float(self.t >= c["night_from_s"])
@@ -267,6 +371,8 @@ class Patrol:
             F[k] = [stale[s.vis_seg[v]].sum() / 10, stale[s.vis_seg[v]].max(initial=0), kstale[s.vis_key[v]].sum(), e["t"] / 60, e["p_stuck"] * 10,
                     margin, float(v == u), float(v in s.chargers), self.bat[i] / c["battery_wh"], od, night, float(sum(stale[s.cover[k][v]].sum() for k in self.kit if k != "camera")) / 20,
                     float(mv @ pull), (s.dist_charger[v] - s.dist_charger[u]) / 10, float(np.linalg.norm(s.nodes[v] - tgt)) * c["cell_m"] / 100]
+        if self.au:
+            F = np.concatenate([F, self._audio_obs(i, cand)], 1)
         return F
 
     def _t(self, **kw):
@@ -275,6 +381,9 @@ class Patrol:
 
     def _bearing(self, i, seg):
         d = self.s.segs[seg] - self.s.nodes[self.pos[i]]; return math.degrees(math.atan2(float(d[1]), float(d[0])))
+
+    def _bearing_nodes(self, u, v):
+        d = self.s.nodes[v] - self.s.nodes[u]; return math.degrees(math.atan2(float(d[1]), float(d[0])))
 
     def _doa(self, true_deg):
         return (true_deg + self.rt.normal(0, self.c["telemetry"]["doa_sigma_deg"]) + 180) % 360 - 180
@@ -292,11 +401,18 @@ class Patrol:
             dt = 60.0
             if u in s.chargers:
                 self.bat[i] = min(c["battery_wh"], self.bat[i] + c["charge_w"] * dt / 3600)
+                if self.au:
+                    self.parked[i] = True
+            elif self.au:   # a parked sentinel: low power, mics on, camera duty-cycled
+                use = self.A["sentinel_w"] * dt / 3600 * drain; self.bat[i] -= use; self.stats["wh"] += use
+                self.parked[i] = True; self.stats["parked_s"] += dt; self.stats["parked_wh"] += use
             else:
                 use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain; self.bat[i] = min(c["battery_wh"], self.bat[i] - use); self.stats["wh"] += use
         else:
             e = s.edge[(u, v)]; dt = e["t"]; use = (e["wh"] + self._sensor_w() * dt / 3600) * drain
             self.bat[i] -= use; self.stats["wh"] += use; self.stats["m"] += e["m"]; self.odom[i] += e["m"]
+            if self.au:
+                self.parked[i] = False; self.stats["moving_s"] += dt; self.stats["moving_wh"] += use; self.heading[i] = self._bearing_nodes(u, v)
             x = self.r.random()
             if x < e["p_stuck"] * (c["imu_slip_guard"] if self.imu else 1.0):
                 self.stuck_until[i] = self.t + dt + c["stuck_recover_s"]; self.stats["stuck"] += 1; rew -= 5.0
@@ -318,21 +434,33 @@ class Patrol:
         s, c = self.s, self.c; v = self.pos[i]; rew = 0.0
         self.last_seen[s.vis_seg[v]] = self.t; self.key_seen[s.vis_key[v]] = self.t
         night = self.t >= c["night_from_s"]
+        if self.au and self._ears(i):
+            self._listen(i, night)
         for it in self.intr:
             if it.get("confirmed"):
+                continue
+            if it.get("false_audio"):   # a false audio cue: cleared when a camera looks there; a drive there is a false investigation
+                if "camera" in self.kit and s.cover["camera"][v, it["seg"]] and not self._on("camera_blind", i):
+                    it["confirmed"] = True; self.stats["false_investigations"] += int(v != it["heard_node"])
                 continue
             if it.get("decoy"):   # a loud cue with nothing behind it: cleared when a camera looks at that fence
                 if "camera" in self.kit and s.cover["camera"][v, it["seg"]] and not self._on("camera_blind", i):
                     it["confirmed"] = True; self.stats["decoys_cleared"] += 1
                 continue
             for k in self.kit:
+                if self.au and k == "mics":   # listening: hearing is _listen (range by loudness, walls, bearing)
+                    continue
                 if it.get("key") is not None:   # a quiet approach to a key spot: seen like the key spot, barely heard
                     sees = bool(s.vis_key[v, it["key"]]) if c["sensors"][k]["los"] else float(np.linalg.norm(s.keys[it["key"]] - s.nodes[v])) * c["cell_m"] <= c["sensors"][k]["range"]
                     pk = self._p(k, night, i) * (c["faults"]["quiet_mics_factor"] if k == "mics" else 1.0)
                 else:
                     sees = s.cover[k][v, it["seg"]]; pk = self._p(k, night, i)
+                if sees and k == "camera" and self.au and not self._fov_ok(i, it["seg"]):
+                    sees = False
                 if sees and self.r.random() < pk:
                     it.setdefault("hits", {})[k] = self.t
+                    if self.au and k == "camera":
+                        self.stats["seen_by_distance"].append(round(float(s.seg_m[v, it["seg"]]), 1))
                     if self.tel is not None:
                         rng_m = float(np.linalg.norm(s.segs[it["seg"]] - s.nodes[v])) * c["cell_m"]
                         extra = {"doa_deg": self._doa(self._bearing(i, it["seg"])), "true_deg": self._bearing(i, it["seg"])} if k == "mics" else {}
@@ -346,8 +474,18 @@ class Patrol:
                     self.stats["key_caught"] += 1
                 first = min(hits, key=hits.get); self.stats["by_sensor"][first] += 1
                 self.stats["ttd"].append(self.t - it["t0"]); rew += 6.0
+                if self.au and self.parked[i]:
+                    self.stats["parked_detections"] += 1
             if hits and (len([k for k, t in hits.items() if self.t - t <= c["confirm_s"]]) >= 2 or "camera" in hits):
                 it["confirmed"] = True; self.stats["confirmed"] += 1; rew += 4.0   # camera, or two sensors agreeing
+                cue = it.get("cue")
+                if self.au and cue and min(hits, key=hits.get) == "mics":   # audio led, vision (or a second sensor) confirmed
+                    st = self.stats; st["audio_led"] += 1; st["audio_led_night"] += int(night); st["audio_led_occluded"] += int(cue["occluded"])
+                    st["audio_led_out_of_fov"] += int(cue["out_of_fov"]); st["audio_led_beyond_camera"] += int(cue["beyond_camera"])
+                    if cue["by"] != i:
+                        st["handoffs"] += 1; st["handoff_s"].append(self.t - cue["t"])
+                        if cue["parked"]:
+                            st["parked_handoff_s"].append(self.t - cue["t"])
         return rew
 
     def _advance(self, t_new):
@@ -356,6 +494,10 @@ class Patrol:
             stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, None)
             self.stats["stale_area"] += float((stale > 1).mean()) * dt
             self.stats["key_area"] += float(((self.t - self.key_seen) < 120).mean()) * dt
+            if self.au:   # fence within normal-voice hearing range of a listening rover
+                rf, _ = self._noise(); ears = [self.pos[k] for k in range(self.n) if not self.stranded[k] and self._ears(k)]
+                if ears:
+                    self.stats["ear_area"] += float((self.s.seg_m[ears] <= self.A["range_m"]["normal"] * rf).any(0).mean()) * dt
         if self.tel is not None:   # fence staleness every 10 min, for the coverage heatmap
             while getattr(self, "_snap", 0.0) <= t_new:
                 ts = getattr(self, "_snap", 0.0); self._snap = ts + 600.0
@@ -363,9 +505,11 @@ class Patrol:
         if dt:
             self.stats["key_gap_max"] = max(self.stats["key_gap_max"], float((t_new - self.key_seen).max()))
         for e in self.events:   # scenario spawns: a decoy cue on a fence, a quiet intruder heading for a key spot
-            if e["kind"] in ("decoy", "key_intruder") and e["t0"] <= t_new and id(e) not in self._spawned:
+            if e["kind"] in ("decoy", "key_intruder", "intruder_at") and e["t0"] <= t_new and id(e) not in self._spawned:
                 self._spawned.add(id(e))
-                if e["kind"] == "decoy":
+                if e["kind"] == "intruder_at":   # listening families: an intruder at a chosen fence point, with a loudness
+                    self.intr.append({"t0": e["t0"], "seg": int(e["seg"]), "found": False, "loud": e.get("loud", "normal")}); self.stats["intruders"] += 1
+                elif e["kind"] == "decoy":
                     self.intr.append({"t0": e["t0"], "seg": e["seg"], "found": True, "decoy": True, "hits": {"mics": e["t0"]}}); self.stats["decoys"] += 1
                 else:
                     seg = int(np.argmin(np.linalg.norm(self.s.segs - self.s.keys[e["key"]], axis=1)))
@@ -380,9 +524,23 @@ class Patrol:
                     k = self.kit[int(self.rt.choice(len(self.kit), p=w))]
                     self._t(t=self.t + self.rt.random() * dt, r=ri, ev="false_alert", sensor=k, **({"doa_deg": float(self.rt.uniform(-180, 180))} if k == "mics" else {}))
             self.stats["false_confirmed"] += self.r.poisson(lam * 0.02) if nfa else 0   # two sensors wrong together: rare (A)
+        if self.au and self.listen:   # false audio cues: wind, rain, animals, a generator; each points somewhere with a bearing
+            _, ff = self._noise(); gen = self._on("generator")
+            for ri in range(self.n):
+                if self.stranded[ri] or not self._ears(ri) or not dt:
+                    continue
+                for _k in range(self.ra.poisson(self.A["fa_h"] * ff * dt / 3600)):
+                    deg = self._bearing(ri, int(gen["seg"])) if gen and self.ra.random() < 0.6 else float(self.ra.uniform(-180, 180))
+                    seg = self._seg_on_bearing(ri, deg, self.A["range_m"]["normal"])
+                    self.intr.append({"t0": self.t, "seg": seg, "cue_seg": seg, "found": True, "false_audio": True, "by": ri, "heard_node": int(self.pos[ri]),
+                                      "hits": {"mics": self.t}, "cue": {"t": self.t, "by": ri}}); self.stats["false_cues"] += 1
         while self._next_intr <= t_new:
             self.intr.append({"t0": self._next_intr, "seg": int(self.ri.integers(len(self.s.segs))), "found": False}); self.stats["intruders"] += 1
+            if self.au:
+                mix = self.A["loudness_mix"]; self.intr[-1]["loud"] = str(self.ra.choice(list(mix), p=np.array(list(mix.values())) / sum(mix.values())))
             self._next_intr += self.ri.exponential(3600 / c["intruder_rate_per_h"])
+        if self.au:
+            self.intr = [x for x in self.intr if not (x.get("false_audio") and not x.get("confirmed") and t_new - x["t0"] > self.A["false_cue_ttl_s"])]
         self.intr = [x for x in self.intr if t_new - x["t0"] < c["intruder_dwell_s"] or (x["found"] and not x.get("confirmed") and t_new - x["t0"] < 2 * c["intruder_dwell_s"])]
         self.t = t_new
         self.pending = sum(self._observe(i) for i in range(self.n) if not self.stranded[i] and self.free_at[i] <= self.t and self.stuck_until[i] <= self.t)
@@ -398,7 +556,20 @@ class Patrol:
                 "confirmed_rate": round(st["confirmed"] / st["intruders"], 3) if st["intruders"] else None,
                 "false_alerts_per_h": round(st["false_alerts"] / (T / 3600) / self.n, 2), "false_confirmed": st["false_confirmed"],
                 "wh": round(st["wh"], 1), "key_gap_max_s": round(st["key_gap_max"], 0), "key_intruders": st["key_intruders"], "key_caught": st["key_caught"],
-                "decoys": st["decoys"], "decoys_cleared": st["decoys_cleared"], "ttd_s": [round(x, 0) for x in st["ttd"]]}
+                "decoys": st["decoys"], "decoys_cleared": st["decoys_cleared"], "ttd_s": [round(x, 0) for x in st["ttd"]], **(self._audio_summary(T) if self.au else {})}
+
+    def _audio_summary(self, T):
+        st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None
+        return {"listening": self.listen, "time_to_cue_median_s": med(st["cue_s"]), "cue_s": [round(x, 0) for x in st["cue_s"]],
+                "audio_led": st["audio_led"], "audio_led_night": st["audio_led_night"], "audio_led_occluded": st["audio_led_occluded"],
+                "audio_led_out_of_fov": st["audio_led_out_of_fov"], "audio_led_beyond_camera": st["audio_led_beyond_camera"],
+                "false_cues_per_h": round(st["false_cues"] / h / self.n, 3), "false_investigations_per_h": round(st["false_investigations"] / h, 3),
+                "handoffs": st["handoffs"], "handoff_median_s": med(st["handoff_s"]), "parked_handoff_median_s": med(st["parked_handoff_s"]),
+                "slew_confirms": st["slew_confirms"], "parked_share": round(st["parked_s"] / (T * self.n), 3),
+                "parked_w": round(st["parked_wh"] / (st["parked_s"] / 3600), 2) if st["parked_s"] else None,
+                "moving_w": round(st["moving_wh"] / (st["moving_s"] / 3600), 2) if st["moving_s"] else None,
+                "parked_detections": st["parked_detections"], "ear_coverage": round(st["ear_area"] / T, 3),
+                "heard_by_distance": st["heard_by_distance"], "seen_by_distance": st["seen_by_distance"]}
 
 
 STALE_W = 2.0   # reward per hour of the whole fence being over max_stale (shaping)
@@ -487,3 +658,16 @@ def policy_target(F, env, i):
     if nxt == u:
         st.pop(i, None); return int(np.argmax(F[:-1, 0])) if len(cand) > 1 else 0
     return cand.index(nxt)
+
+
+def policy_target_audio(F, env, i):
+    """The ground-station rule plus listening habits: when the battery is low and the dock is far, park as a listening
+    sentinel (if the battery covers the rest of the shift at sentinel power with a margin) instead of driving home; else
+    the plain rule, whose cue handling sends the closest free rover to the guessed fence point and lets it slew to look."""
+    if getattr(env, "au", False) and env._ears(i):
+        c, s = env.c, env.s; u = env.pos[i]; cand = env.candidates(i)
+        left_h = max(0.0, c["horizon_s"] - env.t) / 3600; need = env.A["sentinel_w"] * left_h * 1.3
+        low = (env.bat[i] - s.dist_charger[u]) / c["battery_wh"] < c["reserve"] + 0.05
+        if low and u not in s.chargers and env.bat[i] > need and s.dist_charger[u] > 0.03 * c["battery_wh"]:
+            return len(cand) - 1
+    return policy_target(F, env, i)

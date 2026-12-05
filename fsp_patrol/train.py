@@ -23,7 +23,8 @@ except Exception:
 
 
 class Net(nn.Module):
-    def __init__(self, nf=E.Patrol.NF, h=64):
+    def __init__(self, nf=None, h=64):
+        nf = nf or (E.Patrol.NF + (E.AUDIO_NF if E.AUDIO_DEFAULT else 0))
         super().__init__()
         self.pi = nn.Sequential(nn.Linear(nf, h), nn.Tanh(), nn.Linear(h, h), nn.Tanh(), nn.Linear(h, 1))
         self.v = nn.Sequential(nn.Linear(2 * nf, h), nn.Tanh(), nn.Linear(h, h), nn.Tanh(), nn.Linear(h, 1))
@@ -44,6 +45,7 @@ def act(net, greedy=False):
 
 
 KIT = None   # set from --sensors
+RULE = E.policy_target   # the ground-station rule (policy_target_audio when the rovers listen)
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
 
 
@@ -88,6 +90,12 @@ def mics_from_audio(eval_path, budget="1.0"):
     tag = (f"SIM audio {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
            f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
            + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background"))
+    A = E.CFG["audio"]; A["p"] = round(op["recall"], 4); E.SOURCES_AUDIO["p"] = tag
+    if op.get("test_false_alarms_per_h") is not None:
+        A["fa_h"] = float(op["test_false_alarms_per_h"]); E.SOURCES_AUDIO["fa_h"] = "SIM audio: false alarms per hour on background-only test audio at that threshold"
+    med = (ev.get("doa") or {}).get("median_deg")
+    if med:   # a Gaussian bearing error whose median absolute error is the model's SIM median
+        A["doa_sigma_deg"] = round(float(med) / 0.6745, 2); E.SOURCES_AUDIO["doa_sigma_deg"] = f"SIM audio: median direction error {med} deg / 0.6745"
     return {"mics.p_day": tag, "mics.p_night": tag + " (same as day: simulated scenes have no day/night difference)",
             "mics.fa_h": f"SIM audio: false alarms per hour on background-only test audio at that threshold ({op.get('test_false_alarms_per_h')})",
             "mics.range": "assumed", "_values_mics": {"p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
@@ -136,8 +144,10 @@ def main():
     ap.add_argument("--suite-every", type=int, default=int(os.environ.get("SUITE_EVERY", "25")), help="quick scenario-suite eval every N iterations (live family cards)")
     ap.add_argument("--suite-eps", type=int, default=int(os.environ.get("SUITE_EPS", "8")), help="episodes per family in the final suite eval")
     ap.add_argument("--audio-eval", default=os.environ.get("AUDIO_EVAL"), help="eval.json of an fsp_audio run: mic detection rate and false alarms per hour from its SIM operating point")
+    ap.add_argument("--listen", type=int, default=None, help="1: rovers listen (audio cues, camera field of view, slewing, investigating, listening sentinels, listening families and the audio on/off ablation); default on with --audio-eval")
+    ap.add_argument("--listen-eps", type=int, default=int(os.environ.get("LISTEN_EPS", "8")), help="episodes per listening family per arm in the ablation")
     a = ap.parse_args()
-    global KIT, PARAM_SOURCES
+    global KIT, PARAM_SOURCES, RULE
     PARAM_SOURCES = camera_from_detector(a.detector_eval, a.budget) if a.detector_eval else {"all sensor values": "assumed (fsp_patrol/env.py CFG)"}
     if a.audio_eval:
         PARAM_SOURCES = dict(PARAM_SOURCES, **mics_from_audio(a.audio_eval))
@@ -146,16 +156,23 @@ def main():
     print("[patrol] parameter sources: " + json.dumps(PARAM_SOURCES), flush=True)
     if a.sensors:
         KIT = a.sensors.split(","); a.mics = "mics" in KIT
+    a.listen = bool(a.audio_eval) if a.listen is None else bool(a.listen)
+    if a.listen:
+        E.AUDIO_DEFAULT = {"listen": True}; RULE = E.policy_target_audio; a.mics = True
+        if KIT and "mics" not in KIT:
+            KIT = KIT + ["mics"]
+        PARAM_SOURCES.update({f"listening.{k}": v for k, v in E.SOURCES_AUDIO.items()})
+        print("[patrol] listening on: audio cues, camera field of view, slewing, investigating, sentinels (parameters: " + json.dumps(E.SOURCES_AUDIO) + ")", flush=True)
     a.kit = KIT or (["camera", "radar", "lidar"] + (["mics"] if a.mics else [])); os.makedirs(a.out, exist_ok=True); torch.manual_seed(a.seed)
     net = Net(); opt = torch.optim.Adam(net.parameters(), lr=3e-4); hist = []; t0 = time.time()
-    setup = f"patrol-r{a.rovers}-{'-'.join(a.kit)}"; model_id = f"hj/patrol-policy-{setup[7:]}"
+    setup = f"patrol-r{a.rovers}-{'-'.join(a.kit)}" + ("-listen" if a.listen else ""); model_id = f"hj/patrol-policy-{setup[7:]}"
     hub = hj.Hub() if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN") else None
     run = None
     if hub:
         try:
             rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="public", model_id=model_id, suite_id="fsp/patrol-sim",
                                 config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
-                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True}, **({"parent_id": a.parent_run} if a.parent_run else {}))
+                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
             if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
                 try:
@@ -168,7 +185,7 @@ def main():
     # 1. behaviour cloning from the ground-station baseline
     data = []
     for k in range(a.bc_eps):
-        tr, _ = episode(None, a.seed * 100000 + k, a.rovers, a.mics, policy=E.policy_target); data += [(F, act_) for F, act_, _, _ in tr]
+        tr, _ = episode(None, a.seed * 100000 + k, a.rovers, a.mics, policy=RULE); data += [(F, act_) for F, act_, _, _ in tr]
     for ep in range(4):
         np.random.shuffle(data); L = 0
         for F, y in data:
@@ -179,7 +196,7 @@ def main():
     gamma, lam, clip = 0.995, 0.95, 0.2
     last_post = 0.0
     import scenarios as SC
-    cur = SC.Curriculum(a.seed) if a.curriculum else None; live_suite = {}
+    cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
     for it in range(a.iters):
         batch = []; S = []; EP_R = []; outcomes = []
         for k in range(a.eps):
@@ -232,20 +249,28 @@ def main():
     ev = {"source": "synthetic", "sites": "seeds 100-119, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(E.policy_target, a.rovers, a.mics),
+          "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.policy_random, a.rovers, a.mics)}
     try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
-        pol = act(net, greedy=True); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(E.policy_target, a.rovers, a.kit, episodes=a.suite_eps)
-        ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": SC.FAMILIES, "episodes_per_family": a.suite_eps,
+        pol = act(net, greedy=True); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
+        ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": {**SC.FAMILIES, **(SC.AUDIO_FAMILIES if a.listen else {})}, "episodes_per_family": a.suite_eps,
                            "seeds": f"{SC.EVAL_BASE}+1000*family+episode (layout v2, never trained on)",
                            "learned": L, "ground_station": B, "pass": {f: SC.passes(f, L[f], B[f]) for f in L},
                            "curriculum": {"on": bool(cur), "replay_weight": cur.w if cur else None, "buffer_end": len(cur.buf) if cur else None}}
-        ev["scaling"] = {"label": "SIM", "learned": SC.rover_scaling(pol, a.kit), "ground_station": SC.rover_scaling(E.policy_target, a.kit),
+        ev["scaling"] = {"label": "SIM", "learned": SC.rover_scaling(pol, a.kit), "ground_station": SC.rover_scaling(RULE, a.kit),
                          "note": "held-out sites 100-105; energy per km2 of site per hour; coverage = share of fence not stale"}
         ev["range_curves"] = SC.sensor_range_curves(a.kit, json.load(open(a.detector_eval)) if a.detector_eval and os.path.exists(a.detector_eval) else None)
         print("[patrol] scenario suite: " + json.dumps({f: [L[f].get("value"), B[f].get("value"), ev["scenarios"]["pass"][f]] for f in L}), flush=True)
     except Exception as e:
         print("[patrol] scenario suite skipped:", e)
+    if a.listen:
+        try:   # what listening unlocks: audio on vs off on the same seeds, learned policy and the rule
+            import listening as LI
+            ev["listening"] = LI.unlocks(act(net, greedy=True), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
+                                         fleet_sites=range(100, 100 + int(os.environ.get("LISTEN_FLEET_SITES", "6"))))
+            print("[patrol] listening (SIM, audio on vs off, same seeds): " + json.dumps({b["key"]: b["headline"] for b in ev["listening"]["benefits"]}), flush=True)
+        except Exception as e:
+            print("[patrol] listening ablation skipped:", e)
     tel_path = os.path.join(a.out, "telemetry.jsonl")
     try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
         import telemetry as TM
@@ -291,7 +316,8 @@ def post(hub, run, setup, model_id, ev):
                             "source": "synthetic", "label": "SIM", "assumed_parameters": True, "param_sources": ev.get("param_sources"), "patrol": {k: ev[k] for k in ("learned", "ground_station_baseline", "random")},
                             "attestation": ev.get("attestation"), "data_card": ev.get("data_card"),
                             "telemetry": {k: v for k, v in (ev.get("telemetry") or {}).items() if k not in ("file",)},
-                            "scenarios": ev.get("scenarios"), "scaling": ev.get("scaling"), "range_curves": ev.get("range_curves")})
+                            "scenarios": ev.get("scenarios"), "scaling": ev.get("scaling"), "range_curves": ev.get("range_curves"),
+                            "listen": ev.get("listen"), "listening": ev.get("listening")})
 
 
 if __name__ == "__main__":

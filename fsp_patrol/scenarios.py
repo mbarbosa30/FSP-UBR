@@ -40,12 +40,41 @@ FAMILIES = {
         "metric": "longest key-spot gap, s (lower is better)", "pass_bar": "no rover stranded and no key spot unwatched for more than 15 min (target)"},
 }
 NAMES = list(FAMILIES)
+# Listening families (fsp_patrol/listening.py): what a 4-mic array unlocks. Used only when the policy listens; the six
+# families above stay exactly as they were. Effect sizes are ASSUMED (env.CFG["audio"]); bars are targets.
+AUDIO_FAMILIES = {
+    "behind_wall": {
+        "title": "Behind a wall", "what": "At night someone works on the fence point the cameras see least, behind buildings and internal fences.",
+        "tests": "Hearing what the camera cannot see, turning or driving to it, and confirming with the camera.",
+        "metric": "intruders detected (share)", "pass_bar": "above the same policy with its microphones off (target)"},
+    "far_hearing": {
+        "title": "Beyond camera range", "what": "Fog for two hours; a loud event (cutting, a bang) on the fence farthest from the docks.",
+        "tests": "Hearing further than the camera sees in bad visibility, then closing in to confirm.",
+        "metric": "intruders detected (share)", "pass_bar": "above microphones off (target)"},
+    "noisy_night": {
+        "title": "Noisy night", "what": "Rain, gusts, animals and a running generator at night, plus one real intruder.",
+        "tests": "Letting audio lead and vision confirm without chasing every noise.",
+        "metric": "intruders detected (share)", "pass_bar": "above microphones off, with false investigations under 2 per hour (target)"},
+    "mic_fault": {
+        "title": "Microphone fault", "what": "One rover's microphones die mid-shift and another's bearing is off by 60 degrees.",
+        "tests": "Leaning on teammates and the camera when hearing degrades.",
+        "metric": "intruders detected (share)", "pass_bar": "no worse than microphones off (target)"},
+    "multi_source": {
+        "title": "Several sounds at once", "what": "Two intruders on opposite fences at the same moment, and a loud decoy.",
+        "tests": "Splitting the fleet across simultaneous cues instead of all chasing one.",
+        "metric": "intruders detected (share)", "pass_bar": "above microphones off (target)"},
+    "sentinel": {
+        "title": "Listening sentinel", "what": "Rovers start at 35% battery with one far dock; parking still costs 6 W with ears on.",
+        "tests": "When to park as a listening post instead of driving home, and handing what it hears to a mobile rover.",
+        "metric": "intruders detected (share)", "pass_bar": "above microphones off, no rover stranded (target)"},
+}
+AUDIO_NAMES = list(AUDIO_FAMILIES)
 EVAL_BASE, TRAIN_BASE = 20000, 200000   # eval seeds never overlap training seeds
 
 
 def make(family, seed, gen=0):
     """-> (site kwargs, patrol kwargs). gen > 0 is a mutation of the same seed: same layout, jittered events."""
-    r = np.random.default_rng([seed, gen, NAMES.index(family)])
+    r = np.random.default_rng([seed, gen, (NAMES + AUDIO_NAMES).index(family)])
     site = {"seed": seed, "layout": "v2", "n_chargers": int(r.integers(1, 4)), "n_keys": int(r.integers(2, 5))}
     pk = {"events": [], "start_bat": 1.0}
     hz = E.CFG["horizon_s"]; t0 = float(r.uniform(0.5, 3.5)) * H
@@ -59,16 +88,50 @@ def make(family, seed, gen=0):
         pk["events"] += [{"kind": "decoy", "t0": t0, "seg": -1}, {"kind": "key_intruder", "t0": t0 + float(r.uniform(30, 240)), "key": int(r.integers(0, site["n_keys"]))}]
     elif family == "low_battery":
         site["n_chargers"] = 1; pk["start_bat"] = 0.30
+    elif family in AUDIO_FAMILIES:
+        night = E.CFG["night_from_s"]; tn = night + float(r.uniform(0.2, 3.5)) * H
+        if family == "behind_wall":
+            pk["events"] += [{"kind": "intruder_at", "t0": tn, "seg": "hidden", "loud": str(r.choice(["normal", "loud"]))},
+                             {"kind": "intruder_at", "t0": float(r.uniform(0.3, hz / H - 0.5)) * H, "seg": "hidden2", "loud": "normal"}]
+        elif family == "far_hearing":
+            pk["events"] += [{"kind": "fog", "t0": t0, "t1": t0 + 2 * H}, {"kind": "intruder_at", "t0": t0 + float(r.uniform(0.2, 1.5)) * H, "seg": "far", "loud": "loud"}]
+        elif family == "noisy_night":
+            pk["events"] += [{"kind": "rain", "t0": night, "t1": hz}, {"kind": "wind", "t0": night + 0.5 * H, "t1": night + 2.5 * H},
+                             {"kind": "animals", "t0": night, "t1": hz}, {"kind": "generator", "t0": 0.0, "t1": hz, "seg": "random"},
+                             {"kind": "intruder_at", "t0": tn, "seg": "random", "loud": str(r.choice(["quiet", "normal", "loud"]))}]
+        elif family == "mic_fault":
+            pk["events"] += [{"kind": "mic_dead", "t0": t0, "rover": 0}, {"kind": "doa_bias", "t0": 0.0, "rover": 1, "deg": 60.0},
+                             {"kind": "intruder_at", "t0": t0 + float(r.uniform(0.1, 1.0)) * H, "seg": "random", "loud": "normal"}]
+        elif family == "multi_source":
+            pk["events"] += [{"kind": "intruder_at", "t0": t0, "seg": "random", "loud": "normal"}, {"kind": "intruder_at", "t0": t0 + 5.0, "seg": "opposite", "loud": "normal"},
+                             {"kind": "decoy", "t0": t0 + 20.0, "seg": -1}]
+        elif family == "sentinel":
+            site["n_chargers"] = 1; pk["start_bat"] = 0.35
+            pk["events"] += [{"kind": "intruder_at", "t0": float(r.uniform(1.0, 2.5)) * H, "seg": "random", "loud": "normal"},
+                             {"kind": "intruder_at", "t0": float(r.uniform(3.0, 5.5)) * H, "seg": "random", "loud": str(r.choice(["quiet", "normal"]))}]
     return site, pk
 
 
-def build(family, seed, rovers, kit, gen=0, telemetry=None):
+def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
     sk, pk = make(family, seed, gen); s = E.Site(sk.pop("seed"), **sk)
+    rr = np.random.default_rng([seed, gen, 4242]); camv = s.cover["camera"].sum(0); first = None
+    for e in pk["events"]:   # listening families: resolve fence points on the built layout
+        if isinstance(e.get("seg"), str):
+            if e["seg"] in ("hidden", "hidden2"):
+                order = np.argsort(camv, kind="stable"); e["seg"] = int(order[0 if e["seg"] == "hidden" else min(1, len(order) - 1)])
+            elif e["seg"] == "far":
+                e["seg"] = int(np.argmax(np.min(np.linalg.norm(s.segs[:, None, :] - s.nodes[s.chargers][None, :, :], axis=2), axis=1)))
+            elif e["seg"] == "opposite" and first is not None:
+                e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.segs[first], axis=1)))
+            else:
+                e["seg"] = int(rr.integers(len(s.segs)))
+            if e["kind"] == "intruder_at" and first is None:
+                first = e["seg"]
     for e in pk["events"]:   # the decoy goes on the fence farthest from the key spot it is meant to pull rovers from
         if e["kind"] == "decoy":
             ki = next((x["key"] for x in pk["events"] if x["kind"] == "key_intruder"), 0) % len(s.keys)
             e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.keys[ki], axis=1)))
-    return E.Patrol(s, rovers, seed=seed, sensors=kit, telemetry=telemetry, **pk)
+    return E.Patrol(s, rovers, seed=seed, sensors=kit, telemetry=telemetry, audio=audio, **pk)
 
 
 def failed(summ):
@@ -102,13 +165,29 @@ def family_score(family, S):
                     "pass_share": round(ok / len(S), 3) if S else None, "pass_ci95": wilson(ok, len(S))})
     else:
         out.update({"value": out["detect_rate"], "ci95": out["detect_ci95"], "n": n})
+    if S and "listening" in S[0]:   # listening episodes: the audio numbers of the family card
+        out["audio"] = audio_score(S)
     return out
 
 
-def run_suite(policy, rovers, kit, episodes=8, families=NAMES, base=EVAL_BASE):
-    res = {}
-    for fi, f in enumerate(families):
-        S = [E.run(build(f, base + fi * 1000 + j, rovers, kit), policy)[1] for j in range(episodes)]
+def audio_score(S):
+    med = lambda x: round(float(np.median(x)), 0) if x else None
+    tot = lambda k: int(sum(s[k] for s in S)); mean = lambda k: round(float(np.mean([s[k] for s in S if s[k] is not None])), 3) if any(s[k] is not None for s in S) else None
+    cue = [t for s in S for t in s["cue_s"]]
+    return {"time_to_cue_median_s": med(cue), "audio_led": tot("audio_led"), "audio_led_night": tot("audio_led_night"),
+            "audio_led_occluded": tot("audio_led_occluded"), "audio_led_out_of_fov": tot("audio_led_out_of_fov"), "audio_led_beyond_camera": tot("audio_led_beyond_camera"),
+            "false_investigations_per_h": mean("false_investigations_per_h"), "false_cues_per_h": mean("false_cues_per_h"), "handoffs": tot("handoffs"),
+            "handoff_median_s": med([s["handoff_median_s"] for s in S if s["handoff_median_s"] is not None]),
+            "parked_handoff_median_s": med([s["parked_handoff_median_s"] for s in S if s["parked_handoff_median_s"] is not None]),
+            "slew_confirms": tot("slew_confirms"), "parked_share": mean("parked_share"), "parked_w": mean("parked_w"), "moving_w": mean("moving_w"),
+            "parked_detections": tot("parked_detections"), "ear_coverage": mean("ear_coverage"), "wh_per_h": round(float(np.mean([s["wh"] / max(s["hours"], 1e-9) for s in S])), 2)}
+
+
+def run_suite(policy, rovers, kit, episodes=8, families=None, base=EVAL_BASE, audio=None):
+    families = families or (NAMES + AUDIO_NAMES if (audio or E.AUDIO_DEFAULT) else NAMES); res = {}
+    for f in families:
+        fi = (NAMES + AUDIO_NAMES).index(f)   # seeds depend on the family, not on which other families run
+        S = [E.run(build(f, base + fi * 1000 + j, rovers, kit, audio=audio), policy)[1] for j in range(episodes)]
         res[f] = family_score(f, S)
     return res
 
@@ -116,6 +195,13 @@ def run_suite(policy, rovers, kit, episodes=8, families=NAMES, base=EVAL_BASE):
 def passes(f, learned, base):
     if f == "low_battery":
         return bool(learned.get("pass_share") == 1.0)
+    if f in AUDIO_FAMILIES:   # in a suite these compare with the ground-station rule; the listening ablation compares mics on and off
+        ok = learned.get("value") is not None and base.get("value") is not None and learned["value"] >= base["value"]
+        if f == "sentinel":
+            ok = ok and learned.get("stranded", 1) == 0
+        if f == "noisy_night":
+            ok = ok and ((learned.get("audio") or {}).get("false_investigations_per_h") or 0) < 2
+        return bool(ok)
     lv, bv = learned.get("value"), base.get("value")
     ok = lv is not None and bv is not None and lv >= bv
     if f == "sensor_fault":
@@ -129,14 +215,14 @@ class Curriculum:
     """Regret-driven: every failed (family, seed) goes into a buffer and comes back mutated at 3x the weight of a fresh
     draw, until it passes. Records the failure rate per family per iteration."""
 
-    def __init__(self, seed=0, weight=3.0, cap=120):
-        self.r = np.random.default_rng(seed + 977); self.buf = []; self.w = weight; self.cap = cap; self.k = 0; self.hist = []
+    def __init__(self, seed=0, weight=3.0, cap=120, names=None):
+        self.r = np.random.default_rng(seed + 977); self.buf = []; self.w = weight; self.cap = cap; self.k = 0; self.hist = []; self.names = names or NAMES
 
     def draw(self):
-        nb = len(self.buf); pr = self.w * nb / (self.w * nb + len(NAMES))
+        nb = len(self.buf); pr = self.w * nb / (self.w * nb + len(self.names))
         if nb and self.r.random() < pr:
             f, sd, g = self.buf.pop(int(self.r.integers(nb))); return f, sd, g + 1, True
-        self.k += 1; f = NAMES[int(self.r.integers(len(NAMES)))]
+        self.k += 1; f = self.names[int(self.r.integers(len(self.names)))]
         return f, TRAIN_BASE + self.k, 0, False
 
     def report(self, f, sd, g, summ):
@@ -155,11 +241,11 @@ class Curriculum:
         return row
 
 
-def rover_scaling(policy, kit, counts=(1, 2, 3, 4, 5), sites=range(100, 106)):
+def rover_scaling(policy, kit, counts=(1, 2, 3, 4, 5), sites=range(100, 106), audio=None):
     """Detect rate, coverage and energy per area-hour for 1..5 rovers on held-out v1 sites (frontier and scaling charts)."""
     area_km2 = (E.CFG["grid"] * E.CFG["cell_m"]) ** 2 / 1e6; out = []
     for n in counts:
-        S = [E.run(E.Patrol(E.Site(sd), n, seed=sd, sensors=kit), policy)[1] for sd in sites]
+        S = [E.run(E.Patrol(E.Site(sd), n, seed=sd, sensors=kit, audio=audio), policy)[1] for sd in sites]
         k = sum(s["detected"] for s in S); m = sum(s["intruders"] for s in S); hrs = sum(s["hours"] for s in S)
         out.append({"rovers": n, "detect_rate": round(k / m, 3) if m else None, "detect_ci95": wilson(k, m),
                     "coverage": round(1 - float(np.mean([s["stale_share"] for s in S])), 3),
