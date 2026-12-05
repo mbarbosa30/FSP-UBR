@@ -185,10 +185,25 @@ def main():
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(E.policy_target, a.rovers, a.mics),
           "random": evaluate(E.policy_random, a.rovers, a.mics)}
-    json.dump(ev, open(os.path.join(a.out, "eval.json"), "w"), indent=1); print(json.dumps(ev, indent=1))
-    try:   # hash, chain and sign the policy and its score like the detector runs
+    tel_path = os.path.join(a.out, "telemetry.jsonl")
+    try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
+        import telemetry as TM
+        tsites = [int(x) for x in os.environ.get("TELEMETRY_SITES", "100,101").split(",") if x.strip()]
+        tsha, per = TM.record(act(net, greedy=True), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES)
+        ev["telemetry"] = {"schema": TM.SCHEMA, "file": "telemetry.jsonl", "sha256": tsha, "sites": tsites, "events": sum(len(v) for v in per.values()),
+                           "streams": TM.STREAMS, "params": TM.param_sources(PARAM_SOURCES), "summary": TM.summarize(per, a.kit)}
+        print(f"[patrol] telemetry: {ev['telemetry']['events']} events on sites {tsites} -> {tel_path} (sha256 {tsha[:12]})", flush=True)
+    except Exception as e:
+        print("[patrol] telemetry skipped:", e)
+    ev["data_card"] = {"label": "SIM", "patrol_sites": {"train": f"sites 1000-1399 (episode seed mod 400), run seed {a.seed}", "eval": "seeds 100-119, never trained on",
+                                                        "telemetry": (ev.get("telemetry") or {}).get("sites")},
+                       "generator": "fsp_patrol/env.py Site (seeded grid site, no real site)", "kit": a.kit, "rovers": a.rovers,
+                       "streams": (ev.get("telemetry") or {}).get("streams"), "param_sources": PARAM_SOURCES,
+                       "telemetry": {k: (ev.get("telemetry") or {}).get(k) for k in ("schema", "sha256", "events")}}
+    json.dump(ev, open(os.path.join(a.out, "eval.json"), "w"), indent=1); print(json.dumps({k: v for k, v in ev.items() if k != "telemetry"}, indent=1))
+    try:   # hash, chain and sign the policy, its score and its telemetry like the detector runs
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym")); import provenance
-        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "eval.json", "history.json")],
+        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "eval.json", "history.json", "telemetry.jsonl")],
                                               [a.detector_eval] if a.detector_eval else [], label="SIM")
     except Exception as e:
         print("[patrol] provenance skipped:", e)
@@ -213,7 +228,8 @@ def post(hub, run, setup, model_id, ev):
         L = ev["learned"]
         run.finish("done", {"detect_rate": L["detect_rate"], "detect_ci95": L.get("detect_ci95"), "baseline_detect_rate": ev["ground_station_baseline"]["detect_rate"],
                             "source": "synthetic", "label": "SIM", "assumed_parameters": True, "param_sources": ev.get("param_sources"), "patrol": {k: ev[k] for k in ("learned", "ground_station_baseline", "random")},
-                            "attestation": ev.get("attestation")})
+                            "attestation": ev.get("attestation"), "data_card": ev.get("data_card"),
+                            "telemetry": {k: v for k, v in (ev.get("telemetry") or {}).items() if k not in ("file",)}})
 
 
 if __name__ == "__main__":

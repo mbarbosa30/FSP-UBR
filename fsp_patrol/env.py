@@ -43,6 +43,9 @@ CFG = {
     "confirm_s": 120.0,       # a second sensor within this time confirms an alert
     "intruder_rate_per_h": 1.0, "intruder_dwell_s": 900.0, "stuck_recover_s": 1800.0,
     "max_stale_s": 900.0, "horizon_s": 6 * 3600.0, "night_from_s": 1.5 * 3600.0,
+    # simulated telemetry only (fsp_patrol/telemetry.py), all A: a mic array reports a bearing, never audio; the error
+    # is Gaussian with this spread. The link is LTE with a LoRa fallback; a 2-state model per decision step.
+    "telemetry": {"doa_sigma_deg": 12.0, "lte_drop_p": 0.03, "lora_recover_p": 0.4},
 }
 SURF = list(CFG["surfaces"])
 
@@ -158,8 +161,11 @@ class Patrol:
     """Event-driven episode. obs(i) -> candidate features for rover i; step(i, a) -> reward. Candidates: neighbours + stay."""
     NF = 15
 
-    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True):
+    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True, telemetry=None):
         self.s, self.c, self.n = site, cfg, n_rovers
+        # telemetry: a list that gets one dict per simulated sensor event. It draws from its own random stream, so the
+        # episode (and every score) is identical with or without it.
+        self.tel = telemetry; self.rt = np.random.default_rng(seed + 104729); self.odom = np.zeros(n_rovers); self.comms = ["lte"] * n_rovers
         self.kit = list(sensors) if sensors else ["camera", "radar", "lidar"] + (["mics"] if mics else [])
         self.mics = "mics" in self.kit; self.imu = imu
         self.r = np.random.default_rng(seed); self.ri = np.random.default_rng(seed + 7919)   # intruders on their own stream: kits compare paired
@@ -214,19 +220,44 @@ class Patrol:
                     float(mv @ pull), (s.dist_charger[v] - s.dist_charger[u]) / 10, float(np.linalg.norm(s.nodes[v] - tgt)) * c["cell_m"] / 100]
         return F
 
+    def _t(self, **kw):
+        if self.tel is not None:
+            self.tel.append({k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else int(v) if isinstance(v, np.integer) else v) for k, v in kw.items()})
+
+    def _bearing(self, i, seg):
+        d = self.s.segs[seg] - self.s.nodes[self.pos[i]]; return math.degrees(math.atan2(float(d[1]), float(d[0])))
+
+    def _doa(self, true_deg):
+        return (true_deg + self.rt.normal(0, self.c["telemetry"]["doa_sigma_deg"]) + 180) % 360 - 180
+
     def step(self, i, a):
         s, c = self.s, self.c; u = self.pos[i]; v = self.candidates(i)[a]; rew = 0.0
+        if self.tel is not None:
+            T = c["telemetry"]; flip = self.rt.random()
+            if self.comms[i] == "lte" and flip < T["lte_drop_p"]:
+                self.comms[i] = "lora"
+            elif self.comms[i] == "lora" and flip < T["lora_recover_p"]:
+                self.comms[i] = "lte"
         if v == u:   # stay: charge if at a charger, else wait a minute watching
             dt = 60.0
             self.bat[i] = min(c["battery_wh"], self.bat[i] + (c["charge_w"] if u in s.chargers else -(c["idle_w"] + self._sensor_w())) * dt / 3600)
         else:
-            e = s.edge[(u, v)]; dt = e["t"]; self.bat[i] -= e["wh"] + self._sensor_w() * dt / 3600; self.stats["m"] += e["m"]
-            if self.r.random() < e["p_stuck"] * (c["imu_slip_guard"] if self.imu else 1.0):
+            e = s.edge[(u, v)]; dt = e["t"]; self.bat[i] -= e["wh"] + self._sensor_w() * dt / 3600; self.stats["m"] += e["m"]; self.odom[i] += e["m"]
+            x = self.r.random()
+            if x < e["p_stuck"] * (c["imu_slip_guard"] if self.imu else 1.0):
                 self.stuck_until[i] = self.t + dt + c["stuck_recover_s"]; self.stats["stuck"] += 1; rew -= 5.0
+                self._t(t=self.t + dt, r=i, ev="stuck", node=v)
+            elif self.imu and x < e["p_stuck"]:   # the same draw: a slip the IMU caught and backed off from
+                self._t(t=self.t + dt, r=i, ev="slip_caught", node=v)
             self.pos[i] = v
         self.free_at[i] = self.t + dt
+        if self.tel is not None:
+            nd = s.nodes[self.pos[i]] * c["cell_m"]
+            self._t(t=self.t + dt, r=i, ev="charge" if v == u and u in s.chargers else "stay" if v == u else "move", node=self.pos[i], x_m=nd[0], y_m=nd[1],
+                    odom_m=self.odom[i], bat_wh=max(0.0, self.bat[i]), comms=self.comms[i])
         if self.bat[i] <= 0:
             self.stranded[i] = True; self.stats["stranded"] += 1; rew -= 50.0
+            self._t(t=self.t + dt, r=i, ev="stranded", node=self.pos[i])
         return rew
 
     def _observe(self, i):
@@ -240,6 +271,10 @@ class Patrol:
                 cfgk = c["sensors"][k]
                 if s.cover[k][v, it["seg"]] and self.r.random() < cfgk["p"][1 if night else 0]:
                     it.setdefault("hits", {})[k] = self.t
+                    if self.tel is not None:
+                        rng_m = float(np.linalg.norm(s.segs[it["seg"]] - s.nodes[v])) * c["cell_m"]
+                        extra = {"doa_deg": self._doa(self._bearing(i, it["seg"])), "true_deg": self._bearing(i, it["seg"])} if k == "mics" else {}
+                        self._t(t=self.t, r=i, ev="hit", sensor=k, seg=it["seg"], range_m=rng_m, night=bool(night), **extra)
             hits = it.get("hits", {})
             if hits and not it["found"]:
                 it["found"] = True; self.stats["detected"] += 1; self.stats["heard"] += int(set(hits) == {"mics"})
@@ -255,10 +290,15 @@ class Patrol:
             stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, None)
             self.stats["stale_area"] += float((stale > 1).mean()) * dt
             self.stats["key_area"] += float(((self.t - self.key_seen) < 120).mean()) * dt
-        for _ in range(self.n):
+        for ri in range(self.n):
             lam = sum(self.c["sensors"][k]["fa_h"] for k in self.kit) * dt / 3600
             nfa = self.r.poisson(lam) if dt else 0
             self.stats["false_alerts"] += nfa
+            if self.tel is not None and nfa:   # which sensor raised it, in proportion to its assumed false-alarm rate
+                w = np.array([self.c["sensors"][k]["fa_h"] for k in self.kit]); w = w / w.sum()
+                for _k in range(nfa):
+                    k = self.kit[int(self.rt.choice(len(self.kit), p=w))]
+                    self._t(t=self.t + self.rt.random() * dt, r=ri, ev="false_alert", sensor=k, **({"doa_deg": float(self.rt.uniform(-180, 180))} if k == "mics" else {}))
             self.stats["false_confirmed"] += self.r.poisson(lam * 0.02) if nfa else 0   # two sensors wrong together: rare (A)
         while self._next_intr <= t_new:
             self.intr.append({"t0": self._next_intr, "seg": int(self.ri.integers(len(self.s.segs))), "found": False}); self.stats["intruders"] += 1
