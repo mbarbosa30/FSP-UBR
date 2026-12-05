@@ -71,8 +71,14 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
             "radar, lidar, mics, speeds, energy, stuck risk": "assumed", "_values": {"camera.p": list(new), "was": list(old)}}
 
 
-def episode(net, seed, rovers, mics, policy=None):
-    env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=KIT); tr = []
+def episode(net, seed, rovers, mics, policy=None, scen=None):
+    """scen=(family, seed, gen): a scenario episode on a fresh procedural layout (fsp_patrol/scenarios.py)."""
+    if scen:
+        import scenarios as SC
+        env = SC.build(scen[0], scen[1], rovers, KIT or (["camera", "radar", "lidar"] + (["mics"] if mics else [])), gen=scen[2])
+    else:
+        env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=KIT)
+    tr = []
     tot, summ = E.run(env, policy or act(net), trace=tr)
     return tr, summ
 
@@ -104,6 +110,9 @@ def main():
     ap.add_argument("--detector-eval", default=os.environ.get("DETECTOR_EVAL"), help="eval.json of a detector run: camera detection probability from its SIM operating point")
     ap.add_argument("--budget", default=os.environ.get("FP_BUDGET", "5"), help="false positives per 1,000 frames for that operating point (1, 5 or 10)")
     ap.add_argument("--parent-run", default=os.environ.get("PARENT_RUN"), help="hub run id of the detector run that fed the camera numbers")
+    ap.add_argument("--curriculum", type=int, default=int(os.environ.get("CURRICULUM", "1")), help="1: train on scenario families with regret-driven replay (fresh layout per episode); 0: the original fixed site pool")
+    ap.add_argument("--suite-every", type=int, default=int(os.environ.get("SUITE_EVERY", "25")), help="quick scenario-suite eval every N iterations (live family cards)")
+    ap.add_argument("--suite-eps", type=int, default=int(os.environ.get("SUITE_EPS", "8")), help="episodes per family in the final suite eval")
     a = ap.parse_args()
     global KIT, PARAM_SOURCES
     PARAM_SOURCES = camera_from_detector(a.detector_eval, a.budget) if a.detector_eval else {"all sensor values": "assumed (fsp_patrol/env.py CFG)"}
@@ -142,10 +151,17 @@ def main():
     # 2. PPO
     gamma, lam, clip = 0.995, 0.95, 0.2
     last_post = 0.0
+    import scenarios as SC
+    cur = SC.Curriculum(a.seed) if a.curriculum else None; live_suite = {}
     for it in range(a.iters):
-        batch = []; S = []; EP_R = []
+        batch = []; S = []; EP_R = []; outcomes = []
         for k in range(a.eps):
-            tr, summ = episode(net, a.seed * 100000 + 10000 + it * a.eps + k, a.rovers, a.mics); S.append(summ)
+            if cur:
+                f, sd, g, replay = cur.draw()
+                tr, summ = episode(net, sd, a.rovers, a.mics, scen=(f, sd, g)); outcomes.append((f, cur.report(f, sd, g, summ)))
+            else:
+                tr, summ = episode(net, a.seed * 100000 + 10000 + it * a.eps + k, a.rovers, a.mics)
+            S.append(summ)
             EP_R.append(sum(r for _, _, _, r in tr))
             Fs = [torch.as_tensor(F) for F, _, _, _ in tr]
             with torch.no_grad():
@@ -172,6 +188,12 @@ def main():
              "false_alerts_per_h": round(float(np.mean([s["false_alerts_per_h"] for s in S])), 3), "ttd_median_s": round(float(np.mean(tt)), 1) if tt else None,
              "reward": round(float(np.mean(EP_R)), 2) if EP_R else None,
              "stuck": round(float(np.mean([s["stuck"] for s in S])), 2), "stranded": round(float(np.mean([s["stranded"] for s in S])), 2), "min": round((time.time() - t0) / 60, 1)}
+        if cur:
+            h.update(cur.log_iter(it, outcomes))
+        if cur and a.suite_every and ((it + 1) % a.suite_every == 0 or it == a.iters - 1):   # quick live family cards
+            q = SC.run_suite(act(net, greedy=True), a.rovers, a.kit, episodes=2, base=SC.EVAL_BASE + 500)
+            live_suite = {f: v.get("value") for f, v in q.items()}
+            h.update({f"suite/{f}": v for f, v in live_suite.items() if v is not None}); last_post = 0.0
         hist.append(h); print(json.dumps(h), flush=True)
         if run and (time.time() - last_post >= 30 or it == a.iters - 1):   # the hub gets a point at most every 30 s
             last_post = time.time()
@@ -185,6 +207,18 @@ def main():
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(E.policy_target, a.rovers, a.mics),
           "random": evaluate(E.policy_random, a.rovers, a.mics)}
+    try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
+        pol = act(net, greedy=True); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(E.policy_target, a.rovers, a.kit, episodes=a.suite_eps)
+        ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": SC.FAMILIES, "episodes_per_family": a.suite_eps,
+                           "seeds": f"{SC.EVAL_BASE}+1000*family+episode (layout v2, never trained on)",
+                           "learned": L, "ground_station": B, "pass": {f: SC.passes(f, L[f], B[f]) for f in L},
+                           "curriculum": {"on": bool(cur), "replay_weight": cur.w if cur else None, "buffer_end": len(cur.buf) if cur else None}}
+        ev["scaling"] = {"label": "SIM", "learned": SC.rover_scaling(pol, a.kit), "ground_station": SC.rover_scaling(E.policy_target, a.kit),
+                         "note": "held-out sites 100-105; energy per km2 of site per hour; coverage = share of fence not stale"}
+        ev["range_curves"] = SC.sensor_range_curves(a.kit, json.load(open(a.detector_eval)) if a.detector_eval and os.path.exists(a.detector_eval) else None)
+        print("[patrol] scenario suite: " + json.dumps({f: [L[f].get("value"), B[f].get("value"), ev["scenarios"]["pass"][f]] for f in L}), flush=True)
+    except Exception as e:
+        print("[patrol] scenario suite skipped:", e)
     tel_path = os.path.join(a.out, "telemetry.jsonl")
     try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
         import telemetry as TM
@@ -229,7 +263,8 @@ def post(hub, run, setup, model_id, ev):
         run.finish("done", {"detect_rate": L["detect_rate"], "detect_ci95": L.get("detect_ci95"), "baseline_detect_rate": ev["ground_station_baseline"]["detect_rate"],
                             "source": "synthetic", "label": "SIM", "assumed_parameters": True, "param_sources": ev.get("param_sources"), "patrol": {k: ev[k] for k in ("learned", "ground_station_baseline", "random")},
                             "attestation": ev.get("attestation"), "data_card": ev.get("data_card"),
-                            "telemetry": {k: v for k, v in (ev.get("telemetry") or {}).items() if k not in ("file",)}})
+                            "telemetry": {k: v for k, v in (ev.get("telemetry") or {}).items() if k not in ("file",)},
+                            "scenarios": ev.get("scenarios"), "scaling": ev.get("scaling"), "range_curves": ev.get("range_curves")})
 
 
 if __name__ == "__main__":

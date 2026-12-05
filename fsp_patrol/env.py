@@ -46,6 +46,10 @@ CFG = {
     # simulated telemetry only (fsp_patrol/telemetry.py), all A: a mic array reports a bearing, never audio; the error
     # is Gaussian with this spread. The link is LTE with a LoRa fallback; a 2-state model per decision step.
     "telemetry": {"doa_sigma_deg": 12.0, "lte_drop_p": 0.03, "lora_recover_p": 0.4},
+    # scenario effects (fsp_patrol/scenarios.py), all A: multipliers on detection probability or false alarms per hour
+    "weather": {"rain": {"camera": 0.6, "lidar": 0.5, "radar": 1.0, "mics": 0.8},
+                "wind": {"mics_fa": 3.0, "mics": 0.8}},
+    "faults": {"battery_drain_factor": 2.5, "quiet_mics_factor": 0.2},
 }
 SURF = list(CFG["surfaces"])
 
@@ -53,8 +57,10 @@ SURF = list(CFG["surfaces"])
 class Site:
     """A seeded synthetic site on a grid: obstacles, surfaces, a node graph, perimeter segments, chargers, key spots."""
 
-    def __init__(self, seed, cfg=CFG):
-        r = np.random.default_rng(seed); G = cfg["grid"]; self.cfg = cfg; self.G = G
+    def __init__(self, seed, cfg=CFG, layout="v1", n_chargers=2, n_keys=3):
+        """layout v1: the original generator. v2: also internal fence lines with gaps (blind corners), and the caller
+        picks the number of docks and key spots. Both are seeded; no real site is used."""
+        r = np.random.default_rng(seed); G = cfg["grid"]; self.cfg = cfg; self.G = G; self.seed, self.layout = seed, layout
         surf = np.full((G, G), SURF.index("grass")); obst = np.zeros((G, G), bool)
         for _ in range(r.integers(3, 7)):   # buildings
             w, h = r.integers(3, 8, 2); x, y = r.integers(6, G - 6 - w), r.integers(6, G - 6 - h)
@@ -71,6 +77,15 @@ class Site:
         edge = road & ~np.roll(road, 1, 0) | road & ~np.roll(road, -1, 0)
         gaps = r.random((G, G)) < .25
         surf[edge & ~gaps] = SURF.index("kerb")
+        if layout == "v2":
+            r2 = np.random.default_rng(seed + 50021)
+            for _ in range(r2.integers(1, 4)):   # internal fence lines with one gap: blind corners and choke points
+                if r2.random() < .5:
+                    y = int(r2.integers(10, G - 10)); x0, x1 = sorted(r2.integers(4, G - 4, 2)); g = int(r2.integers(x0, max(x0 + 1, x1)))
+                    obst[y, x0:x1] = True; obst[y, max(x0, g - 2):g + 2] = False
+                else:
+                    x = int(r2.integers(10, G - 10)); y0, y1 = sorted(r2.integers(4, G - 4, 2)); g = int(r2.integers(y0, max(y0 + 1, y1)))
+                    obst[y0:y1, x] = True; obst[max(y0, g - 2):g + 2, x] = False
         obst[:2, :] = obst[-2:, :] = obst[:, :2] = obst[:, -2:] = True   # fence band
         self.surf, self.obst = surf, obst
         step = 3; pts = [(y, x) for y in range(3, G - 3, step) for x in range(3, G - 3, step) if not obst[y, x]]
@@ -92,8 +107,8 @@ class Site:
         self.segs = np.array(ring)
         self.vis_seg = self._visibility(self.segs, cfg["see_m"])
         free = [i for i in range(len(self.nodes))]
-        self.chargers = list(r.choice(free, size=2, replace=False))
-        self.keys = self.nodes[r.choice(free, size=3, replace=False)]
+        self.chargers = list(r.choice(free, size=2, replace=False))[:n_chargers] if layout == "v1" else list(r.choice(free, size=n_chargers, replace=False))
+        self.keys = self.nodes[r.choice(free, size=3, replace=False)] if layout == "v1" else self.nodes[r.choice(free, size=n_keys, replace=False)]
         self.vis_key = self._visibility(self.keys, cfg["key_m"])
         self.hear_seg = self._within(self.segs, cfg["mic_m"])
         self.cover = {k: (self._visibility(self.segs, v["range"]) if v["los"] else self._within(self.segs, v["range"])) for k, v in cfg["sensors"].items()}
@@ -161,8 +176,11 @@ class Patrol:
     """Event-driven episode. obs(i) -> candidate features for rover i; step(i, a) -> reward. Candidates: neighbours + stay."""
     NF = 15
 
-    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True, telemetry=None):
+    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True, telemetry=None, events=None, start_bat=1.0):
         self.s, self.c, self.n = site, cfg, n_rovers
+        # events (fsp_patrol/scenarios.py): weather windows, faults, comms loss, a decoy cue, a quiet key-spot intruder.
+        # They use their own random stream; with no events an episode is exactly the original one.
+        self.events = list(events or []); self.re = np.random.default_rng(seed + 31337); self._spawned = set()
         # telemetry: a list that gets one dict per simulated sensor event. It draws from its own random stream, so the
         # episode (and every score) is identical with or without it.
         self.tel = telemetry; self.rt = np.random.default_rng(seed + 104729); self.odom = np.zeros(n_rovers); self.comms = ["lte"] * n_rovers
@@ -170,17 +188,48 @@ class Patrol:
         self.mics = "mics" in self.kit; self.imu = imu
         self.r = np.random.default_rng(seed); self.ri = np.random.default_rng(seed + 7919)   # intruders on their own stream: kits compare paired
         self.t = 0.0; self.free_at = np.zeros(n_rovers)
-        self.pos = np.array(self.r.choice(site.chargers, n_rovers)); self.bat = np.full(n_rovers, cfg["battery_wh"])
+        self.pos = np.array(self.r.choice(site.chargers, n_rovers)); self.bat = np.full(n_rovers, cfg["battery_wh"] * start_bat)
         self.stuck_until = np.zeros(n_rovers); self.stranded = np.zeros(n_rovers, bool)
         self.last_seen = np.zeros(len(site.segs)); self.key_seen = np.zeros(len(site.keys))
         self.intr = []; self._next_intr = self.ri.exponential(3600 / cfg["intruder_rate_per_h"])
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
-                      "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0}
+                      "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
+                      "wh": 0.0, "key_gap_max": 0.0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0}
         for i in range(n_rovers):
             self._observe(i)
 
-    def cues(self):
-        return [it["seg"] for it in self.intr if it["found"] and not it.get("confirmed")]
+    def cues(self, i=None):
+        """Unconfirmed alerts a rover knows about. During comms loss a rover only knows its own, plus the ones whose
+        message got through (packet loss decided once per alert)."""
+        return [it["seg"] for it in self.intr if it["found"] and not it.get("confirmed") and (i is None or it.get("shared", True) or it.get("by") == i)]
+
+    def _on(self, kind, rover=None, t=None):
+        t = self.t if t is None else t
+        for e in self.events:
+            if e["kind"] == kind and e["t0"] <= t < e.get("t1", float("inf")) and (e.get("rover") is None or rover is None or e["rover"] == rover):
+                return e
+        return None
+
+    def _p(self, k, night, i):
+        p = self.c["sensors"][k]["p"][1 if night else 0]
+        if k == "camera" and self._on("camera_blind", i):
+            return 0.0
+        if self._on("rain"):
+            p *= self.c["weather"]["rain"].get(k, 1.0)
+        if k == "mics" and self._on("wind"):
+            p *= self.c["weather"]["wind"]["mics"]
+        return p
+
+    def _fa(self, i):
+        tot = 0.0
+        for k in self.kit:
+            f = self.c["sensors"][k]["fa_h"]
+            if k == "camera" and self._on("camera_blind", i):
+                f = 0.0
+            if k == "mics" and self._on("wind"):
+                f *= self.c["weather"]["wind"]["mics_fa"]
+            tot += f
+        return tot
 
     def _sensor_w(self):
         return sum(self.c["sensors"][k]["w"] for k in self.kit)
@@ -204,7 +253,7 @@ class Patrol:
         w = stale.copy()
         for o in others:
             w[np.linalg.norm(s.segs - s.nodes[o], axis=1) * c["cell_m"] < 60] *= 0.2
-        cues = self.cues()
+        cues = self.cues(i)
         if cues:   # an unconfirmed alert (sound, radar, lidar): go and look, the camera confirms
             tgt = s.segs[min(cues, key=lambda g: np.linalg.norm(s.segs[g] - s.nodes[u]))].astype(float); pull = tgt - s.nodes[u]
         else:
@@ -238,11 +287,16 @@ class Patrol:
                 self.comms[i] = "lora"
             elif self.comms[i] == "lora" and flip < T["lora_recover_p"]:
                 self.comms[i] = "lte"
+        drain = c["faults"]["battery_drain_factor"] if self.events and self._on("battery_drain", i) else 1.0
         if v == u:   # stay: charge if at a charger, else wait a minute watching
             dt = 60.0
-            self.bat[i] = min(c["battery_wh"], self.bat[i] + (c["charge_w"] if u in s.chargers else -(c["idle_w"] + self._sensor_w())) * dt / 3600)
+            if u in s.chargers:
+                self.bat[i] = min(c["battery_wh"], self.bat[i] + c["charge_w"] * dt / 3600)
+            else:
+                use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain; self.bat[i] = min(c["battery_wh"], self.bat[i] - use); self.stats["wh"] += use
         else:
-            e = s.edge[(u, v)]; dt = e["t"]; self.bat[i] -= e["wh"] + self._sensor_w() * dt / 3600; self.stats["m"] += e["m"]; self.odom[i] += e["m"]
+            e = s.edge[(u, v)]; dt = e["t"]; use = (e["wh"] + self._sensor_w() * dt / 3600) * drain
+            self.bat[i] -= use; self.stats["wh"] += use; self.stats["m"] += e["m"]; self.odom[i] += e["m"]
             x = self.r.random()
             if x < e["p_stuck"] * (c["imu_slip_guard"] if self.imu else 1.0):
                 self.stuck_until[i] = self.t + dt + c["stuck_recover_s"]; self.stats["stuck"] += 1; rew -= 5.0
@@ -253,7 +307,7 @@ class Patrol:
         self.free_at[i] = self.t + dt
         if self.tel is not None:
             nd = s.nodes[self.pos[i]] * c["cell_m"]
-            self._t(t=self.t + dt, r=i, ev="charge" if v == u and u in s.chargers else "stay" if v == u else "move", node=self.pos[i], x_m=nd[0], y_m=nd[1],
+            self._t(t=self.t + dt, r=i, ev="charge" if v == u and u in s.chargers else "stay" if v == u else "move", node=self.pos[i], x_m=nd[1], y_m=nd[0],
                     odom_m=self.odom[i], bat_wh=max(0.0, self.bat[i]), comms=self.comms[i])
         if self.bat[i] <= 0:
             self.stranded[i] = True; self.stats["stranded"] += 1; rew -= 50.0
@@ -267,9 +321,17 @@ class Patrol:
         for it in self.intr:
             if it.get("confirmed"):
                 continue
+            if it.get("decoy"):   # a loud cue with nothing behind it: cleared when a camera looks at that fence
+                if "camera" in self.kit and s.cover["camera"][v, it["seg"]] and not self._on("camera_blind", i):
+                    it["confirmed"] = True; self.stats["decoys_cleared"] += 1
+                continue
             for k in self.kit:
-                cfgk = c["sensors"][k]
-                if s.cover[k][v, it["seg"]] and self.r.random() < cfgk["p"][1 if night else 0]:
+                if it.get("key") is not None:   # a quiet approach to a key spot: seen like the key spot, barely heard
+                    sees = bool(s.vis_key[v, it["key"]]) if c["sensors"][k]["los"] else float(np.linalg.norm(s.keys[it["key"]] - s.nodes[v])) * c["cell_m"] <= c["sensors"][k]["range"]
+                    pk = self._p(k, night, i) * (c["faults"]["quiet_mics_factor"] if k == "mics" else 1.0)
+                else:
+                    sees = s.cover[k][v, it["seg"]]; pk = self._p(k, night, i)
+                if sees and self.r.random() < pk:
                     it.setdefault("hits", {})[k] = self.t
                     if self.tel is not None:
                         rng_m = float(np.linalg.norm(s.segs[it["seg"]] - s.nodes[v])) * c["cell_m"]
@@ -277,7 +339,11 @@ class Patrol:
                         self._t(t=self.t, r=i, ev="hit", sensor=k, seg=it["seg"], range_m=rng_m, night=bool(night), **extra)
             hits = it.get("hits", {})
             if hits and not it["found"]:
-                it["found"] = True; self.stats["detected"] += 1; self.stats["heard"] += int(set(hits) == {"mics"})
+                it["found"] = True; self.stats["detected"] += 1; self.stats["heard"] += int(set(hits) == {"mics"}); it["by"] = i
+                if self.events and self._on("comms_loss"):   # the alert reaches the other rovers only if its message gets through
+                    it["shared"] = bool(self.re.random() >= self._on("comms_loss").get("packet_loss", 1.0))
+                if it.get("key") is not None:
+                    self.stats["key_caught"] += 1
                 first = min(hits, key=hits.get); self.stats["by_sensor"][first] += 1
                 self.stats["ttd"].append(self.t - it["t0"]); rew += 6.0
             if hits and (len([k for k, t in hits.items() if self.t - t <= c["confirm_s"]]) >= 2 or "camera" in hits):
@@ -290,8 +356,22 @@ class Patrol:
             stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, None)
             self.stats["stale_area"] += float((stale > 1).mean()) * dt
             self.stats["key_area"] += float(((self.t - self.key_seen) < 120).mean()) * dt
+        if self.tel is not None:   # fence staleness every 10 min, for the coverage heatmap
+            while getattr(self, "_snap", 0.0) <= t_new:
+                ts = getattr(self, "_snap", 0.0); self._snap = ts + 600.0
+                self._t(t=ts, r=-1, ev="stale", stale_min=[int(max(0.0, ts - x) // 60) for x in self.last_seen])
+        if dt:
+            self.stats["key_gap_max"] = max(self.stats["key_gap_max"], float((t_new - self.key_seen).max()))
+        for e in self.events:   # scenario spawns: a decoy cue on a fence, a quiet intruder heading for a key spot
+            if e["kind"] in ("decoy", "key_intruder") and e["t0"] <= t_new and id(e) not in self._spawned:
+                self._spawned.add(id(e))
+                if e["kind"] == "decoy":
+                    self.intr.append({"t0": e["t0"], "seg": e["seg"], "found": True, "decoy": True, "hits": {"mics": e["t0"]}}); self.stats["decoys"] += 1
+                else:
+                    seg = int(np.argmin(np.linalg.norm(self.s.segs - self.s.keys[e["key"]], axis=1)))
+                    self.intr.append({"t0": e["t0"], "seg": seg, "key": e["key"], "found": False}); self.stats["intruders"] += 1; self.stats["key_intruders"] += 1
         for ri in range(self.n):
-            lam = sum(self.c["sensors"][k]["fa_h"] for k in self.kit) * dt / 3600
+            lam = (self._fa(ri) if self.events else sum(self.c["sensors"][k]["fa_h"] for k in self.kit)) * dt / 3600
             nfa = self.r.poisson(lam) if dt else 0
             self.stats["false_alerts"] += nfa
             if self.tel is not None and nfa:   # which sensor raised it, in proportion to its assumed false-alarm rate
@@ -316,7 +396,9 @@ class Patrol:
                 "stuck": st["stuck"], "stranded": st["stranded"], "km": round(st["m"] / 1000, 2),
                 "kit": "+".join(self.kit) + ("+imu" if self.imu else ""), "first_by_sensor": dict(st["by_sensor"]),
                 "confirmed_rate": round(st["confirmed"] / st["intruders"], 3) if st["intruders"] else None,
-                "false_alerts_per_h": round(st["false_alerts"] / (T / 3600) / self.n, 2), "false_confirmed": st["false_confirmed"]}
+                "false_alerts_per_h": round(st["false_alerts"] / (T / 3600) / self.n, 2), "false_confirmed": st["false_confirmed"],
+                "wh": round(st["wh"], 1), "key_gap_max_s": round(st["key_gap_max"], 0), "key_intruders": st["key_intruders"], "key_caught": st["key_caught"],
+                "decoys": st["decoys"], "decoys_cleared": st["decoys_cleared"], "ttd_s": [round(x, 0) for x in st["ttd"]]}
 
 
 STALE_W = 2.0   # reward per hour of the whole fence being over max_stale (shaping)
@@ -388,7 +470,7 @@ def policy_target(F, env, i):
         ret.discard(i)
     if (env.bat[i] - s.dist_charger[u]) / c["battery_wh"] < c["reserve"] + 0.05 or i in ret:
         ret.add(i); nxt = _path_next(s, u, s.chargers); return cand.index(nxt)
-    cues = env.cues()
+    cues = env.cues(i)
     if cues and not any(v in cues for k, v in st.items() if k != i):   # someone heard or sensed it: the closest free rover goes to confirm
         seg = min(cues, key=lambda g: np.linalg.norm(s.segs[g] - s.nodes[u])); st[i] = seg
         nxt = _path_next(s, u, np.flatnonzero(s.cover["camera"][:, seg]))

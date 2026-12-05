@@ -51,7 +51,7 @@ def record(policy, sites, rovers, kit, path, sources=None):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     head = {"schema": SCHEMA, "label": "SIM", "rovers": rovers, "kit": list(kit) + ["imu", "odometry", "battery", "comms"], "sites": list(sites),
             "streams": STREAMS, "params": param_sources(sources), "note": "simulated; the detector trains on camera only; other sensors are behavioural models with assumed numbers"}
-    per = {}
+    per = {}; head["site_maps"] = {str(sd): site_map(E.Site(sd)) for sd in sites}
     with open(path, "w") as f:
         f.write(json.dumps(head) + "\n")
         for sd in sites:
@@ -63,6 +63,14 @@ def record(policy, sites, rovers, kit, path, sources=None):
             per[sd] = tel
     h = hashlib.sha256(open(path, "rb").read()).hexdigest()
     return h, per
+
+
+def site_map(site):
+    """Public geometry of a synthetic site, in grid cells as [x, y]: obstacles (rows of # and .), fence segments,
+    key spots, docks."""
+    yx = lambda p: [int(p[1]), int(p[0])]
+    return {"grid": int(site.G), "cell_m": E.CFG["cell_m"], "obst": ["".join("#" if b else "." for b in row) for row in site.obst],
+            "segs": [yx(p) for p in site.segs], "keys": [yx(p) for p in site.keys], "docks": [yx(site.nodes[c]) for c in site.chargers]}
 
 
 def summarize(per_site, kit, bin_s=1800, horizon_s=None, max_doa=300, max_bat=150):
@@ -90,7 +98,14 @@ def summarize(per_site, kit, bin_s=1800, horizon_s=None, max_doa=300, max_bat=15
                 odo[str(e["r"])] = round(e["odom_m"] / 1000, 3); comm[e["comms"]] = comm.get(e["comms"], 0) + 1
     thin = lambda xs, n: xs if len(xs) <= n else [xs[int(i * (len(xs) - 1) / (n - 1))] for i in range(n)]
     tot = sum(comm.values()) or 1
+    first = per_site[sites[0]] if sites else []
+    stale = [[round(e["t"] / 3600, 2), e["stale_min"]] for e in first if e["ev"] == "stale"]
+    tracks = {}
+    for e in first:
+        if e["ev"] == "move":
+            tracks.setdefault(str(e["r"]), []).append([round(e["x_m"] / E.CFG["cell_m"], 1), round(e["y_m"] / E.CFG["cell_m"], 1)])
     return {"label": "SIM", "schema": SCHEMA, "sites": sites, "bin_h": bin_s / 3600, "hits_per_bin": hits, "false_alerts_per_bin": fas,
             "doa": thin(doa, max_doa), "doa_sigma_deg_assumed": E.CFG["telemetry"]["doa_sigma_deg"],
             "battery": {r: thin(v, max_bat) for r, v in bat.items()}, "battery_wh": E.CFG["battery_wh"], "slips": slips,
-            "odometry_km": odo, "comms_share": {k: round(v / tot, 3) for k, v in comm.items()}}
+            "odometry_km": odo, "comms_share": {k: round(v / tot, 3) for k, v in comm.items()},
+            "map": site_map(E.Site(sites[0])) if sites else None, "stale_min": thin(stale, 40), "tracks": {r: thin(v, 250) for r, v in tracks.items()}}

@@ -57,6 +57,31 @@ class T(unittest.TestCase):
             self.assertEqual(sm["label"], "SIM"); self.assertEqual(len(sm["hits_per_bin"]["mics"]), 12)
             self.assertLess(len(json.dumps(sm)), 40000)   # small enough to post
 
+    def test_scenario_families_do_what_they_say(self):
+        import scenarios as SC
+        kit = ["camera", "radar", "lidar", "mics"]
+        for f in SC.NAMES:
+            env = SC.build(f, SC.EVAL_BASE + 1, 3, kit); r = E.run(env, E.policy_target)[1]
+            self.assertEqual(r, E.run(SC.build(f, SC.EVAL_BASE + 1, 3, kit), E.policy_target)[1])   # seeded
+            self.assertEqual(env.s.layout, "v2")
+            if f == "distraction":
+                self.assertEqual((r["decoys"], r["key_intruders"]), (1, 1))
+            if f == "low_battery":
+                self.assertEqual(len(env.s.chargers), 1)
+        # rain lowers camera detection, a blind camera sees nothing, wind raises mic false alarms (all assumed multipliers)
+        env = SC.build("weather", SC.EVAL_BASE + 2, 3, kit); rain = next(e for e in env.events if e["kind"] == "rain"); env.t = rain["t0"] + 1
+        self.assertAlmostEqual(env._p("camera", False, 0), E.CFG["sensors"]["camera"]["p"][0] * E.CFG["weather"]["rain"]["camera"])
+        env = SC.build("sensor_fault", SC.EVAL_BASE + 2, 3, kit); env.t = 6 * 3600 - 1
+        self.assertEqual(env._p("camera", False, 0), 0.0); self.assertGreater(env._p("camera", False, 1), 0.0)
+        # the curriculum replays failures, mutated, more often than fresh draws
+        cur = SC.Curriculum(0); cur.buf = [("weather", 5, 0)] * 6
+        draws = [cur.draw() for _ in range(6)]
+        self.assertGreaterEqual(sum(1 for d in draws if d[3]), 3); self.assertTrue(all(d[2] == 1 for d in draws if d[3]))
+        row = cur.log_iter(0, [("weather", True), ("weather", False), ("comms_loss", True)])
+        self.assertEqual(row["fail/weather"], 0.5); self.assertEqual(row["fail/comms_loss"], 1.0)
+        res = SC.run_suite(E.policy_target, 2, kit, episodes=1)
+        self.assertEqual(set(res), set(SC.NAMES)); self.assertIsNotNone(res["low_battery"]["pass_share"])
+
 
 if __name__ == "__main__":
     unittest.main()

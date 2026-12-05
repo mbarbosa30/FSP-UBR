@@ -52,5 +52,15 @@ stalest unwatched fence). It is the same network for any site and any number of 
 ground-station rule (the baseline: stalest unclaimed fence, cheapest path, charge at the reserve), then improves with
 PPO. Evaluation is on 20 sites it never trained on, against that rule and against random moves, with 95% intervals.
 
+## Scenario families (`scenarios.py`)
+
+Six seeded families: unseen layout, weather degradation, sensor fault, comms loss, distraction and low-battery
+handover. Each has a plain-words description, the metric and a pass bar that is a target (mostly "at least the
+ground-station rule on the same seeds"), not a result. Training draws episodes from the families and replays failed
+seeds, mutated, at 3x weight (`--curriculum`, default on); it logs `fail/<family>` and a quick `suite/<family>` check
+every `--suite-every` iterations. The final evaluation runs `--suite-eps` episodes per family on evaluation seeds that
+never overlap training seeds, plus rover scaling (1 to 5) and detection-vs-distance curves. Weather and fault numbers
+are assumed (`CFG["weather"]`, `CFG["faults"]`).
+
 Everything here is **synthetic**. A learned policy goes on a robot only in shadow mode first, and only with the robot
 owner's agreement.
