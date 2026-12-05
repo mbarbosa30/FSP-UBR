@@ -35,7 +35,7 @@ BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
 band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
 
 
-from detscore import iou, match, ap, score_image, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
+from detscore import iou, match, ap, score_image, operating_points, FP_PER_1K, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
 
 
 def _binom_cdf(k, n, p):
@@ -194,6 +194,7 @@ def main():
     trials, passes, fa, n_img, tps, n_gt = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(list), defaultdict(int)
     rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
     cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
+    neg_scores, n_neg = defaultdict(list), defaultdict(int)   # operating points: predictions on frames without that class
     cam_keys = lambda cd: [("profile", cd.get("profile") or "unknown"), ("hbin", cd.get("hbin") or "unknown"),
                            ("profile_hbin", f"{cd.get('profile') or 'unknown'}|{cd.get('hbin') or 'unknown'}")]   # joint cell, for the hub's heatmap
     for im, preds in raw:
@@ -203,6 +204,13 @@ def main():
         # the shared scorer (detscore.py): small ground truth neither counts as a miss nor makes a hit a false alarm
         r = score_image(by_img[im["id"]], p, a.conf, a.iou, a.min_px)
         big_idx, gts, used = r["big_idx"], r["big"], r["used"]
+        present = {g[0] for g in by_img[im["id"]]}   # any size: a frame with even a tiny box of a class is not a negative for it
+        for c in names:
+            if c not in present:
+                n_neg[c] += 1
+        for c, _b, s in p:
+            if c not in present:
+                neg_scores[c].append(s)
         for c, s, ok in r["ap"]:
             tps[c].append((s, ok))
             for ck_ in cam_keys(cd):
@@ -235,6 +243,13 @@ def main():
     except ScoreError as e:
         sys.exit(f"[eval] refusing to publish: {e}")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
+    op_points = {"label": label, "budgets_fp_per_1k_frames": list(FP_PER_1K),
+                 "metric": "recall at IoU 0.5 when the threshold is set so false positives on frames without that class stay at or under the budget",
+                 "by_class": {names.get(c, str(c)): operating_points(tps[c], n_gt[c], neg_scores[c], n_neg[c], ci=clopper_pearson) for c in names if n_gt[c] or neg_scores[c]}}
+    for cls_, v in op_points["by_class"].items():
+        r1 = v.get("1") or {}
+        if r1.get("recall") is not None:
+            print(f"[eval] {cls_:>13}: recall {r1['recall']:.3f} at <= 1 FP per 1,000 negative frames (threshold {r1['threshold']}, {r1['neg_frames']} negative frames) {label}")
     by_camera = {"profile": {}, "hbin": {}, "profile_hbin": {}}   # mAP50 and recall with exact 95 % intervals per camera profile and lens-height bin
     for key in sorted(cam_img):
         kind, val = key
@@ -311,7 +326,7 @@ def main():
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
-           "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "rows": rows}
+           "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows}
     od = a.out or os.path.dirname(ckpt)
     os.makedirs(od, exist_ok=True)
     json.dump(out, open(os.path.join(od, "eval.json"), "w"), indent=1)

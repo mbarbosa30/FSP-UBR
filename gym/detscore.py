@@ -14,6 +14,7 @@ Rules (all of them live here, nowhere else):
 Guard: ap() raises ScoreError when a class has more true positives than ground-truth boxes, or when the result is outside
 0..1. A scorer that can produce such a number is broken, and a broken number must never reach the hub or a report.
 """
+import math
 from collections import defaultdict
 
 SCORER_VERSION = 2   # 1 = the scorers as they were before 4 Dec evening (separate copies in eval_detector.py and compare.py)
@@ -122,3 +123,46 @@ class Acc:
     def map50(self, classes):
         v = [x for x in self.aps(classes).values() if x is not None]
         return sum(v) / len(v) if v else None
+
+
+# ------------------------------------------------------------------ operating points (SIM): recall at a fixed false-alarm budget
+FP_PER_1K = (1, 5, 10)
+
+
+def operating_points(tps, n_gt, neg_scores, n_neg, budgets=FP_PER_1K, ci=None, floor=0.05):
+    """Recall at a fixed false-positive rate on negative frames, for one class.
+
+    tps         [(score, is_tp)] every prediction of this class that feeds AP (score_image()["ap"] rows, all images)
+    n_gt        ground-truth boxes of this class that count (height >= min_px)
+    neg_scores  scores of every prediction of this class on frames with NO ground truth of this class (any size)
+    n_neg       number of those negative frames
+    budgets     false positives per 1,000 negative frames
+    ci          optional (k, n) -> (lo, hi), e.g. Clopper-Pearson, for the recall interval
+    floor       the lowest score the predictions were kept at (nothing below it can be counted)
+
+    For each budget B: allowed = floor(B * n_neg / 1000) false positives. The threshold is the lowest score that keeps the
+    count of negative-frame predictions at or under `allowed` (just above the (allowed+1)-th highest negative score), and
+    recall is the share of ground truth matched by a prediction at or above it. Matching is greedy by score, so the hits
+    above a threshold are the same whether or not lower predictions exist. -> {"1": {...}, "5": {...}, "10": {...}}.
+    A small n_neg means a coarse budget: with 200 negative frames, 1 per 1,000 allows zero false positives.
+    """
+    neg = sorted((s for s in neg_scores if s >= floor), reverse=True)
+    out = {}
+    for b in budgets:
+        allowed = int(math.floor(b * n_neg / 1000.0 + 1e-9)) if n_neg else 0
+        if not n_neg:
+            out[str(b)] = {"threshold": None, "recall": None, "note": "no negative frames for this class"}
+            continue
+        if allowed >= len(neg):
+            thr, limited = floor, True   # the budget is never reached: every kept prediction is allowed
+        else:
+            thr, limited = neg[allowed] + 1e-6, False
+        fp = sum(1 for s in neg if s >= thr)
+        k = sum(1 for s, ok in tps if ok and s >= thr)
+        row = {"threshold": min(1.0, thr), "fp": fp, "neg_frames": n_neg, "fp_per_1k": round(1000.0 * fp / n_neg, 2),
+               "allowed_fp": allowed, "tp": k, "n_gt": n_gt, "recall": round(k / n_gt, 4) if n_gt else None,
+               "budget_not_reached": limited}
+        if ci and n_gt:
+            row["ci95"] = list(ci(k, n_gt))
+        out[str(b)] = row
+    return out

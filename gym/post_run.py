@@ -184,6 +184,39 @@ def rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, L
     print(f"[post] done: {os.environ.get('HJ_URL', '').rstrip('/')}/hub/#/run/{run_id}")
 
 
+def field_fa_public(res):
+    """The numbers of a field_fa.json, without per-alert records, crops, clip or file names. FIELD: posted private only."""
+    keep = ("schema", "label", "source", "tag", "made", "manifest_sha256", "test_set_sha256", "frames", "hours", "absent", "alert_rule", "notes")
+    out = {k: res.get(k) for k in keep}
+    out["clips"] = len(res.get("clips") or {})
+    out["models"] = [{k: m.get(k) for k in ("name", "file_sha256", "backend", "class_offset", "conf_default", "deployed_conf", "classes", "latency_ms_median", "latency_label")}
+                     for m in res.get("models", [])]
+    return out
+
+
+def post_field_fa(a):
+    import provenance
+    d = os.path.abspath(os.path.expanduser(a.run_dir))
+    res = load(os.path.join(d, "field_fa.json"))
+    if not res or str(res.get("label")).upper() != "FIELD":
+        sys.exit(f"[post] no FIELD field_fa.json in {d}")
+    ev = field_fa_public(res)
+    ev["attestation"] = provenance.public_attestation(d, "field-fa")
+    heads = {m["name"]: {c: {"alerts_per_hour": r["alerts_per_hour"], "ci95": r["alerts_per_hour_ci95"], "false_alarm": r["absent_in_footage"]}
+                         for c, r in m["classes"].items()} for m in ev["models"]}
+    name = a.name or "field false alarms " + os.path.basename(d)
+    if a.dry_run:
+        print(json.dumps({"name": name, "eval": ev}, indent=1)[:4000]); return
+    from hj import Hub
+    hub = Hub(source="FIELD")
+    run = hub.start_run(name, kind="eval", source="FIELD", track=False, config={"label": "FIELD", "source": "field", "tag": res["tag"], "frames": res["frames"],
+                        "hours": res["hours"], "test_set_sha256": res["test_set_sha256"], "absent": res["absent"], "models": list(heads)})
+    hub.post_eval(run.id, ev, role="field-fa")
+    run.finish("done", {"label": "FIELD", "source": "field", "tag": res["tag"], "hours": res["hours"], "frames": res["frames"], "test_set_sha256": res["test_set_sha256"],
+                        "false_alarms_per_hour": heads, "attestation": ev["attestation"]})
+    print(f"[post] FIELD false alarms posted as private run {run.id} ({res['tag']}); no frames or crops left this machine")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
@@ -196,7 +229,11 @@ def main():
     ap.add_argument("--rescore", action="store_true", help="post the corrected scores from <run>/fixed-eval and <run>/fixed-baseline-*/ (made by gym/rescore_run.sh): "
                     "the old score is kept and marked superseded, never silently overwritten")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--field-fa", action="store_true", help="run_dir is a gym/field_fa.py output: post its numbers as one private FIELD run "
+                    "tagged 'unlabelled, false alarms only', keyed by the frames' manifest sha256 (no crops, no file names)")
     a = ap.parse_args()
+    if a.field_fa:
+        return post_field_fa(a)
     run_dir = os.path.abspath(os.path.expanduser(a.run_dir))
     cfg = load(os.path.join(run_dir, "config.json"), {})
     if not cfg:

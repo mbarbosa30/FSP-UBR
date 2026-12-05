@@ -69,6 +69,8 @@ def test_sim_train_and_eval_post_and_sign(tmp_path, hub, fsp_home):
     assert any(b["ctype"] == "image/jpeg" for b in blobs)   # SIM replay frames still go out
     ev = next(json.loads(base64.b64decode(b["b64"])) for b in blobs if b["key"].startswith("evals/"))
     assert ev["label"] == "SIM" and ev["attestation"]["signed"] and "map50" in ev
+    op = ev["operating_points"]; assert op["label"] == "SIM" and op["budgets_fp_per_1k_frames"] == [1, 5, 10]
+    assert all(set(v) == {"1", "5", "10"} for v in op["by_class"].values())
     import provenance
     ok, lines = provenance.verify_dir(str(out)); assert ok, lines
     got.clear(); summ.pop("run_id"); json.dump(summ, open(out / "summary.json", "w"))   # the POST_RUN backfill path, unchanged for SIM
