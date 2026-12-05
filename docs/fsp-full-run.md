@@ -90,14 +90,22 @@ the same held-out test images (`CORRUPT_N`, default 300) clean and with image-sp
 hash, so the drop is comparable. These are synthetic effects on synthetic frames, labelled SIM, and say nothing about
 real weather on a real lens.
 
-## Charts on the full-run page
+## The full-run page as a story
 
-Live while training: stage timeline, detector validation mAP50, loss and per-class AP, patrol curves (detection,
-false alerts, reward), the curriculum failure chart and each family card's quick-check value. After the stages finish:
-family cards with the final value, interval and target, the efficiency vs coverage frontier, rover scaling, detection
-vs distance per sensor, time to detect per family, the site coverage map with rover tracks, false alarms vs recall,
-energy per rover, the weather and lens bars, the scorecard radar, telemetry and the data card. "Presenter view" on the
-page enlarges type for a projector; charts honour reduced motion and carry a text label.
+`/hub/#/run/<id>` reads as six chapters, one per stage: building the world (render and data card), learning to see
+(detector curves), facing bad weather (held-out scoring with fog, raindrops and glare), getting fast enough (export and
+DGX latency), learning to patrol (patrol policy and the six scenario tests), and what it proves and does not. Each chapter
+has one plain sentence, one hero visual, a few key numbers and a "what it learned" line once it is done; everything else
+(loss and per-class curves, operating points, the six test cards, the frontier, scaling, distance, site map, energy,
+telemetry, data card, full scorecard, the radar) sits in "details" inside the chapter it belongs to. A progress spine at the
+top and three headline numbers (sees, speed, patrols) follow the run; the numbers glide when a refresh brings new values.
+Future chapters are muted with "coming next". The only time estimates shown are the detector's (epochs so far, capped by the
+training time cap) and the patrol's (iterations so far); both are labelled estimates. Every number keeps its SIM, FIELD,
+DGX or ASSUMED label. The 20 s refresh swaps only chapters whose content changed and keeps open sections open, so the page
+does not jump. "Presenter view" enlarges type and hides details and future chapters for a projector. Motion respects
+`prefers-reduced-motion`. The page only reads `/api/runs/<id>`, the linked detector and patrol runs and the final eval; it
+adds nothing to what the gym posts. The overview and the Runs page carry a small entry card that says which chapter the
+latest full run is in.
 
 ## What a full run proves, and what it does not
 

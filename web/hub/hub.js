@@ -422,7 +422,7 @@ async function vPipeline() {   // the strip at the top of the overview: where ea
   const scored = ms.filter(m => m.card?.eval?.map50 != null), sets = new Set(scored.map(m => m.card.eval.test_set_sha256).filter(Boolean)).size;
   const st = [['Data', fmtN(frames), 'SIM frames rendered', '#/explore/dataset', frames > 0], ['Train', running.length ? running.length + ' live' : d.runs.length, running.length ? 'running now' : 'runs', '#/gym', d.runs.length > 0], ['Evaluate', scored.length, `models scored on ${sets || '?'} SIM test set${sets === 1 ? '' : 's'}`, '#/evaluate', scored.length > 0], ['Machines', live, 'reporting now', '#/machines', live > 0], ['On the robot', onRobot, 'builds measured', '#/explore/model', onRobot > 0]];
   const next = !frames ? 'Render training images: Start → one line on a GPU machine.' : running.length ? `Training “${running[0].name}”: watch it in the Gym.` : !tested ? 'Score the latest model: Evaluate.' : !onRobot ? 'Next: export the best model to the robot computer and measure latency and watts.' : 'Next: field trials.';
-  return `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
+  return storyEntry(d.runs) + `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
 }
 
 async function vTrain() {
@@ -430,7 +430,7 @@ async function vTrain() {
   const full = d.runs.find(r => r.kind === 'pipeline');
   const det = r0 ? (await api('/runs/' + r0.id)).run : null;
   return `<div class="eb">huggingJorge gym · recipes</div><h1>Where the detectors train.</h1><p class="sub">A recipe is a model architecture plus its data, its compute budget and the tests it must pass. Pick one, run its line on a GPU machine, and the run appears here with its curves.</p>
-  ${full ? `<p class="hub-note"><b>${full.status === 'running' ? 'Full run in progress' : 'Latest full run'}:</b> <a href="#/run/${esc(full.id)}" style="color:var(--amb)">${esc(full.name)}</a>, stage timeline, live curves and the FSP scorecard ${'<span class="lab sim">SIM</span>'}.</p>` : ''}
+  ${storyEntry(d.runs)}
   <div class="grid g12">
   ${det ? panel('s12', (running.length ? 'Training now: ' : 'Latest run: ') + esc(det.name), 'Left: training loss, how wrong the model still is (should fall). Right: validation score on images it never trained on (should rise).',
     `<div class="grid g12" style="gap:12px"><div class="s6">${lineChart({ series: [{ name: 'training loss', pts: det.series['train/loss'] || [] }], h: 170, xlab: 'epoch', area: true })}</div><div class="s6">${lineChart({ series: [{ name: 'validation score', color: C[2], pts: det.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) })}</div></div><a class="btn" href="#/run/${det.id}" style="margin-top:10px">Open run →</a>`, statusEl(det.status)) : ''}
@@ -490,7 +490,8 @@ async function render(top = true) {
     else html = '<div class="empty">Not found</div>';
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
     const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
-    app.innerHTML = html; if (openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
+    const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
+    if (!kept) app.innerHTML = html; if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
 }
