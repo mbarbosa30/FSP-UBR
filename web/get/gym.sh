@@ -21,6 +21,10 @@
 # FSP_FULL=1 (or RUN_ALL=1), overnight: CAMS2 detector -> eval with operating points -> EXPORT -> PATROL policy (3 rovers,
 #   camera,radar,lidar,mics; camera detection rate from the detector's SIM operating point) -> post, with a live stage timeline
 #   and the FSP scorecard on the hub. Resumable: paste it again and finished stages are skipped (NEW=1 starts a new one).
+# AUDIO=1 (~45-60 min): simulated hearing for the rover's 4-microphone array (fsp_audio/, docs/audio.md): FSD50K CC0/CC-BY clips,
+#   seeded outdoor scenes, a small sound event + direction model, SIM evals (per-class F1, direction error, false alarms per hour,
+#   recall at a false-alarm budget, energy + SRP-PHAT baseline), DGX latency, posted as fsp/audio-synth-v1. Resumable; NEW=1 starts another.
+#   FSP_FULL=1 runs it as its own stage after the detector and feeds its numbers to the patrol sim's microphones (NO_AUDIO=1 skips it).
 # EXPORT=1 (or EXPORT=~/fsp-runs/<folder>): ONNX + TensorRT FP16 at 512 and 640, p50/p95 latency and fps, labelled DGX GPU.
 # FIELD_FA=1 FIELD_FA_DATA=<ingested folder or a video>: FIELD false alarms per hour without labels (ABSENT=fence_damage,anomaly),
 #   blurred review crops stay local; POST_FIELD=1 posts the numbers as a private FIELD run.
@@ -64,6 +68,9 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
+if [ -n "${AUDIO:-}" ] && [ -z "${FSP_FULL:-}${RUN_ALL:-}" ]; then   # simulated hearing for the 4-mic array (fsp_audio/): open clips, scenes, CRNN, SIM evals, posted (resumable)
+  exec bash "$SRC/fsp_audio/audio.sh"
+fi
 if [ -n "${FSP_FULL:-}" ] || [ -n "${RUN_ALL:-}" ]; then   # the whole night in one paste: detector -> eval -> export -> patrol -> post (resumable)
   exec bash "$SRC/gym/fsp_full.sh"
 fi
