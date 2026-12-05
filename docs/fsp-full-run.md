@@ -113,3 +113,18 @@ It shows that the pipeline is reproducible end to end and how the detector and t
 with every number labelled. It does not show field performance: there is no labelled FIELD test set yet, the
 robot computer is not touched, and all non-camera sensor numbers are assumed. Scenario results show how the policy
 behaves under assumed conditions in the simulator; they are not a safety claim about any robot.
+
+### Light charts (v2)
+
+The hub now uses a light briefing style: off-white paper, hairline grids, 1.5 px data strokes, one accent blue with a warm orange as the colourblind-safe second colour, tabular numbers. Presenter view is the high-contrast mode (darker ink and lines, larger type).
+
+Charts live in `web/hub/viz.js` (no dependencies, plain SVG strings):
+
+- Scales fit the data with padding instead of always 0 to 1. Wherever a zoomed axis could mislead, a faint 0-to-1 strip under the chart shows where the window sits.
+- Training: per-epoch line plus a smoothed line, best-epoch marker, change since epoch 1; loss and per-class small multiples in the fold.
+- Weather: dumbbell per class, clean against fog, rain and glare.
+- Operating points: recall at 1, 5 and 10 false positives per 1,000 frames with Clopper-Pearson bars. There is no PR curve in the eval output, so this stands in for one.
+- Speed: p50 to p95 per engine against a 30 fps budget (assumed camera rate); INT8 shows as not built yet.
+- Patrol: detection per iteration against the ground-station rule, a scenario matrix with Wilson intervals, efficiency frontier, scaling with gain per added rover, detection against distance per sensor, time-to-detect curves, a shift clock (the sim shift has no day and night split), energy per rover, site coverage and the curriculum.
+- The chapter spine doubles as a pipeline diagram with a small live state per step (frames, epoch and score, worst weather, p95, patrol iteration, posted).
+- Hearing slots show "coming next" until the audio stage posts data.
