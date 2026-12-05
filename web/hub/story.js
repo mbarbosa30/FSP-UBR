@@ -12,8 +12,8 @@ const CHAPTERS = [
     line: 'The final exam on held-out frames, then again with fog, lens raindrops and dusk glare added. The gap shows what bad conditions cost.' },
   { id: 'c4', stages: ['export'], short: 'Speed', title: 'Getting fast enough',
     line: 'A robot has to decide quickly. We convert the model and time it, here on the DGX GPU. The robot computer has not been touched, so its speed is still unknown.' },
-  { id: 'c5', stages: ['patrol'], short: 'Patrol', title: 'Learning to patrol',
-    line: 'Simulated rovers learn to share a site: where to go, which cue to check, when to charge. Then they face six tests on layouts they have never seen.' },
+  { id: 'c5', stages: ['audio', 'patrol'], short: 'Patrol', title: 'Learning to patrol',
+    line: 'Simulated rovers learn to share a site: where to go, which cue to check, when to charge. With the microphones on they also learn to listen: turn to a sound, check behind a wall, park as a listening sentinel. Then they face the tests on layouts they have never seen.' },
   { id: 'c6', stages: ['field_fa', 'posted'], short: 'Proof', title: 'What this proves, and what it does not',
     line: 'The night in one tally, every number labelled, and a plain list of what is still unproven.' }];
 const SHOWS = ['The pipeline runs end to end and can be repeated: render, train, score, export, patrol, post.', 'How the detector and the patrol policy do on synthetic data, with each number tied to a test set and a label.', 'Whether each result was signed when it was posted (see the badge at the top).'];
@@ -38,7 +38,7 @@ const floorTo = (v, s) => Math.floor(v / s) * s;
 const scRow = (S, layer, re) => S.scorecard?.layers?.find(l => l.layer === layer)?.rows?.find(r => re.test(r.name));
 
 function chapterState(order, stages, runStatus) {   // one state per chapter: done, now, next, skipped, failed
-  const st = CHAPTERS.map(c => { const ss = c.stages.map(k => stages[k]?.status || 'waiting'); const real = c.stages.filter(k => order.includes(k)).length;
+  const st = CHAPTERS.map(c => { const ss = c.stages.filter(k => order.includes(k)).map(k => stages[k]?.status || 'waiting'); const real = c.stages.filter(k => order.includes(k)).length;
     if (!real) return 'skipped';
     if (ss.includes('failed')) return 'failed';
     if (ss.includes('running')) return 'now';
@@ -58,8 +58,8 @@ function etaTrain(S, det, v50) {   // epochs so far, capped by the training time
 }
 function etaPatrol(S, pat) {
   const N = pat?.config?.iters, s = S.stages?.patrol, p = pat?.series?.detect_rate; if (!N || !s?.started || s.status !== 'running' || !p?.length) return null;
-  const done = p.at(-1)[0] + 1; if (done >= N) return 'wrapping up with the six tests';
-  return 'about ' + mins((Date.now() - Date.parse(s.started)) / done * (N - done)) + ' of training left (estimate), then the six tests';
+  const done = p.at(-1)[0] + 1; if (done >= N) return 'wrapping up with the scenario tests';
+  return 'about ' + mins((Date.now() - Date.parse(s.started)) / done * (N - done)) + ' of training left (estimate), then the scenario tests';
 }
 function fracOf(k, S, det, pat, v50) {   // progress of a running stage, 0..1, or null when it cannot be derived
   if (k === 'train' && det?.config?.epochs && v50.length) return Math.min(1, (v50.at(-1)[0] + 1) / det.config.epochs);
@@ -139,7 +139,7 @@ async function vFullRun(r) {
     const refs = patr?.before != null ? [{ y: patr.before, label: 'ground-station rule' }] : [];
     const L = fig('Intruders found, per training iteration', tagsOf('SIM', 'ASSUMED'), pat ? vzLine({ series: [{ name: 'learned policy', pts: pd, color: VA }], refs, xfmt: it, yfmt: v => pct(v, 0), clamp: [0, 1], minSpan: 0.1, smooth: true, best: true, label: 'Share of intruders detected per training iteration', delta: pd.length > 1 ? `${sgn((pd.at(-1)[1] - pd[0][1]) * 100, x => x.toFixed(0))} pts since iteration 1` : null }) + (pd.length > 1 ? contextStrip(lo, hi, pd.at(-1)[1], { fmt: v => pct(v, 0) }) : '') : wait('The patrol policy links here when its stage starts.'), pat ? 'Sensor ranges, hit rates and false alarms are assumed values in the simulator, so watch the trend more than the level.' : '');
     const nums = [pat && N ? kn(`${done5}<small> / ${N}</small>`, 'iterations', '') : '', patr?.value != null ? kn(pct(patr.value, 0), 'intruders found, unseen sites', tagsOf('SIM', 'ASSUMED'), patr.ci95 ? `95% interval ${pct(patr.ci95[0], 0)} to ${pct(patr.ci95[1], 0)}` : '') : '', pass != null ? kn(`${pass}<small> / ${Object.keys(scn.pass).length}</small>`, 'scenario targets met', tagsOf('SIM', 'ASSUMED'), 'targets are goals, not claims') : ''].join('');
-    const matrix = pat ? `<div class="after"><h3 class="ah">The six tests ${tagsOf('SIM', 'ASSUMED')}</h3>${scenarioMatrix(scn, ps, fams)}</div>` : '';
+    const matrix = pat ? `<div class="after"><h3 class="ah">The ${Object.keys(fams || {}).length || 'six'} tests ${tagsOf('SIM', 'ASSUMED')}</h3>${scenarioMatrix(scn, ps, fams)}</div>` : '';
     const audio = P.listening && typeof vListening === 'function' ? `<div class="after"><h3 class="ah">What listening unlocks ${tagsOf('SIM', 'ASSUMED')}</h3>${vListening(P.listening)}</div>` : `<div class="after"><h3 class="ah">With hearing, next</h3><div class="slots">${slot('Hearing against distance: audio, vision and both', 'Appears when the audio stage posts its 4-mic array model (XVF3800), measured in SIM with assumed acoustics.')}${slot('Sentinel mode: a parked rover keeps listening', 'Area covered by ear while charging or low on battery, and hand-off time to a moving rover, audio on against off on the same seeds.')}</div></div>`;
     const failK = Object.keys(ps).filter(k => k.startsWith('fail/'));
     const cur = failK.length ? vzLine({ series: failK.map((k, i) => ({ name: fams?.[k.slice(5)]?.title || k.slice(5).replace('_', ' '), pts: ps[k], color: VC[i % VC.length] })), xfmt: it, yfmt: v => pct(v, 0), clamp: [0, 1], minSpan: 0.1, label: 'Failure share per scenario family', endLabel: false }) : '';
@@ -149,7 +149,7 @@ async function vFullRun(r) {
       tel?.map ? fig('Site coverage at the end of the shift', tagsOf('SIM'), siteMap(tel.map, tel.stale_min?.at(-1)?.[1], tel.tracks, { w: 460 }) + staleStrip(tel.stale_min, { w: 460 }), 'Fence segments coloured by minutes since a rover last saw them, key spots, docks and each rover track. Below: every segment over the shift.') : '', fig('Learning from failures', tagsOf('SIM'), cur, 'Share of training episodes per family that failed. Failed seeds come back changed at 3 times the weight, so falling lines mean it learns from its misses.')].filter(Boolean);
     const dets = [];
     if (figs.length) dets.push(sdet('c5-more', 'Advanced charts', 'efficiency, scaling, distance, time to detect, shift clock, energy, coverage, curriculum', `<div class="vfg">${figs.join('')}</div>`));
-    if (pat) dets.push(sdet('c5-tests', 'The six tests, in words', 'what each one does, its metric and its target', familyCards(scn, ps)));
+    if (pat) dets.push(sdet('c5-tests', 'The tests, in words', 'what each one does, its metric and its target', familyCards(scn, ps)));
     if (S.telemetry || tel) dets.push(sdet('c5-tel', 'Simulated sensor telemetry', 'detections per sensor, direction of arrival, battery, slips', telemetryView(S.telemetry?.hits_per_bin ? S.telemetry : tel)));
     body.push({ hero: L, nums, after: matrix + audio, learned: patr?.value != null ? `Found ${pct(patr.value, 0)} of intruders${patr.before != null ? ` against ${pct(patr.before, 0)} for the ground-station rule on the same seeds` : ''} (SIM, assumed sensors)${pass != null ? `, and met ${pass} of ${Object.keys(scn.pass).length} scenario targets` : ''}.` : '', details: dets }); }
   // 6 proof

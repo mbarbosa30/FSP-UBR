@@ -231,6 +231,7 @@ def main():
     ap.add_argument("--p-real", type=float, default=0.7, help="share of events and beds drawn from open clips when a bank exists")
     ap.add_argument("--name", default=None); ap.add_argument("--model-id", default="hj/audio-seld-crnn"); ap.add_argument("--dataset-id", default="fsp/audio-synth-v1")
     ap.add_argument("--no-post", action="store_true")
+    ap.add_argument("--max-min", type=float, default=float(os.environ.get("AUDIO_MAX_MIN", "25")), help="training time cap in minutes: the epoch count is sized to fit it from a timed warm-up (0: no cap)")
     a = ap.parse_args()
     a.smoke = a.smoke or a.preset in ("smoke", "tiny")
     cfg = dict(PRESETS[a.preset or ("smoke" if a.smoke else "full")])
@@ -278,6 +279,29 @@ def main():
     ck = os.path.join(out, "last.pt"); best_p = os.path.join(out, "best.pt"); hist_p = os.path.join(out, "history.json")
     net = SELDNet(n_classes=len(SC.CLASSES)).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
+    ep_p = os.path.join(out, "epochs.json")
+    if os.path.exists(ep_p):   # a resumed run keeps the epoch count it sized at the start (the LR schedule depends on it)
+        cfg["epochs"] = json.load(open(ep_p))["epochs"]
+    elif a.max_min and not os.path.exists(ck):   # size the epochs to the time cap from a timed warm-up (no weight update)
+        nb = math.ceil(len(tr["act"]) / cfg["batch"]); k = min(8, nb); Xw = np.asarray(tr["feats"][:cfg["batch"] * k], np.float32)
+        mw, sw = norm_stats(tr["feats"]); mw_ = torch.tensor(mw, device=device)[None, :, None, None]; sw_ = torch.tensor(sw, device=device)[None, :, None, None]
+        Yw = torch.as_tensor(acc_target(tr["act"][:cfg["batch"] * k], tr["az"][:cfg["batch"] * k]), device=device)
+        for rep_ in range(2):   # the first pass warms up kernels; the second is timed
+            t0 = time.time()
+            for i in range(k):
+                x = (torch.as_tensor(Xw[i * cfg["batch"]:(i + 1) * cfg["batch"]], device=device) - mw_) / sw_
+                torch.nn.functional.mse_loss(net(x), Yw[i * cfg["batch"]:(i + 1) * cfg["batch"]]).backward(); opt.zero_grad()
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+            per = (time.time() - t0) / k
+        ep_s = per * nb * (1 + 0.35 * len(va["act"]) / max(1, len(tr["act"])) + 0.15)   # train + validation pass + overhead
+        fit = max(3, int(a.max_min * 60 // max(ep_s, 1e-6)))
+        if fit < cfg["epochs"]:
+            log(f"[audio] {cfg['epochs']} epochs would take ~{cfg['epochs'] * ep_s / 60:.0f} min on {device}; sizing to {fit} epochs for the {a.max_min:g} min cap")
+            cfg["epochs"] = fit
+        else:
+            log(f"[audio] {cfg['epochs']} epochs, ~{cfg['epochs'] * ep_s / 60:.0f} min on {device} (cap {a.max_min:g} min)")
+        json.dump({"epochs": cfg["epochs"], "est_epoch_s": round(ep_s, 2), "device": str(device), "cap_min": a.max_min}, open(ep_p, "w"))
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=cfg["epochs"] * math.ceil(len(tr["act"]) / cfg["batch"]))
     hist, ep0, best = [], 0, -1.0
     mean, std = norm_stats(tr["feats"])
@@ -343,7 +367,7 @@ def main():
               "operating_points": {"all_classes": ops, "intrusion_cues": ops_intr, "any_event": ops_any, "budgets_per_h": BUDGETS,
                                    "rule": "threshold = the lowest whose false alarms per hour on VALIDATION background audio fit the budget; recall and false alarms reported on TEST audio"},
               "baseline": base, "model": {"arch": "CRNN (3 conv blocks + GRU 96, ACCDOA head)", **size}, "array": {"geometry": a.geometry, "status": "assumed", "fs": 16000, "mics": 4},
-              "dataset_card": {k: card[k] for k in ("id", "generator", "classes", "traps", "open_clips")}, "epochs": cfg["epochs"], "best_epoch": int(s.get("epoch", -1)),
+              "dataset_card": {k: card[k] for k in ("id", "generator", "classes", "traps", "open_clips")}, "epochs": cfg["epochs"], "epochs_sizing": json.load(open(ep_p)) if os.path.exists(ep_p) else None, "best_epoch": int(s.get("epoch", -1)),
               "smoke": bool(a.smoke), "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         json.dump(ev, open(ev_p, "w"), indent=1)
         exdir = os.path.join(out, "examples"); os.makedirs(exdir, exist_ok=True); ex = []

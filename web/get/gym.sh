@@ -22,10 +22,12 @@
 #   camera,radar,lidar,mics; camera detection rate from the detector's SIM operating point) -> post, with a live stage timeline
 #   and the FSP scorecard on the hub. Resumable (also on a newer bundle: stages not done yet run the newer code); an unfinished
 #   v1 run is archived, marked superseded on the hub and a v2 run starts (NEW=1 always starts a new one).
-# AUDIO=1 (~45-60 min): simulated hearing for the rover's 4-microphone array (fsp_audio/, docs/audio.md): FSD50K CC0/CC-BY clips,
+#   Audio is a stage of it (after EXPORT, ~35-45 min, training capped at AUDIO_MAX_MIN=25) and patrol then learns to listen
+#   (+~15-20 min for the listening families, the audio on/off ablation and the fleet check).
+# AUDIO=1 (~35-45 min on the DGX GPU): simulated hearing for the rover's 4-microphone array (fsp_audio/, docs/audio.md): FSD50K CC0/CC-BY clips,
 #   seeded outdoor scenes, a small sound event + direction model, SIM evals (per-class F1, direction error, false alarms per hour,
 #   recall at a false-alarm budget, energy + SRP-PHAT baseline), DGX latency, posted as fsp/audio-synth-v1. Resumable; NEW=1 starts another.
-#   FSP_FULL=1 runs it as its own stage after the detector, then trains patrol listening (audio cues, slewing, sentinels, audio on/off
+#   FSP_FULL=1 runs it as its own stage after EXPORT, then trains patrol listening (audio cues, slewing, sentinels, audio on/off
 #   ablation). A full run that finished before audio existed: paste the same FSP_FULL=1 line again to add both (NO_AUDIO=1 skips them).
 # EXPORT=1 (or EXPORT=~/fsp-runs/<folder>): ONNX + TensorRT FP16 at 512 and 640, p50/p95 latency and fps, labelled DGX GPU.
 # FIELD_FA=1 FIELD_FA_DATA=<ingested folder or a video>: FIELD false alarms per hour without labels (ABSENT=fence_damage,anomaly),
