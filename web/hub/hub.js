@@ -491,7 +491,7 @@ async function render(top = true) {
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
     const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
     const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
-    if (!kept) app.innerHTML = html; if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
+    if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
 }

@@ -128,3 +128,11 @@ Charts live in `web/hub/viz.js` (no dependencies, plain SVG strings):
 - Patrol: detection per iteration against the ground-station rule, a scenario matrix with Wilson intervals, efficiency frontier, scaling with gain per added rover, detection against distance per sensor, time-to-detect curves, a shift clock (the sim shift has no day and night split), energy per rover, site coverage and the curriculum.
 - The chapter spine doubles as a pipeline diagram with a small live state per step (frames, epoch and score, worst weather, p95, patrol iteration, posted).
 - Hearing slots show "coming next" until the audio stage posts data.
+
+### Story page v3: hearing chapter, illustrations, motion
+
+- Seven chapters now: hearing ("Learning to listen", the `audio` stage) sits between speed and patrol. A run without an audio stage shows it as skipped.
+- Hearing charts (`web/hub/viz.js`): a direction fan (median and 90th percentile bearing error around the true direction, against the simple SRP-PHAT baseline) with small fans by distance; hearing against distance (the patrol sim's assumed camera, hearing and fused curves, plus the hearing model's measured recall by range); microphones on vs off per listening family on the same seeds with Wilson whiskers; sentinel power against detections. All SIM; range and power models ASSUMED.
+- Every main chart carries a "how to read" line and a "what it means" line written from the posted numbers. Glossary terms (mAP50, recall, DoA, Wilson interval, operating point, p95, F1, epoch, ablation) have plain-words tooltips on hover and keyboard focus.
+- `web/hub/illus.js`: original line illustrations per chapter (no robot photos or real imagery), a hero mini-map that replays the posted rover tracks from the patrol telemetry (rings mark logged microphone bearings) or, before telemetry exists, an illustrative loop labelled "Illustration, not data". Numbers count up on first view, lines draw in once, the active chapter pulses; all motion is off under prefers-reduced-motion.
+- Theme: page #f4f5f7, white cards with a soft shadow, ink #14171f, body #2b303a, accent #1d4ed8, secondary #c2410c, 2 px data strokes.

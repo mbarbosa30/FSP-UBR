@@ -2,7 +2,7 @@
 // huggingJorge viz: light, hand-built SVG charts for the full-run story. Hairline grids, 1.5 px data strokes, adaptive
 // scales that fit the data (with a faint 0-to-1 context strip where zooming could mislead), deltas and reference lines.
 // No dependencies. Every chart returns an SVG string with role="img" and an aria-label; numbers keep their labels outside.
-const VA = '#2f5fd0', VB = '#c4691b', VC = ['#2f5fd0', '#c4691b', '#2a8c82', '#7b5cc4', '#b8453a', '#7a8a2e', '#4a90b8', '#b5527f'];
+const VA = '#1d4ed8', VB = '#c2410c', VC = ['#1d4ed8', '#c2410c', '#0f766e', '#7c3aed', '#b91c1c', '#4d7c0f', '#0369a1', '#be185d'];
 const vw = w => MOB() ? Math.max(300, Math.min(w, innerWidth - 56)) : w;
 function fitDomain(vals, { clamp = null, minSpan = 0, pad = 0.18, include = [] } = {}) {   // a domain that hugs the data, padded, never narrower than minSpan
   const v = [...vals, ...include].filter(x => x != null && isFinite(x)); if (!v.length) return [0, 1];
@@ -33,8 +33,8 @@ function vzLine({ series, band = null, refs = [], w = 600, h = 240, xfmt = v => 
   if (band?.length > 1) g += `<path d="${band.map((b, j) => (j ? 'L' : 'M') + X(b[0]).toFixed(1) + ' ' + Y(b[2]).toFixed(1)).join('')}${[...band].reverse().map(b => 'L' + X(b[0]).toFixed(1) + ' ' + Y(b[1]).toFixed(1)).join('')}Z" class="band"/>`;
   for (const r of refs) g += `<line x1="${P.l}" x2="${w - P.r}" y1="${Y(r.y)}" y2="${Y(r.y)}" class="ref" style="stroke:${r.color || VB}"/><text x="${w - P.r - 2}" y="${Y(r.y) - 5}" text-anchor="end" class="reft" style="fill:${r.color || VB}">${esc(r.label)}</text>`;
   series.forEach((s, i) => { const col = s.color || VC[i % VC.length];
-    if (smooth && s.pts.length > 3) { g += `<path d="${pth(s.pts, X, Y)}" fill="none" stroke="${col}" stroke-width="1" stroke-opacity=".35"${s.dash ? ' stroke-dasharray="3 3"' : ''}/>`; g += `<path d="${pth(ema(s.pts), X, Y)}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round"/>`; }
-    else g += `<path d="${pth(s.pts, X, Y)}" fill="none" stroke="${col}" stroke-width="${s.width || 1.5}" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="4 3"' : ''}/>`;
+    if (smooth && s.pts.length > 3) { g += `<path d="${pth(s.pts, X, Y)}" fill="none" stroke="${col}" stroke-width="1.2" stroke-opacity=".4"${s.dash ? ' stroke-dasharray="3 3"' : ''}/>`; const e = ema(s.pts); if (i === 0 && series.length === 1) g += `<path d="${pth(e, X, Y)}L${X(e.at(-1)[0]).toFixed(1)} ${h - P.b}L${X(e[0][0]).toFixed(1)} ${h - P.b}Z" fill="${col}" class="area"/>`; g += `<path d="${pth(e, X, Y)}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" pathLength="1" class="ln"/>`; }
+    else g += `<path d="${pth(s.pts, X, Y)}" fill="none" stroke="${col}" stroke-width="${s.width || 2}" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="4 3"' : ' pathLength="1" class="ln"'}/>`;
     const last = s.pts.at(-1); g += `<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="3" fill="var(--p1)" stroke="${col}" stroke-width="1.5" data-tip="${esc(s.name)}: ${esc(yfmt(last[1]))}"/>`;
     if (endLabel) g += `<text x="${X(last[0]) + 8}" y="${Y(last[1]) + 4}" class="endv" style="fill:${col}">${esc(yfmt(last[1]))}</text>`; });
   if (best && series[0]?.pts.length > 2) { const b = series[0].pts.reduce((a, p) => p[1] > a[1] ? p : a); g += `<line x1="${X(b[0])}" x2="${X(b[0])}" y1="${P.t - 6}" y2="${h - P.b}" class="bestl"/><circle cx="${X(b[0])}" cy="${Y(b[1])}" r="3.5" class="bestd"/>${w >= 480 ? `<text x="${w - P.r}" y="${P.t - 10}" text-anchor="end" class="bestt">best ${esc(yfmt(b[1]))} at ${esc(xfmt(b[0]) || b[0])}</text>` : ''}`; }
@@ -198,3 +198,64 @@ function scenarioMatrix(scn, ps, fams) {
 }
 
 const slot = (title, why) => `<figure class="slot"><figcaption>${esc(title)} ${tagFor('SIM')}</figcaption><div class="slot-b"><span>Coming next</span>${esc(why)}</div></figure>`;
+
+// ---------- hearing (fsp_audio + fsp_patrol/listening.py), all SIM; range models ASSUMED
+// hearing against distance: camera, hearing and fused per-look curves (assumed models) plus the audio model's measured recall by range
+function hearRange(R, rec, { w = 600, h = 250, label = 'detection chance against distance: camera, hearing and both' } = {}) {
+  const d = R?.distance_m || []; const recs = Object.entries(rec || {}).map(([b, v]) => { const m = String(b).match(/^(\d+)\.\.(\d+)$/), g = String(b).match(/^>=(\d+)$/); return { x: m ? (+m[1] + +m[2]) / 2 : g ? +g[1] + 10 : null, b, ...v }; }).filter(r => r.x != null && r.recall != null);
+  if (!d.length && !recs.length) return '';
+  w = vw(w); const P = { l: 44, r: 16, t: 14, b: 30 }, x1 = Math.max(...d, ...recs.map(r => r.x + 5), 20);
+  const X = scale(0, x1, P.l, w - P.r), Y = scale(0, 1, h - P.b, P.t); let g = svgOpen(w, h, label);
+  for (const v of [0, .25, .5, .75, 1]) g += `<line class="gd" x1="${P.l}" x2="${w - P.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${P.l - 8}" y="${Y(v) + 4}" text-anchor="end">${pct(v, 0)}</text>`;
+  for (const v of ticks(0, x1, 5)) g += `<text x="${X(v)}" y="${h - 10}" text-anchor="middle">${fmtN(v)} m</text>`;
+  const S = [[R?.camera?.day, 'camera, day', VA, ''], [R?.camera?.night, 'camera, night', VA, '4 3'], [R?.hearing?.loud_clear, 'hearing, loud sound', VB, ''], [R?.hearing?.normal_clear, 'hearing, voice or rattle', VB, '4 3'], [R?.fused_normal_voice?.night, 'camera and ears, night', VC[2], '']].filter(s => s[0]?.length === d.length);
+  S.forEach(([ys, , col, dash], i) => { g += `<path d="${pth(d.map((x, j) => [x, ys[j]]), X, Y)}" fill="none" stroke="${col}" stroke-width="${i === 4 ? 2.6 : 2}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ' pathLength="1" class="ln"'}/>`; });
+  recs.forEach(r => { const [lo, hi] = r.ci95 || [r.recall, r.recall]; g += `<line x1="${X(r.x)}" x2="${X(r.x)}" y1="${Y(lo)}" y2="${Y(hi)}" stroke="var(--ink)" stroke-width="1.4"/><circle cx="${X(r.x)}" cy="${Y(r.recall)}" r="4" fill="var(--p1)" stroke="var(--ink)" stroke-width="1.6" data-tip="audio model, ${esc(r.b)} m: ${pct(r.recall, 0)} found (95% ${pct(lo, 0)} to ${pct(hi, 0)}, n=${r.n})"/>`; });
+  return g + `</svg><div class="vleg">${S.map(([, n, col, dash]) => `<span><i${dash ? ' class="dash"' : ''} style="${dash ? 'border-color' : 'background'}:${col}"></i>${esc(n)}</span>`).join('')}${recs.length ? '<span><i class="ring"></i>audio model, measured in SIM, 95% bars</span>' : ''}</div>`;
+}
+
+// direction fan: how wide the guessed bearing is around the true one. Inner wedge: median error, outer: 90th percentile; dashed: simple baseline
+function doaFan(doa, base, { w = 320, h = 200, label = 'direction error fan', mini = false } = {}) {
+  if (doa?.median_deg == null) return '';
+  const cx = w / 2, cy = h - (mini ? 6 : 22), R = Math.min(cx - (mini ? 6 : 18), cy - (mini ? 4 : 14)), A = a => (Math.min(90, a) - 90) * Math.PI / 180, pt = (a, r) => [(cx + r * Math.cos(A(a))).toFixed(1), (cy + r * Math.sin(A(a))).toFixed(1)];
+  const wedge = (e, r) => { const [x0, y0] = pt(-e, r), [x1, y1] = pt(e, r); return `M${cx} ${cy}L${x0} ${y0}A${r} ${r} 0 0 1 ${x1} ${y1}Z`; };
+  let g = svgOpen(w, h, label);
+  g += `<path d="M${cx - R} ${cy}A${R} ${R} 0 0 1 ${cx + R} ${cy}" class="gd" fill="none"/>`;
+  for (const a of [-90, -60, -30, 0, 30, 60, 90]) { const [x, y] = pt(a, R), [tx, ty] = pt(a, R + 11); g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" class="gd"/>${mini ? '' : `<text x="${tx}" y="${(+ty + 4).toFixed(1)}" text-anchor="middle" class="axt">${a === 0 ? 'true' : (a > 0 ? '+' : '') + a + '°'}</text>`}`; }
+  if (doa.p90_deg != null) g += `<path d="${wedge(doa.p90_deg, R * .92)}" fill="${VA}" fill-opacity=".10" stroke="none" data-tip="9 in 10 bearings within ${doa.p90_deg}°"/>`;
+  g += `<path d="${wedge(doa.median_deg, R * .92)}" fill="${VA}" fill-opacity=".32" stroke="${VA}" stroke-width="1.2" data-tip="half of the bearings within ${doa.median_deg}°"/>`;
+  if (base?.median_deg != null) g += `<path d="${wedge(base.median_deg, R * .7)}" fill="none" stroke="${VB}" stroke-width="1.8" stroke-dasharray="4 3" data-tip="simple baseline: half within ${base.median_deg}°"/>`;
+  const [ax, ay] = pt(0, R * .98); g += `<line x1="${cx}" y1="${cy}" x2="${ax}" y2="${ay}" stroke="var(--ink)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="5" fill="var(--ink)"/>`;
+  return g + `</svg><div class="vleg"><span><i style="background:${VA}"></i>half of bearings within ${esc(doa.median_deg)}°</span>${doa.p90_deg != null ? `<span><i class="bar"></i>9 in 10 within ${esc(doa.p90_deg)}°</span>` : ''}${base?.median_deg != null ? `<span><i class="dash" style="border-color:${VB}"></i>simple baseline, half within ${esc(base.median_deg)}°</span>` : ''}</div>`;
+}
+function doaFans(by, { label = 'direction error by distance' } = {}) {   // small fans, one per distance band
+  const E = Object.entries(by || {}); if (!E.length) return '';
+  return `<div class="fans" role="group" aria-label="${esc(label)}">${E.map(([b, v]) => `<div class="fan"><div class="smh"><span>${esc(String(b).replace('..', ' to ').replace('>=', 'over '))} m</span><b>${esc(Math.round(v.median_deg))}°</b></div>${doaFan(v, null, { w: 150, h: 84, mini: true, label: 'direction error at ' + b + ' m' }).replace(/<div class="vleg">[\s\S]*$/, '')}</div>`).join('')}</div>`;
+}
+
+// microphones on vs off on the same seeds, per listening family: paired bars from zero with 95% Wilson whiskers and the change in points
+function pairedBars(L, fams, { w = 620, label = 'intruders detected with microphones on and off, per family' } = {}) {
+  const rows = Object.entries(L?.learned || {}).filter(([, v]) => v.on?.detect_rate != null && v.off?.detect_rate != null); if (!rows.length) return '';
+  w = vw(w); const lw = MOB() ? 104 : 170, rh = 40, h = rows.length * rh + 30, mx = Math.max(...rows.flatMap(([, v]) => [v.on.detect_ci95?.[1] ?? v.on.detect_rate, v.off.detect_ci95?.[1] ?? v.off.detect_rate]));
+  const [, x1] = fitDomain([0, mx], { clamp: [0, 1], pad: 0.06 }), X = scale(0, x1, lw, w - 58); let g = svgOpen(w, h, label);
+  for (const v of ticks(0, x1, 4)) g += `<line class="gd" x1="${X(v)}" x2="${X(v)}" y1="2" y2="${h - 24}"/><text x="${X(v)}" y="${h - 8}" text-anchor="middle">${pct(v, 0)}</text>`;
+  rows.forEach(([f, v], i) => { const y = 6 + i * rh, t = fams?.[f]?.title || f.replace(/_/g, ' '), dd = (v.on.detect_rate - v.off.detect_rate) * 100;
+    g += `<text x="${lw - 10}" y="${y + 17}" text-anchor="end" class="rowl">${esc(t)}</text>`;
+    [['on', VA, 0], ['off', VB, 14]].forEach(([k, col, o]) => { const a = v[k], ci = a.detect_ci95; g += `<rect x="${X(0)}" y="${y + o + 2}" width="${Math.max(1, X(a.detect_rate) - X(0)).toFixed(1)}" height="11" rx="2" fill="${col}" fill-opacity="${k === 'on' ? .85 : .55}" data-tip="${esc(t)}, microphones ${k}: ${pct(a.detect_rate, 0)}${ci ? ` (95% ${pct(ci[0], 0)} to ${pct(ci[1], 0)})` : ''}"/>${ci ? `<line x1="${X(ci[0])}" x2="${X(ci[1])}" y1="${y + o + 7.5}" y2="${y + o + 7.5}" stroke="var(--ink)" stroke-width="1.3"/>` : ''}`; });
+    g += `<text x="${w - 4}" y="${y + 17}" text-anchor="end" class="gain${dd < 0 ? ' neg' : ''}">${dd >= 0 ? '+' : ''}${dd.toFixed(0)} pts</text>`; });
+  return g + `</svg><div class="vleg"><span><i style="background:${VA}"></i>microphones on</span><span><i style="background:${VB};opacity:.6"></i>microphones off</span><span><i class="tick"></i>95% Wilson interval</span><span class="hd">same policy, same seeds; only the ears differ</span></div>`;
+}
+
+// sentinel: what a parked, listening rover costs in power and what it buys in detections
+function sentinelChart(hd, { w = 420, label = 'sentinel power and detections' } = {}) {
+  if (!hd || hd.detect_on == null) return '';
+  w = vw(w); const half = (w - 24) / 2, h = 150; let g = svgOpen(w, h, label);
+  const pw = [['parked, listening', hd.parked_w, VA], ['driving', hd.moving_w, 'var(--dim)']].filter(x => x[1] != null), pmx = Math.max(1, ...pw.map(x => x[1]));
+  g += `<text x="0" y="12" class="axt">power draw, W ${'\u00b7'} assumed</text>`;
+  pw.forEach(([n, v, col], i) => { const y = 26 + i * 40, bw = (half - 120) * v / pmx; g += `<text x="0" y="${y + 13}" class="rowl">${esc(n)}</text><rect x="0" y="${y + 18}" width="${Math.max(2, bw).toFixed(1)}" height="12" rx="2" fill="${col}" fill-opacity=".8"/><text x="${(bw + 6).toFixed(1)}" y="${y + 28}" class="endv" style="fill:var(--ink)">${esc((+v).toFixed(0))} W</text>`; });
+  const ox = half + 24, dt = [['microphones on', hd.detect_on, VA], ['microphones off', hd.detect_off, VB]].filter(x => x[1] != null);
+  g += `<text x="${ox}" y="12" class="axt">intruders detected, low-battery test</text>`;
+  dt.forEach(([n, v, col], i) => { const y = 26 + i * 40, bw = (half - 70) * v; g += `<text x="${ox}" y="${y + 13}" class="rowl">${esc(n)}</text><rect x="${ox}" y="${y + 18}" width="${Math.max(2, bw).toFixed(1)}" height="12" rx="2" fill="${col}" fill-opacity=".8"/><text x="${(ox + bw + 6).toFixed(1)}" y="${y + 28}" class="endv" style="fill:var(--ink)">${pct(v, 0)}</text>`; });
+  if (hd.ear_coverage != null) g += `<text x="${ox}" y="${h - 8}" class="dimt">fence covered by ear while parked: ${pct(hd.ear_coverage, 0)}</text>`;
+  return g + '</svg>';
+}
