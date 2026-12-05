@@ -36,13 +36,13 @@ PY="$HOME/fsp-gym/bin/python"
 DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout-$TEST_SITE}${TEST_PROFILE:+-holdout-$TEST_PROFILE}}"
 DATASET_ID="${DATASET_ID:-fsp/patrol-synth-v1}"
 latest_long() { ls -dt "$HOME"/fsp-runs/*det-b-synth-long*/ 2>/dev/null | while read -r d; do [ -n "$(find "$d" -name "*.pth" -print -quit)" ] && { echo "${d%/}"; break; }; done; }
-if [ "${INIT:-}" = "auto" ]; then INIT="$(latest_long)"; [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] no long run found under ~/fsp-runs: training from COCO weights"; fi
+if [ "${INIT:-}" = "auto" ]; then INIT="$(latest_long || true)"; [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] no long run found under ~/fsp-runs: training from COCO weights"; fi
 if [ "${INIT:-}" = "best" ]; then
   INIT="$(python3 "$GYM/pick_init.py" "$HOME/fsp-runs" || true)"
   [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] nothing to start from: training from COCO weights"
 fi
 if [ "${INIT:-}" = "coco" ]; then INIT=""; echo "[quickstart] training from the public pretrained RF-DETR weights (COCO), not from an earlier run"; fi
-if [ "${BASELINE:-}" = "auto" ]; then BASELINE="$(latest_long)"; fi
+if [ "${BASELINE:-}" = "auto" ]; then BASELINE="$(latest_long || true)"; fi
 if [ "${BASELINE:-}" = "init" ]; then BASELINE="${INIT:-}"; fi
 if [ "${BASELINE:-}" = "best" ]; then   # the previous best model, scored on this run's test split as the 'previous best' line
   BASELINE="$(python3 "$GYM/pick_init.py" "$HOME/fsp-runs" || true)"
@@ -146,8 +146,10 @@ if [ -n "${COMPARE:-}" ]; then   # new model against the one it started from and
   say "comparing the new model with the one it started from (sim only, local)"
   CMP=(--model "new=$OUT:$GYM/classmaps/ours-7.yaml")
   [ -n "${INIT:-}" ] && [ -d "$INIT" ] && CMP+=(--model "start=$INIT:$GYM/classmaps/ours-7.yaml")
-  LONG_DIR="$(latest_long)"; [ -n "$LONG_DIR" ] && [ "$LONG_DIR" != "${INIT:-}" ] && CMP+=(--model "long=$LONG_DIR:$GYM/classmaps/ours-7.yaml")
-  if "$PY" "$GYM/compare.py" --data "$COCO" --split test "${CMP[@]}" --out "$OUT/compare" > "$OUT/compare.log" 2>&1; then
+  [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ] && [ "$BASELINE" != "${INIT:-}" ] && CMP+=(--model "previous=$BASELINE:$GYM/classmaps/ours-7.yaml")
+  LONG_DIR="$(latest_long || true)"; [ -n "$LONG_DIR" ] && [ "$LONG_DIR" != "${INIT:-}" ] && [ "$LONG_DIR" != "${BASELINE:-}" ] && CMP+=(--model "long=$LONG_DIR:$GYM/classmaps/ours-7.yaml")
+  if [ "${#CMP[@]}" -lt 4 ]; then echo "[quickstart] nothing earlier to compare with; skipping the compare"
+  elif "$PY" "$GYM/compare.py" --data "$COCO" --split test "${CMP[@]}" --out "$OUT/compare" > "$OUT/compare.log" 2>&1; then
     awk '/^## Headline/{p=1} /^## Per class/{p=0} p' "$OUT/compare/compare.md"
     echo "  full table: $OUT/compare/compare.md"
   else

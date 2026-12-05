@@ -50,3 +50,16 @@ def test_supersede_marks_the_old_run_and_its_detector_cancelled(tmp_path, hub):
     assert json.load(open(new / "pipeline.json"))["supersedes"] == old_id
     last = [b for b in got if b["kind"] == "run_end" and b["run_id"] == st["run_id"]][-1]
     assert last["status"] == "running" and last["summary"]["supersedes"] == old_id and last["summary"]["bundle_sha256"] == "ab" * 32
+
+
+def test_posted_with_a_failed_stage_is_not_finished(tmp_path):
+    """v1 on the DGX: patrol was killed, the last stage still posted; that run must resume or be archived, not 'finished'."""
+    sys.path.insert(0, GYM); import pipeline
+    d = tmp_path / "r"; os.makedirs(d)
+    st = {"stages": {"train": {"status": "done"}, "patrol": {"status": "failed"}, "field_fa": {"status": "skipped"}, "posted": {"status": "done"}}, "links": {}}
+    json.dump(st, open(d / "pipeline.json", "w"))
+    assert not pipeline.is_finished(str(d))
+    st["stages"]["patrol"]["status"] = "done"; json.dump(st, open(d / "pipeline.json", "w"))
+    assert pipeline.is_finished(str(d))
+    st["stages"]["audio"] = {"status": "running"}; json.dump(st, open(d / "pipeline.json", "w"))
+    assert not pipeline.is_finished(str(d))

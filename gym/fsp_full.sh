@@ -28,11 +28,18 @@ done_() { P 'done?' "$FULL_DIR" "$1"; }
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
 FULL_RECIPE="fsp-full-v2"
 OLD_DIR=""
-if [ -f "$FULL_DIR/pipeline.json" ] && ! done_ posted && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P recipe "$FULL_DIR")" != "$FULL_RECIPE" ]; }; then
+# one process per run: a second paste while this run is still going would train twice on the same folders
+LOCK="$FULL_DIR.pid"
+OTHER="$([ -n "${PARALLEL_OK:-}" ] || ps -eo pid=,ppid=,args= | awk -v me=$$ '/gym\/fsp_full\.sh/ && !/awk/ && $1 != me && $2 != me {print $1; exit}')"
+if [ -n "$OTHER" ] || { [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; }; then
+  say "a full run is already going on this machine (pid ${OTHER:-$(cat "$LOCK")}). Stop it first:  pkill -f gym/fsp_full.sh; pkill -f fsp-gym-src   then paste again (finished stages are skipped)"; exit 1
+fi
+mkdir -p "$(dirname "$FULL_DIR")"; echo $$ > "$LOCK"
+if [ -f "$FULL_DIR/pipeline.json" ] && ! P 'finished?' "$FULL_DIR" && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P recipe "$FULL_DIR")" != "$FULL_RECIPE" ]; }; then
   OLD_DIR="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-superseded"; mv "$FULL_DIR" "$OLD_DIR"
   say "the unfinished run in $FULL_DIR came from an older recipe (or NEW=1): archived to $OLD_DIR and marked superseded on the hub; starting a new run"
 fi
-if [ -f "$FULL_DIR/pipeline.json" ] && done_ posted; then
+if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
   if [ -n "${NEW:-}" ]; then
     ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
   elif [ -z "${NO_AUDIO:-}" ] && ! done_ audio; then
@@ -46,7 +53,7 @@ export FSP_PIPELINE="$FULL_DIR"
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
 FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v2 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
-trap 'P finish "$FULL_DIR" >/dev/null 2>&1' EXIT
+trap 'P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
 DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("paths") or {}).get("detector_out",""))')"

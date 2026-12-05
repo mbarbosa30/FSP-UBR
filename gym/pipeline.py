@@ -156,6 +156,13 @@ def supersede(d, old_dir):
     push(st)
 
 
+def is_finished(d):
+    """Posted AND every stage the run started is done or skipped. A run whose patrol was killed still reaches 'posted'
+    (the last stage always runs), so 'posted' alone does not mean finished."""
+    st = read(d).get("stages", {})
+    return st.get("posted", {}).get("status") == "done" and all(v.get("status") in ("done", "skipped") for v in st.values())
+
+
 def is_done(d, name):
     return read(d).get("stages", {}).get(name, {}).get("status") in ("done", "skipped")
 
@@ -362,7 +369,7 @@ def scorecard(d, runs_root):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede"]); ap.add_argument("dir")
+    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede", "finished?"]); ap.add_argument("dir")
     ap.add_argument("rest", nargs="*"); ap.add_argument("--name"); ap.add_argument("--note"); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
     a = ap.parse_args()
     if a.cmd == "init":
@@ -383,6 +390,8 @@ def main():
         st = read(a.dir); push(st, status="done" if all(s.get("status") in ("done", "skipped") for s in st["stages"].values()) else "failed")
     elif a.cmd == "bundle":
         print(read(a.dir).get("bundle_sha256") or "")
+    elif a.cmd == "finished?":
+        sys.exit(0 if is_finished(a.dir) else 1)
     elif a.cmd == "recipe":
         print(read(a.dir).get("recipe") or "")
     elif a.cmd == "supersede":
