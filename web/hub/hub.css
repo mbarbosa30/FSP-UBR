@@ -292,3 +292,7 @@ body.present details.sd,body.present .chap.next,body.present .chap.skipped,body.
 .story .panel h2,.story .sdi .panel h2{font-size:16px;font-weight:500}.story .panel .how{font-size:13.5px;color:var(--dim)}
 .story .fam .big,.story .fam b{font-weight:400}
 svg.vz .delta.dn{fill:var(--sec)}.hd2.dn{color:var(--sec)}
+/* phones: the tabs wrap onto their own row under the brand instead of scrolling out of sight; FSP, Twin and Build stay in the footer */
+@media (max-width:720px){header.top{position:static}.top .in{height:auto;flex-wrap:wrap;row-gap:4px;padding:8px 12px 6px}.top .brand{order:1}.top .badge{order:2;margin-left:auto;font-size:12px;padding:5px 8px}
+nav.tabs{order:3;flex:1 1 100%;flex-wrap:wrap;overflow:visible;gap:2px 0;margin:0 -6px}nav.tabs a{padding:6px 8px;font-size:13.5px}nav.tabs .sep,nav.tabs .sep~a{display:none}}
+.supersede{margin:14px 0 0;padding:10px 14px;border-left:2px solid var(--sec,#b5651d);background:rgba(181,101,29,.06);font-size:15px;color:#2b2f33;max-width:70ch}.supersede.soft{border-left-color:var(--line2);background:transparent;color:var(--mut);font-size:14px}.supersede a{color:var(--amb)}
