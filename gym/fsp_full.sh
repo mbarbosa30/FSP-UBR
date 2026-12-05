@@ -21,13 +21,14 @@ P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 
-# a run left unfinished by an older bundle (stopped, or cancelled for a newer recipe) is archived and marked superseded on
-# the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run). Same bundle: it
-# resumes. KEEP_RUN=1 resumes it anyway.
+# a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
+# marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
+# Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
+FULL_RECIPE="fsp-full-v2"
 OLD_DIR=""
-if [ -f "$FULL_DIR/pipeline.json" ] && ! done_ posted && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P bundle "$FULL_DIR")" != "${GYM_SHA256:-unknown}" ]; }; then
+if [ -f "$FULL_DIR/pipeline.json" ] && ! done_ posted && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P recipe "$FULL_DIR")" != "$FULL_RECIPE" ]; }; then
   OLD_DIR="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-superseded"; mv "$FULL_DIR" "$OLD_DIR"
-  say "the unfinished run in $FULL_DIR came from an older bundle: archived to $OLD_DIR and marked superseded on the hub; starting a new run"
+  say "the unfinished run in $FULL_DIR came from an older recipe (or NEW=1): archived to $OLD_DIR and marked superseded on the hub; starting a new run"
 fi
 if [ -f "$FULL_DIR/pipeline.json" ] && done_ posted; then
   if [ -n "${NEW:-}" ]; then
@@ -39,7 +40,7 @@ fi
 mkdir -p "$FULL_DIR"
 export FSP_PIPELINE="$FULL_DIR"
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v2 $(date +%Y-%m-%d)}"
+FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v2 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1' EXIT
 

@@ -39,7 +39,9 @@ def test_supersede_marks_the_old_run_and_its_detector_cancelled(tmp_path, hub):
     runs["run-det-old"] = {"id": "run-det-old", "status": "running"}
     assert P("link", old, "detector_run", "run-det-old").returncode == 0
     old_id = json.load(open(old / "pipeline.json"))["run_id"]
-    assert P("init", new, "--name", "FSP full run v2 2026-12-06", GYM_SHA256="ab" * 32).returncode == 0
+    assert P("recipe", old).stdout.strip() == ""   # v1 recorded no recipe: a v2 paste starts a new run
+    assert P("init", new, "--name", "FSP full run v2 2026-12-06", GYM_SHA256="ab" * 32, FULL_RECIPE="fsp-full-v2").returncode == 0
+    assert P("recipe", new).stdout.strip() == "fsp-full-v2"
     st = json.load(open(new / "pipeline.json")); assert st["bundle_sha256"] == "ab" * 32 and st["run_id"] != old_id
     assert P("bundle", new).stdout.strip() == "ab" * 32
     r = P("supersede", new, old); assert r.returncode == 0, r.stderr

@@ -20,8 +20,8 @@
 #   locally (gym/field_eval.sh). Every number is FIELD; nothing is posted unless POST_FIELD=1 (private metrics only).
 # FSP_FULL=1 (or RUN_ALL=1), overnight: detector trained from the pretrained RF-DETR weights (previous best scored on the same test set) -> eval with operating points -> EXPORT -> PATROL policy (3 rovers,
 #   camera,radar,lidar,mics; camera detection rate from the detector's SIM operating point) -> post, with a live stage timeline
-#   and the FSP scorecard on the hub. Resumable on the same bundle; an unfinished run from an older bundle is archived, marked
-#   superseded on the hub and a new run starts (NEW=1 always starts a new one, KEEP_RUN=1 resumes anyway).
+#   and the FSP scorecard on the hub. Resumable (also on a newer bundle: stages not done yet run the newer code); an unfinished
+#   v1 run is archived, marked superseded on the hub and a v2 run starts (NEW=1 always starts a new one).
 # EXPORT=1 (or EXPORT=~/fsp-runs/<folder>): ONNX + TensorRT FP16 at 512 and 640, p50/p95 latency and fps, labelled DGX GPU.
 # FIELD_FA=1 FIELD_FA_DATA=<ingested folder or a video>: FIELD false alarms per hour without labels (ABSENT=fence_damage,anomaly),
 #   blurred review crops stay local; POST_FIELD=1 posts the numbers as a private FIELD run.

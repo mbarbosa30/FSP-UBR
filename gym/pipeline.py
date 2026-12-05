@@ -93,7 +93,9 @@ def init(d, name=None):
     if not st.get("created"):
         st.update({"created": now(), "name": name or "FSP full run " + time.strftime("%Y-%m-%d %H:%M"), "node": socket.gethostname()})
         if os.environ.get("GYM_SHA256"):
-            st["bundle_sha256"] = os.environ["GYM_SHA256"]   # the bundle this run started with; a newer bundle starts a new run
+            st["bundle_sha256"] = os.environ["GYM_SHA256"]   # the bundle this run started with (a re-paste on a newer bundle resumes)
+        if os.environ.get("FULL_RECIPE"):
+            st["recipe"] = os.environ["FULL_RECIPE"]   # a different recipe starts a new run; v1 runs recorded none
     h = hub()
     if h and not st.get("run_id"):
         r = h.start_run(st["name"], kind="pipeline", visibility="public", track=False, model_id="hj/fsp-full", suite_id="fsp/full-run",
@@ -140,7 +142,7 @@ def supersede(d, old_dir):
     write(d, st)
     h = hub()
     if h and st.get("run_id") and old_id and old_id != st["run_id"]:
-        note = f"cancelled and replaced by {st.get('name')}, a fresh run on a newer bundle"
+        note = f"cancelled and replaced by {st.get('name')}, a fresh run on a newer recipe"
         try:
             h.ingest({"kind": "run_end", "run_id": old_id, "status": "cancelled", "summary": {"superseded_by": st["run_id"], "superseded_note": note}})
             for k, rid in (old.get("links") or {}).items():
@@ -329,7 +331,7 @@ def scorecard(d, runs_root):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "supersede"]); ap.add_argument("dir")
+    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede"]); ap.add_argument("dir")
     ap.add_argument("rest", nargs="*"); ap.add_argument("--name"); ap.add_argument("--note"); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
     a = ap.parse_args()
     if a.cmd == "init":
@@ -350,6 +352,8 @@ def main():
         st = read(a.dir); push(st, status="done" if all(s.get("status") in ("done", "skipped") for s in st["stages"].values()) else "failed")
     elif a.cmd == "bundle":
         print(read(a.dir).get("bundle_sha256") or "")
+    elif a.cmd == "recipe":
+        print(read(a.dir).get("recipe") or "")
     elif a.cmd == "supersede":
         supersede(a.dir, a.rest[0])
     elif a.cmd == "show":
