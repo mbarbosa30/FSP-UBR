@@ -397,7 +397,7 @@ function scorecardTable(sc) {
     ${L.param_sources ? `<details class="fold"><summary><span>Where each patrol sensor value came from</span><em>fed from the detector vs assumed</em></summary><div class="fb"><dl class="kv">${Object.entries(L.param_sources).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `<dt>${esc(k)}</dt><dd style="white-space:normal">${esc(v)}</dd>`).join('')}</dl></div></details>` : ''}</div>`).join('');
 }
 async function vFullRun(r) {
-  const S = r.summary || {}, stages = S.stages || {}, order = r.config?.stages || Object.keys(STAGE_NAMES), links = S.links || {};
+  const S = r.summary || {}, stages = S.stages || {}, order = (r.config?.stages || Object.keys(STAGE_NAMES)).concat(Object.keys(S.stages || {}).filter(k => !(r.config?.stages || Object.keys(STAGE_NAMES)).includes(k))), links = S.links || {};
   LIVE = r.status === 'running';
   const [det, pat] = await Promise.all([links.detector_run ? api('/runs/' + links.detector_run).then(x => x.run).catch(() => null) : null, links.patrol_run ? api('/runs/' + links.patrol_run).then(x => x.run).catch(() => null) : null]);
   const ds = det?.series || {}, ps = pat?.series || {};
@@ -419,6 +419,7 @@ async function vFullRun(r) {
   ${fold('Live: detector ' + SIMB, det ? `<a href="#/run/${esc(det.id)}" style="color:var(--amb)">${esc(det.name)}</a> · ${esc(det.status)}` : 'not started', detPanel, true)}
   ${fold('Live: patrol policy ' + SIMB + ' ' + ASSB, pat ? `<a href="#/run/${esc(pat.id)}" style="color:var(--amb)">${esc(pat.name)}</a> · ${esc(pat.status)}` : 'not started', patPanel, !!pat)}
   ${fold('Scenario families ' + SIMB + ' ' + ASSB, 'what each test does, its metric, its target (a goal, not a claim) and the live value', familyCards(pat?.summary?.scenarios, pat?.series) + (Object.keys(pat?.series || {}).some(k => k.startsWith('fail/')) ? panel('s12', 'Learning from failures (curriculum) ' + SIMB, 'Share of training episodes per family that failed (missed an intruder, got stuck, ran flat or two sensors were wrong together). Failed seeds come back mutated at 3x weight; falling lines mean it is learning from its misses.', alt(lineChart({ series: Object.keys(pat.series).filter(k => k.startsWith('fail/')).map((k, i) => ({ name: (pat.summary?.scenarios?.families?.[k.slice(5)]?.title) || k.slice(5).replace('_', ' '), color: C[i % C.length], pts: pat.series[k] })), xfmt: v => Number.isInteger(v) ? 'it ' + v : '', yfmt: v => pct(v, 0), ylo: 0, yhi: 1, w: 1100, h: 260 }), 'Failure rate per scenario family over training')) : ''), true)}
+  ${pat?.summary?.listening && typeof vListening === 'function' ? fold('What listening unlocks ' + SIMB + ' ' + ASSB, 'the same policy with microphones on vs off, same seeds: sentinel, behind walls, beyond camera range, noisy nights, fleet size', vListening(pat.summary.listening), true) : ''}
   ${fold('Charts: efficiency, coverage, distance, time to detect ' + SIMB, 'frontier, scaling, range curves, site map, operating curve, energy, weather, radar', await advancedCharts(pat, det, S), !!pat?.summary?.scenarios)}
   ${fold('FSP scorecard', 'every indicator with its label, interval and the previous best', scorecardTable(S.scorecard), !!S.scorecard)}
   ${fold('What changed since the last run', 'written by the gym, plain sentences', learn, !!(S.learnings || []).length)}
