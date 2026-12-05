@@ -113,6 +113,8 @@ def main():
     ap_.add_argument("--resolution", type=int, default=0, help="input size; 0 = the run's config.json, else the model's default")
     ap_.add_argument("--no-optimize", action="store_true", help="plain model.predict (the default is rfdetr's optimized inference path with a clean fallback; only latency differs)")
     ap_.add_argument("--no-publish", action="store_true", help="write eval.json only, post nothing (for a baseline on another model's test set)")
+    ap_.add_argument("--corrupt", default=os.environ.get("CORRUPT", ""), help="score again under fog,rain,glare (lens and weather corruptions, SIM) on a sample of the same test images")
+    ap_.add_argument("--corrupt-n", type=int, default=int(os.environ.get("CORRUPT_N", "300")), help="test images per corruption (spread evenly over the split)")
     ap_.add_argument("--post-field", action="store_true", help="FIELD data only: post the metrics as a private FIELD eval (no frames, no public card)")
     a = ap_.parse_args()
     import field
@@ -333,13 +335,41 @@ def main():
         params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
     except Exception:
         params_m = None
+    corruptions = None
+    if a.corrupt and label == "SIM" and raw:   # the same test images, corrupted: a separate condition on the same test-set hash
+        import corrupt as CR
+        sub = raw[::max(1, len(raw) // max(1, a.corrupt_n))][:a.corrupt_n]
+
+        def score_set(pairs):
+            tp_, ng_, ps_, tr_ = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int)
+            for im, preds in pairs:
+                r = score_image(by_img[im["id"]], [(c - off, b, s_) for c, b, s_ in preds], a.conf, a.iou, a.min_px)
+                for c, s_, ok in r["ap"]:
+                    tp_[c].append((s_, ok))
+                for i, (c, _) in enumerate(r["big"]):
+                    ng_[c] += 1; tr_[c] += 1; ps_[c] += r["used"][i]
+            aps_ = {names.get(c, str(c)): ap(tp_[c], ng_[c]) for c in names}; aps_ = {k: round(v, 4) for k, v in aps_.items() if v is not None}
+            return {"map50": round(sum(aps_.values()) / len(aps_), 4) if aps_ else None, "ap50": aps_,
+                    "recall": {names.get(c, str(c)): round(ps_[c] / tr_[c], 4) for c in names if tr_[c]},
+                    "recall_ci95": {names.get(c, str(c)): list(clopper_pearson(ps_[c], tr_[c])) for c in names if tr_[c]}}
+        corruptions = {"label": "SIM", "images": len(sub), "test_set_sha256": test_sha, "strength": dict(CR.STRENGTH),
+                       "note": "image-space fog, lens raindrops and dusk glare on the same held-out test images; strengths assumed",
+                       "clean": score_set(sub), "by": {}}
+        for nm in [x.strip() for x in a.corrupt.split(",") if x.strip() in CR.NAMES]:
+            pairs = []
+            for im, _p in sub:
+                det = predict(CR.apply(nm, Image.open(os.path.join(d, im["file_name"])), im["id"]), threshold=0.05)
+                pairs.append((im, [(int(c), [float(v) for v in b], float(s_)) for b, c, s_ in zip(det.xyxy, det.class_id, det.confidence)]))
+            corruptions["by"][nm] = score_set(pairs)
+            print(f"[eval] {nm}: mAP50 {corruptions['by'][nm]['map50']} vs clean {corruptions['clean']['map50']} on the same {len(sub)} images (SIM)")
     out = {"source": source, "label": label, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px,
            "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"},
            "inference": {"resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not a Jetson)",
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
-           "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows}
+           "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows,
+           **({"corruptions": corruptions} if corruptions else {})}
     od = a.out or os.path.dirname(ckpt)
     os.makedirs(od, exist_ok=True)
     json.dump(out, open(os.path.join(od, "eval.json"), "w"), indent=1)

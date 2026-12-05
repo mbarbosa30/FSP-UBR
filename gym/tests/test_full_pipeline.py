@@ -49,12 +49,14 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     (tmp_path / "preds.json").write_text(json.dumps(preds))
     env = dict(os.environ, HOME=str(home), PYTHONPATH=STUB, STUB_PREDS=str(tmp_path / "preds.json"), HJ_URL=url, HJ_RUNNER_TOKEN="t",
                HJ_CURRENT_RUN_FILE=str(tmp_path / ".cur"), FULL_DIR=str(home / "fsp-full" / "current"), COCO=str(data),
-               ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics")
+               ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics",
+               CORRUPT="fog,rain,glare", CORRUPT_N="4", SUITE_EPS="1", SUITE_EVERY="1")
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
     r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]
     r = run(os.path.join(GYM, "eval_detector.py"), "--data", data, "--ckpt", det, "--size", "small", "--replay", "0"); assert r.returncode == 0, r.stderr[-2000:]
     ev = json.load(open(det / "eval.json")); assert ev["operating_points"]["by_class"]["person"]["5"]["by_tod"]["day"]["n_gt"] == 4
+    cor = ev["corruptions"]; assert cor["label"] == "SIM" and set(cor["by"]) == {"fog", "rain", "glare"} and cor["test_set_sha256"] == ev["test_set_sha256"] and cor["images"] == 4
     fd = env["FULL_DIR"]; P = os.path.join(GYM, "pipeline.py")
     for args in (("init", fd), ("link", fd, "detector_out", det), ("stage", fd, "render", "done"), ("stage", fd, "train", "done"), ("stage", fd, "eval", "done")):
         assert run(P, *args).returncode == 0
@@ -80,6 +82,11 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     assert tel["sha256"] == hashlib.sha256(open(tfile, "rb").read()).hexdigest()
     assert any(p_.get("path", "").endswith("telemetry.jsonl") for p_ in json.load(open(os.path.join(fd, "patrol", "fsp-manifest-patrol.json")))["products"])
     pev = json.load(open(os.path.join(fd, "patrol", "eval.json"))); assert pev["camera_p"] == [1.0, 0.75]   # 4/4 day, 3/4 night from STUB_PREDS
+    assert set(pev["scenarios"]["learned"]) == {"unseen_layout", "weather", "sensor_fault", "comms_loss", "distraction", "low_battery"}
+    assert [r_["rovers"] for r_ in pev["scaling"]["learned"]] == [1, 2, 3, 4, 5] and pev["range_curves"]["model"]["camera"]["range_m"]
+    assert any(r_["name"].startswith("mAP50 under fog") for r_ in layers["perception"]["rows"]) and len(layers["scenarios"]["rows"]) == 6
+    pat_end = [b for b in got if b["kind"] == "run_end" and (b.get("summary") or {}).get("scenarios")]
+    assert pat_end and pat_end[-1]["summary"]["scaling"]["label"] == "SIM"
     ups = [b for b in got if b["kind"] == "run_end" and b["run_id"] == st["run_id"]]
     assert ups and ups[0]["status"] == "running" and ups[-1]["status"] == "done" and "scorecard" in ups[-1]["summary"]
     assert "data_card" in ups[-1]["summary"] and "telemetry" in ups[-1]["summary"]

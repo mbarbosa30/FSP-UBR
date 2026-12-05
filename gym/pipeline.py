@@ -172,6 +172,10 @@ def build_scorecard(st, runs_root):
                     bp = (((pe or {}).get("operating_points") or {}).get("by_class", {}).get(c) or {}).get(b, {}) if pe else {}
                     rows.append({"name": f"recall {c} at <= {b} FP / 1,000 frames", "value": r["recall"], "ci95": r.get("ci95"), "label": "SIM",
                                  "n": r.get("n_gt"), "threshold": round(r["threshold"], 3), "before": bp.get("recall")})
+        cor = ev.get("corruptions") or {}
+        for nm, v in (cor.get("by") or {}).items():
+            rows.append({"name": f"mAP50 under {nm} (same {cor.get('images')} test images)", "value": v.get("map50"), "label": "SIM",
+                         "before": (cor.get("clean") or {}).get("map50"), "before_name": "clean, same images", "note": "image-space corruption, assumed strength"})
         sc["layers"].append({"layer": "perception", "rows": rows, "test_set_sha256": ev.get("test_set_sha256"), "images": ev.get("images"),
                              "before_from": ({"file": os.path.relpath(prev[0], runs_root), "map50": pe.get("map50")} if prev else None),
                              "note": "held-out synthetic frames; 'before' is the best other model scored on the same test set (same sha256, same scorer)"})
@@ -206,6 +210,15 @@ def build_scorecard(st, runs_root):
         src = pat.get("param_sources") or {}
         sc["layers"].append({"layer": "patrol", "rows": rows, "kit": pat.get("kit"), "rovers": pat.get("rovers"), "param_sources": src,
                              "note": "synthetic sites never trained on; sensor values assumed except those listed as fed from the SIM detector run"})
+        scn = pat.get("scenarios") or {}
+        if scn.get("learned"):
+            srows = []
+            for f, L in scn["learned"].items():
+                B = (scn.get("ground_station") or {}).get(f) or {}; meta = (scn.get("families") or {}).get(f, {})
+                srows.append({"name": f"{meta.get('title', f)}: {meta.get('metric', 'value')}", "value": L.get("value"), "ci95": L.get("ci95"), "n": L.get("n"),
+                              "label": "SIM", "before": B.get("value"), "before_name": "ground-station rule",
+                              "note": f"target: {meta.get('pass_bar', '')}; {'met' if (scn.get('pass') or {}).get(f) else 'not met'} (assumed sensor values)"})
+            sc["layers"].append({"layer": "scenarios", "rows": srows, "note": f"{scn.get('episodes_per_family')} episodes per family on unseen procedural layouts; seeds {scn.get('seeds')}"})
     prov = []
     if ev:
         prov.append({"name": "test score", "value": _sig(ev.get("attestation") or load(os.path.join(out, "fsp-manifest-eval.json.sig"))), "test_set_sha256": ev.get("test_set_sha256")})

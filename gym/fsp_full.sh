@@ -28,6 +28,7 @@ if [ -f "$FULL_DIR/pipeline.json" ] && done_ posted; then
 fi
 mkdir -p "$FULL_DIR"
 export FSP_PIPELINE="$FULL_DIR"
+export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
 P init "$FULL_DIR" ${FULL_NAME:+--name "$FULL_NAME"}
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1' EXIT
 
