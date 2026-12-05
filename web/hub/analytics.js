@@ -242,6 +242,7 @@ async function archPanel(r, model, dataset, chain) {
 async function vRun(id) {
   const d = await api('/runs/' + id); setMode(d); const r = d.run, s = r.series || {}, c = r.config || {};
   if (r.kind === 'pipeline') return vFullRun(r);
+  if ((r.summary?.kind === 'audio' || r.config?.recipe === 'audio') && typeof vAudioRun === 'function') return vAudioRun(r);   // fsp_audio runs: web/hub/audio.js
   LIVE = r.status === 'running';
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
   let samp = []; try { samp = (await api(`/runs/${id}/telemetry`)).samples; } catch { const tel = await api('/telemetry'); samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3); }
@@ -324,7 +325,7 @@ async function vRun(id) {
 // ---------- comparison: models scored on the same test images
 async function vCompare(shaSel) {
   const [E, M, RU] = await Promise.all([api('/evals').catch(() => ({ evals: [] })), api('/items?type=model'), api('/runs')]); setMode(RU);
-  const evs = E.evals.filter(x => String(x.eval.label || 'SIM').toUpperCase() !== 'FIELD' && !x.eval.superseded_by);
+  const evs = E.evals.filter(x => String(x.eval.label || 'SIM').toUpperCase() !== 'FIELD' && !x.eval.superseded_by && x.eval.kind !== 'audio');   // audio scores have their own run page
   const groups = {}; for (const x of evs) (groups[x.eval.test_set_sha256 || 'unknown'] ||= []).push(x);
   const keys = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || Date.parse(groups[b].at(-1).posted) - Date.parse(groups[a].at(-1).posted));
   const sel = keys.find(k => shaSel && k.startsWith(shaSel)) || keys[0];
@@ -369,7 +370,7 @@ async function vCompare(shaSel) {
 // ---------- the full run (gym/fsp_full.sh): stage timeline, live curves, FSP scorecard, what changed
 // Every row carries its own label: SIM (rendered frames or the patrol sim), FIELD (real footage, never public here),
 // DGX (the training GPU, not the robot computer) or ASSUMED (a sensor value nobody has measured yet).
-const STAGE_NAMES = { render: 'render images', train: 'train detector', eval: 'score + operating points', export: 'export (DGX)', patrol: 'patrol policy', field_fa: 'field false alarms', posted: 'posted' };
+const STAGE_NAMES = { render: 'render images', train: 'train detector', eval: 'score + operating points', export: 'export (DGX)', patrol: 'patrol policy', audio: 'audio (SIM)', field_fa: 'field false alarms', posted: 'posted' };
 const DGXB = '<span class="lab dgx" title="Measured on the DGX training GPU, not the robot computer">DGX</span>';
 const ASSB = '<span class="lab warn" title="An assumed value: nobody has measured it yet">ASSUMED</span>';
 const tagFor = l => ({ SIM: SIMB, FIELD: '<span class="lab field" title="Measured on real footage">FIELD</span>', DGX: DGXB, ASSUMED: ASSB }[String(l || '').toUpperCase()] || '');
