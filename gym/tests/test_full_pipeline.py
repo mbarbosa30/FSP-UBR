@@ -25,8 +25,7 @@ def fake_hub():
     srv.shutdown()
 
 
-def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, fsp_home):
-    url, got = fake_hub
+def _prepared(tmp_path, url):   # a detector trained and scored by hand, then FSP_FULL picks up from EXPORT
     home = tmp_path / "home"; (home / "fsp-gym" / "bin").mkdir(parents=True)
     py = home / "fsp-gym" / "bin" / "python"
     py.write_text(f"#!/bin/sh\nPYTHONPATH={STUB}${{PYTHONPATH:+:$PYTHONPATH}} exec {sys.executable} \"$@\"\n"); py.chmod(0o755)
@@ -62,6 +61,12 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     fd = env["FULL_DIR"]; P = os.path.join(GYM, "pipeline.py")
     for args in (("init", fd), ("link", fd, "detector_out", det), ("stage", fd, "render", "done"), ("stage", fd, "train", "done"), ("stage", fd, "eval", "done")):
         assert run(P, *args).returncode == 0
+    return env, fd, run, P, det
+
+
+def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, fsp_home):
+    url, got = fake_hub
+    env, fd, run, P, det = _prepared(tmp_path, url)
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, NO_AUDIO="1"))   # the run as it was before hearing
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
@@ -120,3 +125,25 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
     assert r.returncode == 0 and "finished" in r.stdout and not any(b["kind"] == "run_start" for b in got)
+
+
+def test_fresh_full_run_hears_from_the_start(tmp_path, fake_hub, fsp_home):   # NEW=1 FSP_FULL=1 with this bundle: audio is a stage, patrol listens first time
+    url, got = fake_hub
+    env, fd, run, P, det = _prepared(tmp_path, url)
+    got.clear()
+    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "adding the audio stage" not in r.stdout
+    st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
+    assert all(S[k]["status"] == "done" for k in ("export", "audio", "patrol", "posted"))
+    import importlib.util; sp = importlib.util.spec_from_file_location("pl", P); pl = importlib.util.module_from_spec(sp); sp.loader.exec_module(pl)
+    order = list(pl.STAGES); assert order.index("export") < order.index("audio") < order.index("patrol") < order.index("posted")
+    assert S["audio"]["ended"] <= S["patrol"]["started"]
+    assert st["paths"]["patrol_out"].endswith("patrol") and "patrol_noaudio_out" not in st["paths"]
+    lev = json.load(open(os.path.join(fd, "patrol", "eval.json"))); assert lev["listen"] is True and lev["listening"]["label"] == "SIM"
+    layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
+    assert {"hearing", "listening", "patrol", "perception", "edge"} <= set(layers)
+    assert layers["patrol"]["param_sources"]["mics.p_day"].startswith("SIM audio")
+    ups = [b for b in got if b["kind"] == "run_end" and b["run_id"] == st["run_id"]]
+    assert ups[-1]["status"] == "done" and "scorecard" in ups[-1]["summary"]
+    assert any(b["kind"] == "run_end" and (b.get("summary") or {}).get("audio") for b in got)   # the audio run posts its SIM eval
