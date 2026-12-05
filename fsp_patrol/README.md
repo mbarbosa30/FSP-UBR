@@ -1,0 +1,44 @@
+# Patrol decision policy
+
+The part of full self-patrolling that decides **where each rover should be next**: which fence to look at, when to
+watch a key spot, when to avoid risky ground, when to go back and charge. The robot's own stack drives between the
+points it picks. It trains now, on synthetic sites, and every assumed number gets replaced as field logs arrive.
+
+```
+python3 fsp_patrol/test_patrol.py                          # simulator checks
+python3 fsp_patrol/train.py --out runs/patrol-01            # behaviour cloning, then PPO; eval.json at the end
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | PATROL=1 bash          # on the DGX (CPU)
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | PATROL=1 ROVERS=3 MICS=1 bash
+```
+
+## The simulator (`env.py`)
+
+- **Sites.** Generated from a seed: fence, buildings, roads with kerbs and gaps, paving, grass, tall grass, banks; a
+  route graph of about 180 nodes; 44 fence segments; 2 chargers; 3 key spots. No real site. A real site graph can be
+  loaded on the owner's machines only.
+- **Rovers.** Speed, energy and stuck risk per surface; a battery; charging at a charger; stranded at 0; out of action
+  for 30 minutes when stuck (a human recovers it).
+- **Watching.** A fence segment is seen from a node within 30 m with line of sight past buildings; a key spot within
+  25 m. Seeing resets its staleness.
+- **Intruders.** About one an hour, at a random fence segment, for 15 minutes. A rover that sees the segment detects
+  them with a probability for day or night; with microphones it can also hear them within 45 m, through buildings.
+- **Reward.** +10 per detection, -5 per stuck, -50 per stranded rover, and a cost for fence left stale.
+
+| value | now | replaced by |
+|---|---|---|
+| speed per surface | planning 1.0 m/s on asphalt; 0.25 to 0.5 on rough ground (field clip median 0.22 m/s) | round recordings: commanded vs actual |
+| stuck risk per surface | assumed | round recordings, Monday's terrain runs, the partner's crossing tests |
+| energy | assumed 220 Wh battery, 40 to 90 W driving plus 15 W compute | battery logs |
+| detection | assumed 0.85 day, 0.45 night | `field_eval.sh` recall by distance band and light on labelled field frames |
+| hearing | assumed 0.35 within 45 m | `fieldkit/audio_analyze.py` on Monday's recordings |
+
+## The policy (`train.py`)
+
+One small network scores every candidate move from its features (staleness it would see, key spots, travel time,
+stuck risk, battery margin after the move, distance to the other rovers, night, microphones, and a pull towards the
+stalest unwatched fence). It is the same network for any site and any number of rovers. It starts by copying the
+ground-station rule (the baseline: stalest unclaimed fence, cheapest path, charge at the reserve), then improves with
+PPO. Evaluation is on 20 sites it never trained on, against that rule and against random moves, with 95% intervals.
+
+Everything here is **synthetic**. A learned policy goes on a robot only in shadow mode first, and only with the robot
+owner's agreement.

@@ -1,0 +1,322 @@
+"""Patrol simulator: the decision layer of full self-patrolling, trainable now.
+
+Each rover drives on a route graph and, every time it reaches a node, chooses where to go next (or to stay, which
+charges it at a charger). The robot's own stack does the driving between nodes; this layer decides where to be.
+
+What it models, and where each number comes from (M = measured in the field clip, R = reported by the robot owner,
+A = assumed until field data replaces it; every value lives in CFG so a field log can overwrite it):
+- a generated site: perimeter fence, buildings, roads, paving, grass, tall grass, banks, kerb lines with gaps;
+- per-surface speed, energy and stuck risk (A, to fit from round recordings: commanded vs actual motion);
+- battery and chargers; a rover with an empty battery is stranded (A: capacity, draw);
+- perimeter segments that go stale until a rover sees them (line of sight, range);
+- key spots that should be watched;
+- intruders that arrive at the fence and stay a while; a rover detects them with a probability set by distance and
+  light (A, replace with field_eval.sh recall by distance band), or hears them with the microphone array (A, replace
+  with fieldkit/audio_analyze.py numbers);
+- a rover that gets stuck is out until a human recovers it.
+
+Site generation is seeded; no real site is used. A real site graph can be loaded on the owner's machines only.
+"""
+import math
+
+import numpy as np
+
+CFG = {
+    "cell_m": 5.0, "grid": 48,
+    "surfaces": {   # speed m/s (R planning 1.0 patrol; M field clip 0.22 median on rough test ground), W draw, stuck prob per 100 m
+        "asphalt": (1.0, 40.0, 0.001), "paving": (0.8, 45.0, 0.003), "grass": (0.5, 60.0, 0.01),
+        "tall_grass": (0.25, 80.0, 0.06), "bank": (0.3, 90.0, 0.08), "kerb": (0.2, 90.0, 0.25),
+    },
+    "idle_w": 15.0, "battery_wh": 220.0, "charge_w": 150.0, "reserve": 0.25,
+    "see_m": 30.0, "key_m": 25.0, "mic_m": 45.0,
+    "p_det_day": 0.85, "p_det_night": 0.45, "p_mic": 0.35,
+    "intruder_rate_per_h": 1.0, "intruder_dwell_s": 900.0, "stuck_recover_s": 1800.0,
+    "max_stale_s": 900.0, "horizon_s": 6 * 3600.0, "night_from_s": 1.5 * 3600.0,
+}
+SURF = list(CFG["surfaces"])
+
+
+class Site:
+    """A seeded synthetic site on a grid: obstacles, surfaces, a node graph, perimeter segments, chargers, key spots."""
+
+    def __init__(self, seed, cfg=CFG):
+        r = np.random.default_rng(seed); G = cfg["grid"]; self.cfg = cfg; self.G = G
+        surf = np.full((G, G), SURF.index("grass")); obst = np.zeros((G, G), bool)
+        for _ in range(r.integers(3, 7)):   # buildings
+            w, h = r.integers(3, 8, 2); x, y = r.integers(6, G - 6 - w), r.integers(6, G - 6 - h)
+            obst[y:y + h, x:x + w] = True
+        for _ in range(r.integers(2, 4)):   # roads
+            if r.random() < .5:
+                y = r.integers(4, G - 4); surf[y:y + 2, 3:G - 3] = SURF.index("asphalt")
+            else:
+                x = r.integers(4, G - 4); surf[3:G - 3, x:x + 2] = SURF.index("asphalt")
+        for _ in range(r.integers(4, 9)):   # paving, tall grass and banks
+            k = r.choice(["paving", "tall_grass", "bank"]); w, h = r.integers(3, 9, 2); x, y = r.integers(2, G - 2 - w), r.integers(2, G - 2 - h)
+            surf[y:y + h, x:x + w] = SURF.index(k)
+        road = surf == SURF.index("asphalt")   # kerbs along roads, with gaps
+        edge = road & ~np.roll(road, 1, 0) | road & ~np.roll(road, -1, 0)
+        gaps = r.random((G, G)) < .25
+        surf[edge & ~gaps] = SURF.index("kerb")
+        obst[:2, :] = obst[-2:, :] = obst[:, :2] = obst[:, -2:] = True   # fence band
+        self.surf, self.obst = surf, obst
+        step = 3; pts = [(y, x) for y in range(3, G - 3, step) for x in range(3, G - 3, step) if not obst[y, x]]
+        self.nodes = np.array(pts); idx = {p: i for i, p in enumerate(pts)}
+        self.nbr = [[] for _ in pts]; self.edge = {}
+        for i, (y, x) in enumerate(pts):
+            for dy in (-step, 0, step):
+                for dx in (-step, 0, step):
+                    j = idx.get((y + dy, x + dx))
+                    if j is None or j == i:
+                        continue
+                    line = self._line((y, x), (y + dy, x + dx))
+                    if any(obst[a, b] for a, b in line):
+                        continue
+                    self.nbr[i].append(j); self.edge[(i, j)] = self._edge_cost(line)
+        self._keep_largest()
+        # perimeter segments: points along the inner fence line
+        ring = [(2, x) for x in range(2, G - 2, 4)] + [(y, G - 3) for y in range(2, G - 2, 4)] + [(G - 3, x) for x in range(G - 3, 1, -4)] + [(y, 2) for y in range(G - 3, 1, -4)]
+        self.segs = np.array(ring)
+        self.vis_seg = self._visibility(self.segs, cfg["see_m"])
+        free = [i for i in range(len(self.nodes))]
+        self.chargers = list(r.choice(free, size=2, replace=False))
+        self.keys = self.nodes[r.choice(free, size=3, replace=False)]
+        self.vis_key = self._visibility(self.keys, cfg["key_m"])
+        self.hear_seg = self._within(self.segs, cfg["mic_m"])
+        self.dist_charger = self._dijkstra(self.chargers)
+
+    def _line(self, a, b):
+        n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2 + 1
+        return {(int(round(a[0] + (b[0] - a[0]) * t)), int(round(a[1] + (b[1] - a[1]) * t))) for t in np.linspace(0, 1, n)}
+
+    def _edge_cost(self, line):
+        c = self.cfg; L = math.dist(*[min(line), max(line)]) * c["cell_m"] or c["cell_m"]
+        per = L / len(line); t = e = 0.0; p_ok = 1.0
+        for a, b in line:
+            v, w, s = c["surfaces"][SURF[self.surf[a, b]]]
+            dt = per / v; t += dt; e += (w + c["idle_w"]) * dt / 3600; p_ok *= (1 - s) ** (per / 100)
+        return {"t": t, "wh": e, "p_stuck": 1 - p_ok, "m": L}
+
+    def _keep_largest(self):
+        n = len(self.nodes); seen = [-1] * n; comp = 0
+        for s in range(n):
+            if seen[s] >= 0:
+                continue
+            st = [s]; seen[s] = comp
+            while st:
+                u = st.pop()
+                for v in self.nbr[u]:
+                    if seen[v] < 0:
+                        seen[v] = comp; st.append(v)
+            comp += 1
+        big = np.bincount(seen).argmax(); keep = [i for i in range(n) if seen[i] == big]; m = {o: k for k, o in enumerate(keep)}
+        self.nodes = self.nodes[keep]
+        self.edge = {(m[i], m[j]): v for (i, j), v in self.edge.items() if i in m and j in m}
+        self.nbr = [[m[j] for j in self.nbr[o] if j in m] for o in keep]
+
+    def _visibility(self, targets, rng_m):
+        V = np.zeros((len(self.nodes), len(targets)), bool); c = self.cfg["cell_m"]
+        for i, p in enumerate(self.nodes):
+            for k, q in enumerate(targets):
+                if math.dist(p, q) * c > rng_m:
+                    continue
+                V[i, k] = not any(self.obst[a, b] for a, b in self._line(tuple(p), tuple(q)) if (a, b) != tuple(q) and not (a < 2 or b < 2 or a >= self.G - 2 or b >= self.G - 2))
+        return V
+
+    def _within(self, targets, rng_m):
+        c = self.cfg["cell_m"]
+        return np.array([[math.dist(p, q) * c <= rng_m for q in targets] for p in self.nodes])
+
+    def _dijkstra(self, srcs):
+        import heapq
+        d = np.full(len(self.nodes), np.inf); h = []
+        for s in srcs:
+            d[s] = 0; heapq.heappush(h, (0, s))
+        while h:
+            du, u = heapq.heappop(h)
+            if du > d[u]:
+                continue
+            for v in self.nbr[u]:
+                w = self.edge[(v, u)]["wh"]
+                if du + w < d[v]:
+                    d[v] = du + w; heapq.heappush(h, (d[v], v))
+        return d   # Wh needed to reach the nearest charger
+
+
+class Patrol:
+    """Event-driven episode. obs(i) -> candidate features for rover i; step(i, a) -> reward. Candidates: neighbours + stay."""
+    NF = 15
+
+    def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG):
+        self.s, self.c, self.n, self.mics = site, cfg, n_rovers, mics
+        self.r = np.random.default_rng(seed)
+        self.t = 0.0; self.free_at = np.zeros(n_rovers)
+        self.pos = np.array(self.r.choice(site.chargers, n_rovers)); self.bat = np.full(n_rovers, cfg["battery_wh"])
+        self.stuck_until = np.zeros(n_rovers); self.stranded = np.zeros(n_rovers, bool)
+        self.last_seen = np.zeros(len(site.segs)); self.key_seen = np.zeros(len(site.keys))
+        self.intr = []; self._next_intr = self.r.exponential(3600 / cfg["intruder_rate_per_h"])
+        self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0}
+        for i in range(n_rovers):
+            self._observe(i)
+
+    def done(self):
+        return self.t >= self.c["horizon_s"] or self.stranded.all()
+
+    def next_rover(self):
+        i = int(np.argmin(np.where(self.stranded, np.inf, np.maximum(self.free_at, self.stuck_until))))
+        self._advance(max(self.free_at[i], self.stuck_until[i])); return i
+
+    def candidates(self, i):
+        u = self.pos[i]; return list(self.s.nbr[u]) + [u]
+
+    def obs(self, i):
+        s, c = self.s, self.c; u = self.pos[i]; cand = self.candidates(i); F = np.zeros((len(cand), self.NF), np.float32)
+        stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, 3); kstale = np.clip((self.t - self.key_seen) / c["max_stale_s"], 0, 3)
+        others = [self.pos[k] for k in range(self.n) if k != i and not self.stranded[k]]
+        night = float(self.t >= c["night_from_s"])
+        # long-range pull: towards fence that is stale and not near another rover (so rovers spread out)
+        w = stale.copy()
+        for o in others:
+            w[np.linalg.norm(s.segs - s.nodes[o], axis=1) * c["cell_m"] < 60] *= 0.2
+        tgt = s.segs[int(np.argmax(w))].astype(float)
+        pull = (w[:, None] * (s.segs - s.nodes[u])).sum(0); pull /= (np.linalg.norm(pull) or 1)
+        for k, v in enumerate(cand):
+            e = s.edge.get((u, v), {"t": 60.0, "wh": c["idle_w"] / 60, "p_stuck": 0.0, "m": 0.0})
+            margin = (self.bat[i] - e["wh"] - s.dist_charger[v]) / c["battery_wh"]
+            od = min([np.linalg.norm(s.nodes[v] - s.nodes[o]) for o in others], default=20) * c["cell_m"] / 100
+            mv = (s.nodes[v] - s.nodes[u]).astype(float); mv /= (np.linalg.norm(mv) or 1)
+            F[k] = [stale[s.vis_seg[v]].sum() / 10, stale[s.vis_seg[v]].max(initial=0), kstale[s.vis_key[v]].sum(), e["t"] / 60, e["p_stuck"] * 10,
+                    margin, float(v == u), float(v in s.chargers), self.bat[i] / c["battery_wh"], od, night, float(self.mics) * s.hear_seg[v].mean(),
+                    float(mv @ pull), (s.dist_charger[v] - s.dist_charger[u]) / 10, float(np.linalg.norm(s.nodes[v] - tgt)) * c["cell_m"] / 100]
+        return F
+
+    def step(self, i, a):
+        s, c = self.s, self.c; u = self.pos[i]; v = self.candidates(i)[a]; rew = 0.0
+        if v == u:   # stay: charge if at a charger, else wait a minute watching
+            dt = 60.0
+            self.bat[i] = min(c["battery_wh"], self.bat[i] + (c["charge_w"] if u in s.chargers else -c["idle_w"]) * dt / 3600)
+        else:
+            e = s.edge[(u, v)]; dt = e["t"]; self.bat[i] -= e["wh"]; self.stats["m"] += e["m"]
+            if self.r.random() < e["p_stuck"]:
+                self.stuck_until[i] = self.t + dt + c["stuck_recover_s"]; self.stats["stuck"] += 1; rew -= 5.0
+            self.pos[i] = v
+        self.free_at[i] = self.t + dt
+        if self.bat[i] <= 0:
+            self.stranded[i] = True; self.stats["stranded"] += 1; rew -= 50.0
+        return rew
+
+    def _observe(self, i):
+        s, c = self.s, self.c; v = self.pos[i]; rew = 0.0
+        self.last_seen[s.vis_seg[v]] = self.t; self.key_seen[s.vis_key[v]] = self.t
+        night = self.t >= c["night_from_s"]
+        for it in self.intr:
+            if it["found"]:
+                continue
+            seen = s.vis_seg[v, it["seg"]] and self.r.random() < (c["p_det_night"] if night else c["p_det_day"])
+            heard = self.mics and s.hear_seg[v, it["seg"]] and self.r.random() < c["p_mic"]
+            if seen or heard:
+                it["found"] = True; self.stats["detected"] += 1; self.stats["heard"] += int(heard and not seen)
+                self.stats["ttd"].append(self.t - it["t0"]); rew += 10.0
+        return rew
+
+    def _advance(self, t_new):
+        c = self.c; dt = max(0.0, t_new - self.t)
+        if dt:
+            stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, None)
+            self.stats["stale_area"] += float((stale > 1).mean()) * dt
+            self.stats["key_area"] += float(((self.t - self.key_seen) < 120).mean()) * dt
+        while self._next_intr <= t_new:
+            self.intr.append({"t0": self._next_intr, "seg": int(self.r.integers(len(self.s.segs))), "found": False}); self.stats["intruders"] += 1
+            self._next_intr += self.r.exponential(3600 / c["intruder_rate_per_h"])
+        self.intr = [x for x in self.intr if x["found"] or t_new - x["t0"] < c["intruder_dwell_s"]]
+        self.t = t_new
+        self.pending = sum(self._observe(i) for i in range(self.n) if not self.stranded[i] and self.free_at[i] <= self.t and self.stuck_until[i] <= self.t)
+
+    def summary(self):
+        st, T = self.stats, max(self.t, 1)
+        return {"hours": round(T / 3600, 2), "intruders": st["intruders"], "detected": st["detected"], "heard_only": st["heard"],
+                "detect_rate": round(st["detected"] / st["intruders"], 3) if st["intruders"] else None,
+                "ttd_median_s": round(float(np.median(st["ttd"])), 0) if st["ttd"] else None,
+                "stale_share": round(st["stale_area"] / T, 3), "key_watched_share": round(st["key_area"] / T, 3),
+                "stuck": st["stuck"], "stranded": st["stranded"], "km": round(st["m"] / 1000, 2)}
+
+
+STALE_W = 2.0   # reward per hour of the whole fence being over max_stale (shaping)
+
+
+def run(env, policy, trace=None):
+    total = 0.0
+    while not env.done():
+        sa = env.stats["stale_area"]; i = env.next_rover(); r = env.pending - STALE_W * (env.stats["stale_area"] - sa) / 3600
+        if trace is not None and trace:
+            trace[-1][3] += r
+        total += r
+        if env.done():
+            break
+        F = env.obs(i); a = policy(F, env, i); r = env.step(i, a); total += r
+        if trace is not None:
+            trace.append([F, a, i, r])
+    return total, env.summary()
+
+
+def policy_random(F, env, i):
+    return int(env.r.integers(len(F)))
+
+
+def policy_greedy(F, env, i):
+    """The heuristic a ground station would use: go where the stalest fence and key spots are, avoid risky edges,
+    head back to charge when the battery margin falls to the reserve, and charge to 95% before leaving."""
+    c = env.c; ret = env.__dict__.setdefault("_ret", set()); bat = F[0, 8]
+    at_charger = bool(F[-1, 7])
+    if at_charger and (i in ret or bat < c["reserve"] + 0.15) and bat < 0.95:
+        ret.add(i); return len(F) - 1
+    ret.discard(i) if bat >= 0.95 else None
+    if F[:, 5].max() < c["reserve"] + 0.05 or i in ret:
+        ret.add(i); return int(np.argmax(F[:, 5] - F[:, 6] * 9))   # largest margin left = closest to a charger
+    score = F[:, 0] * 3 + F[:, 2] - F[:, 4] * 2 - F[:, 3] * 0.2 - (F[:, 5] < c["reserve"] + 0.05) * 10 - F[:, 6] * 1.0
+    return int(np.argmax(score))
+
+
+def _path_next(site, u, goals, cost="t"):
+    """First step on the cheapest path from u to any goal node (time cost, stuck risk weighted)."""
+    import heapq
+    goals = set(goals)
+    if u in goals:
+        return u
+    d = {u: 0.0}; prev = {}; h = [(0.0, u)]
+    while h:
+        du, x = heapq.heappop(h)
+        if x in goals:
+            while prev.get(x, u) != u:
+                x = prev[x]
+            return x
+        if du > d[x]:
+            continue
+        for y in site.nbr[x]:
+            e = site.edge[(x, y)]; w = e["t"] * (1 + 20 * e["p_stuck"])
+            if du + w < d.get(y, np.inf):
+                d[y] = du + w; prev[y] = x; heapq.heappush(h, (d[y], y))
+    return u
+
+
+def policy_target(F, env, i):
+    """Stronger baseline, like a ground station's risk x staleness legs: pick the stalest fence segment no other rover
+    is heading to, drive the cheapest path to a node that sees it; return to charge at the reserve; charge to 95%."""
+    s, c = env.s, env.c; u = env.pos[i]; cand = env.candidates(i); bat = env.bat[i] / c["battery_wh"]
+    st = env.__dict__.setdefault("_tgt", {}); ret = env.__dict__.setdefault("_ret", set())
+    if u in s.chargers and (i in ret or bat < c["reserve"] + 0.15) and bat < 0.95:
+        ret.add(i); return len(cand) - 1
+    if bat >= 0.95:
+        ret.discard(i)
+    if (env.bat[i] - s.dist_charger[u]) / c["battery_wh"] < c["reserve"] + 0.05 or i in ret:
+        ret.add(i); nxt = _path_next(s, u, s.chargers); return cand.index(nxt)
+    taken = {v for k, v in st.items() if k != i}
+    stale = env.t - env.last_seen
+    order = [k for k in np.argsort(-stale) if k not in taken]
+    seg = st.get(i)
+    if seg is None or s.vis_seg[u, seg] or seg in taken:
+        seg = order[0] if order else int(np.argmax(stale)); st[i] = seg
+    goals = np.flatnonzero(s.vis_seg[:, seg])
+    nxt = _path_next(s, u, goals)
+    if nxt == u:
+        st.pop(i, None); return int(np.argmax(F[:-1, 0])) if len(cand) > 1 else 0
+    return cand.index(nxt)
