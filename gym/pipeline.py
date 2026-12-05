@@ -262,6 +262,22 @@ def build_scorecard(st, runs_root):
                               "label": "SIM", "before": B.get("value"), "before_name": "ground-station rule",
                               "note": f"target: {meta.get('pass_bar', '')}; {'met' if (scn.get('pass') or {}).get(f) else 'not met'} (assumed sensor values)"})
             sc["layers"].append({"layer": "scenarios", "rows": srows, "note": f"{scn.get('episodes_per_family')} episodes per family on unseen procedural layouts; seeds {scn.get('seeds')}"})
+        lis = pat.get("listening") or {}
+        if lis.get("benefits"):   # what listening unlocks: the same learned policy with microphones on vs off, same seeds
+            lrows = []
+            for b in lis["benefits"]:
+                h = b.get("headline") or {}
+                if b["key"] == "fleet":
+                    lrows.append({"name": f"{b['title']}: rovers with ears to match {h.get('rovers_without')} without", "value": h.get("rovers_with_ears_to_match"), "label": "SIM",
+                                  "note": f"reference detection share {h.get('reference_value')} (held-out sites)"})
+                else:
+                    lrows.append({"name": f"{b['title']}: intruders detected", "value": h.get("detect_on"), "label": "SIM", "before": h.get("detect_off"), "before_name": "microphones off"})
+            sc["layers"].append({"layer": "listening", "rows": lrows, "note": f"{lis.get('episodes_per_family')} episodes per family per arm, same seeds; audio parameters assumed unless fed from the SIM audio run"})
+        old = load(os.path.join(P.get("patrol_noaudio_out", ""), "eval.json")) if P.get("patrol_noaudio_out") else None
+        if old and old.get("learned"):   # the patrol trained before hearing existed, on the original (non-listening) sites
+            next(l for l in sc["layers"] if l["layer"] == "patrol")["before_hearing"] = {
+                "detect_rate": old["learned"].get("detect_rate"), "detect_ci95": old["learned"].get("detect_ci95"),
+                "note": "the earlier patrol policy, trained before hearing (its episodes had no camera field of view, so not directly comparable)"}
     prov = []
     if ev:
         prov.append({"name": "test score", "value": _sig(ev.get("attestation") or load(os.path.join(out, "fsp-manifest-eval.json.sig"))), "test_set_sha256": ev.get("test_set_sha256")})
