@@ -20,6 +20,15 @@ Linux GPU box try --gl egl. Already-written zips are skipped, so the command can
 """
 import argparse, asyncio, base64, hashlib, json, os, sys, time
 
+def sim_build(url):
+    """sha256 of the simulator script the captures are rendered with (the page's main.js), so a dataset names its build."""
+    try:
+        import urllib.parse, urllib.request
+        return hashlib.sha256(urllib.request.urlopen(urllib.parse.urljoin(url, "main.js"), timeout=30).read()).hexdigest()
+    except Exception:
+        return None
+
+
 SIM_GEN = 2   # bump when the simulator changes what a capture looks like (2: camera follows the body, ground detail, 5 Dec)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cameras
@@ -77,6 +86,7 @@ async def main():
         else:   # a simulator profile that has no entry in camera_profiles.json (fsp, low-019, tall-060)
             c = {"profile": n, "builtin": True, "size": a.size, "h": cameras.LEGACY.get(n, (n, None))[1], "hfov": None, "status": "assumed (simulator built-in)"}
         return c
+    SIM_BUILD = sim_build(a.url); print(f"simulator build {SIM_BUILD[:12] if SIM_BUILD else 'unknown'} ({a.url})")
     todo = [(s, sd) for s in a.sites.split(",") for sd in seeds(a.seeds)]
     todo = [(s, sd, camera_for(s, sd)) for s, sd in todo]
     def current(t):
@@ -164,7 +174,7 @@ async def main():
                     f.write(data)
                 side = {"schema": "fsp.capture-camera/0.1", "file": os.path.basename(name), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
                         "site": site, "seed": sd, "beat": beat, "frames": a.frames, "camera": {k: v for k, v in cam.items() if k != "builtin"},
-                        "sim_camera": sim_cam, "sim_camera_name": cam_name, "sim_gen": SIM_GEN, "sim_url": a.url, "gl": a.gl, "source": "synthetic",
+                        "sim_camera": sim_cam, "sim_camera_name": cam_name, "sim_gen": SIM_GEN, "sim_build_sha256": SIM_BUILD, "sim_url": a.url, "gl": a.gl, "source": "synthetic",
                         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                 with open(name + ".cam.json", "w") as f:
                     json.dump(side, f, indent=1)

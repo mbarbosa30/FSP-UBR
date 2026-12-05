@@ -361,6 +361,11 @@ def main():
     heads = {k: v for k, v in heads.items() if v is not None}
     if summ:
         body = {**{k: v for k, v in summ.items() if k not in ("run_id",) and v is not None}, **heads}
+        if LBL == "SIM" and dc:   # what data this number came from: dataset version, simulator build, sites and seeds, camera profiles
+            try:
+                import datacard; body["data_card"] = datacard.detector_card(dc, dataset_id, final)
+            except Exception as e:
+                print(f"[post] data card skipped: {e}")
         exp = load(os.path.join(run_dir, "export", "export.json"))
         if exp:   # DGX latency of the exported network: numbers only, labelled DGX (not the robot computer)
             body["edge"] = {"label": "DGX", "latency_label": exp.get("latency_label"), "checkpoint_sha256": exp.get("checkpoint_sha256"),

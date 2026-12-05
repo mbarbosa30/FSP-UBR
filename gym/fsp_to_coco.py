@@ -161,7 +161,9 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                     "profile": cam.get("profile"), "cam_h": cam.get("h"), "hbin": cameras.height_bin(cam.get("h"), cfg),
                     "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov"), "lens": bool(cam.get("lens")), "look": bool(cam.get("look"))}
             s = split_of(stem, sc.get("site"), test_site, cam.get("profile"), test_profile)
-            caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"]})
+            side = json.load(open(zp + ".cam.json")) if os.path.exists(zp + ".cam.json") else {}
+            caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"],
+                         "site": cond.get("site"), "seed": cond.get("seed"), "sim_gen": side.get("sim_gen"), "sim_build_sha256": side.get("sim_build_sha256")})
             for fr in frames:
                 base = f"{root}/frames/{fr}/"
                 rgb = z.read(base + "rgb.png")

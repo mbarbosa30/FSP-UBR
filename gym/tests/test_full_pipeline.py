@@ -38,6 +38,10 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
         fn = f"neg_{j}.jpg"; Image.fromarray(np.full((64, 96, 3), 200 + j, np.uint8)).save(data / "test" / fn)
         coco["images"].append({"id": 100 + j, "file_name": fn, "width": 96, "height": 64})
     json.dump(coco, open(data / "test" / "_annotations.coco.json", "w"))
+    json.dump({"schema": "fsp.dataset-card/0.1", "source": "synthetic", "made": "2026-12-05T00:00:00Z", "images": {"train": 8, "valid": 8, "test": 12},
+               "manifest_sha256": {"train": "ab" * 32, "test": "cd" * 32}, "camera_profiles_sha256": "ef" * 32,
+               "by_profile": {"train": {"ubr001": 4, "ugv-a": 4}}, "captures": [{"capture": "secret-name.zip", "site": "port", "seed": s_, "sim_gen": 2, "sim_build_sha256": "12" * 32} for s_ in (1, 2, 3, 7)]},
+              open(data / "dataset_card.json", "w"))
     conds = {f"test_{i}.jpg": {"tod": "day" if i % 2 else "night", "weather": "clear"} for i in range(8)}
     (data / "test" / "_conditions.json").write_text(json.dumps(conds))
     preds = {str(20 * i): [[0, [10, 10, 40, 40], 0.9]] for i in range(8) if i != 2}
@@ -45,7 +49,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     (tmp_path / "preds.json").write_text(json.dumps(preds))
     env = dict(os.environ, HOME=str(home), PYTHONPATH=STUB, STUB_PREDS=str(tmp_path / "preds.json"), HJ_URL=url, HJ_RUNNER_TOKEN="t",
                HJ_CURRENT_RUN_FILE=str(tmp_path / ".cur"), FULL_DIR=str(home / "fsp-full" / "current"), COCO=str(data),
-               ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512")
+               ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics")
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
     r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]
@@ -66,9 +70,21 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     src = layers["patrol"]["param_sources"]; assert src["camera.p_day"].startswith("SIM detector") and src["camera.fa_h"].startswith("assumed")
     assert any(r_["label"] == "ASSUMED" for r_ in layers["patrol"]["rows"])
     assert st["learnings"] and os.path.exists(os.path.join(fd, "learnings.md"))
+    dcard = st["data_card"]; det_c = dcard["detector"]
+    assert det_c["seeds"] == {"port": "1-3,7"} and det_c["scenarios"] == {"port": 4} and det_c["simulator"]["build_sha256"] == ["12" * 6]
+    assert det_c["camera_profiles"] == {"low-025-rgbd": 4, "ugv-a": 4} and det_c["test_set_sha256"] and "camera RGB only" in det_c["detector_input"]
+    assert "secret-name" not in json.dumps(dcard) and str(tmp_path) not in json.dumps(dcard)   # no capture names or paths
+    assert dcard["patrol"]["telemetry"]["sha256"] and "mics" in dcard["patrol"]["streams"] and "assumed" in dcard["note"]
+    tel = st["telemetry"]; assert tel["label"] == "SIM" and set(tel["hits_per_bin"]) == {"camera", "radar", "lidar", "mics"}
+    tfile = os.path.join(fd, "patrol", "telemetry.jsonl"); import hashlib
+    assert tel["sha256"] == hashlib.sha256(open(tfile, "rb").read()).hexdigest()
+    assert any(p_.get("path", "").endswith("telemetry.jsonl") for p_ in json.load(open(os.path.join(fd, "patrol", "fsp-manifest-patrol.json")))["products"])
     pev = json.load(open(os.path.join(fd, "patrol", "eval.json"))); assert pev["camera_p"] == [1.0, 0.75]   # 4/4 day, 3/4 night from STUB_PREDS
     ups = [b for b in got if b["kind"] == "run_end" and b["run_id"] == st["run_id"]]
     assert ups and ups[0]["status"] == "running" and ups[-1]["status"] == "done" and "scorecard" in ups[-1]["summary"]
+    assert "data_card" in ups[-1]["summary"] and "telemetry" in ups[-1]["summary"]
+    det_end = [b for b in got if b["kind"] == "run_end" and b["run_id"] != st["run_id"] and (b.get("summary") or {}).get("data_card", {}).get("detector_input")]
+    assert det_end, "post_run puts the data card on the detector run"
     assert any(b["kind"] == "run_start" and b["run"].get("parent_id") for b in got)   # the patrol run points at the detector run
     assert "patrol_run" in st["links"]
     # a second paste of the same line: nothing runs again

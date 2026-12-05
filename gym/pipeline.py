@@ -56,7 +56,28 @@ def hub():
 def public_summary(st):
     """What the hub run carries: stage times and statuses, linked run ids, the scorecard and learnings. No paths."""
     return {"label": "SIM", "kind": "pipeline", "stages": st.get("stages", {}), "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},
-            **({"scorecard": st["scorecard"]} if st.get("scorecard") else {}), **({"learnings": st["learnings"]} if st.get("learnings") else {})}
+            **({"scorecard": st["scorecard"]} if st.get("scorecard") else {}), **({"learnings": st["learnings"]} if st.get("learnings") else {}),
+            **({"data_card": st["data_card"]} if st.get("data_card") else {}), **({"telemetry": st["telemetry"]} if st.get("telemetry") else {})}
+
+
+def refresh_cards(st):
+    """Data card (detector data + patrol streams and parameter sources) and the patrol telemetry summary, from whatever
+    stages have finished. Public: counts, hashes, sites and seeds only."""
+    import datacard
+    P = st.get("paths", {}); out = P.get("detector_out"); det = pat = None
+    if out and os.path.exists(os.path.join(out, "config.json")):
+        cfg = load(os.path.join(out, "config.json"), {})
+        dc = load(cfg.get("dataset_card") or os.path.join(cfg.get("data") or "", "dataset_card.json"))
+        if dc and str(dc.get("source", "synthetic")).lower() != "field":
+            det = datacard.detector_card(dc, cfg.get("dataset_id"), load(os.path.join(out, "eval.json")))
+    pev = load(os.path.join(P.get("patrol_out", ""), "eval.json")) if P.get("patrol_out") else None
+    if pev:
+        pat = pev.get("data_card"); tel = pev.get("telemetry") or {}
+        if tel.get("summary"):
+            st["telemetry"] = {**tel["summary"], "sha256": tel.get("sha256"), "events": tel.get("events"), "params": tel.get("params"), "streams": tel.get("streams")}
+    if det or pat:
+        st["data_card"] = datacard.full_card(det, pat)
+    return st
 
 
 def push(st, status="running"):
@@ -90,6 +111,11 @@ def stage(d, name, status, note=None):
         s["ended"] = now()
     if note:
         s["note"] = note
+    if status == "done":
+        try:
+            refresh_cards(st)
+        except Exception as e:
+            print(f"[full] data card skipped: {e}")
     write(d, st); push(st)
 
 
@@ -245,6 +271,10 @@ def scorecard(d, runs_root):
             if x.get("scorecard"):
                 prev = x["scorecard"]; break
     st["scorecard"] = sc; st["learnings"] = learnings(sc, prev)
+    try:
+        refresh_cards(st)
+    except Exception as e:
+        print(f"[full] data card skipped: {e}")
     write(d, st)
     json.dump(sc, open(os.path.join(os.path.dirname(state_path(d)), "scorecard.json"), "w"), indent=1)
     md = "# What changed\n\n" + "\n".join(f"- {x}" for x in st["learnings"]) + "\n"

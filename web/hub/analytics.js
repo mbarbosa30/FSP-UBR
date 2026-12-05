@@ -309,6 +309,8 @@ async function vRun(id) {
   ${fin ? evalDetail(fin, ref, refName) : `<div class="grid g12">${noScore}</div>`}
   ${fin?.operating_points || r.summary?.edge ? fold('Operating points and speed', 'recall at a false-alarm budget (SIM), latency after export (DGX)', `<div class="grid g12">${opPanel(fin)}${edgePanel(r.summary?.edge)}</div>`) : ''}
   ${patrolCurves(r)}
+  ${r.summary?.telemetry?.summary ? fold('Simulated sensor telemetry ' + SIMB + ' ' + ASSB, 'detections per sensor, DoA bearings, battery, slip events', telemetryView({ ...r.summary.telemetry.summary, sha256: r.summary.telemetry.sha256 })) : ''}
+  ${r.summary?.data_card ? fold('Data card ' + SIMB, 'simulator build, dataset version, sites and seeds, camera profiles, streams', `<div class="grid g12">${dataCardPanel(r.summary.data_card, r.summary.telemetry)}</div>`) : ''}
   ${fold('Learning curves ' + SIMB, 'validation score, loss, time per epoch, learning rate', curves)}
   ${fold('Machine and time budget', 'GPU, power, memory, temperature, time against the cap', machine)}
   ${fold('Model, data and lineage ' + SIMB, 'architecture, split counts, parent chain', `<div class="grid g12">${arch}</div>`)}
@@ -409,13 +411,15 @@ async function vFullRun(r) {
   const learn = (S.learnings || []).length ? `<ul class="learn">${S.learnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="dim">Written when the run posts: what changed against the previous best on the same test set.</p>';
   return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">full run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>
   <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${now ? ` · now: <b>${esc(STAGE_NAMES[now] || now)}</b>` : ''}${LIVE ? ' · <span class="dim">refreshes every 20 s</span>' : ''}</p>
-  <p class="hub-note">One paste on the training machine: render synthetic frames, train the detector, score it on held-out synthetic frames with operating points, export it and time it on the DGX GPU, then train a multi-rover patrol policy whose camera detection rates come from that detector. Synthetic and simulated only: no field data, no robot computer.</p>
+  <p class="hub-note">One paste on the training machine: render synthetic frames, train the detector, score it on held-out synthetic frames with operating points, export it and time it on the DGX GPU, then train a multi-rover patrol policy whose camera detection rates come from that detector. Synthetic and simulated only: no field data, no robot computer. ${esc(ONLY_CAMERA)}</p>
   ${panel('s12', 'Stages', 'Times are your local clock. A stage that failed can be resumed by pasting the same line again.', stageTimeline(stages, order))}
   <div class="folds">
   ${fold('Live: detector ' + SIMB, det ? `<a href="#/run/${esc(det.id)}" style="color:var(--amb)">${esc(det.name)}</a> · ${esc(det.status)}` : 'not started', detPanel, true)}
   ${fold('Live: patrol policy ' + SIMB + ' ' + ASSB, pat ? `<a href="#/run/${esc(pat.id)}" style="color:var(--amb)">${esc(pat.name)}</a> · ${esc(pat.status)}` : 'not started', patPanel, !!pat)}
   ${fold('FSP scorecard', 'every indicator with its label, interval and the previous best', scorecardTable(S.scorecard), !!S.scorecard)}
   ${fold('What changed since the last run', 'written by the gym, plain sentences', learn, !!(S.learnings || []).length)}
+  ${S.telemetry ? fold('Simulated sensor telemetry ' + SIMB + ' ' + ASSB, 'detections per sensor, DoA bearings, battery, slip events', telemetryView(S.telemetry)) : ''}
+  ${S.data_card ? fold('Data card ' + SIMB, 'simulator build, dataset version, sites and seeds, camera profiles, streams and where each number came from', `<div class="grid g12">${dataCardPanel(S.data_card, S.telemetry)}</div>`) : ''}
   </div>`;
 }
 function opPanel(ev) {   // recall at a fixed false-positive budget, from gym/detscore.operating_points
@@ -433,4 +437,52 @@ function patrolCurves(r) {   // patrol policy runs (fsp_patrol/train.py): per-it
   const s = r.series || {}; if (!s.detect_rate?.length) return '';
   const k = [['detect_rate', 'intruders detected (share)', C[2], v => pct(v, 0)], ['false_alerts_per_h', 'false alerts per rover-hour', C[4], v => v.toFixed(1)], ['reward', 'episode reward', C[0], v => fmtN(v)], ['stale_share', 'fence share gone stale', C[1], v => pct(v, 0)]];
   return fold('Patrol curves ' + SIMB + ' ' + ASSB, 'per training iteration; sensor values assumed unless fed from a detector', `<div class="grid g12">${k.filter(([x]) => s[x]?.length).map(([x, n, col, f]) => panel('s6', n, '', alt(lineChart({ series: [{ name: n, color: col, pts: s[x] }], xfmt: v => 'it ' + v, yfmt: f, h: 190 }), n + ' per iteration'))).join('')}</div>`, true);
+}
+
+// ---------- data card and simulated telemetry (gym/datacard.py, fsp_patrol/telemetry.py)
+const ONLY_CAMERA = 'The detector trains and is tested on camera frames only. Mics (direction of arrival), radar, lidar, IMU, battery and comms exist only in the patrol sim, as behavioural models with assumed numbers until field logs replace them.';
+const short12 = x => x ? `<span class="mono">${esc(String(x).slice(0, 12))}</span>` : '<span class="dim">not recorded</span>';
+function dataCardPanel(dc, tel) {
+  if (!dc) return '';
+  const det = dc.detector || (dc.dataset ? dc : null), pat = dc.patrol || (dc.patrol_sites ? dc : null), code = dc.code || det?.code || {};
+  const kv = rows => `<dl class="kv">${rows.filter(r => r[1] != null && r[1] !== '').map(([k, v]) => `<dt>${k}</dt><dd style="white-space:normal">${v}</dd>`).join('')}</dl>`;
+  const detRows = det ? [
+    ['dataset', `${esc(det.dataset?.id || '–')} · version ${short12(det.dataset?.version)}`],
+    ['images', det.dataset?.images ? Object.entries(det.dataset.images).map(([s, n]) => `${esc(s)} ${fmtN(n)}`).join(' · ') : null],
+    ['simulator', `${esc(det.simulator?.renderer || '')} · generation ${esc((det.simulator?.sim_gen || []).join(', ') || '–')} · build ${det.simulator?.build_sha256 ? det.simulator.build_sha256.map(short12).join(', ') : `<span class="dim">${esc(det.simulator?.note || 'not recorded')}</span>`}`],
+    ['scenarios (sites)', Object.entries(det.scenarios || {}).map(([s, n]) => `${esc(s)} ${n}`).join(' · ') || null],
+    ['seeds', Object.entries(det.seeds || {}).map(([s, r]) => `${esc(s)}: <span class="mono">${esc(r)}</span>`).join(' · ') || null],
+    ['camera profiles', `${Object.entries(det.camera_profiles || {}).map(([p, n]) => `${esc(p)} ${fmtN(n)}`).join(' · ') || '–'} · profiles file ${short12(det.camera_profiles_sha256)}`],
+    ['test set', short12(det.test_set_sha256)],
+    ['detector input', esc(det.detector_input || 'camera RGB only')]] : [];
+  const streams = { ...(det?.streams || {}), ...(pat?.streams || tel?.streams || {}) };
+  const params = tel?.params || {};
+  const srcOf = k => { const hit = Object.entries(params).filter(([p]) => p.startsWith(k + '.')).map(([, v]) => v.source); return hit.length ? [...new Set(hit.map(s => /^SIM detector/.test(s) ? 'SIM detector' : s))].join(', ') : (k === 'camera' && det ? 'SIM frames' : 'assumed'); };
+  const sTable = Object.keys(streams).length ? `<div class="tw"><table><tr><th>Stream</th><th>Data type</th><th>How it is made</th><th>Feeds the detector</th><th>Parameters</th></tr>${Object.entries(streams).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.type)}</td><td class="mut">${esc(v.use || v.model || '')}</td><td>${k === 'camera' ? 'yes' : 'no'}</td><td>${/assumed/.test(srcOf(k)) ? ASSB : SIMB} <span class="dim">${esc(srcOf(k))}</span></td></tr>`).join('')}</table></div>` : '';
+  const patRows = pat ? [
+    ['patrol sites', `train: ${esc(pat.patrol_sites?.train || '–')} · eval: ${esc(pat.patrol_sites?.eval || '–')}${pat.patrol_sites?.telemetry ? ` · telemetry: ${esc(pat.patrol_sites.telemetry.join(', '))}` : ''}`],
+    ['site generator', esc(pat.generator || '')],
+    ['rovers and kit', `${esc(pat.rovers ?? '')} · ${esc((pat.kit || []).join(', '))} + IMU, odometry, battery, comms`],
+    ['telemetry stream', pat.telemetry?.schema ? `<span class="mono">${esc(pat.telemetry.schema)}</span> · ${fmtN(pat.telemetry.events)} events · sha256 ${short12(pat.telemetry.sha256)} (in the signed patrol manifest)` : null],
+    ['sensor values', pat.param_sources ? Object.entries(pat.param_sources).filter(([k]) => !k.startsWith('_')).map(([k, v]) => `${esc(k)}: <span class="dim">${esc(v)}</span>`).join('<br>') : null]] : [];
+  const codeRows = [['gym bundle', code.gym_bundle_sha256 ? short12(code.gym_bundle_sha256) : null], ['code commit', code.git_commit ? short12(code.git_commit) : null]];
+  return panel('s12', 'Data card ' + SIMB, esc(ONLY_CAMERA), `${kv([...detRows, ...patRows, ...codeRows])}${sTable ? `<h3 style="font-size:15px;margin:14px 0 6px">Streams</h3>${sTable}` : ''}`);
+}
+function telemetryView(t) {
+  if (!t?.hits_per_bin) return '';
+  const bh = t.bin_h || 0.5, xs = n => Array.from({ length: n }, (_, i) => i * bh);
+  const small = Object.keys(t.hits_per_bin).map(k => { const h = t.hits_per_bin[k], f = t.false_alerts_per_bin?.[k] || [], x = xs(h.length);
+    return `<div class="s3"><div class="mono mut" style="font-size:14px;margin-bottom:4px">${esc(k)}</div>${alt(lineChart({ series: [{ name: 'real intruder hits', color: C[2], pts: h.map((v, i) => [x[i], v]) }, { name: 'false alerts', color: C[4], pts: f.map((v, i) => [x[i], v]), dash: true }], w: 300, h: 150, ylo: 0, xfmt: v => v + ' h', yfmt: v => v.toFixed(0) }), `${k}: hits and false alerts per ${bh} h`)}</div>`; }).join('');
+  const doa = (t.doa || []).map(([h, b, e]) => ({ x: h, y: e, r: 3, color: C[1], tip: `${h.toFixed(2)} h · bearing ${b}° · error ${e}°` }));
+  const bat = Object.entries(t.battery || {}).map(([r, pts], i) => ({ name: 'rover ' + r, color: C[i % C.length], pts }));
+  const slipCol = { slip_caught: C[2], stuck: C[5], stranded: C[4] };
+  const slips = (t.slips || []).map(([h, r, ev]) => ({ x: h, y: +r, r: 4, color: slipCol[ev] || C[3], tip: `${ev.replace('_', ' ')} · rover ${r} · ${h.toFixed(2)} h` }));
+  const sites = t.sites?.length ? `sites ${t.sites.join(', ')}` : '';
+  return `<div class="grid g12">
+    ${panel('s12', 'Detections per sensor over time ' + SIMB + ' ' + ASSB, `Per ${bh} h, pooled over ${esc(sites)}. Solid: hits on a real (simulated) intruder; dashed: false alerts. Rates come from assumed sensor values, except camera detection when it is fed from the detector.`, `<div class="grid g12" style="gap:12px">${small}</div>`)}
+    ${panel('s6', 'Mic array: direction-of-arrival error ' + SIMB + ' ' + ASSB, `Bearing error of each heard intruder (degrees) over the shift. The error model is Gaussian with an assumed spread of ${esc(t.doa_sigma_deg_assumed)}°. A bearing only: no audio is simulated or stored.`, doa.length ? alt(scatter(doa, { w: 520, h: 220, xlab: 'hours', ylab: 'error °', xfmt: v => v.toFixed(1), yfmt: v => v.toFixed(0) }), 'DoA bearing error over time') : '<div class="empty">No intruder was heard on these sites.</div>')}
+    ${panel('s6', 'Battery per rover ' + SIMB + ' ' + ASSB, `Wh over the shift on site ${esc(t.sites?.[0] ?? '')}, capacity ${esc(t.battery_wh)} Wh (assumed). Rises are charging.`, bat.length ? alt(lineChart({ series: bat, w: 520, h: 220, ylo: 0, yhi: t.battery_wh, xfmt: v => v.toFixed(1) + ' h', yfmt: v => v.toFixed(0) }), 'Battery per rover') : '<div class="empty">No data</div>')}
+    ${panel('s6', 'IMU slip guard, stuck and stranded ' + SIMB + ' ' + ASSB, 'Each dot is one event by rover and time. Green: a slip the IMU caught; yellow: stuck anyway; red: battery empty away from a charger.', slips.length ? alt(scatter(slips, { w: 520, h: 200, xlab: 'hours', ylab: 'rover', xfmt: v => v.toFixed(1), yfmt: v => v.toFixed(0) }), 'Slip, stuck and stranded events') : '<div class="empty">No slip, stuck or stranded events.</div>')}
+    ${panel('s6', 'Odometry and comms ' + SIMB + ' ' + ASSB, 'Distance driven per rover on the first site, and the share of decisions on LTE vs the LoRa fallback (a 2-state assumed model).', `<dl class="kv">${Object.entries(t.odometry_km || {}).map(([r, km]) => `<dt>rover ${esc(r)}</dt><dd>${esc(km)} km</dd>`).join('')}${Object.entries(t.comms_share || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${pct(v, 0)}</dd>`).join('')}${t.sha256 ? `<dt>stream</dt><dd class="mono">${esc(t.schema || '')} · ${esc(String(t.sha256).slice(0, 12))}</dd>` : ''}</dl>`)}
+  </div>`;
 }
