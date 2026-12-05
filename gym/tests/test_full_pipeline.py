@@ -50,7 +50,8 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     env = dict(os.environ, HOME=str(home), PYTHONPATH=STUB, STUB_PREDS=str(tmp_path / "preds.json"), HJ_URL=url, HJ_RUNNER_TOKEN="t",
                HJ_CURRENT_RUN_FILE=str(tmp_path / ".cur"), FULL_DIR=str(home / "fsp-full" / "current"), COCO=str(data),
                ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics",
-               CORRUPT="fog,rain,glare", CORRUPT_N="4", SUITE_EPS="1", SUITE_EVERY="1")
+               CORRUPT="fog,rain,glare", CORRUPT_N="4", SUITE_EPS="1", SUITE_EVERY="1",
+               AUDIO_PRESET="tiny", NO_OPEN_CLIPS="1", AUDIO_ENGINE="freefield", AUDIO_DATA=str(home / "fsp-data-audio"))
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
     r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]
@@ -65,11 +66,13 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     st = json.load(open(os.path.join(fd, "pipeline.json")))
     S = st["stages"]
-    assert S["export"]["status"] == "done" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
+    assert S["audio"]["status"] == "done" and S["export"]["status"] == "done" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
     layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
-    assert {"perception", "edge", "patrol", "provenance", "field false alarms"} <= set(layers)
+    assert {"perception", "edge", "hearing", "patrol", "provenance", "field false alarms"} <= set(layers)
+    assert layers["hearing"]["rows"][0]["label"] == "SIM"
     assert layers["perception"]["rows"][0]["label"] == "SIM" and any(r_["label"] == "DGX" for r_ in layers["edge"]["rows"])
     src = layers["patrol"]["param_sources"]; assert src["camera.p_day"].startswith("SIM detector") and src["camera.fa_h"].startswith("assumed")
+    assert src["mics.p_day"].startswith("SIM audio") and src["mics.range"] == "assumed"
     assert any(r_["label"] == "ASSUMED" for r_ in layers["patrol"]["rows"])
     assert st["learnings"] and os.path.exists(os.path.join(fd, "learnings.md"))
     dcard = st["data_card"]; det_c = dcard["detector"]

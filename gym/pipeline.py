@@ -16,7 +16,7 @@ import argparse, datetime, glob, json, os, socket, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
-STAGES = ["render", "train", "eval", "export", "patrol", "field_fa", "posted"]
+STAGES = ["render", "train", "eval", "export", "audio", "patrol", "field_fa", "posted"]
 
 
 def now():
@@ -229,6 +229,19 @@ def build_scorecard(st, runs_root):
                 elif v.get("skipped") or v.get("error") or v.get("latency_error"):
                     rows.append({"name": f"{k} @ {res}", "value": None, "label": "DGX", "note": (v.get("skipped") or v.get("error") or v.get("latency_error"))[:120]})
         sc["layers"].append({"layer": "edge", "rows": rows, "note": exp.get("latency_label")})
+    aud = load(os.path.join(P.get("audio_out", ""), "eval.json")) if P.get("audio_out") else None
+    if aud:   # fsp_audio: simulated hearing (SIM); its operating point feeds the patrol sim's mic sensor
+        oi = (aud.get("operating_points") or {}).get("intrusion_cues", {}).get("1.0") or {}; ob = (aud.get("baseline") or {}).get("operating_points", {}).get("1.0") or {}
+        oa = (aud.get("operating_points") or {}).get("any_event", {}).get("1.0") or {}
+        d, fa = aud.get("doa") or {}, aud.get("false_alarms") or {}
+        sc["layers"].append({"layer": "hearing", "test_set_sha256": aud.get("test_set_sha256"), "rows": [
+            {"name": "sound events, macro F1", "value": (aud.get("pooled") or {}).get("macro_f1"), "label": "SIM"},
+            {"name": "intrusion cues found at <= 1 false alarm / h", "value": oi.get("recall"), "ci95": oi.get("recall_ci95"), "n": oi.get("n"), "label": "SIM"},
+            {"name": "any event found at <= 1 false alarm / h", "value": oa.get("recall"), "ci95": oa.get("recall_ci95"), "n": oa.get("n"), "label": "SIM", "before": ob.get("recall"), "before_name": "energy + SRP-PHAT"},
+            {"name": "direction error, median deg", "value": d.get("median_deg"), "n": d.get("n"), "label": "SIM", "before": ((aud.get("baseline") or {}).get("doa_oracle_frames") or {}).get("median_deg"), "before_name": "SRP-PHAT on true frames"},
+            {"name": "false alarms per hour at the working threshold", "value": fa.get("per_hour"), "ci95": fa.get("per_hour_ci95"), "label": "SIM"},
+            {"name": "audio model latency, ms per s of audio", "value": (aud.get("model") or {}).get("model_p50_ms_per_s_audio"), "label": (aud.get("model") or {}).get("latency_label") if (aud.get("model") or {}).get("latency_label") in ("DGX",) else "SIM"}],
+            "note": "simulated 4-microphone scenes; microphone positions, rover noise and wind assumed until the field recording"})
     if pat:
         L, G = pat.get("learned", {}), pat.get("ground_station_baseline", {})
         rows = [{"name": "intruders detected (learned policy)", "value": L.get("detect_rate"), "ci95": L.get("detect_ci95"), "n": L.get("intruders"), "label": "SIM", "before": G.get("detect_rate"), "before_name": "ground-station rule"},
@@ -256,6 +269,8 @@ def build_scorecard(st, runs_root):
         prov.append({"name": "training artefacts", "value": _sig(tr)})
     if exp:
         prov.append({"name": "export", "value": "signed" if os.path.exists(os.path.join(out, "export", "fsp-manifest-export.json.sig")) else "hashed"})
+    if aud:
+        prov.append({"name": "audio model", "value": "signed" if os.path.exists(os.path.join(P["audio_out"], "fsp-manifest-audio-eval.json.sig")) else "hashed" if os.path.exists(os.path.join(P["audio_out"], "fsp-manifest-audio-eval.json")) else "none"})
     if pat:
         prov.append({"name": "patrol policy", "value": "signed" if os.path.exists(os.path.join(P["patrol_out"], "fsp-manifest-patrol.json.sig")) else "hashed" if os.path.exists(os.path.join(P["patrol_out"], "fsp-manifest-patrol.json")) else "none"})
     sc["layers"].append({"layer": "provenance", "rows": prov, "note": "the hub re-checks each ed25519 signature when it is posted"})
