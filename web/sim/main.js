@@ -3749,9 +3749,1020 @@ function linkLive() {
     if (C.jam) { const [jx, jz] = m(-45, -47); x.strokeStyle = 'rgba(255,80,80,.9)'; x.setLineDash([4, 3]); x.beginPath(); x.arc(jx, jz, 30 / (2 * C.R) * W2, 0, 6.283); x.stroke(); x.setLineDash([]); x.fillStyle = '#fff'; x.fillText(tr({ en: 'jammer', pt: 'interferidor' }), jx + 30 / (2 * C.R) * W2 + 4, jz + 4); }
   } else { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '12px system-ui'; x.textAlign = 'center'; x.fillText(tr({ en: 'Map coverage to trace the site', pt: 'Mapear cobertura para traçar o local' }), W2 / 2, W2 / 2); x.textAlign = 'start'; }
 }
+/* ---------- On-demand planner core: a browser port of fsp_patrol/env.py plus planning ----------
+   Pure logic, no DOM, so node tests can load it (simulator/tests/planner.test.js). Every number below mirrors
+   fsp_patrol/env.py CFG and carries the same source tag: A = assumed until field data replaces it, R = reported by
+   the robot owner, M = measured on a field clip. Everything this file produces is SIM. Protection framing only:
+   robots watch fences and key spots, confirm alerts, keep coverage and come home to charge. */
+const FPP = (() => {
+  const CFG = {
+    cell_m: 5, idle_w: 15, battery_wh: 220, charge_w: 150, reserve: .25,
+    see_m: 30, key_m: 25, mic_m: 45,
+    surfaces: { asphalt: [1.0, 40, .001], paving: [.8, 45, .003], grass: [.5, 60, .01], tall_grass: [.25, 80, .06], bank: [.3, 90, .08] },
+    sensors: {
+      camera: { range: 30, los: true, p: [.85, .45], fa_h: .30, w: 0 },
+      mics: { range: 45, los: false, p: [.30, .40], fa_h: 1.00, w: .5 },
+      radar: { range: 10, los: true, p: [.70, .70], fa_h: .50, w: 1 },
+      lidar: { range: 15, los: true, p: [.55, .55], fa_h: .20, w: 0 }
+    },
+    imu_slip_guard: .5, confirm_s: 120, intruder_rate_per_h: 1, intruder_dwell_s: 900, stuck_recover_s: 1800, max_stale_s: 900,
+    weather: { rain: { camera: .6, lidar: .5, radar: 1, mics: .8 }, wind: { mics_fa: 3, mics: .8 } },
+    faults: { battery_drain_factor: 2.5, quiet_mics_factor: .2 },
+    seg_m: 20, node_step_cells: 3
+  };
+  /* where each value comes from; the trainer reads the same keys (fsp_patrol/env.py CFG) */
+  const SOURCES = {
+    'surfaces.*.speed': 'R planning 1.0 m/s on asphalt; M 0.22 m/s median on rough test ground; others A',
+    'surfaces.*.draw_w and stuck risk': 'A', battery_wh: 'A', charge_w: 'A', idle_w: 'A', reserve: 'A',
+    'sensors.*': 'A (range, line of sight, detection per look, false alarms per hour, extra W)', see_m: 'A', key_m: 'A', mic_m: 'A',
+    weather: 'A', faults: 'A', intruder_rate_per_h: 'A', intruder_dwell_s: 'A', stuck_recover_s: 'A', max_stale_s: 'A',
+    'types.drone.*': 'A, planner only: the patrol trainer has no aerial model yet', 'presets.*.revisit_s': 'A, planner defaults'
+  };
+  /* robot types: only kits the patrol trainer models, plus the twin's drone as a planner-only responder */
+  const TYPES = {
+    rover: { name: 'Ground rover', kit: ['camera', 'lidar', 'mics'], role: 'patrol', speed_k: 1, battery_wh: 220, trainer: true,
+      what: 'Patrols the fence and key spots, comes home to charge. Camera, lidar, microphone array, IMU slip guard.' },
+    overwatch: { name: 'Overwatch rover', kit: ['camera', 'radar', 'lidar', 'mics'], role: 'overwatch', speed_k: 1, battery_wh: 220, trainer: true,
+      what: 'Holds the most important key spot and only leaves to charge. Adds short-range radar.' },
+    drone: { name: 'Aerial drone', kit: ['camera'], role: 'responder', speed_ms: 8, flight_s: 1800, recharge_s: 3600, see_m: 40, trainer: false,
+      what: 'Waits on a dock and flies a first look at unconfirmed alerts. Sees over buildings. Planner only (assumed).' }
+  };
+  const PRESETS = {
+    protect: { name: 'Protect', what: 'Keep it in view almost all the time: an overwatch rover holds it when there is one.', base_s: 120, step_s: 60 },
+    watch: { name: 'Watch', what: 'Look at it often: a rover passes by every few minutes.', base_s: 300, step_s: 300 },
+    prevent: { name: 'Prevent', what: 'Keep the fence near it fresh, so an approach is seen early.', base_s: 600, step_s: 450 },
+    care: { name: 'Care', what: 'Routine check-ins, like a walk past equipment or a loading bay.', base_s: 900, step_s: 900 }
+  };
+  /* target revisit time for a key spot: shorter for higher importance (A, planner defaults) */
+  const revisitS = (preset, imp) => { const p = PRESETS[preset] || PRESETS.watch; return p.base_s + p.step_s * (5 - clampI(imp)); };
+  const clampI = v => Math.max(1, Math.min(5, Math.round(+v || 3)));
+  /* scenario families: the same names as fsp_patrol/scenarios.py, scaled to the rehearsal length */
+  const FAMILIES = {
+    unseen_layout: { title: 'Your layout', what: 'Your site as drawn: a layout the patrol policy has never seen, with intruders arriving at the fence about once an hour (assumed).' },
+    weather: { title: 'Weather degradation', what: 'Rain for a third of the shift lowers camera and lidar detection; gusty wind raises microphone false alarms.' },
+    sensor_fault: { title: 'Sensor fault', what: 'One robot\'s camera goes blind and another\'s battery drains 2.5x faster than expected.' },
+    comms_loss: { title: 'Comms loss', what: 'For a third of the shift an alert reaches the other robots only if its message gets through.' },
+    distraction: { title: 'Distraction', what: 'A loud cue on the fence farthest from the most important key spot while someone quietly approaches that spot.' },
+    low_battery: { title: 'Low-battery handover', what: 'Every robot starts at 30% battery and only one dock works.' }
+  };
+  const FAMILY_NAMES = Object.keys(FAMILIES);
+  const LIVE = {
+    rain: 'Rain: camera detection x0.6, lidar x0.5, microphones x0.8 for 20 simulated minutes (assumed).',
+    wind: 'Gusty wind: microphone false alarms x3 and detection x0.8 for 20 minutes (assumed).',
+    camera_blind: 'Sensor fault: the selected robot\'s camera goes blind for the rest of the rehearsal.',
+    comms_loss: 'Comms loss: for 20 minutes an alert reaches the other robots only half the time.',
+    decoy: 'Distraction cue: a loud sound on the fence farthest from the most important key spot, and a quiet approach to that spot.',
+    low_battery: 'Low battery: every robot drops to 30% now; watch them take turns at the docks.'
+  };
+
+  /* ---------- small helpers ---------- */
+  function rng(seed) {   /* mulberry32 */
+    let a = (seed >>> 0) || 1;
+    const f = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    f.int = n => Math.floor(f() * n); f.uni = (a0, b0) => a0 + (b0 - a0) * f();
+    f.exp = mean => -Math.log(1 - f()) * mean;
+    f.poisson = lam => { if (lam <= 0) return 0; if (lam > 30) return Math.max(0, Math.round(lam + Math.sqrt(lam) * Math.sqrt(-2 * Math.log(1 - f())) * Math.cos(6.283185 * f()))); let L = Math.exp(-lam), k = 0, p = 1; do { k++; p *= f(); } while (p > L); return k - 1; };
+    return f;
+  }
+  const hashSeed = (...xs) => xs.reduce((h, x) => { const s = String(x); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; }, 2166136261);
+  function pointInPoly(x, y, P) {
+    let c = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; }
+    return c;
+  }
+  const polyArea = P => Math.abs(P.reduce((s, [x, y], i) => { const [x2, y2] = P[(i + 1) % P.length]; return s + x * y2 - x2 * y; }, 0)) / 2;
+  const polyLen = P => P.reduce((s, p, i) => s + Math.hypot(P[(i + 1) % P.length][0] - p[0], P[(i + 1) % P.length][1] - p[1]), 0);
+  const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const r3 = x => x == null || !isFinite(x) ? null : Math.round(x * 1000) / 1000;
+  function wilson(k, n, z = 1.96) {
+    if (!n) return null; const p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+    return [Math.max(0, r3(c - h)), Math.min(1, r3(c + h))];
+  }
+
+  /* ---------- site: a plan becomes a grid, a node graph, fence segments, docks and key spots ---------- */
+  function rectPoly(W, H, inset = 10) { return [[inset, inset], [W - inset, inset], [W - inset, H - inset], [inset, H - inset]]; }
+  function buildSite(plan) {
+    const c = CFG, cm = c.cell_m, W = plan.map.width_m, H = plan.map.height_m || W;
+    const GX = Math.ceil(W / cm), GY = Math.ceil(H / cm);
+    const poly = plan.perimeter && plan.perimeter.length >= 3 ? plan.perimeter : rectPoly(W, H);
+    const wall = new Uint8Array(GX * GY); (plan.map.blocked || []).forEach(k => { if (k >= 0 && k < wall.length) wall[k] = 1; });
+    const inside = new Uint8Array(GX * GY);
+    for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) inside[y * GX + x] = pointInPoly((x + .5) * cm, (y + .5) * cm, poly) ? 1 : 0;
+    const free = k => inside[k] && !wall[k];
+    const cellOf = (x, y) => [Math.min(GX - 1, Math.max(0, Math.floor(x / cm))), Math.min(GY - 1, Math.max(0, Math.floor(y / cm)))];
+    /* node spacing: 3 cells (15 m) like the trainer, coarser on big maps so the graph stays under ~900 nodes */
+    let step = c.node_step_cells; const area = polyArea(poly) / (cm * cm);
+    while (area / (step * step) > 900) step++;
+    const nodes = [], idx = new Map();
+    for (let y = 1; y < GY; y += step) for (let x = 1; x < GX; x += step) if (free(y * GX + x)) { idx.set(y * GX + x, nodes.length); nodes.push([x, y]); }
+    const line = (a, b) => { const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) * 2 + 1, out = []; for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : i / (n - 1); out.push([Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t)]); } return out; };
+    const surf = c.surfaces[plan.ground] || c.surfaces.paving;
+    let nbr = nodes.map(() => []), edge = new Map();
+    nodes.forEach(([x, y], i) => {
+      for (let dy = -step; dy <= step; dy += step) for (let dx = -step; dx <= step; dx += step) {
+        if (!dx && !dy) continue; const j = idx.get((y + dy) * GX + x + dx); if (j == null) continue;
+        if (line([x, y], [x + dx, y + dy]).some(([a, b]) => !free(b * GX + a)) || line([x + dx, y + dy], [x, y]).some(([a, b]) => !free(b * GX + a))) continue;   /* both ways, so the graph stays symmetric */
+        const L = Math.hypot(dx, dy) * cm, t = L / surf[0];
+        nbr[i].push(j); edge.set(i * 4096 + j, { t, wh: (surf[1] + c.idle_w) * t / 3600, p_stuck: 1 - Math.pow(1 - surf[2], L / 100), m: L });
+      }
+    });
+    /* keep the largest connected part */
+    const comp = new Int32Array(nodes.length).fill(-1); let nc = 0, best = -1, bestN = 0;
+    for (let s = 0; s < nodes.length; s++) { if (comp[s] >= 0) continue; let n = 0; const st = [s]; comp[s] = nc; while (st.length) { const u = st.pop(); n++; for (const v of nbr[u]) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } if (n > bestN) { bestN = n; best = nc; } nc++; }
+    const keep = []; const remap = new Int32Array(nodes.length).fill(-1); nodes.forEach((_, i) => { if (comp[i] === best) { remap[i] = keep.length; keep.push(i); } });
+    const N = keep.map(i => nodes[i]), NB = keep.map(i => nbr[i].map(j => remap[j]).filter(j => j >= 0)), E = new Map();
+    keep.forEach((i, a) => nbr[i].forEach(j => { if (remap[j] >= 0) E.set(a * 4096 + remap[j], edge.get(i * 4096 + j)); }));
+    /* fence segments: points every 20 m along the perimeter (the trainer uses every 4 cells = 20 m) */
+    const segs = [];
+    poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(L / c.seg_m)); for (let k = 0; k < n; k++) segs.push([p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n]); });
+    const nodeM = N.map(([x, y]) => [(x + .5) * cm, (y + .5) * cm]);
+    const losClear = (a, bm) => { const b = cellOf(bm[0], bm[1]); return !line(a, b).some(([x, y]) => (x !== b[0] || y !== b[1]) && wall[y * GX + x]); };
+    const vis = (targets, range, los) => N.map((p, i) => targets.map(t => Math.hypot(nodeM[i][0] - t[0], nodeM[i][1] - t[1]) <= range && (!los || losClear(p, t))));
+    const keys = (plan.key_spots || []).map((k, i) => ({ id: k.id || 'k' + (i + 1), x: k.x_m, y: k.y_m, preset: PRESETS[k.preset] ? k.preset : 'watch', importance: clampI(k.importance), revisit_s: revisitS(k.preset, k.importance) }));
+    const keyPts = keys.map(k => [k.x, k.y]);
+    const nearestNode = (x, y) => { let b = 0, bd = Infinity; nodeM.forEach(([a, c2], i) => { const d = (a - x) ** 2 + (c2 - y) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
+    const docks = [...new Set((plan.docks || []).map(d => nearestNode(d.x_m, d.y_m)))];
+    const S = {
+      W, H, GX, GY, cm, poly, wall, inside, step, nodes: N, nodeM, nbr: NB, edge: E, segs, keys, keyPts, docks, line, nearestNode,
+      area_m2: polyArea(poly), perimeter_m: polyLen(poly), ground: plan.ground || 'paving',
+      vis_seg: vis(segs, c.see_m, true), vis_key: vis(keyPts, c.key_m, true),
+      cover: {}, air_seg: vis(segs, TYPES.drone.see_m, false), air_key: vis(keyPts, TYPES.drone.see_m, false)
+    };
+    for (const [k, v] of Object.entries(c.sensors)) { S.cover[k] = vis(segs, v.range, v.los); S['coverKey_' + k] = vis(keyPts, v.range, v.los); }
+    /* segment weights: a Prevent key spot makes the fence near it count more */
+    S.segW = segs.map(([x, y]) => 1 + keys.reduce((w, k) => w + (k.preset === 'prevent' && Math.hypot(k.x - x, k.y - y) < 60 ? k.importance / 2 : 0), 0));
+    allPairs(S);
+    S.dist_charger = docks.length ? N.map((_, u) => Math.min(...docks.map(d => S.whTo[u * N.length + d]))) : N.map(() => Infinity);
+    return S;
+  }
+  /* all-pairs shortest paths once per site: time cost weighted by stuck risk (like env._path_next), plus Wh */
+  function allPairs(S) {
+    const n = S.nodes.length; S.n = n; S.cost = new Float64Array(n * n).fill(Infinity); S.whTo = new Float32Array(n * n).fill(Infinity); S.hop = new Int16Array(n * n).fill(-1);
+    const heap = []; const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    for (let t = 0; t < n; t++) {   /* reverse Dijkstra into t: hop[u*n+t] = first step from u towards t */
+      const base = t; S.cost[t * n + t] = 0; S.whTo[t * n + t] = 0; S.hop[t * n + t] = t; heap.length = 0; push(0, t);
+      while (heap.length) {
+        const [d, v] = pop(); if (d > S.cost[v * n + base]) continue;
+        for (const u of S.nbr[v]) {
+          const e = S.edge.get(u * 4096 + v); if (!e) continue; const w = e.t * (1 + 20 * e.p_stuck), nd = d + w;
+          if (nd < S.cost[u * n + base]) { S.cost[u * n + base] = nd; S.whTo[u * n + base] = S.whTo[v * n + base] + e.wh; S.hop[u * n + base] = v; push(nd, u); }
+        }
+      }
+    }
+  }
+  function pathNext(S, u, goals) {
+    let best = -1, bd = Infinity; for (const g of goals) { const d = S.cost[u * S.n + g]; if (d < bd) { bd = d; best = g; } }
+    return best < 0 ? u : best === u ? u : S.hop[u * S.n + best];
+  }
+  const goalsSeg = (S, g) => { const out = []; for (let i = 0; i < S.n; i++) if (S.vis_seg[i][g]) out.push(i); return out; };
+  const goalsKey = (S, k) => { const out = []; for (let i = 0; i < S.n; i++) if (S.vis_key[i][k]) out.push(i); return out.length ? out : [S.nearestNode(S.keys[k].x, S.keys[k].y)]; };
+
+  /* ---------- scenario events, the way fsp_patrol/scenarios.make builds them, scaled to the rehearsal ---------- */
+  function familyEvents(S, family, seed, horizon, nRobots) {
+    const r = rng(hashSeed('fam', family, seed)), H = horizon, t0 = r.uni(.1, .5) * H, out = { events: [], start_bat: 1, docks: null };
+    if (family === 'weather') out.events.push({ kind: 'rain', t0, t1: t0 + H / 3 }, { kind: 'wind', t0: r.uni(0, .6) * H, t1: r.uni(.6, 1) * H });
+    else if (family === 'sensor_fault') out.events.push({ kind: 'camera_blind', t0, rover: 0 }, { kind: 'battery_drain', t0: r.uni(.03, .3) * H, rover: Math.min(1, nRobots - 1) });
+    else if (family === 'comms_loss') out.events.push({ kind: 'comms_loss', t0, t1: t0 + H / 3, packet_loss: r.uni(.3, 1) });
+    else if (family === 'distraction') out.events.push(...distraction(S, t0, r.uni(30, 240)));
+    else if (family === 'low_battery') { out.start_bat = .30; out.docks = S.docks.slice(0, 1); }
+    return out;
+  }
+  function distraction(S, t0, lag) {
+    const ki = topKey(S); if (ki < 0) return [{ kind: 'decoy', t0, seg: 0 }];
+    const k = S.keys[ki]; let seg = 0, bd = -1; S.segs.forEach(([x, y], g) => { const d = Math.hypot(x - k.x, y - k.y); if (d > bd) { bd = d; seg = g; } });
+    return [{ kind: 'decoy', t0, seg }, { kind: 'key_intruder', t0: t0 + lag, key: ki }];
+  }
+  const topKey = S => S.keys.reduce((b, k, i) => b < 0 || k.importance > S.keys[b].importance || (k.importance === S.keys[b].importance && k.preset === 'protect') ? i : b, -1);
+
+  /* ---------- the rehearsal: event-driven like env.Patrol, with mixed robot types ---------- */
+  class Patrol {
+    constructor(S, fleet, o = {}) {
+      this.S = S; this.c = CFG; this.seed = o.seed || 0; this.horizon = o.horizon || 7200; this.night = !!o.night; this.recent_s = o.recent_s || 900;
+      this.events = (o.events || []).map(e => ({ ...e })); this.r = rng(hashSeed('main', this.seed)); this.ri = rng(hashSeed('intr', this.seed)); this.re = rng(hashSeed('ev', this.seed));
+      this.docks = o.docks || S.docks; if (!this.docks.length) this.docks = [S.nearestNode(S.W / 2, S.H / 2)];
+      this.t = 0; this.robots = []; this.onDecide = o.onDecide || null; this.routes = o.routes || {};
+      let ord = 0;
+      for (const f of fleet) for (let k = 0; k < (f.count || 0); k++) {
+        const T = TYPES[f.type]; if (!T) continue; const cap = T.role === 'responder' ? T.flight_s : T.battery_wh;
+        const home = this.docks[ord % this.docks.length];
+        this.robots.push({ id: (f.type === 'drone' ? 'UAV-' : f.type === 'overwatch' ? 'OVW-' : 'UGV-') + (this.robots.filter(x => x.type === f.type).length + 1), type: f.type, T, kit: T.kit, pos: home, prev: home, home,
+          bat: cap * (o.start_bat == null ? 1 : o.start_bat), cap, free_at: 0, dep_at: 0, stuck_until: 0, stranded: false, ret: false, tgt: null, task: null, wp: 0, aloft: false, i: ord++ });
+      }
+      this.n = this.robots.length; this.last_seen = new Float64Array(S.segs.length); this.key_seen = new Float64Array(S.keys.length);
+      this.key_over = new Float64Array(S.keys.length); this.key_gap_max = new Float64Array(S.keys.length);
+      this.intr = []; this._next = this.ri.exp(3600 / this.c.intruder_rate_per_h); this._spawned = new Set();
+      this.st = { intruders: 0, detected: 0, ttd: [], stuck: 0, stranded: 0, stale_area: 0, recent_area: 0, wh: 0, m: 0, false_alerts: 0, false_confirmed: 0, confirmed: 0,
+        by_sensor: {}, key_intruders: 0, key_caught: 0, decoys: 0, decoys_cleared: 0, drone_flights: 0, uncertain: 0 };
+      this.log = []; this.override = {};
+      this.robots.forEach((_, i) => this._observe(i));
+    }
+    on(kind, rover, t = this.t) { return this.events.find(e => e.kind === kind && e.t0 <= t && t < (e.t1 == null ? Infinity : e.t1) && (e.rover == null || rover == null || e.rover === rover)) || null; }
+    addEvent(e) { this.events.push(e); }
+    _p(k, i) {
+      const R = this.robots[i]; let p = this.c.sensors[k].p[this.night ? 1 : 0];
+      if (k === 'camera' && this.on('camera_blind', i)) return 0;
+      if (this.on('rain')) p *= this.c.weather.rain[k] == null ? 1 : this.c.weather.rain[k];
+      if (k === 'mics' && this.on('wind')) p *= this.c.weather.wind.mics;
+      if (R.type === 'drone' && k === 'camera' && this.on('rain')) p *= .8;   /* A: a drone flies less steadily in rain */
+      return p;
+    }
+    _fa(i) {
+      const R = this.robots[i]; if (R.type === 'drone' && !R.aloft) return 0; let tot = 0;
+      for (const k of R.kit) { let f = this.c.sensors[k].fa_h; if (k === 'camera' && this.on('camera_blind', i)) f = 0; if (k === 'mics' && this.on('wind')) f *= this.c.weather.wind.mics_fa; tot += f; }
+      return tot;
+    }
+    sensorW(R) { return R.kit.reduce((s, k) => s + this.c.sensors[k].w, 0); }
+    cues(i) { return this.intr.filter(it => it.found && !it.confirmed && (i == null || it.shared !== false || it.by === i)).map(it => it.seg); }
+    done() { return this.t >= this.horizon || this.robots.every(R => R.stranded); }
+    /* one decision: the robot that is free first decides where to go next */
+    tick() {
+      let bi = -1, bt = Infinity; this.robots.forEach((R, i) => { if (R.stranded) return; const t = Math.max(R.free_at, R.stuck_until); if (t < bt) { bt = t; bi = i; } });
+      if (bi < 0) { this._advance(this.horizon); return false; }
+      this._advance(Math.min(bt, this.horizon)); if (this.done()) return false;
+      this.decide(bi); return true;
+    }
+    run() { while (!this.done() && this.tick()) { /* step */ } return this.summary(); }
+    runUntil(t) { while (!this.done() && this.t < t) { const R = this.robots.filter(x => !x.stranded); if (!R.length) break; const nt = Math.min(...R.map(x => Math.max(x.free_at, x.stuck_until))); if (nt > t) { this._advance(t); break; } if (!this.tick()) break; } }
+    decide(i) {
+      const R = this.robots[i], S = this.S; const pick = this.policy(i); let v = pick.v;
+      if (this.onDecide) { const o = this.onDecide(this, i, pick); if (o != null) v = o; }
+      this.move(i, v, pick.why);
+    }
+    move(i, v, why) {
+      const R = this.robots[i], S = this.S, c = this.c, u = R.pos; let dt;
+      const drain = this.on('battery_drain', i) ? c.faults.battery_drain_factor : 1; R.prev = u; R.dep_at = this.t; R.why = why || '';
+      if (R.type === 'drone') {
+        if (v === u) {   /* on the dock: recharge; aloft: hover and look */
+          dt = 30;
+          if (!R.aloft && this.docks.includes(u)) R.bat = Math.min(R.cap, R.bat + R.cap / R.T.recharge_s * dt); else { R.bat -= dt * drain; }
+          if (this.docks.includes(u) && R.ret) R.aloft = false;
+        } else {
+          const d = Math.hypot(S.nodeM[v][0] - S.nodeM[u][0], S.nodeM[v][1] - S.nodeM[u][1]); dt = Math.max(5, d / R.T.speed_ms); R.bat -= dt * drain; R.pos = v; R.aloft = true; this.st.m += d;
+          this.st.wh += dt / R.T.flight_s * 0;   /* drone energy is counted as flight time, not rover Wh */
+          if (this.docks.includes(v) && R.ret) R.aloft = false;
+        }
+        R.free_at = this.t + dt;
+        if (R.bat <= 0) { R.stranded = true; this.st.stranded++; }
+        return;
+      }
+      if (v === u) {
+        dt = 60;
+        if (this.docks.includes(u)) R.bat = Math.min(R.cap, R.bat + c.charge_w * dt / 3600);
+        else { const use = (c.idle_w + this.sensorW(R)) * dt / 3600 * drain; R.bat -= use; this.st.wh += use; }
+      } else {
+        const e = S.edge.get(u * 4096 + v); if (!e) { R.free_at = this.t + 60; return; }
+        dt = e.t; const use = (e.wh + this.sensorW(R) * dt / 3600) * drain; R.bat -= use; this.st.wh += use; this.st.m += e.m;
+        if (this.r() < e.p_stuck * c.imu_slip_guard) { R.stuck_until = this.t + dt + c.stuck_recover_s; this.st.stuck++; this._log('stuck', i); }
+        R.pos = v;
+      }
+      R.free_at = this.t + dt;
+      if (R.bat <= 0) { R.stranded = true; this.st.stranded++; this._log('stranded', i); }
+    }
+    /* the planner's policy: env.policy_target (stalest fence, cue response, reserve return) plus key spots by preset */
+    policy(i) {
+      const R = this.robots[i], S = this.S, c = this.c, u = R.pos, n = S.n;
+      const ov = this.override[R.id]; if (ov) { if (ov.goal === u || ov.goal == null) { if (ov.once) delete this.override[R.id]; else return { v: u, why: 'operator: hold' }; } else return { v: pathNext(S, u, [ov.goal]), why: 'operator' }; }
+      if (R.type === 'drone') return this.dronePolicy(i);
+      const bat = R.bat / R.cap, atDock = this.docks.includes(u);
+      if (atDock && (R.ret || bat < c.reserve + .15) && bat < .95) { R.ret = true; return { v: u, why: 'charging' }; }
+      if (bat >= .95) R.ret = false;
+      const back = Math.min(...this.docks.map(d => S.whTo[u * n + d]));
+      if ((R.bat - back) / R.cap < c.reserve + .05 || R.ret) {
+        /* handover: an overwatch on a Protect spot waits for relief unless the battery is close to the reserve */
+        R.ret = true; return { v: pathNext(S, u, this.docks), why: 'going to charge' };
+      }
+      if (R.type === 'overwatch') {
+        const ki = this.overwatchKey(i);
+        if (ki >= 0) { const g = goalsKey(S, ki); if (g.includes(u)) return { v: u, why: 'holding key spot ' + S.keys[ki].id }; return { v: pathNext(S, u, g), why: 'to key spot ' + S.keys[ki].id }; }
+      }
+      const route = this.routes[R.id];
+      if (route && route.length) {   /* an approved route: follow its waypoints in order */
+        if (u === route[R.wp % route.length]) R.wp++;
+        return { v: pathNext(S, u, [route[R.wp % route.length]]), why: 'approved route' };
+      }
+      const cues = this.cues(i), taken = new Set(this.robots.filter((x, k) => k !== i && x.tgt).map(x => x.tgt));
+      if (cues.length && !cues.some(g => taken.has('s' + g)) && !this.robots.some(x => x.type === 'drone' && !x.stranded && x.tgt && x.tgt.startsWith('s') && cues.includes(+x.tgt.slice(1)))) {
+        const seg = cues.reduce((b, g) => Math.hypot(S.segs[g][0] - S.nodeM[u][0], S.segs[g][1] - S.nodeM[u][1]) < Math.hypot(S.segs[b][0] - S.nodeM[u][0], S.segs[b][1] - S.nodeM[u][1]) ? g : b);
+        const goals = []; for (let k = 0; k < n; k++) if (S.cover.camera[k][seg]) goals.push(k);
+        if (goals.length) { R.tgt = 's' + seg; const nx = pathNext(S, u, goals); if (nx !== u) return { v: nx, why: 'checking an alert' }; }
+      }
+      /* targets: fence segments by staleness x weight, key spots by overdue share x importance */
+      if (R.tgt && ((R.tgt[0] === 's' && S.vis_seg[u][+R.tgt.slice(1)]) || (R.tgt[0] === 'k' && S.vis_key[u][+R.tgt.slice(1)]) || [...taken].includes(R.tgt))) R.tgt = null;
+      if (!R.tgt) {
+        let best = null, bs = -Infinity;
+        /* spread out like env.Patrol.obs (fence near another robot or its target counts a fifth) and prefer nearer fence (planner addition) */
+        const busy = []; this.robots.forEach((x, k) => { if (k === i || x.stranded) return; busy.push(S.nodeM[x.pos]); if (x.tgt) busy.push(x.tgt[0] === 's' ? S.segs[+x.tgt.slice(1)] : [S.keys[+x.tgt.slice(1)].x, S.keys[+x.tgt.slice(1)].y]); });
+        S.segs.forEach((p, g) => { if (taken.has('s' + g)) return; let sc = (this.t - this.last_seen[g]) / c.max_stale_s * S.segW[g]; if (busy.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 90)) sc *= .2; sc /= 1 + Math.hypot(p[0] - S.nodeM[u][0], p[1] - S.nodeM[u][1]) / 150; if (sc > bs) { bs = sc; best = 's' + g; } });
+        S.keys.forEach((k, j) => { if (taken.has('k' + j)) return; const sc = (this.t - this.key_seen[j]) / k.revisit_s * (1 + k.importance / 2); if (sc > bs) { bs = sc; best = 'k' + j; } });
+        R.tgt = best;
+      }
+      if (!R.tgt) return { v: u, why: 'watching' };
+      const goals = R.tgt[0] === 's' ? goalsSeg(S, +R.tgt.slice(1)) : goalsKey(S, +R.tgt.slice(1));
+      const nx = pathNext(S, u, goals.length ? goals : [u]); if (nx === u) { R.tgt = null; return { v: u, why: 'watching' }; }
+      return { v: nx, why: R.tgt[0] === 's' ? 'stalest fence' : 'key spot ' + S.keys[+R.tgt.slice(1)].id };
+    }
+    overwatchKey(i) {   /* overwatch robots take Protect (then Watch) spots by importance, one each */
+      const S = this.S, ow = this.robots.filter(x => x.type === 'overwatch' && !x.stranded), rank = ow.indexOf(this.robots[i]);
+      const order = S.keys.map((k, j) => j).filter(j => S.keys[j].preset === 'protect' || S.keys[j].preset === 'watch').sort((a, b) => (S.keys[b].preset === 'protect') - (S.keys[a].preset === 'protect') || S.keys[b].importance - S.keys[a].importance);
+      return rank >= 0 && rank < order.length ? order[rank] : -1;
+    }
+    dronePolicy(i) {
+      const R = this.robots[i], S = this.S, u = R.pos;
+      const home = this.docks.reduce((b, d) => S.nodeM[d] && Math.hypot(S.nodeM[d][0] - S.nodeM[u][0], S.nodeM[d][1] - S.nodeM[u][1]) < Math.hypot(S.nodeM[b][0] - S.nodeM[u][0], S.nodeM[b][1] - S.nodeM[u][1]) ? d : b, this.docks[0]);
+      const back = Math.hypot(S.nodeM[home][0] - S.nodeM[u][0], S.nodeM[home][1] - S.nodeM[u][1]) / R.T.speed_ms;
+      if (R.aloft && (R.bat - back) / R.cap < .3) { R.ret = true; R.tgt = null; return { v: home, why: 'returning to dock' }; }
+      if (!R.aloft && R.bat / R.cap < .9) { R.ret = false; return { v: u, why: 'recharging' }; }
+      const cues = this.cues(i);
+      if (cues.length && (R.aloft || R.bat / R.cap >= .9)) {
+        const seg = R.tgt && R.tgt[0] === 's' && cues.includes(+R.tgt.slice(1)) ? +R.tgt.slice(1) : cues[0];
+        if (!R.tgt) this.st.drone_flights++;
+        R.tgt = 's' + seg; let goal = u, bd = Infinity;
+        for (let k = 0; k < S.n; k++) if (S.air_seg[k][seg]) { const d = Math.hypot(S.nodeM[k][0] - S.nodeM[u][0], S.nodeM[k][1] - S.nodeM[u][1]); if (d < bd) { bd = d; goal = k; } }
+        return { v: goal, why: 'first look at an alert' };
+      }
+      R.tgt = null;
+      if (R.aloft) { R.ret = true; return { v: home, why: 'returning to dock' }; }
+      return { v: u, why: 'on the dock' };
+    }
+    _seesSeg(R, v, g, k) { return R.type === 'drone' ? R.aloft && this.S.air_seg[v][g] : k === 'camera' ? this.S.cover.camera[v][g] : this.S.cover[k][v][g]; }
+    _seesKey(R, v, j, k) { return R.type === 'drone' ? R.aloft && this.S.air_key[v][j] : this.S['coverKey_' + k][v][j]; }
+    _observe(i) {
+      const R = this.robots[i], S = this.S, c = this.c, v = R.pos;
+      if (R.type === 'drone' && !R.aloft) return;
+      const eyes = R.type === 'drone' ? S.air_seg[v] : S.vis_seg[v], keyEyes = R.type === 'drone' ? S.air_key[v] : S.vis_key[v];
+      if (!(R.type !== 'drone' && this.on('camera_blind', i))) { eyes.forEach((b, g) => { if (b) this.last_seen[g] = this.t; }); keyEyes.forEach((b, j) => { if (b) this.key_seen[j] = this.t; }); }
+      for (const it of this.intr) {
+        if (it.confirmed) continue;
+        if (it.decoy) { if (R.kit.includes('camera') && this._seesSeg(R, v, it.seg, 'camera') && !this.on('camera_blind', i)) { it.confirmed = true; this.st.decoys_cleared++; this._log('decoy_cleared', i, { seg: it.seg }); } continue; }
+        for (const k of R.kit) {
+          let sees, pk;
+          if (it.key != null) { sees = this._seesKey(R, v, it.key, k); pk = this._p(k, i) * (k === 'mics' ? c.faults.quiet_mics_factor : 1); }
+          else { sees = this._seesSeg(R, v, it.seg, k); pk = this._p(k, i); }
+          if (sees && this.r() < pk) (it.hits = it.hits || {})[k] = this.t;
+        }
+        const hits = it.hits || {};
+        if (Object.keys(hits).length && !it.found) {
+          it.found = true; it.by = i; this.st.detected++; if (it.key != null) this.st.key_caught++;
+          const first = Object.keys(hits).reduce((a, b) => hits[a] <= hits[b] ? a : b); this.st.by_sensor[first] = (this.st.by_sensor[first] || 0) + 1;
+          this.st.ttd.push(this.t - it.t0);
+          const cl = this.on('comms_loss'); if (cl) it.shared = this.re() >= (cl.packet_loss == null ? 1 : cl.packet_loss);
+          if (!hits.camera) { this.st.uncertain++; this._log('uncertain', i, { seg: it.seg, by: Object.keys(hits), real: true }); }
+        }
+        const recent = Object.values(hits).filter(t => this.t - t <= c.confirm_s).length;
+        if (Object.keys(hits).length && (recent >= 2 || hits.camera)) { it.confirmed = true; this.st.confirmed++; this._log('confirmed', i, { seg: it.seg }); }
+      }
+    }
+    _log(kind, i, extra) { this.log.push({ t: Math.round(this.t), kind, robot: i == null ? null : this.robots[i].id, ...(extra || {}) }); if (this.log.length > 400) this.log.shift(); }
+    _advance(tn) {
+      const c = this.c, S = this.S, dt = Math.max(0, tn - this.t);
+      if (dt) {
+        let stale = 0, recent = 0, wsum = 0; for (let g = 0; g < S.segs.length; g++) { const a = this.t - this.last_seen[g]; if (a > c.max_stale_s) stale++; if (a <= this.recent_s) recent += S.segW[g]; wsum += S.segW[g]; }
+        this.st.stale_area += stale / Math.max(1, S.segs.length) * dt; this.st.recent_area += recent / Math.max(1e-9, wsum) * dt;
+        S.keys.forEach((k, j) => { const gap = tn - this.key_seen[j]; this.key_gap_max[j] = Math.max(this.key_gap_max[j], gap); if (gap > k.revisit_s) this.key_over[j] += Math.min(dt, gap - k.revisit_s); });
+      }
+      for (const e of this.events) {
+        if ((e.kind === 'decoy' || e.kind === 'key_intruder') && e.t0 <= tn && !this._spawned.has(e)) {
+          this._spawned.add(e);
+          if (e.kind === 'decoy') { this.intr.push({ t0: e.t0, seg: e.seg, found: true, decoy: true, hits: { mics: e.t0 } }); this.st.decoys++; this._log('uncertain', null, { seg: e.seg, by: ['mics'], real: false, decoy: true }); }
+          else { const k = S.keys[e.key]; if (!k) continue; let seg = 0, bd = Infinity; S.segs.forEach(([x, y], g) => { const d = Math.hypot(x - k.x, y - k.y); if (d < bd) { bd = d; seg = g; } }); this.intr.push({ t0: e.t0, seg, key: e.key, found: false }); this.st.intruders++; this.st.key_intruders++; }
+        }
+      }
+      this.robots.forEach((R, i) => {
+        if (R.stranded || !dt) return; const nfa = this.r.poisson(this._fa(i) * dt / 3600); this.st.false_alerts += nfa;
+        if (nfa) { this.st.false_confirmed += this.r.poisson(nfa * .02); const w = R.kit.map(k => this.c.sensors[k].fa_h), tw = w.reduce((a, b) => a + b, 0); for (let q = 0; q < Math.min(nfa, 3); q++) { let x = this.r() * tw, k = 0; while (k < w.length - 1 && x > w[k]) { x -= w[k]; k++; } this._log('false_alert', i, { seg: this.r.int(S.segs.length), by: [R.kit[k]] }); } }
+      });
+      while (this._next <= tn) { this.intr.push({ t0: this._next, seg: this.ri.int(S.segs.length), found: false }); this.st.intruders++; this._next += this.ri.exp(3600 / c.intruder_rate_per_h); }
+      this.intr = this.intr.filter(x => tn - x.t0 < c.intruder_dwell_s || (x.found && !x.confirmed && tn - x.t0 < 2 * c.intruder_dwell_s));
+      this.t = tn;
+      this.robots.forEach((R, i) => { if (!R.stranded && R.free_at <= this.t && R.stuck_until <= this.t) this._observe(i); });
+    }
+    summary() {
+      const st = this.st, T = Math.max(this.t, 1), h = T / 3600, S = this.S;
+      return {
+        hours: r3(h), intruders: st.intruders, detected: st.detected, detect_rate: st.intruders ? r3(st.detected / st.intruders) : null,
+        ttd_s: st.ttd.map(Math.round), ttd_median_s: st.ttd.length ? Math.round(median(st.ttd)) : null,
+        perimeter_recent_share: r3(st.recent_area / T), stale_share: r3(st.stale_area / T),
+        key_gap_max_s: Array.from(this.key_gap_max).map(Math.round), key_over_share: S.keys.length ? r3(Array.from(this.key_over).reduce((a, b) => a + b, 0) / S.keys.length / T) : 0,
+        key_caught: st.key_caught, key_intruders: st.key_intruders, decoys: st.decoys, decoys_cleared: st.decoys_cleared,
+        wh: r3(st.wh), wh_per_h: r3(st.wh / h), false_alerts_per_h: r3(st.false_alerts / h), false_confirmed: st.false_confirmed,
+        stuck: st.stuck, stranded: st.stranded, km: r3(st.m / 1000), drone_flights: st.drone_flights, uncertain: st.uncertain, first_by_sensor: { ...st.by_sensor }
+      };
+    }
+  }
+
+  /* ---------- rehearse: every family, a few seeds, day and night ---------- */
+  function rehearse(S, fleet, o = {}) {
+    const fams = o.families || FAMILY_NAMES, seeds = o.seeds || 4, horizon = o.horizon || 7200, out = {};
+    const nR = fleet.reduce((a, f) => a + (f.count || 0), 0);
+    for (const f of fams) {
+      const E = [];
+      for (let s = 0; s < seeds; s++) {
+        const seed = hashSeed('rehearse', f, s, o.base || 0), ev = familyEvents(S, f, seed, horizon, nR);
+        const P = new Patrol(S, fleet, { seed, horizon, night: s % 2 === 1, events: ev.events, start_bat: ev.start_bat, docks: ev.docks || undefined, recent_s: o.recent_s, routes: o.routes });
+        E.push(P.run());
+      }
+      out[f] = familyScore(f, E);
+    }
+    return { families: out, overall: overall(out, S, fleet) };
+  }
+  function familyScore(f, E) {
+    const k = E.reduce((a, e) => a + e.detected, 0), n = E.reduce((a, e) => a + e.intruders, 0), mean = key => r3(E.reduce((a, e) => a + (e[key] || 0), 0) / E.length);
+    const o = { episodes: E.length, detect_rate: n ? r3(k / n) : null, detect_ci95: wilson(k, n), intruders: n, ttd_median_s: median(E.flatMap(e => e.ttd_s)),
+      perimeter_recent_share: mean('perimeter_recent_share'), key_over_share: mean('key_over_share'), key_gap_max_s: Math.max(0, ...E.flatMap(e => e.key_gap_max_s)),
+      wh_per_h: mean('wh_per_h'), false_alerts_per_h: mean('false_alerts_per_h'), stranded: E.reduce((a, e) => a + e.stranded, 0), stuck: E.reduce((a, e) => a + e.stuck, 0) };
+    if (f === 'distraction') { const kk = E.reduce((a, e) => a + e.key_caught, 0), nn = E.reduce((a, e) => a + e.key_intruders, 0); o.key_caught_share = nn ? r3(kk / nn) : null; o.key_caught_ci95 = wilson(kk, nn); }
+    return o;
+  }
+  function overall(fam, S, fleet) {
+    const F = Object.values(fam), avg = key => r3(F.reduce((a, x) => a + (x[key] || 0), 0) / F.length);
+    const k = F.reduce((a, x) => a + (x.detect_rate == null ? 0 : x.detect_rate * x.intruders), 0), n = F.reduce((a, x) => a + x.intruders, 0);
+    const robots = fleet.reduce((a, f) => a + (f.count || 0), 0), whh = avg('wh_per_h');
+    return { robots, detect_rate: n ? r3(k / n) : null, detect_ci95: wilson(Math.round(k), n), perimeter_recent_share: avg('perimeter_recent_share'), key_over_share: avg('key_over_share'),
+      wh_per_h: whh, wh_per_km2_h: S.area_m2 ? r3(whh / (S.area_m2 / 1e6)) : null, false_alerts_per_h: avg('false_alerts_per_h'), stranded: F.reduce((a, x) => a + x.stranded, 0) };
+  }
+
+  /* ---------- recommend: docks, fleet mix and count, patrol loops ---------- */
+  function placeDocks(S, k) {   /* greedy k-centre on travel cost, starting next to the most important key spot */
+    const n = S.n; if (!n) return [];
+    const ki = topKey(S); let first = ki >= 0 ? S.nearestNode(S.keys[ki].x, S.keys[ki].y) : S.nearestNode(S.W / 2, S.H / 2);
+    const out = [first];
+    while (out.length < k) { let b = -1, bd = -1; for (let u = 0; u < n; u++) { const d = Math.min(...out.map(o => S.cost[u * n + o])); if (isFinite(d) && d > bd) { bd = d; b = u; } } if (b < 0) break; out.push(b); }
+    return out;
+  }
+  function score(o) {   /* what "good" means here: fence and key spots fresh, intruders found, no stranding, fewer robots (planner weights, A) */
+    return (o.perimeter_recent_share || 0) * 1 + (1 - (o.key_over_share || 0)) * .8 + (o.detect_rate || 0) * .6 - o.stranded * .5 - o.robots * .06;
+  }
+  const TARGETS = { perimeter_recent_share: .75, key_over_share: .1, detect_rate: .6 };   /* planner targets (A), shown as targets, not claims */
+  const meets = o => (o.perimeter_recent_share || 0) >= TARGETS.perimeter_recent_share && (o.key_over_share || 0) <= TARGETS.key_over_share && (o.detect_rate == null || o.detect_rate >= TARGETS.detect_rate) && !o.stranded;
+  function candidates(S, maxRobots = 6) {
+    const prot = S.keys.filter(k => k.preset === 'protect').length, out = [];
+    for (let g = 1; g <= 5; g++) for (let w = 0; w <= Math.min(2, prot); w++) for (let d = 0; d <= 1; d++) if (g + w + d <= maxRobots) out.push([{ type: 'rover', count: g }, { type: 'overwatch', count: w }, { type: 'drone', count: d }].filter(x => x.count));
+    return out;
+  }
+  const fleetLabel = F => F.map(f => f.count + ' ' + (f.type === 'rover' ? 'rover' : f.type === 'overwatch' ? 'overwatch' : 'drone') + (f.count > 1 ? 's' : '')).join(' + ');
+  function recommend(plan, o = {}) {
+    const t0 = Date.now(), horizon = o.horizon || 7200;
+    let S = buildSite(plan); const userDocks = S.docks.length > 0;
+    const evalFleet = (F, seeds, fams, docks) => { const S2 = docks ? withDocks(S, docks) : S; return rehearse(S2, F, { horizon, seeds, families: fams, recent_s: o.recent_s }); };
+    const docksFor = F => { if (userDocks) return null; const n = F.reduce((a, f) => a + (f.type === 'drone' ? 0 : f.count), 0); return placeDocks(S, Math.max(1, Math.min(3, Math.ceil(n / 2)))); };
+    /* 1) screen every candidate quickly on the plain layout and one weather seed */
+    const screened = candidates(S, o.max_robots || 6).map(F => { const r = evalFleet(F, o.screen_seeds || 4, ['unseen_layout', 'weather'], docksFor(F)); return { fleet: F, label: fleetLabel(F), overall: r.overall, score: score(r.overall), meets: meets(r.overall) }; });
+    screened.sort((a, b) => a.overall.robots - b.overall.robots || b.score - a.score);
+    let pick = screened.find(x => x.meets) || [...screened].sort((a, b) => b.score - a.score)[0];
+    /* 2) alternatives: the best smaller fleet and the best larger one */
+    const smaller = screened.filter(x => x.overall.robots < pick.overall.robots).sort((a, b) => b.score - a.score)[0];
+    const larger = screened.filter(x => x.overall.robots > pick.overall.robots).sort((a, b) => b.score - a.score)[0];
+    const opts = [smaller && { ...smaller, tag: 'leaner' }, { ...pick, tag: 'recommended' }, larger && { ...larger, tag: 'more cover' }].filter(Boolean);
+    /* 3) rehearse those across every family */
+    for (const x of opts) { const d = docksFor(x.fleet); x.docks = d || S.docks; const r = evalFleet(x.fleet, o.seeds || 4, FAMILY_NAMES, d); x.families = r.families; x.overall = r.overall; x.score = score(r.overall); x.meets = meets(r.overall); }
+    /* the full rehearsal can overturn the screen: recommend the smallest option that meets the targets, else the best score */
+    const byN = opts.slice().sort((a, b) => a.overall.robots - b.overall.robots), best = byN.find(x => x.meets) || byN.slice().sort((a, b) => b.score - a.score)[0];
+    const bi = byN.indexOf(best); byN.forEach((x, i) => { x.tag = i === bi ? 'recommended' : i < bi ? (i === bi - 1 ? 'leaner' : 'leanest') : (i === bi + 1 ? 'more cover' : 'most cover'); });
+    opts.sort((a, b) => a.overall.robots - b.overall.robots);
+    const rec = best;
+    const S2 = userDocks ? S : withDocks(S, rec.docks);
+    return { site: S2, options: opts, screened: screened.map(x => ({ label: x.label, fleet: x.fleet, overall: x.overall, meets: x.meets })), recommended: rec, routes: routes(S2, rec.fleet),
+      horizon_s: horizon, ms: Date.now() - t0, docks_placed: !userDocks };
+  }
+  function withDocks(S, docks) { const S2 = Object.assign(Object.create(Object.getPrototypeOf(S)), S); S2.docks = docks.slice(); S2.dist_charger = S.nodes.map((_, u) => Math.min(...docks.map(d => S.whTo[u * S.n + d]))); return S2; }
+  /* patrol loops: split the fence into contiguous sectors, one per patrolling rover, and visit its key spots on the way */
+  function routes(S, fleet) {
+    const rovers = fleet.reduce((a, f) => a + (f.type === 'rover' ? f.count : 0), 0); if (!rovers) return {};
+    const per = Math.ceil(S.segs.length / rovers), out = {};
+    for (let r = 0; r < rovers; r++) {
+      const segs = []; for (let g = r * per; g < Math.min(S.segs.length, (r + 1) * per); g += 2) segs.push(g);
+      const wps = []; segs.forEach(g => { const goals = goalsSeg(S, g); if (!goals.length) return; const c = S.segs[g]; let b = goals[0], bd = Infinity; goals.forEach(k => { const d = Math.hypot(S.nodeM[k][0] - c[0], S.nodeM[k][1] - c[1]); if (d < bd) { bd = d; b = k; } }); if (wps[wps.length - 1] !== b) wps.push(b); });
+      S.keys.forEach((k, j) => { const seg = S.segs.reduce((b, p, g) => Math.hypot(p[0] - k.x, p[1] - k.y) < Math.hypot(S.segs[b][0] - k.x, S.segs[b][1] - k.y) ? g : b, 0); if (Math.floor(seg / per) === r && k.preset !== 'protect') { const g = goalsKey(S, j); wps.splice(Math.min(wps.length, Math.floor(wps.length / 2)), 0, g[0]); } });
+      out['UGV-' + (r + 1)] = wps;
+    }
+    return out;
+  }
+
+  /* a loop of waypoints expanded into the graph path a rover would drive */
+  function routePath(S, wps) {
+    const out = []; if (!wps || !wps.length) return out;
+    for (let i = 0; i < wps.length; i++) { let u = wps[i]; const g = wps[(i + 1) % wps.length]; out.push(u); for (let k = 0; k < 400 && u !== g; k++) { const v = S.hop[u * S.n + g]; if (v < 0 || v === u) break; u = v; if (u !== g) out.push(u); } }
+    return out;
+  }
+
+  /* ---------- export: a versioned plan the patrol trainer can load (fsp_patrol/plan_site.py) ---------- */
+  function canon(v) {
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+    if (typeof v === 'number') return isFinite(v) ? JSON.stringify(v) : 'null';   /* export rounds every float first, so Python's json.dumps agrees */
+    return JSON.stringify(v);
+  }
+  function exportPlan(plan, rec, meta = {}) {
+    const S = rec ? rec.site : buildSite(plan);
+    const fleet = (rec ? rec.recommended.fleet : plan.fleet || []).map(f => ({ type: f.type, count: f.count, kit: TYPES[f.type].kit.slice(), trainer: TYPES[f.type].trainer ? 'supported' : 'planner only' }));
+    const docks = S.docks.map(d => ({ x_m: Math.round(S.nodeM[d][0] * 10) / 10, y_m: Math.round(S.nodeM[d][1] * 10) / 10 }));
+    const body = {
+      schema: 'fsp.plan/v1', label: 'SIM', created: meta.created || null, base_map: plan.map.base || 'grid',
+      map: { width_m: plan.map.width_m, height_m: plan.map.height_m || plan.map.width_m, cell_m: CFG.cell_m, blocked: (plan.map.blocked || []).slice().sort((a, b) => a - b) },
+      ground: S.ground, perimeter: S.poly.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]),
+      key_spots: S.keys.map(k => ({ id: k.id, x_m: Math.round(k.x * 10) / 10, y_m: Math.round(k.y * 10) / 10, preset: k.preset, importance: k.importance, revisit_s: k.revisit_s })),
+      docks, fleet,
+      params: { cfg: 'fsp_patrol/env.py CFG (same values)', sources: SOURCES, drone: { speed_ms: TYPES.drone.speed_ms, flight_s: TYPES.drone.flight_s, recharge_s: TYPES.drone.recharge_s, see_m: TYPES.drone.see_m } },
+      routes: rec ? Object.fromEntries(Object.entries(rec.routes).map(([k, v]) => [k, v.map(u => [Math.round(S.nodeM[u][0] * 10) / 10, Math.round(S.nodeM[u][1] * 10) / 10])])) : {},
+      rehearsal: rec ? { label: 'SIM', policy: 'planner port of env.policy_target with key-spot presets', horizon_s: rec.horizon_s, overall: rec.recommended.overall,
+        families: rec.recommended.families, alternatives: rec.options.map(x => ({ tag: x.tag, label: x.label, overall: x.overall })) } : null
+    };
+    const clean = roundDeep(body);
+    return { ...clean, sha256: sha256(canon(clean)) };
+  }
+  function roundDeep(v) {   /* floats to 4 decimals, non-finite to null: the file and its hash then read the same in JS and Python */
+    if (Array.isArray(v)) return v.map(roundDeep);
+    if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(k => { if (v[k] !== undefined) o[k] = roundDeep(v[k]); }); return o; }
+    if (typeof v === 'number') return !isFinite(v) ? null : Number.isInteger(v) ? v : Math.round(v * 1e4) / 1e4;
+    return v;
+  }
+  function verifyPlan(obj) { const { sha256: h, ...body } = obj; return h === sha256(canon(body)); }
+
+  /* ---------- sha256 (small, sync, utf-8) ---------- */
+  function sha256(str) {
+    const b = unescape(encodeURIComponent(str)), K = [], H = [];
+    let p = 2; for (let n = 0; n < 64; p++) { let pr = true; for (let d = 2; d * d <= p; d++) if (p % d === 0) { pr = false; break; } if (pr) { if (n < 8) H[n] = (Math.pow(p, 1 / 2) * 2 ** 32) | 0; K[n++] = (Math.pow(p, 1 / 3) * 2 ** 32) | 0; } }
+    const l = b.length, words = []; for (let i = 0; i < l; i++) words[i >> 2] |= b.charCodeAt(i) << ((3 - i % 4) * 8);
+    words[l >> 2] |= 0x80 << ((3 - l % 4) * 8); const nw = ((l + 8) >> 6) * 16 + 16; for (let i = words.length; i < nw; i++) words[i] = words[i] | 0;
+    words[nw - 1] = l * 8; words[nw - 2] = Math.floor(l / 2 ** 29);
+    const rr = (x, n) => (x >>> n) | (x << (32 - n)); const h = H.slice(); const w = new Array(64);
+    for (let j = 0; j < nw; j += 16) {
+      let [a, bb, c, d, e, f, g, hh] = h;
+      for (let i = 0; i < 64; i++) {
+        if (i < 16) w[i] = words[j + i] | 0; else { const s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10); w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0; }
+        const t1 = (hh + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0, t2 = ((rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+      }
+      [a, bb, c, d, e, f, g, hh].forEach((x, i) => { h[i] = (h[i] + x) | 0; });
+    }
+    return h.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
+  /* quick mode: one point, a preset and an importance -> a square perimeter around it (size grows with importance, A) */
+  function quickPlan(base, x, y, preset, importance) {
+    const W = base.width_m, H = base.height_m || W, half = Math.min(W, H) / 2 - 6, r = Math.min(half, 35 + 12 * clampI(importance));
+    const cx = Math.max(r + 5, Math.min(W - r - 5, x)), cy = Math.max(r + 5, Math.min(H - r - 5, y));
+    return { map: base, ground: 'paving', perimeter: [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]].map(q => q.map(Math.round)), key_spots: [{ id: 'k1', x_m: Math.round(x), y_m: Math.round(y), preset, importance: clampI(importance) }], docks: [], fleet: [] };
+  }
+
+  const api = { CFG, SOURCES, TYPES, PRESETS, FAMILIES, FAMILY_NAMES, LIVE, rng, hashSeed, pointInPoly, polyArea, buildSite, pathNext, familyEvents, distraction, topKey, Patrol, rehearse,
+    recommend, TARGETS, placeDocks, routes, routePath, candidates, fleetLabel, exportPlan, verifyPlan, canon, sha256, quickPlan, revisitS, wilson, rectPoly, score, meets };
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  return api;
+})();
+/* ---------- On-demand planner: draw a site, ask for a recommendation, rehearse it, assist it ----------
+   UI over FPP (p-plan.js). Base maps are the twin's own sites (a top-down render plus an occupancy grid cast from the
+   3D geometry) or a blank generic grid. No map tiles, no uploads: plans and operator logs are downloaded as files. */
+const PLN = (() => {
+  const Lx = (en, pt) => ({ en, pt });
+  const SITES = ['port', 'energy', 'forest', 'airbase', 'lab'];
+  const PCOL = { protect: '#ff8f7f', watch: '#f2c23a', prevent: '#86aef0', care: '#8fe3cf' };
+  const PT = { protect: 'Proteger', watch: 'Vigiar', prevent: 'Prevenir', care: 'Cuidar' };
+  const RCOL = ['#8fe3cf', '#f2c23a', '#86aef0', '#e59cf0', '#ffb36b', '#b8e986', '#7fd6ff', '#ff8f7f'];
+  const FAM_PT = { unseen_layout: 'O teu traçado', weather: 'Degradação por tempo', sensor_fault: 'Falha de sensor', comms_loss: 'Perda de comunicações', distraction: 'Distração', low_battery: 'Troca com bateria baixa' };
+  const st = {
+    open: false, base: 'grid', mode: 'quick', tool: 'perimeter', preset: 'protect', importance: 4, closed: false,
+    plan: null, cursor: [120, 120], hover: null, rec: null, mine: null, chosen: 'recommended', busy: false,
+    horizon: 120, recent: 15, family: 'unseen_layout', speed: 60, playing: false, P: null, logSeen: 0, assisted: true,
+    prompt: null, records: [], pending: [], sel: -1, takeover: null, routesOk: {}, live: [], snap: null, mapImg: null, status: ''
+  };
+  let root, cv, cx, panel, live;
+  const fmt = (x, d = 0) => x == null ? '–' : (+x).toFixed(d);
+  const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const t_ = o => esc(tr(o));
+  const famT = f => lang === 'pt' ? FAM_PT[f] : FPP.FAMILIES[f].title;
+  const presetT = p => lang === 'pt' ? PT[p] : FPP.PRESETS[p].name;
+
+  function blankPlan(base, W) { return { map: { base, width_m: W, height_m: W, blocked: [] }, ground: 'paving', perimeter: [], key_spots: [], docks: [], fleet: [{ type: 'rover', count: 2 }, { type: 'overwatch', count: 0 }, { type: 'drone', count: 0 }] }; }
+  function say(msg) { st.status = tr(msg); if (live) { live.textContent = ''; setTimeout(() => { live.textContent = st.status; }, 30); } const s = root && root.querySelector('.pl-status'); if (s) s.textContent = st.status; }
+
+  /* ---------- base maps ---------- */
+  function twinBase(id) {
+    const [cxm, czm, s] = MAPR[id]; const plan = blankPlan(id, s);
+    try {   /* occupancy from the twin's own geometry: a downward ray per 5 m cell; buildings, containers, tanks, glass and water block */
+      lidarPrep(cur.sc); const sc = cur.sc, G = Math.ceil(s / FPP.CFG.cell_m), o = new T.Vector3(), d = new T.Vector3(0, -1, 0), ray = new T.Raycaster(); ray.firstHitOnly = true; ray.far = 200;
+      if (sc.bvh) for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        o.set(cxm - s / 2 + (x + .5) * FPP.CFG.cell_m, 120, czm - s / 2 + (y + .5) * FPP.CFG.cell_m); ray.set(o, d);
+        const h = ray.intersectObject(sc.bvh, false)[0]; if (!h) continue; const cls = sc.bvh.geometry.attributes.cls.getX(h.face.a);
+        if (cls === 8 || ([2, 9, 10, 11].includes(cls) && h.point.y > 1.6)) plan.map.blocked.push(y * G + x);
+      }
+    } catch (e) { /* geometry not ready: plan on an open map */ }
+    try { if (!MAPV.snap[mapKey()]) mapSnap(); st.mapImg = MAPV.snap[mapKey()] || null; } catch (e) { st.mapImg = null; }
+    return plan;
+  }
+  function setBase(id) {
+    stopLive(); st.base = id; st.rec = null; st.mine = null; st.closed = false; st.prompt = null;
+    st.plan = id === 'grid' ? blankPlan('grid', 240) : twinBase(id); if (id === 'grid') st.mapImg = null;
+    st.cursor = [st.plan.map.width_m / 2, st.plan.map.width_m / 2]; st.snap = null; renderAll(); draw();
+    say(id === 'grid' ? Lx('Base map: blank grid, 240 m, nothing blocked.', 'Mapa base: grelha vazia, 240 m, nada bloqueado.') : Lx(`Base map: ${tr(SCN[id].name)}, ${st.plan.map.width_m} m. ${st.plan.map.blocked.length} blocked cells taken from the twin.`, `Mapa base: ${tr(SCN[id].name)}, ${st.plan.map.width_m} m. ${st.plan.map.blocked.length} células bloqueadas tiradas do twin.`));
+  }
+
+  /* ---------- open / close ---------- */
+  function open(id) {
+    build(); st.open = true; root.hidden = false; document.body.classList.add('planner');
+    $$('#tabs button').forEach(b => b.setAttribute('aria-current', String(b.dataset.go === 'planner')));
+    const want = SITES.includes(id) ? id : id === 'grid' ? 'grid' : st.plan ? st.base : 'grid';
+    if (!st.plan || want !== st.base) setBase(want); else { renderAll(); draw(); }
+    setTimeout(() => { const h = root.querySelector('h1'); if (h) h.focus({ preventScroll: true }); }, 50);
+  }
+  function close() { if (!st.open) return; st.open = false; st.playing = false; root.hidden = true; document.body.classList.remove('planner'); }
+
+  /* ---------- DOM ---------- */
+  function build() {
+    if (root) return;
+    root = document.createElement('section'); root.id = 'planner'; root.hidden = true; root.setAttribute('aria-labelledby', 'pl-h');
+    root.innerHTML = `<div class="pl-map"><canvas id="pl-c" tabindex="0" role="application"></canvas><p class="pl-hint" id="pl-hint"></p></div><div class="pl-side glass" id="pl-side"></div><div class="sr" aria-live="polite" id="pl-live"></div>`;
+    document.body.appendChild(root); cv = root.querySelector('#pl-c'); cx = cv.getContext('2d'); panel = root.querySelector('#pl-side'); live = root.querySelector('#pl-live');
+    cv.addEventListener('click', e => { const p = toMap(e); if (p) act(p, e); });
+    cv.addEventListener('mousemove', e => { st.hover = toMap(e); if (!st.playing) draw(); });
+    cv.addEventListener('keydown', onKey);
+    panel.addEventListener('click', onPanel); panel.addEventListener('change', onPanel);
+    new ResizeObserver(() => draw()).observe(root.querySelector('.pl-map'));
+  }
+  function toMap(e) { const r = cv.getBoundingClientRect(), W = st.plan.map.width_m; const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * W; return x >= 0 && y >= 0 && x <= W && y <= W ? [x, y] : null; }
+  function keepFocus(fn) { const a = document.activeElement, k = a && a.dataset ? a.dataset.k : null; fn(); if (k) { const b = panel.querySelector(`[data-k="${k}"]`); if (b) b.focus({ preventScroll: true }); } }
+
+  function renderAll() { keepFocus(() => { panel.innerHTML = head() + setup() + results() + rehearsal() + ops() + notes(); }); hint(); }
+  const btn = (k, label, o = {}) => `<button data-k="${k}" data-act="${o.act || k}"${o.v != null ? ` data-v="${esc(o.v)}"` : ''}${o.pressed != null ? ` aria-pressed="${o.pressed}"` : ''}${o.dis ? ' disabled' : ''}${o.cls ? ` class="${o.cls}"` : ''}${o.title ? ` title="${esc(o.title)}"` : ''}>${label}</button>`;
+  function head() {
+    return `<h1 id="pl-h" tabindex="-1">${t_(Lx('Plan a site on demand', 'Planear um local a pedido'))} <span class="tag sim">SIM</span></h1>
+<p class="lede">${t_(Lx('Drop a point, pick what it needs (protect, watch, prevent, care) and how much it matters, then Recommend. Or draw the perimeter, key spots, docks and robots yourself. The planner proposes a fleet, docks and routes, rehearses them in simulation across the same scenario families the patrol trainer uses, and lets an operator step in. Everything here is simulated; parameters marked assumed wait for field data.',
+      'Põe um ponto, escolhe o que precisa (proteger, vigiar, prevenir, cuidar) e a importância, e carrega em Recomendar. Ou desenha tu o perímetro, os pontos-chave, as bases de carga e os robôs. O planeador propõe frota, bases e rotas, ensaia-os em simulação com as mesmas famílias de cenários do treino de patrulha e deixa um operador intervir. Tudo aqui é simulado; os parâmetros marcados como assumidos esperam dados de campo.'))}</p>
+<p class="pl-status" role="status">${esc(st.status)}</p>`;
+  }
+  function setup() {
+    const p = st.plan, quick = st.mode === 'quick';
+    const bases = ['grid', ...SITES].map(id => btn('base-' + id, id === 'grid' ? t_(Lx('Blank grid', 'Grelha vazia')) : t_(SCN[id].name), { act: 'base', v: id, pressed: st.base === id })).join('');
+    const presets = Object.keys(FPP.PRESETS).map(k => btn('pre-' + k, `<i style="background:${PCOL[k]}"></i>${esc(presetT(k))}`, { act: 'preset', v: k, pressed: st.preset === k, title: FPP.PRESETS[k].what })).join('');
+    const imps = [1, 2, 3, 4, 5].map(i => btn('imp-' + i, String(i), { act: 'imp', v: i, pressed: st.importance === i })).join('');
+    const tools = [['perimeter', Lx('Perimeter', 'Perímetro')], ['key', Lx('Key spot', 'Ponto-chave')], ['dock', Lx('Dock', 'Base de carga')], ['erase', Lx('Erase', 'Apagar')]].map(([k, l]) => btn('tool-' + k, t_(l), { act: 'tool', v: k, pressed: st.tool === k })).join('');
+    const fleet = Object.entries(FPP.TYPES).map(([k, T0]) => { const f = p.fleet.find(x => x.type === k) || { count: 0 }; return `<label class="pl-fl"><span><b>${esc(T0.name)}</b>${T0.trainer ? '' : ' <span class="tag asm">' + t_(Lx('planner only', 'só planeador')) + '</span>'}<small>${esc(T0.what)}</small></span><input type="number" min="0" max="6" value="${f.count}" data-k="n-${k}" data-act="count" data-v="${k}" aria-label="${esc(T0.name)} count"></label>`; }).join('');
+    const keys = p.key_spots.map((k, i) => `<li><i style="background:${PCOL[k.preset]}"></i>${esc(k.id)} · <select data-k="kp-${i}" data-act="kpreset" data-v="${i}" aria-label="${esc(k.id)} preset">${Object.keys(FPP.PRESETS).map(q => `<option value="${q}"${q === k.preset ? ' selected' : ''}>${esc(presetT(q))}</option>`).join('')}</select> <select data-k="ki-${i}" data-act="kimp" data-v="${i}" aria-label="${esc(k.id)} importance">${[1, 2, 3, 4, 5].map(q => `<option${q === k.importance ? ' selected' : ''}>${q}</option>`).join('')}</select> ${btn('kdel-' + i, '×', { act: 'kdel', v: i, title: 'Remove ' + k.id })}</li>`).join('');
+    return `<section class="pl-sec"><h2>1 · ${t_(Lx('Base map', 'Mapa base'))}</h2><div class="pl-seg wrap" role="group" aria-label="Base map">${bases}</div>
+<p class="note">${t_(Lx('Twin maps are the simulated sites seen from above; buildings, containers and water are blocked automatically. No real places.', 'Os mapas do twin são os locais simulados vistos de cima; edifícios, contentores e água ficam bloqueados automaticamente. Nenhum local real.'))}</p></section>
+<section class="pl-sec"><h2>2 · ${t_(Lx('What to look after', 'O que guardar'))}</h2>
+<div class="pl-seg" role="group" aria-label="Mode">${btn('m-quick', t_(Lx('Quick: one point', 'Rápido: um ponto')), { act: 'mode', v: 'quick', pressed: quick })}${btn('m-full', t_(Lx('Draw it all', 'Desenhar tudo')), { act: 'mode', v: 'full', pressed: !quick })}</div>
+<div class="pl-lab">${t_(Lx('Preset', 'Predefinição'))}</div><div class="pl-seg wrap" role="group" aria-label="Preset">${presets}</div><p class="note">${esc(FPP.PRESETS[st.preset].what)}</p>
+<div class="pl-lab">${t_(Lx('Importance', 'Importância'))}</div><div class="pl-seg" role="group" aria-label="Importance 1 to 5">${imps}</div>
+${quick ? `<p class="note">${t_(Lx('Click the map (or move the cross with the arrow keys and press Enter) to drop the point. A perimeter is drawn around it, larger for higher importance.', 'Clica no mapa (ou move a cruz com as setas e carrega Enter) para pôr o ponto. É desenhado um perímetro à volta, maior para importância mais alta.'))}</p>` :
+      `<div class="pl-lab">${t_(Lx('Tool', 'Ferramenta'))}</div><div class="pl-seg wrap" role="group" aria-label="Drawing tool">${tools}</div>
+${st.tool === 'perimeter' ? `<div class="pl-row">${btn('pclose', t_(Lx('Close perimeter', 'Fechar perímetro')), { act: 'pclose', dis: p.perimeter.length < 3 || st.closed })}${btn('pundo', t_(Lx('Undo point', 'Desfazer ponto')), { act: 'pundo', dis: !p.perimeter.length })}${btn('pclear', t_(Lx('Clear', 'Limpar')), { act: 'pclear' })}</div>` : ''}
+<ul class="pl-keys">${keys || `<li class="note">${t_(Lx('No key spots yet.', 'Ainda sem pontos-chave.'))}</li>`}</ul>
+<p class="note">${p.docks.length} ${t_(Lx('docks placed', 'bases colocadas'))}. ${t_(Lx('Leave docks empty and Recommend places them.', 'Sem bases, o Recomendar coloca-as.'))}</p>
+<div class="pl-lab">${t_(Lx('Robots (for Rehearse my fleet)', 'Robôs (para Ensaiar a minha frota)'))}</div>${fleet}
+<label class="pl-inl">${t_(Lx('Ground', 'Piso'))} <select data-k="ground" data-act="ground">${Object.keys(FPP.CFG.surfaces).map(g => `<option${g === p.ground ? ' selected' : ''}>${g}</option>`).join('')}</select> <span class="tag asm">${t_(Lx('assumed', 'assumido'))}</span></label>`}
+<div class="pl-row">
+<label class="pl-inl">${t_(Lx('Rehearse', 'Ensaiar'))} <select data-k="hz" data-act="horizon">${[60, 120, 240].map(m => `<option value="${m}"${m === st.horizon ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
+<label class="pl-inl">${t_(Lx('Seen within', 'Visto nos últimos'))} <select data-k="rw" data-act="recent">${[5, 10, 15, 30].map(m => `<option value="${m}"${m === st.recent ? ' selected' : ''}>${m} min</option>`).join('')}</select></label></div>
+<div class="pl-row">${btn('rec', t_(Lx('Recommend', 'Recomendar')), { act: 'recommend', cls: 'pri', dis: st.busy || !ready() })}${st.mode === 'full' ? btn('mine', t_(Lx('Rehearse my fleet', 'Ensaiar a minha frota')), { act: 'mine', dis: st.busy || !ready() || !p.fleet.some(f => f.count) }) : ''}${btn('exp', t_(Lx('Download plan (JSON)', 'Descarregar plano (JSON)')), { act: 'export', dis: !ready() })}</div></section>`;
+  }
+  const ready = () => st.plan && st.plan.key_spots.length + (st.closed ? 1 : 0) > 0;
+  function options() { const o = st.rec ? st.rec.options.slice() : []; if (st.mine) o.push(st.mine); return o; }
+  function chosen() { return options().find(o => o.tag === st.chosen) || options()[0] || null; }
+  function results() {
+    if (!st.rec && !st.mine) return '';
+    const O = options(), C = chosen(), tg = FPP.TARGETS;
+    const rows = O.map(o => `<tr${o === C ? ' class="on"' : ''}><th scope="row">${btn('opt-' + o.tag, esc(o.tag), { act: 'choose', v: o.tag, pressed: o === C })}</th><td>${esc(o.label)}</td><td>${pct(o.overall.perimeter_recent_share)}</td><td>${pct(o.overall.key_over_share)}</td><td>${pct(o.overall.detect_rate)}</td><td>${fmt(o.overall.wh_per_h)}</td><td>${fmt(o.overall.false_alerts_per_h, 1)}</td></tr>`).join('');
+    const fam = C ? FPP.FAMILY_NAMES.map(f => { const v = C.families[f]; if (!v) return ''; const ci = v.detect_ci95 ? ` <small>[${pct(v.detect_ci95[0])}–${pct(v.detect_ci95[1])}]</small>` : ''; const extra = f === 'distraction' && v.key_caught_share != null ? `<br><small>${t_(Lx('key-spot approach caught', 'aproximação ao ponto apanhada'))} ${pct(v.key_caught_share)}</small>` : '';
+      return `<tr><th scope="row" title="${esc(FPP.FAMILIES[f].what)}">${esc(famT(f))}</th><td>${pct(v.detect_rate)}${ci}${extra}</td><td>${v.ttd_median_s == null ? '–' : fmt(v.ttd_median_s / 60, 1) + ' min'}</td><td>${pct(v.perimeter_recent_share)}</td><td>${pct(v.key_over_share)}<br><small>max ${fmt(v.key_gap_max_s / 60)} min</small></td><td>${fmt(v.wh_per_h)}</td><td>${fmt(v.false_alerts_per_h, 1)}</td><td>${v.stranded}</td></tr>`; }).join('') : '';
+    const rt = st.rec && C && C.tag === st.rec.recommended.tag ? Object.keys(st.rec.routes).map(id => `<li><i style="background:${RCOL[(+id.split('-')[1] - 1) % RCOL.length]}"></i>${esc(id)}: ${st.rec.routes[id].length} ${t_(Lx('waypoints', 'pontos'))} ${btn('ra-' + id, t_(Lx('Approve', 'Aprovar')), { act: 'route', v: id + '|1', pressed: st.routesOk[id] === true })}${btn('rr-' + id, t_(Lx('Reject', 'Rejeitar')), { act: 'route', v: id + '|0', pressed: st.routesOk[id] === false })}</li>`).join('') : '';
+    return `<section class="pl-sec"><h2>3 · ${t_(Lx('Recommendation', 'Recomendação'))} <span class="tag sim">SIM</span></h2>
+${st.rec ? `<p class="note">${t_(Lx(`Screened ${st.rec.screened.length} fleets on your layout, then rehearsed the best three across all six scenario families (${st.rec.options[0].families.unseen_layout.episodes} runs each, ${st.horizon} min, day and night) in ${(st.rec.ms / 1000).toFixed(1)} s.${st.rec.docks_placed ? ' Docks were placed by the planner.' : ''}`, `Testou ${st.rec.screened.length} frotas no teu traçado e ensaiou as três melhores nas seis famílias de cenários (${st.rec.options[0].families.unseen_layout.episodes} corridas cada, ${st.horizon} min, dia e noite) em ${(st.rec.ms / 1000).toFixed(1)} s.${st.rec.docks_placed ? ' As bases foram colocadas pelo planeador.' : ''}`))}</p>` : ''}
+${chart(O, C)}
+<div class="pl-tw"><table class="pl-t"><caption class="sr">Fleet options</caption><thead><tr><th scope="col">${t_(Lx('Option', 'Opção'))}</th><th scope="col">${t_(Lx('Fleet', 'Frota'))}</th><th scope="col">${t_(Lx(`Fence seen ≤${st.recent} min`, `Vedação vista ≤${st.recent} min`))}</th><th scope="col">${t_(Lx('Key spots over target', 'Pontos-chave acima do alvo'))}</th><th scope="col">${t_(Lx('Detected', 'Detetados'))}</th><th scope="col">Wh/h</th><th scope="col" title="false alerts per hour">FA/h</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="note">${t_(Lx(`Targets (assumed, not claims): fence seen ≥${pct(tg.perimeter_recent_share)}, key spots over their revisit target ≤${pct(tg.key_over_share)} of the time, ≥${pct(tg.detect_rate)} of intruders detected, nobody stranded.`, `Alvos (assumidos, não afirmações): vedação vista ≥${pct(tg.perimeter_recent_share)}, pontos-chave acima do alvo ≤${pct(tg.key_over_share)} do tempo, ≥${pct(tg.detect_rate)} dos intrusos detetados, nenhum robô parado sem bateria.`))}</p>
+${C ? `<h3>${esc(C.label)}: ${t_(Lx('by scenario family', 'por família de cenário'))} <span class="tag sim">SIM</span></h3><div class="pl-tw"><table class="pl-t"><caption class="sr">Indicators by scenario family</caption><thead><tr><th scope="col">${t_(Lx('Family', 'Família'))}</th><th scope="col">${t_(Lx('Detected [95%]', 'Detetados [95%]'))}</th><th scope="col">${t_(Lx('Time to detect', 'Tempo até detetar'))}</th><th scope="col">${t_(Lx('Fence seen', 'Vedação vista'))}</th><th scope="col">${t_(Lx('Key gaps', 'Falhas nos pontos'))}</th><th scope="col">Wh/h</th><th scope="col">FA/h</th><th scope="col">${t_(Lx('Stranded', 'Sem bateria'))}</th></tr></thead><tbody>${fam}</tbody></table></div>` : ''}
+${rt ? `<h3>${t_(Lx('Suggested patrol loops', 'Rotas de patrulha sugeridas'))}</h3><p class="note">${t_(Lx('Approve a loop and that rover follows it in the rehearsal; rejected or undecided rovers keep the adaptive patrol. Each choice is logged.', 'Aprova uma rota e esse rover segue-a no ensaio; os rejeitados ou por decidir mantêm a patrulha adaptativa. Cada escolha fica registada.'))}</p><ul class="pl-keys">${rt}</ul>` : ''}</section>`;
+  }
+  /* efficiency vs coverage: energy per hour (x) against fence seen recently (y); every screened fleet faint, the options labelled */
+  function chart(O, C) {
+    const all = (st.rec ? st.rec.screened.map(x => x.overall) : []).concat(O.map(o => o.overall)); if (!all.length) return '';
+    const W = 400, H = 230, m = { l: 46, r: 14, t: 14, b: 40 }, xs = all.map(o => o.wh_per_h || 0), xmax = Math.max(50, ...xs) * 1.1;
+    const X = v => m.l + (v / xmax) * (W - m.l - m.r), Y = v => H - m.b - v * (H - m.t - m.b);
+    const faint = st.rec ? st.rec.screened.map(x => `<circle cx="${X(x.overall.wh_per_h).toFixed(1)}" cy="${Y(x.overall.perimeter_recent_share).toFixed(1)}" r="3.2" class="dim"><title>${esc(x.label)}</title></circle>`).join('') : '';
+    const pts = O.map((o, i) => { const x = X(o.overall.wh_per_h), y = Y(o.overall.perimeter_recent_share), r = 5 + 9 * (o.overall.detect_rate || 0); return `<g class="opt${o === C ? ' on' : ''}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}"/><text x="${(x + r + 4).toFixed(1)}" y="${(y + 4 - (i % 2) * 2).toFixed(1)}">${esc(o.tag)}</text></g>`; }).join('');
+    const ticks = [0, .25, .5, .75, 1].map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text>`).join('');
+    const xt = [0, .5, 1].map(f => `<text x="${X(xmax * f / 1.1)}" y="${H - m.b + 16}" text-anchor="middle">${Math.round(xmax * f / 1.1)}</text>`).join('');
+    const tgt = `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(FPP.TARGETS.perimeter_recent_share)}" y2="${Y(FPP.TARGETS.perimeter_recent_share)}" class="tgt"/><text x="${W - m.r}" y="${Y(FPP.TARGETS.perimeter_recent_share) - 5}" text-anchor="end" class="tt">target (assumed)</text>`;
+    return `<figure class="pl-ch"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t_(Lx('Efficiency against coverage for each fleet: energy per hour across, share of fence seen recently up, dot size is the share of intruders detected.', 'Eficiência contra cobertura de cada frota: energia por hora na horizontal, parte da vedação vista recentemente na vertical, o tamanho do ponto é a parte dos intrusos detetados.'))}">${ticks}${xt}${tgt}${faint}${pts}<text x="${(W + m.l) / 2}" y="${H - 6}" text-anchor="middle">${t_(Lx('energy, Wh per hour (lower is leaner)', 'energia, Wh por hora (menos é mais leve)'))}</text><text transform="translate(12 ${(H - m.b) / 2}) rotate(-90)" text-anchor="middle">${t_(Lx('fence seen', 'vedação vista'))}</text></svg>
+<figcaption>${t_(Lx(`Efficiency vs coverage, SIM. Up and left is better; bigger dots detect more. Grey dots are every fleet the planner screened.`, `Eficiência vs cobertura, SIM. Para cima e para a esquerda é melhor; pontos maiores detetam mais. Os cinzentos são todas as frotas testadas.`))}</figcaption></figure>`;
+  }
+  function rehearsal() {
+    if (!st.rec && !st.mine) return '';
+    const P = st.P, C = chosen(), fams = FPP.FAMILY_NAMES.map(f => `<option value="${f}"${f === st.family ? ' selected' : ''}>${esc(famT(f))}</option>`).join('');
+    const liveBtns = Object.keys(FPP.LIVE).map(k => btn('ev-' + k, t_({ rain: Lx('Rain', 'Chuva'), wind: Lx('Wind', 'Vento'), camera_blind: Lx('Sensor fault', 'Falha de sensor'), comms_loss: Lx('Comms loss', 'Perda de comunicações'), decoy: Lx('Distraction cue', 'Pista de distração'), low_battery: Lx('Low battery', 'Bateria baixa') }[k]), { act: 'live', v: k, dis: !P, title: FPP.LIVE[k] })).join('');
+    return `<section class="pl-sec"><h2>4 · ${t_(Lx('Rehearse it live', 'Ensaiar ao vivo'))} <span class="tag sim">SIM</span></h2>
+<p class="note">${t_(Lx(`Runs ${C ? esc(C.label) : ''} on your map, minute by minute. Pick a scenario family to script its events, or trigger them yourself while it runs.`, `Corre ${C ? esc(C.label) : ''} no teu mapa, minuto a minuto. Escolhe uma família de cenário para programar os eventos, ou dispara-os tu durante o ensaio.`))}</p>
+<div class="pl-row"><label class="pl-inl">${t_(Lx('Scenario', 'Cenário'))} <select data-k="fam" data-act="family">${fams}</select></label>
+<label class="pl-inl">${t_(Lx('Speed', 'Velocidade'))} <select data-k="spd" data-act="speed">${[10, 30, 60, 120, 300].map(v => `<option value="${v}"${v === st.speed ? ' selected' : ''}>${v}x</option>`).join('')}</select></label></div>
+<p class="note">${esc(FPP.FAMILIES[st.family].what)}</p>
+<div class="pl-row">${btn('play', P && st.playing ? t_(Lx('Pause', 'Pausa')) : P && !P.done() ? t_(Lx('Resume', 'Retomar')) : t_(Lx('Start rehearsal', 'Começar ensaio')), { act: 'play', cls: 'pri' })}${btn('reset', t_(Lx('Restart', 'Recomeçar')), { act: 'restart', dis: !P })}${btn('stop', t_(Lx('Stop and edit the plan', 'Parar e editar o plano')), { act: 'stop', dis: !P })}</div>
+<div class="pl-lab">${t_(Lx('Trigger now', 'Disparar agora'))}</div><div class="pl-seg wrap" role="group" aria-label="Trigger a scenario event">${liveBtns}</div>
+<ul class="pl-evs">${st.live.slice(-4).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+${kpiHTML()}
+${P ? `<ul class="pl-robots">${robotsHTML()}</ul>` : ''}</section>`;
+  }
+  function kpiHTML() {
+    const P = st.P; if (!P) return ''; const sm = P.summary();
+    return `<div class="pl-kpi"><div><b>${fmt(P.t / 60)}</b><span>${t_(Lx('sim minutes', 'minutos sim'))}</span></div><div><b>${pct(sm.perimeter_recent_share)}</b><span>${t_(Lx('fence seen', 'vedação vista'))}</span></div><div><b>${sm.detected}/${sm.intruders}</b><span>${t_(Lx('detected', 'detetados'))}</span></div><div><b>${fmt(sm.wh_per_h)}</b><span>Wh/h</span></div><div><b>${fmt(sm.false_alerts_per_h, 1)}</b><span>${t_(Lx('false alerts/h', 'falsos alertas/h'))}</span></div></div>`;
+  }
+  function robotsHTML() {
+    const P = st.P; return P.robots.map((R, i) => `<li>${btn('sel-' + i, `<i style="background:${RCOL[i % RCOL.length]}"></i>${i + 1} · ${esc(R.id)}`, { act: 'select', v: i, pressed: st.sel === i })} <span>${R.stranded ? t_(Lx('stranded', 'sem bateria')) : esc(R.why || '')} · ${Math.round(R.bat / R.cap * 100)}%${st.takeover && st.takeover.i === i ? ' · <b>' + t_(Lx('operator', 'operador')) + '</b>' : ''}</span></li>`).join('');
+  }
+  function ops() {
+    if (!st.rec && !st.mine) return '';
+    const pr = st.prompt, sel = st.P && st.sel >= 0 ? st.P.robots[st.sel] : null;
+    return `<section class="pl-sec" aria-labelledby="pl-ops"><h2 id="pl-ops">5 · ${t_(Lx('Assisted surveillance', 'Vigilância assistida'))}</h2>
+<label class="pl-inl"><input type="checkbox" data-k="asst" data-act="assisted"${st.assisted ? ' checked' : ''}> ${t_(Lx('Ask me when the robots are unsure', 'Perguntar-me quando os robôs têm dúvidas'))}</label>
+${pr ? `<div class="pl-prompt" role="alertdialog" aria-labelledby="pl-q"><p id="pl-q"><b>${t_(Lx('Uncertain', 'Incerto'))} · ${fmt(pr.t / 60)} min.</b> ${esc(pr.text)}</p><p>${t_(Lx('Suggested', 'Sugerido'))}: ${esc(pr.suggestText)}</p><div class="pl-row">${btn('ok', t_(Lx('Approve', 'Aprovar')), { act: 'answer', v: 'approve', cls: 'pri' })}${btn('no', t_(Lx('Dismiss', 'Ignorar')), { act: 'answer', v: 'dismiss' })}${btn('tk', t_(Lx('Take over a robot', 'Assumir um robô')), { act: 'answer', v: 'takeover' })}</div></div>` : ''}
+<div class="pl-row">${btn('take', st.takeover ? t_(Lx('Hand back', 'Devolver')) : t_(Lx('Take over selected robot', 'Assumir o robô selecionado')), { act: 'takeover', dis: !sel || (sel && sel.stranded) })}</div>
+<p class="note">${t_(Lx('Select a robot with its button or number key, take over, then click the map or steer with the arrow keys on the map. Esc hands it back.', 'Seleciona um robô pelo botão ou pela tecla do número, assume-o e clica no mapa ou guia-o com as setas no mapa. Esc devolve-o.'))}</p>
+<p>${t_(Lx(`${st.records.length} interventions logged.`, `${st.records.length} intervenções registadas.`))} ${btn('dl', t_(Lx('Download log (jsonl)', 'Descarregar registo (jsonl)')), { act: 'download', dis: !st.records.length })}</p>
+<p class="note">${t_(Lx('This is how per-client training data would be gathered: each time an operator approves, dismisses or steers, the moment is saved with what the robots knew, what the planner suggested, what the operator did and what happened next. Here it stays in your browser; nothing is uploaded.', 'É assim que se juntariam dados de treino por cliente: cada vez que um operador aprova, ignora ou guia, o momento fica guardado com o que os robôs sabiam, o que o planeador sugeriu, o que o operador fez e o que aconteceu a seguir. Aqui fica no teu navegador; nada é enviado.'))}</p></section>`;
+  }
+  function notes() {
+    return `<section class="pl-sec"><details><summary>${t_(Lx('What Recommend computes, and what is assumed', 'O que o Recomendar calcula e o que é assumido'))}</summary>
+<ul class="note"><li>${t_(Lx('A browser port of the patrol trainer\'s simulator (fsp_patrol/env.py): robots on a route graph, sensors with range, line of sight and a detection chance per look, batteries and docks, fence segments that go stale until seen, false alarms per hour, and a second sensor or the camera to confirm.', 'Uma versão para o navegador do simulador do treino de patrulha (fsp_patrol/env.py): robôs num grafo de rotas, sensores com alcance, linha de vista e probabilidade de deteção por olhar, baterias e bases, troços de vedação que envelhecem até serem vistos, falsos alarmes por hora, e um segundo sensor ou a câmara para confirmar.'))}</li>
+<li>${t_(Lx('Same parameter values and source tags as the trainer: sensor ranges, detection chances, false-alarm rates, battery, speeds and weather effects are assumed until field data replaces them.', 'Os mesmos valores e etiquetas de origem do treino: alcances, probabilidades de deteção, falsos alarmes, bateria, velocidades e efeitos do tempo são assumidos até haver dados de campo.'))}</li>
+<li>${t_(Lx('Presets set a revisit target per key spot (assumed planner defaults): Protect 2 to 6 min, Watch 5 to 25, Prevent 10 to 40 with the nearby fence weighted up, Care 15 to 75. Higher importance means shorter.', 'As predefinições dão um alvo de revisita por ponto (valores do planeador, assumidos): Proteger 2 a 6 min, Vigiar 5 a 25, Prevenir 10 a 40 com a vedação próxima a pesar mais, Cuidar 15 a 75. Mais importância, menos tempo.'))}</li>
+<li>${t_(Lx('The drone is planner only: the trainer has no aerial model yet. Its speed, 30-minute flights, recharge time and camera range are assumed.', 'O drone é só do planeador: o treino ainda não tem modelo aéreo. A velocidade, os voos de 30 minutos, o tempo de carga e o alcance da câmara são assumidos.'))}</li>
+<li>${t_(Lx('Scores are simulation, not field results. Intervals are 95% Wilson intervals over the rehearsed intruders.', 'Os valores são de simulação, não de campo. Os intervalos são de Wilson a 95% sobre os intrusos ensaiados.'))}</li></ul></details></section>`;
+  }
+  function hint() {
+    const h = root.querySelector('#pl-hint'); if (!h) return;
+    const m = st.P ? (st.takeover ? Lx('Operator control: click the map or use the arrow keys here. Esc hands back.', 'Controlo do operador: clica no mapa ou usa as setas aqui. Esc devolve.') : Lx('Rehearsal map. Number keys select a robot.', 'Mapa do ensaio. As teclas numéricas selecionam um robô.'))
+      : st.mode === 'quick' ? Lx('Click to drop a point. Arrow keys move the cross, Enter places.', 'Clica para pôr um ponto. As setas movem a cruz, Enter coloca.')
+      : { perimeter: Lx('Click to add perimeter corners; click the first corner or press C to close. Backspace undoes.', 'Clica para juntar cantos; clica no primeiro ou carrega C para fechar. Backspace desfaz.'), key: Lx('Click to place a key spot with the chosen preset and importance.', 'Clica para pôr um ponto-chave com a predefinição e a importância escolhidas.'), dock: Lx('Click to place a charging dock.', 'Clica para pôr uma base de carga.'), erase: Lx('Click near a key spot, dock or corner to remove it.', 'Clica perto de um ponto, base ou canto para o tirar.') }[st.tool];
+    h.textContent = tr(m); cv.setAttribute('aria-label', tr(Lx('Site plan map, ', 'Mapa do plano, ')) + tr(m));
+  }
+
+  /* ---------- actions ---------- */
+  function invalidate() { st.rec = null; st.mine = null; st.chosen = 'recommended'; stopLive(); }
+  function act([x, y]) {
+    st.cursor = [x, y]; const p = st.plan;
+    if (st.P) {   /* rehearsal: pick a robot, or send the one under operator control */
+      const near = nearestRobot(x, y);
+      if (st.takeover) { steerTo(x, y); return; }
+      if (near >= 0) { st.sel = near; renderAll(); draw(); say(Lx(`Selected ${st.P.robots[near].id}.`, `Selecionado ${st.P.robots[near].id}.`)); }
+      return;
+    }
+    if (st.mode === 'quick') {
+      const q = FPP.quickPlan(p.map, x, y, st.preset, st.importance); st.plan = { ...q, map: p.map, fleet: p.fleet }; st.closed = true; invalidate(); renderAll(); draw();
+      say(Lx(`Point placed: ${FPP.PRESETS[st.preset].name}, importance ${st.importance}. Press Recommend.`, `Ponto colocado: ${PT[st.preset]}, importância ${st.importance}. Carrega em Recomendar.`)); return;
+    }
+    if (st.tool === 'perimeter') {
+      if (st.closed) { p.perimeter = []; st.closed = false; }
+      if (p.perimeter.length >= 3 && Math.hypot(p.perimeter[0][0] - x, p.perimeter[0][1] - y) < p.map.width_m * .03) { st.closed = true; say(Lx('Perimeter closed.', 'Perímetro fechado.')); }
+      else { p.perimeter.push([Math.round(x), Math.round(y)]); say(Lx(`Corner ${p.perimeter.length} added.`, `Canto ${p.perimeter.length} juntado.`)); }
+    } else if (st.tool === 'key') {
+      const id = 'k' + (p.key_spots.reduce((m, k) => Math.max(m, +k.id.slice(1) || 0), 0) + 1);
+      p.key_spots.push({ id, x_m: Math.round(x), y_m: Math.round(y), preset: st.preset, importance: st.importance }); say(Lx(`Key spot ${id} placed.`, `Ponto-chave ${id} colocado.`));
+    } else if (st.tool === 'dock') { p.docks.push({ x_m: Math.round(x), y_m: Math.round(y) }); say(Lx(`Dock ${p.docks.length} placed.`, `Base ${p.docks.length} colocada.`)); }
+    else if (st.tool === 'erase') {
+      const d = (a, b) => Math.hypot(a - x, b - y), lim = p.map.width_m * .04;
+      let i = p.key_spots.findIndex(k => d(k.x_m, k.y_m) < lim); if (i >= 0) p.key_spots.splice(i, 1);
+      else if ((i = p.docks.findIndex(k => d(k.x_m, k.y_m) < lim)) >= 0) p.docks.splice(i, 1);
+      else if ((i = p.perimeter.findIndex(k => d(k[0], k[1]) < lim)) >= 0) { p.perimeter.splice(i, 1); if (p.perimeter.length < 3) st.closed = false; }
+    }
+    invalidate(); renderAll(); draw();
+  }
+  function planForRun() { const p = st.plan; return { ...p, perimeter: st.closed ? p.perimeter : p.perimeter.length >= 3 ? p.perimeter : [] }; }
+  function onPanel(e) {
+    const b = e.target.closest('[data-act]'); if (!b || (e.type === 'click' && (b.tagName === 'SELECT' || b.tagName === 'INPUT'))) return;
+    const a = b.dataset.act, v = b.dataset.v, p = st.plan;
+    if (a === 'base') setBase(v);
+    else if (a === 'mode') { st.mode = v; renderAll(); draw(); }
+    else if (a === 'preset') { st.preset = v; renderAll(); }
+    else if (a === 'imp') { st.importance = +v; renderAll(); }
+    else if (a === 'tool') { st.tool = v; renderAll(); }
+    else if (a === 'pclose') { st.closed = true; invalidate(); renderAll(); draw(); }
+    else if (a === 'pundo') { p.perimeter.pop(); st.closed = false; invalidate(); renderAll(); draw(); }
+    else if (a === 'pclear') { p.perimeter = []; st.closed = false; invalidate(); renderAll(); draw(); }
+    else if (a === 'kdel') { p.key_spots.splice(+v, 1); invalidate(); renderAll(); draw(); }
+    else if (a === 'kpreset') { p.key_spots[+v].preset = b.value; invalidate(); renderAll(); draw(); }
+    else if (a === 'kimp') { p.key_spots[+v].importance = +b.value; invalidate(); renderAll(); draw(); }
+    else if (a === 'count') { const f = p.fleet.find(x => x.type === v); f.count = Math.max(0, Math.min(6, +b.value || 0)); st.mine = null; }
+    else if (a === 'ground') { p.ground = b.value; invalidate(); renderAll(); }
+    else if (a === 'horizon') { st.horizon = +b.value; invalidate(); renderAll(); }
+    else if (a === 'recent') { st.recent = +b.value; invalidate(); renderAll(); }
+    else if (a === 'recommend') runRecommend();
+    else if (a === 'mine') runMine();
+    else if (a === 'export') exportJSON();
+    else if (a === 'choose') { st.chosen = v; stopLive(); renderAll(); draw(); }
+    else if (a === 'route') { const [id, ok] = v.split('|'); setRoute(id, ok === '1'); }
+    else if (a === 'family') { st.family = b.value; stopLive(); renderAll(); }
+    else if (a === 'speed') { st.speed = +b.value; }
+    else if (a === 'play') togglePlay();
+    else if (a === 'restart') { stopLive(); startLive(); }
+    else if (a === 'stop') { stopLive(); renderAll(); draw(); hint(); }
+    else if (a === 'live') liveEvent(v);
+    else if (a === 'select') { st.sel = +v; renderAll(); draw(); }
+    else if (a === 'takeover') toggleTakeover();
+    else if (a === 'assisted') { st.assisted = b.checked; }
+    else if (a === 'answer') answer(v);
+    else if (a === 'download') downloadLog();
+  }
+  function runRecommend() {
+    st.busy = true; renderAll(); say(Lx('Rehearsing fleets across the scenario families…', 'A ensaiar frotas nas famílias de cenários…'));
+    setTimeout(() => {
+      try { st.rec = FPP.recommend(planForRun(), { horizon: st.horizon * 60, recent_s: st.recent * 60 }); st.chosen = 'recommended'; st.routesOk = {};
+        const r = st.rec.recommended; say(Lx(`Recommended: ${r.label}. Fence seen ${pct(r.overall.perimeter_recent_share)}, ${pct(r.overall.detect_rate)} of intruders detected (SIM).`, `Recomendado: ${r.label}. Vedação vista ${pct(r.overall.perimeter_recent_share)}, ${pct(r.overall.detect_rate)} dos intrusos detetados (SIM).`));
+      } catch (e) { say(Lx('The planner could not build a route graph inside that perimeter. Try a larger area or fewer blocked cells.', 'O planeador não conseguiu montar um grafo de rotas nesse perímetro. Tenta uma área maior.')); console.error(e); }
+      st.busy = false; renderAll(); draw();
+    }, 40);
+  }
+  function runMine() {
+    st.busy = true; renderAll(); say(Lx('Rehearsing your fleet…', 'A ensaiar a tua frota…'));
+    setTimeout(() => {
+      try { const S = FPP.buildSite(planForRun()); const F = st.plan.fleet.filter(f => f.count).map(f => ({ ...f })); const r = FPP.rehearse(S, F, { horizon: st.horizon * 60, recent_s: st.recent * 60 });
+        st.mine = { tag: 'your fleet', label: FPP.fleetLabel(F), fleet: F, families: r.families, overall: r.overall, site: S }; st.chosen = 'your fleet'; say(Lx(`Your fleet: fence seen ${pct(r.overall.perimeter_recent_share)} (SIM).`, `A tua frota: vedação vista ${pct(r.overall.perimeter_recent_share)} (SIM).`));
+      } catch (e) { say(Lx('Could not rehearse this layout.', 'Não foi possível ensaiar este traçado.')); console.error(e); }
+      st.busy = false; renderAll(); draw();
+    }, 40);
+  }
+  function exportJSON() {
+    const out = FPP.exportPlan(planForRun(), st.rec, { created: new Date().toISOString() });
+    save(`fsp-plan-${out.sha256.slice(0, 8)}.json`, JSON.stringify(out, null, 1), 'application/json');
+    say(Lx(`Plan saved, sha256 ${out.sha256.slice(0, 12)}…`, `Plano guardado, sha256 ${out.sha256.slice(0, 12)}…`));
+  }
+  function save(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+  /* ---------- live rehearsal ---------- */
+  function startLive() {
+    const C = chosen(); if (!C) return; const S = C.tag === 'your fleet' ? C.site : withDocksFor(C);
+    const seed = FPP.hashSeed('live', Date.now() % 100000), ev = FPP.familyEvents(S, st.family, seed, st.horizon * 60, C.fleet.reduce((a, f) => a + f.count, 0));
+    const routes = {}; if (st.rec && C === st.rec.recommended) Object.entries(st.routesOk).forEach(([id, ok]) => { if (ok) routes[id] = st.rec.routes[id]; });
+    st.P = new FPP.Patrol(S, C.fleet, { seed, horizon: st.horizon * 60, events: ev.events, start_bat: ev.start_bat, docks: ev.docks || undefined, recent_s: st.recent * 60, routes });
+    st.logSeen = 0; st.prompt = null; st.pending = []; st.takeover = null; st.sel = -1; st.live = [famT(st.family) + ': ' + FPP.FAMILIES[st.family].what]; st.playing = true; st.lastUi = 0;
+    st.records.filter(r => r.kind === 'route' && !r.outcome).forEach(r => { r.rehearsal_seed = seed; });
+    renderAll(); draw(); cv.focus({ preventScroll: true });
+  }
+  function withDocksFor(C) { const S = st.rec.site; if (!C.docks || !st.rec.docks_placed) return S; const S2 = Object.assign(Object.create(Object.getPrototypeOf(S)), S); S2.docks = C.docks.slice(); return S2; }
+  function stopLive() { st.playing = false; if (st.P) finishRoutes(); st.P = null; st.prompt = null; st.takeover = null; }
+  function togglePlay() { if (!st.P || st.P.done()) { startLive(); return; } st.playing = !st.playing; renderAll(); }
+  function liveEvent(k) {
+    const P = st.P; if (!P) return; const t = P.t;
+    if (k === 'rain' || k === 'wind') P.addEvent({ kind: k, t0: t, t1: t + 1200 });
+    else if (k === 'camera_blind') P.addEvent({ kind: 'camera_blind', t0: t, rover: Math.max(0, st.sel) });
+    else if (k === 'comms_loss') P.addEvent({ kind: 'comms_loss', t0: t, t1: t + 1200, packet_loss: .5 });
+    else if (k === 'decoy') FPP.distraction(P.S, t, 90).forEach(e => P.addEvent(e));
+    else if (k === 'low_battery') P.robots.forEach(R => { if (!R.stranded) R.bat = Math.min(R.bat, R.cap * .3); });
+    st.live.push(`${fmt(t / 60)} min · ${FPP.LIVE[k]}`); say(FPP.LIVE[k]); renderAll(); draw();
+  }
+  function tick(dt) {
+    if (!st.open) return;
+    const P = st.P;
+    if (P && st.playing && !st.prompt) {
+      P.runUntil(Math.min(P.horizon, P.t + dt * st.speed)); scanLog(); resolvePending();
+      if (P.done()) { st.playing = false; finishRoutes(); say(Lx('Rehearsal finished.', 'Ensaio terminado.')); renderAll(); }
+      if ((st.lastUi = (st.lastUi || 0) + dt) > .5) { st.lastUi = 0; keepFocus(() => { const s = panel.querySelector('.pl-kpi'); if (s) s.outerHTML = kpiHTML(); const r = panel.querySelector('.pl-robots'); if (r) r.innerHTML = robotsHTML(); }); }
+    }
+    if (P) draw();
+  }
+  /* uncertain moments: an alert from one non-camera sensor, a decoy cue, or a false alarm. Ask the operator. */
+  function scanLog() {
+    const P = st.P; while (st.logSeen < P.log.length) {
+      const L0 = P.log[st.logSeen++]; if (L0.kind !== 'uncertain' && L0.kind !== 'false_alert') continue;
+      if (L0.kind === 'false_alert' && P.r() > .35) continue;   /* only some false alarms reach the operator (A) */
+      const seg = L0.seg, sp = P.S.segs[seg], best = nearestFree(sp[0], sp[1]);
+      const rec = { schema: 'fsp.intervention/v1', label: 'SIM', kind: 'uncertain', t_s: Math.round(P.t), family: st.family, state: snapshot(),
+        alert: { seg, x_m: Math.round(sp[0]), y_m: Math.round(sp[1]), sensors: L0.by || ['mics'], confidence: +(0.25 + P.re() * 0.35).toFixed(2) },
+        truth: L0.kind === 'false_alert' ? 'false alarm' : L0.decoy ? 'decoy cue (nothing there)' : 'intruder',
+        suggested: best >= 0 ? { action: 'send_to_look', robot: P.robots[best].id } : { action: 'wait' }, operator: null, outcome: null };
+      if (!st.assisted) { rec.operator = { action: 'auto', note: 'operator assist off' }; continue; }
+      st.prompt = { rec, best, t: P.t, text: tr(Lx(`${(L0.by || ['a sensor']).join(' + ')} reported something at the fence (${Math.round(sp[0])}, ${Math.round(sp[1])} m), confidence ${rec.alert.confidence}. No camera confirmation yet.`, `${(L0.by || ['um sensor']).join(' + ')} reportou algo na vedação (${Math.round(sp[0])}, ${Math.round(sp[1])} m), confiança ${rec.alert.confidence}. Ainda sem confirmação da câmara.`)),
+        suggestText: best >= 0 ? tr(Lx(`send ${P.robots[best].id} to look`, `enviar ${P.robots[best].id} para ver`)) : tr(Lx('wait', 'esperar')) };
+      st.playing = true; renderAll(); say(st.prompt.text); break;
+    }
+  }
+  function nearestFree(x, y) { const P = st.P; let b = -1, bd = Infinity; P.robots.forEach((R, i) => { if (R.stranded || (st.takeover && st.takeover.i === i)) return; const m = P.S.nodeM[R.pos], d = Math.hypot(m[0] - x, m[1] - y) * (R.type === 'drone' ? .3 : 1); if (d < bd) { bd = d; b = i; } }); return b; }
+  function snapshot() { const P = st.P; return { t_s: Math.round(P.t), robots: P.robots.map(R => ({ id: R.id, type: R.type, x_m: Math.round(P.S.nodeM[R.pos][0]), y_m: Math.round(P.S.nodeM[R.pos][1]), battery: +(R.bat / R.cap).toFixed(2), doing: R.why || '', stranded: R.stranded })), fence_seen_share: P.summary().perimeter_recent_share, active_events: P.events.filter(e => P.on(e.kind, e.rover)).map(e => e.kind) }; }
+  function answer(v) {
+    const pr = st.prompt, P = st.P; if (!pr || !P) return; const rec = pr.rec; st.prompt = null;
+    if (v === 'approve' && pr.best >= 0) { const R = P.robots[pr.best], goal = lookNode(rec.alert.seg, R); P.override[R.id] = { goal, once: true }; rec.operator = { action: 'approve', robot: R.id }; }
+    else if (v === 'dismiss') { rec.operator = { action: 'dismiss' }; P.intr.forEach(it => { if (it.seg === rec.alert.seg && it.found && !it.confirmed) it.shared = false; }); }
+    else { rec.operator = { action: 'take_over' }; if (pr.best >= 0) { st.sel = pr.best; toggleTakeover(true); } }
+    rec.t_answer_s = Math.round(P.t); st.records.push(rec); st.pending.push({ rec, until: P.t + 900 });
+    renderAll(); draw(); say(Lx(`Logged: ${rec.operator.action}.`, `Registado: ${rec.operator.action}.`));
+  }
+  function lookNode(seg, R) { const S = st.P.S, u = R.pos; let b = u, bd = Infinity; for (let k = 0; k < S.n; k++) { const ok = R.type === 'drone' ? S.air_seg[k][seg] : S.cover.camera[k][seg]; if (!ok) continue; const d = Math.hypot(S.nodeM[k][0] - S.nodeM[u][0], S.nodeM[k][1] - S.nodeM[u][1]); if (d < bd) { bd = d; b = k; } } return b; }
+  function resolvePending() {
+    const P = st.P; st.pending = st.pending.filter(x => {
+      const r = x.rec, seg = r.alert.seg, it = P.intr.find(q => q.seg === seg && !q.decoy && q.found);
+      if (r.truth === 'intruder' && P.log.some(l => l.kind === 'confirmed' && l.seg === seg && l.t >= r.t_s)) { r.outcome = { result: 'intruder confirmed', after_s: Math.round(P.t - r.t_s) }; return false; }
+      if (r.truth !== 'intruder' && r.operator.action === 'approve' && P.log.some(l => (l.kind === 'decoy_cleared' && l.seg === seg) || false) ) { r.outcome = { result: 'checked, nothing there', after_s: Math.round(P.t - r.t_s) }; return false; }
+      if (P.t >= x.until || P.done()) { r.outcome = { result: r.truth === 'intruder' ? (it && it.confirmed ? 'intruder confirmed' : 'intruder not confirmed in 15 min') : r.operator.action === 'dismiss' ? 'dismissed, nothing there' : 'robot sent, nothing there', after_s: Math.round(P.t - r.t_s) }; return false; }
+      return true;
+    });
+  }
+  function setRoute(id, ok) {
+    st.routesOk[id] = ok; const rt = st.rec.routes[id], S = st.rec.site;
+    st.records.push({ schema: 'fsp.intervention/v1', label: 'SIM', kind: 'route', t_s: st.P ? Math.round(st.P.t) : 0, robot: id, state: st.P ? snapshot() : null,
+      suggested: { action: 'patrol_loop', waypoints: rt.map(u => [Math.round(S.nodeM[u][0]), Math.round(S.nodeM[u][1])]) }, operator: { action: ok ? 'approve' : 'reject' }, outcome: null });
+    if (st.P) { if (ok) st.P.routes[id] = rt; else delete st.P.routes[id]; }
+    renderAll(); draw(); say(Lx(`${id} route ${ok ? 'approved' : 'rejected'}.`, `Rota do ${id} ${ok ? 'aprovada' : 'rejeitada'}.`));
+  }
+  function finishRoutes() { const P = st.P; if (!P) return; const s = P.summary(); st.records.forEach(r => { if (r.kind === 'route' && !r.outcome) r.outcome = { result: 'rehearsal summary', fence_seen_share: s.perimeter_recent_share, detected: s.detected, intruders: s.intruders, wh_per_h: s.wh_per_h }; });
+    if (st.takeover) toggleTakeover(false); st.pending.forEach(x => { if (!x.rec.outcome) x.rec.outcome = { result: 'rehearsal ended' }; }); st.pending = []; }
+  function toggleTakeover(force) {
+    const P = st.P; if (!P) return; const on = force == null ? !st.takeover : force;
+    if (on && st.sel >= 0) {
+      const R = P.robots[st.sel], pick = P.policy(st.sel); P.override[R.id] = { goal: null };
+      st.takeover = { i: st.sel, rec: { schema: 'fsp.intervention/v1', label: 'SIM', kind: 'takeover', t_s: Math.round(P.t), robot: R.id, state: snapshot(), suggested: { action: 'policy_next', why: pick.why, to: [Math.round(P.S.nodeM[pick.v][0]), Math.round(P.S.nodeM[pick.v][1])] }, operator: { action: 'take_over', waypoints: [] }, outcome: null }, s0: P.summary() };
+      say(Lx(`You control ${R.id}. Click the map or use the arrow keys on the map.`, `Controlas o ${R.id}. Clica no mapa ou usa as setas no mapa.`)); cv.focus({ preventScroll: true });
+    } else if (st.takeover) {
+      const tk = st.takeover, R = P.robots[tk.i], s1 = P.summary(); delete P.override[R.id];
+      tk.rec.outcome = { result: 'handed back', after_s: Math.round(P.t - tk.rec.t_s), detected_during: s1.detected - tk.s0.detected, fence_seen_share_change: +((s1.perimeter_recent_share || 0) - (tk.s0.perimeter_recent_share || 0)).toFixed(3) };
+      st.records.push(tk.rec); st.takeover = null; say(Lx(`${R.id} is back on its own.`, `O ${R.id} voltou a patrulhar sozinho.`));
+    }
+    renderAll(); draw();
+  }
+  function steerTo(x, y) { const P = st.P, tk = st.takeover; if (!P || !tk) return; const R = P.robots[tk.i]; const g = P.S.nearestNode(x, y); P.override[R.id] = { goal: g }; tk.rec.operator.waypoints.push([Math.round(P.S.nodeM[g][0]), Math.round(P.S.nodeM[g][1]), Math.round(P.t)]); draw(); }
+  function steerDir(dx, dy) {
+    const P = st.P, tk = st.takeover; if (!P || !tk) return; const R = P.robots[tk.i], S = P.S, ov = P.override[R.id], u = ov && ov.goal != null ? ov.goal : R.pos;
+    let b = -1, bs = .3; for (const v of S.nbr[u]) { const mx = S.nodeM[v][0] - S.nodeM[u][0], my = S.nodeM[v][1] - S.nodeM[u][1], s = (mx * dx + my * dy) / Math.hypot(mx, my); if (s > bs) { bs = s; b = v; } }
+    if (b >= 0) steerTo(S.nodeM[b][0], S.nodeM[b][1]);
+  }
+  function downloadLog() { save(`fsp-interventions-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.jsonl`, st.records.map(r => JSON.stringify(r)).join('\n') + '\n', 'application/x-ndjson'); say(Lx(`${st.records.length} records saved to your computer.`, `${st.records.length} registos guardados no teu computador.`)); }
+  function nearestRobot(x, y) { const P = st.P; let b = -1, bd = P.S.W * .05; P.robots.forEach((R, i) => { const [a, c] = robotXY(R); const d = Math.hypot(a - x, c - y); if (d < bd) { bd = d; b = i; } }); return b; }
+  function onKey(e) {
+    const W = st.plan.map.width_m, k = e.key, stp = e.shiftKey ? 20 : 5;
+    if (st.P && /^[1-9]$/.test(k) && +k <= st.P.robots.length) { st.sel = +k - 1; renderAll(); draw(); say(Lx(`Selected ${st.P.robots[st.sel].id}.`, `Selecionado ${st.P.robots[st.sel].id}.`)); e.preventDefault(); return; }
+    if (st.takeover) { const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[k]; if (d) { steerDir(...d); e.preventDefault(); e.stopPropagation(); return; } if (k === 'Escape') { toggleTakeover(false); e.preventDefault(); e.stopPropagation(); return; } }
+    const mv = { ArrowUp: [0, -stp], ArrowDown: [0, stp], ArrowLeft: [-stp, 0], ArrowRight: [stp, 0] }[k];
+    if (mv) { st.cursor = [Math.max(0, Math.min(W, st.cursor[0] + mv[0])), Math.max(0, Math.min(W, st.cursor[1] + mv[1]))]; draw(); e.preventDefault(); e.stopPropagation(); return; }
+    if (k === 'Enter' || k === ' ') { act(st.cursor); e.preventDefault(); return; }
+    if (!st.P && st.mode === 'full' && st.tool === 'perimeter') { if (k === 'Backspace') { st.plan.perimeter.pop(); st.closed = false; invalidate(); renderAll(); draw(); e.preventDefault(); } else if ((k === 'c' || k === 'C') && st.plan.perimeter.length >= 3) { st.closed = true; invalidate(); renderAll(); draw(); } }
+    e.stopPropagation();
+  }
+
+  /* ---------- drawing ---------- */
+  function robotXY(R) {
+    const S = st.P.S, a = S.nodeM[R.prev], b = S.nodeM[R.pos]; if (reduceMotion || R.free_at <= R.dep_at) return b;
+    const k = Math.max(0, Math.min(1, (st.P.t - R.dep_at) / (R.free_at - R.dep_at))); return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  }
+  function draw() {
+    if (!st.open || !cv || !st.plan) return;
+    const box = cv.parentElement.getBoundingClientRect(), side = Math.max(200, Math.floor(Math.min(box.width - 8, box.height - 44))), dpr2 = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(side * dpr2)) { cv.width = cv.height = Math.round(side * dpr2); cv.style.width = cv.style.height = side + 'px'; }
+    const c = cx, W = st.plan.map.width_m, k = cv.width / W, X = x => x * k, p = st.plan;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0c1418'; c.fillRect(0, 0, cv.width, cv.height);
+    if (st.mapImg) { c.globalAlpha = .9; c.drawImage(st.mapImg, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
+    c.strokeStyle = 'rgba(238,243,244,.08)'; c.lineWidth = 1; c.beginPath(); for (let g = 0; g <= W; g += 20) { c.moveTo(X(g), 0); c.lineTo(X(g), cv.height); c.moveTo(0, X(g)); c.lineTo(cv.width, X(g)); } c.stroke();
+    const G = Math.ceil(W / FPP.CFG.cell_m), cs = FPP.CFG.cell_m * k; c.fillStyle = 'rgba(255,107,91,.22)'; p.map.blocked.forEach(i => c.fillRect((i % G) * cs, Math.floor(i / G) * cs, cs + .5, cs + .5));
+    const fs = Math.max(13, Math.round(13 * dpr2)); c.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+    const P = st.P, S = P ? P.S : st.rec ? st.rec.site : null;
+    /* perimeter: segments coloured by how long since a robot saw them */
+    const poly = S ? S.poly : p.perimeter;
+    if (poly.length) {
+      c.lineWidth = 3 * dpr2; c.strokeStyle = 'rgba(143,227,207,.85)'; c.setLineDash(st.closed || S ? [] : [8 * dpr2, 6 * dpr2]); c.beginPath(); poly.forEach(([x, y], i) => i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y))); if (st.closed || S) c.closePath(); c.stroke(); c.setLineDash([]);
+      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eef3f4' : '#f2c23a'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
+    }
+    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#8fe3cf' : a < 1 ? '#f2c23a' : '#ff6b5b'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
+    if (S && !P) { c.fillStyle = 'rgba(238,243,244,.25)'; S.nodeM.forEach(([x, y]) => { c.fillRect(X(x) - 1, X(y) - 1, 2, 2); }); }
+    /* suggested routes */
+    if (st.rec && (!P || chosen() === st.rec.recommended)) Object.entries(st.rec.routes).forEach(([id, wps]) => { const ci = (+id.split('-')[1] - 1) % RCOL.length; c.strokeStyle = RCOL[ci]; c.globalAlpha = st.routesOk[id] === false ? .2 : .65; c.lineWidth = 2 * dpr2; c.setLineDash([6 * dpr2, 6 * dpr2]); c.beginPath(); FPP.routePath(st.rec.site, wps).forEach((u, i) => { const [x, y] = st.rec.site.nodeM[u]; i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y)); }); c.closePath(); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; });
+    /* docks and key spots */
+    const docks = S ? S.docks.map(d => S.nodeM[d]) : p.docks.map(d => [d.x_m, d.y_m]);
+    docks.forEach(([x, y]) => { c.fillStyle = '#0c1418'; c.strokeStyle = '#f2c23a'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#f2c23a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
+    const keys = S ? S.keys.map(q => ({ ...q, x_m: q.x, y_m: q.y })) : p.key_spots;
+    keys.forEach((q, j) => { const col = PCOL[q.preset], x = X(q.x_m), y = X(q.y_m), r = (7 + q.importance * 2) * dpr2;
+      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ff6b5b' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
+      c.fillStyle = col; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
+      c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(q.importance), x, y + 1);
+      c.fillStyle = '#eef3f4'; c.textAlign = 'left'; c.fillText(`${q.id} · ${presetT(q.preset)}`, x + r + 4 * dpr2, y - r); });
+    /* alerts and robots */
+    if (P) {
+      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ff6b5b'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
+      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ff6b5b'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
+      P.robots.forEach((R, i) => { const [x, y] = robotXY(R), col = RCOL[i % RCOL.length], rr = 9 * dpr2;
+        if (R.type !== 'drone') { const rg = (R.T.kit.includes('camera') ? FPP.CFG.sensors.camera.range : 15) * k; c.fillStyle = col + '14'; c.beginPath(); c.arc(x * k, y * k, rg, 0, 7); c.fill(); }
+        c.fillStyle = R.stranded ? '#5d6562' : col; c.strokeStyle = i === st.sel ? '#ffffff' : '#0a1014'; c.lineWidth = (i === st.sel ? 3 : 2) * dpr2; c.beginPath();
+        if (R.type === 'drone') { c.moveTo(x * k, y * k - rr * 1.2); c.lineTo(x * k + rr, y * k + rr * .8); c.lineTo(x * k - rr, y * k + rr * .8); c.closePath(); } else if (R.type === 'overwatch') c.rect(x * k - rr, y * k - rr, rr * 2, rr * 2); else c.arc(x * k, y * k, rr, 0, 7);
+        c.fill(); c.stroke(); c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x * k, y * k + 1);
+        c.strokeStyle = R.bat / R.cap < .3 ? '#ff6b5b' : '#8fe3cf'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
+        if (st.takeover && st.takeover.i === i) { c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.fillText(tr(Lx('operator', 'operador')), x * k + rr + 8 * dpr2, y * k); const g = P.override[R.id]; if (g && g.goal != null) { const [gx, gy] = S.nodeM[g.goal]; c.strokeStyle = '#ffffff'; c.setLineDash([3 * dpr2, 4 * dpr2]); c.beginPath(); c.moveTo(x * k, y * k); c.lineTo(X(gx), X(gy)); c.stroke(); c.setLineDash([]); } }
+      });
+      const active = P.events.filter(e => P.on(e.kind, e.rover)).map(e => e.kind).filter((v, i, a) => a.indexOf(v) === i);
+      c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = 'rgba(8,14,18,.78)'; c.fillRect(8 * dpr2, 8 * dpr2, Math.min(cv.width - 16 * dpr2, 420 * dpr2), 30 * dpr2); c.fillStyle = '#eef3f4';
+      c.fillText(`SIM · ${fmt(P.t / 60)} / ${fmt(P.horizon / 60)} min · ${famT(st.family)}${active.length ? ' · ' + active.join(', ') : ''}`, 16 * dpr2, 15 * dpr2);
+    }
+    /* keyboard cross */
+    if (document.activeElement === cv && !st.takeover) { const [x, y] = st.cursor; c.strokeStyle = '#ffffff'; c.lineWidth = 2 * dpr2; c.beginPath(); c.moveTo(X(x) - 12 * dpr2, X(y)); c.lineTo(X(x) + 12 * dpr2, X(y)); c.moveTo(X(x), X(y) - 12 * dpr2); c.lineTo(X(x), X(y) + 12 * dpr2); c.stroke(); }
+    /* legend strip */
+    c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillStyle = 'rgba(8,14,18,.8)'; c.fillRect(0, cv.height - 46 * dpr2, cv.width, 46 * dpr2); c.fillStyle = '#c9d4d7';
+    c.fillText(`${W} m · ${st.base === 'grid' ? tr(Lx('blank grid', 'grelha vazia')) : tr(SCN[st.base].name) + ' (SIM twin)'} · ${tr(Lx('red cells: blocked', 'células vermelhas: bloqueadas'))}`, 8 * dpr2, cv.height - 26 * dpr2);
+    c.fillText(tr(Lx('fence: mint seen recently, amber ageing, coral stale', 'vedação: verde recente, âmbar a envelhecer, coral velha')), 8 * dpr2, cv.height - 7 * dpr2);
+  }
+  function staticText() { if (root && st.open) { renderAll(); draw(); } }
+  return { open, close, tick, staticText, get isOpen() { return st.open; }, _st: st };
+})();
 /* ---------- UI strings ---------- */
 const UI = {
-  sub: { en: 'Patrol module proposal for a robot stack', pt: 'Proposta de módulo de patrulha para uma pilha de robô' },
+  sub: { en: 'Simulated patrol sites and an on-demand planner', pt: 'Locais de patrulha simulados e um planeador a pedido' },
+  planner: { en: 'Plan a site', pt: 'Planear um local' },
   plan: { en: 'Stack', pt: 'Stack' }, film: { en: 'Cinematic view', pt: 'Vista cinematográfica' },
   night: { en: 'Night', pt: 'Noite' }, dusk: { en: 'Dusk', pt: 'Ocaso' }, day: { en: 'Day', pt: 'Dia' },
   clear: { en: 'Clear', pt: 'Limpo' }, fog: { en: 'Fog', pt: 'Nevoeiro' }, rain: { en: 'Rain', pt: 'Chuva' }, full: { en: 'Full screen', pt: 'Ecrã inteiro' }, nofull: { en: 'Full screen is not available here', pt: 'O ecrã inteiro não está disponível aqui' }, lost: { en: 'The 3D view stopped. Reload the page to continue.', pt: 'A vista 3D parou. Recarrega a página para continuar.' }, camera: { en: 'Visible', pt: 'Visível' }, thermal: { en: 'Thermal', pt: 'Térmica' }, lidar: { en: 'LiDAR', pt: 'LiDAR' },
@@ -3891,7 +4902,7 @@ function renderStatic() {
   $('#map-t').textContent = tr(UI.mapT); driveUI();
   $('#hud-b').textContent = tr({ en: '✓ Offline · ✓ On-board AI', pt: '✓ Offline · ✓ IA a bordo' });
   $('#pip-t').textContent = tr({ en: 'UAV-1 · drone camera', pt: 'UAV-1 · câmara do drone' });
-  $$('#tabs button').forEach(b => { b.textContent = b.dataset.go === 'plan' ? tr(UI.plan) : tr(SCN[b.dataset.go].name); });
+  $$('#tabs button').forEach(b => { b.textContent = b.dataset.go === 'plan' ? tr(UI.plan) : b.dataset.go === 'planner' ? tr(UI.planner) : tr(SCN[b.dataset.go].name); });
   $('#prev').setAttribute('aria-label', tr(UI.prev)); $('#next').setAttribute('aria-label', tr(UI.next));
   $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   LBL.forEach(L => { L.sp.textContent = tr(L.text); });
@@ -3901,6 +4912,7 @@ function renderStatic() {
   const gr = el('div', 'grid'); PLAN.sec.forEach(([h, kind, items]) => { const s = el('section'); s.appendChild(el('h2', '', tr(h))); const l = el(kind); items.forEach(it => l.appendChild(el('li', '', tr(it)))); s.appendChild(l); gr.appendChild(s); }); p.appendChild(gr);
   hudText();
   renderCaption();
+  PLN.staticText();
 }
 
 /* ---------- navigation ---------- */
@@ -3936,6 +4948,13 @@ function openPlan(on) {
 async function go(id) {
   if (busy) return;
   if (drive.on) driveExit();
+  if (id.startsWith('planner')) {   /* on-demand planner over a twin site or a blank grid (q-planner.js) */
+    const want = id.split('-')[1] || (cur ? cur.sc.id : 'port');
+    if (planOpen) openPlan(false);
+    if (want !== 'grid' && (!cur || cur.sc.id !== want)) { if (PLN.isOpen) PLN.close(); await go(want + '-1'); }
+    if (location.hash.slice(1) === id) PLN.open(want); return;
+  }
+  if (PLN.isOpen) PLN.close();
   if (id === 'plan') { if (!cur) await go('port-1'); openPlan(true); return; }
   const b = ORDER.find(o => o.id === id) || ORDER.find(o => o.id === id + '-1') || ORDER[0];
   if (planOpen) openPlan(false);
@@ -3962,11 +4981,11 @@ function nav(id) { if (location.hash.slice(1) === id) go(id); else location.hash
 function step(k) { if (!cur) return; const i = ORDER.indexOf(cur); nav(ORDER[(i + k + ORDER.length) % ORDER.length].id); }
 function restartBeat() { if (!cur) return; cur.exit && cur.exit(); beatT = 0; logLines = []; decideReady = false; decided = null; pipOn = false; spot.intensity = 0; beam.visible = false; cur.enter && cur.enter(); renderCaption(); }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
-$$('#tabs button').forEach(b => b.addEventListener('click', () => nav(b.dataset.go === 'plan' ? 'plan' : b.dataset.go + '-1')));
+$$('#tabs button').forEach(b => b.addEventListener('click', () => nav(b.dataset.go === 'plan' || b.dataset.go === 'planner' ? b.dataset.go : b.dataset.go + '-1')));
 $('#prev').addEventListener('click', () => step(-1));
 $('#next').addEventListener('click', () => step(1));
 $('#plan-close').addEventListener('click', () => nav(cur ? cur.id : 'port-1'));
-window.addEventListener('keydown', e => { if (drive.on || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape' && planOpen) nav(cur.id); });
+window.addEventListener('keydown', e => { if (PLN.isOpen || drive.on || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape' && planOpen) nav(cur.id); });
 $$('[data-tod]').forEach(b => b.addEventListener('click', () => { setTod(b.dataset.tod); $$('[data-tod]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
 $$('[data-sensor]').forEach(b => b.addEventListener('click', () => { userSensor = b.dataset.sensor; setSensor(userSensor); renderControls(); }));
 $$('[data-wx]').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (cur) scene.fog.density = cur.sc.fog + wxFog(); setWet(weather === 'rain'); rainLines.visible = weather === 'rain' && sensor !== 'lidar'; applyTod(); bakeEnv(); }));
@@ -4013,6 +5032,7 @@ let rt = 0, perfT = 0, perfN = 0, perfAcc = 0, started = false;
 function loop() {
   requestAnimationFrame(loop);
   const raw = clock.getDelta(), dt = Math.min(raw, .05);
+  if (PLN.isOpen) { PLN.tick(dt); return; }   /* the planner is 2D: the 3D view rests while it is open */
   simT += dt; beatT += dt;
   if (todK < 1) { todK = Math.min(1, todK + dt / 1.4); lerpTod(ease(todK)); if (todK >= 1) bakeEnv(); }
   tweenStep(dt);

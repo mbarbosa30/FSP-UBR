@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FSP twin · simulated patrol sites</title>
-<meta name="description" content="The FSP twin: five simulated patrol sites with every robot sense, seeded scenarios and exact labels for training. Everything here is simulated.">
+<title>FSP twin · simulated patrol sites and an on-demand planner</title>
+<meta name="description" content="The FSP twin: five simulated patrol sites with every robot sense, seeded scenarios and exact labels for training, plus an on-demand planner: drop a point or draw a perimeter, pick presets, and get a recommended fleet, docks and routes rehearsed in simulation. Everything here is simulated.">
 <meta name="robots" content="noindex">
 <style>
 @font-face{font-family:'Inter Tight';font-weight:500;font-display:swap;src:url(fonts/inter-tight-latin-500-normal.woff2) format('woff2')}
@@ -206,6 +206,52 @@ body.planning #map,body.planning #drive{display:none}
 }
 @media (min-width:821px){#view .pop{display:flex;gap:8px;align-items:center}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- on-demand planner (q-planner.js) ---------- */
+.nos{position:fixed;inset:auto 20px 20px;max-width:640px;margin:auto;padding:18px;border:1px solid var(--line);border-radius:14px;background:#111a1f;font-size:16px;z-index:20}.nos a{color:var(--mint)}
+body.planner #view .pop>.grp:not(.lang):not(:has(a)),body.planner #cap,body.planner #map,body.planner #drive,body.planner #pip,body.planner #hud,body.planner #det,body.planner #labels,body.planner #joy,body.planner #alt{display:none!important}
+#planner{position:fixed;inset:0;z-index:4;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,460px);gap:16px;padding:84px 16px 16px;background:#0a1014}
+#planner[hidden]{display:none}
+#planner .pl-map{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:0}
+#pl-c{border-radius:12px;border:1px solid var(--line);cursor:crosshair;max-width:100%}
+#pl-c:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.pl-hint{margin:8px 0 0;color:#c9d4d7;font-size:14px;text-align:center}
+.pl-side{border-radius:var(--r);padding:16px 18px;overflow:auto;font-size:15px;line-height:1.5}
+.pl-side h1{font:600 22px/1.2 var(--ft);margin:0 0 8px;outline:none}
+.pl-side h2{font:600 16px/1.25 var(--ft);margin:0 0 10px;color:var(--amber)}
+.pl-side h3{font:600 15px/1.3 var(--ft);margin:14px 0 6px}
+.pl-side .lede{color:#d5dee0;margin:0 0 8px}
+.pl-side .note{color:#b4c3c8;font-size:14px;margin:6px 0}
+.pl-status{min-height:1.5em;color:var(--mint);font-size:14px;margin:4px 0 0}
+.pl-sec{border-top:1px solid var(--line);padding:14px 0 6px}
+.pl-lab{font:500 13px/1 var(--fm);letter-spacing:.04em;text-transform:uppercase;color:#b4c3c8;margin:12px 0 6px}
+.pl-seg,.pl-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.pl-side button,.pl-side select,.pl-side input[type=number]{font:500 14px/1.2 var(--f);color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-height:38px;cursor:pointer}
+.pl-side select option{background:#111a1f}
+.pl-side input[type=number]{width:64px;cursor:text}
+.pl-side button[aria-pressed=true]{background:rgba(242,194,58,.16);color:var(--amber);border-color:rgba(242,194,58,.65)}
+.pl-side button.pri{background:var(--mint);color:#06201a;border-color:var(--mint);font-weight:600}
+.pl-side button:disabled{opacity:.45;cursor:not-allowed}
+.pl-side button:focus-visible,.pl-side select:focus-visible,.pl-side input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.pl-side i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:baseline}
+.pl-fl{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0}.pl-fl small{display:block;color:#b4c3c8;font-size:13.5px}
+.pl-inl{display:inline-flex;gap:6px;align-items:center;font-size:14px;margin-right:8px}
+.pl-keys,.pl-robots,.pl-evs{list-style:none;padding:0;margin:6px 0}.pl-keys li,.pl-robots li{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0}.pl-robots span{color:#c9d4d7;font-size:14px}
+.pl-evs li{font-size:14px;color:#d5dee0;border-left:3px solid var(--amber);padding-left:8px;margin:4px 0}
+.tag{display:inline-block;font:600 13px/1 var(--fm);letter-spacing:.05em;padding:4px 7px;border-radius:999px;vertical-align:middle}.tag.sim{color:#8fc7ff;background:rgba(143,199,255,.14)}.tag.asm{color:var(--amber);background:rgba(242,194,58,.14)}
+.pl-tw{overflow-x:auto}
+.pl-t{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0}.pl-t th,.pl-t td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.pl-t thead th{color:#b4c3c8;font-weight:500;font-size:13px}.pl-t small{color:#b4c3c8;font-size:13px}.pl-t tr.on td{color:var(--amber)}
+.pl-t th button{padding:5px 8px;min-height:32px}
+.pl-ch{margin:8px 0}.pl-ch svg{width:100%;height:auto;font:13px var(--f);fill:#c9d4d7}.pl-ch .grid{stroke:rgba(238,243,244,.1)}.pl-ch .tgt{stroke:var(--amber);stroke-dasharray:5 5}.pl-ch .tt{fill:var(--amber);font-size:13px}
+.pl-ch .dim{fill:rgba(238,243,244,.28)}.pl-ch .opt circle{fill:rgba(143,227,207,.35);stroke:var(--mint);stroke-width:2}.pl-ch .opt.on circle{fill:rgba(242,194,58,.45);stroke:var(--amber)}.pl-ch .opt text{fill:var(--ink);font-weight:600}
+.pl-ch figcaption{font-size:13.5px;color:#b4c3c8}
+.pl-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0}.pl-kpi div{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:8px}.pl-kpi b{display:block;font:600 19px/1.1 var(--ft)}.pl-kpi span{font-size:13px;color:#b4c3c8}
+.pl-prompt{border:2px solid var(--alert);border-radius:12px;padding:12px;margin:10px 0;background:rgba(255,107,91,.08)}
+details summary{cursor:pointer;font-weight:600}
+@media (max-width:1439px) and (min-width:1101px){#planner{padding-top:124px}}
+@media (max-width:1100px){#planner{grid-template-columns:1fr;overflow:auto;padding-top:120px}#planner .pl-map{min-height:60vh}.pl-side{overflow:visible}}
+@media (min-width:1800px){.pl-side{font-size:17px}.pl-side .note,.pl-t{font-size:15.5px}#planner{grid-template-columns:minmax(0,1fr) 560px}}
+@media (prefers-reduced-motion:reduce){#planner *{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -219,11 +265,12 @@ body.planning #map,body.planning #drive{display:none}
 <div id="pip"><span id="pip-t">UAV-1 · drone camera</span></div>
 <div id="toast" class="glass" role="status" aria-live="polite"></div>
 <div id="loading">Building the scene…</div>
+<noscript><p class="nos">The FSP twin and its on-demand planner need JavaScript and WebGL. Everything on this page is simulated: five patrol sites, and a planner that recommends a fleet, docks and routes for a perimeter you draw. <a href="/">Back to the FSP home page</a>.</p></noscript>
 
 <header id="top">
   <a id="brand" href="/" aria-label="FSP home"><b>Full Self-Patrolling</b><span id="brand-sub"></span></a>
   <nav id="tabs" class="glass" aria-label="Sites">
-    <button data-go="port"></button><button data-go="energy"></button><button data-go="forest"></button><button data-go="airbase"></button><button data-go="lab"></button><button data-go="plan"></button>
+    <button data-go="port"></button><button data-go="energy"></button><button data-go="forest"></button><button data-go="airbase"></button><button data-go="lab"></button><button data-go="planner"></button><button data-go="plan"></button>
   </nav>
   <div id="view">
     <button id="viewb" class="glass" aria-expanded="false" data-i18n="view">View</button>

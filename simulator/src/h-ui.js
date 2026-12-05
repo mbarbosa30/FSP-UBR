@@ -1,6 +1,7 @@
 /* ---------- UI strings ---------- */
 const UI = {
-  sub: { en: 'Patrol module proposal for a robot stack', pt: 'Proposta de módulo de patrulha para uma pilha de robô' },
+  sub: { en: 'Simulated patrol sites and an on-demand planner', pt: 'Locais de patrulha simulados e um planeador a pedido' },
+  planner: { en: 'Plan a site', pt: 'Planear um local' },
   plan: { en: 'Stack', pt: 'Stack' }, film: { en: 'Cinematic view', pt: 'Vista cinematográfica' },
   night: { en: 'Night', pt: 'Noite' }, dusk: { en: 'Dusk', pt: 'Ocaso' }, day: { en: 'Day', pt: 'Dia' },
   clear: { en: 'Clear', pt: 'Limpo' }, fog: { en: 'Fog', pt: 'Nevoeiro' }, rain: { en: 'Rain', pt: 'Chuva' }, full: { en: 'Full screen', pt: 'Ecrã inteiro' }, nofull: { en: 'Full screen is not available here', pt: 'O ecrã inteiro não está disponível aqui' }, lost: { en: 'The 3D view stopped. Reload the page to continue.', pt: 'A vista 3D parou. Recarrega a página para continuar.' }, camera: { en: 'Visible', pt: 'Visível' }, thermal: { en: 'Thermal', pt: 'Térmica' }, lidar: { en: 'LiDAR', pt: 'LiDAR' },
@@ -140,7 +141,7 @@ function renderStatic() {
   $('#map-t').textContent = tr(UI.mapT); driveUI();
   $('#hud-b').textContent = tr({ en: '✓ Offline · ✓ On-board AI', pt: '✓ Offline · ✓ IA a bordo' });
   $('#pip-t').textContent = tr({ en: 'UAV-1 · drone camera', pt: 'UAV-1 · câmara do drone' });
-  $$('#tabs button').forEach(b => { b.textContent = b.dataset.go === 'plan' ? tr(UI.plan) : tr(SCN[b.dataset.go].name); });
+  $$('#tabs button').forEach(b => { b.textContent = b.dataset.go === 'plan' ? tr(UI.plan) : b.dataset.go === 'planner' ? tr(UI.planner) : tr(SCN[b.dataset.go].name); });
   $('#prev').setAttribute('aria-label', tr(UI.prev)); $('#next').setAttribute('aria-label', tr(UI.next));
   $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   LBL.forEach(L => { L.sp.textContent = tr(L.text); });
@@ -150,6 +151,7 @@ function renderStatic() {
   const gr = el('div', 'grid'); PLAN.sec.forEach(([h, kind, items]) => { const s = el('section'); s.appendChild(el('h2', '', tr(h))); const l = el(kind); items.forEach(it => l.appendChild(el('li', '', tr(it)))); s.appendChild(l); gr.appendChild(s); }); p.appendChild(gr);
   hudText();
   renderCaption();
+  PLN.staticText();
 }
 
 /* ---------- navigation ---------- */
@@ -185,6 +187,13 @@ function openPlan(on) {
 async function go(id) {
   if (busy) return;
   if (drive.on) driveExit();
+  if (id.startsWith('planner')) {   /* on-demand planner over a twin site or a blank grid (q-planner.js) */
+    const want = id.split('-')[1] || (cur ? cur.sc.id : 'port');
+    if (planOpen) openPlan(false);
+    if (want !== 'grid' && (!cur || cur.sc.id !== want)) { if (PLN.isOpen) PLN.close(); await go(want + '-1'); }
+    if (location.hash.slice(1) === id) PLN.open(want); return;
+  }
+  if (PLN.isOpen) PLN.close();
   if (id === 'plan') { if (!cur) await go('port-1'); openPlan(true); return; }
   const b = ORDER.find(o => o.id === id) || ORDER.find(o => o.id === id + '-1') || ORDER[0];
   if (planOpen) openPlan(false);
@@ -211,11 +220,11 @@ function nav(id) { if (location.hash.slice(1) === id) go(id); else location.hash
 function step(k) { if (!cur) return; const i = ORDER.indexOf(cur); nav(ORDER[(i + k + ORDER.length) % ORDER.length].id); }
 function restartBeat() { if (!cur) return; cur.exit && cur.exit(); beatT = 0; logLines = []; decideReady = false; decided = null; pipOn = false; spot.intensity = 0; beam.visible = false; cur.enter && cur.enter(); renderCaption(); }
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
-$$('#tabs button').forEach(b => b.addEventListener('click', () => nav(b.dataset.go === 'plan' ? 'plan' : b.dataset.go + '-1')));
+$$('#tabs button').forEach(b => b.addEventListener('click', () => nav(b.dataset.go === 'plan' || b.dataset.go === 'planner' ? b.dataset.go : b.dataset.go + '-1')));
 $('#prev').addEventListener('click', () => step(-1));
 $('#next').addEventListener('click', () => step(1));
 $('#plan-close').addEventListener('click', () => nav(cur ? cur.id : 'port-1'));
-window.addEventListener('keydown', e => { if (drive.on || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape' && planOpen) nav(cur.id); });
+window.addEventListener('keydown', e => { if (PLN.isOpen || drive.on || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return; if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape' && planOpen) nav(cur.id); });
 $$('[data-tod]').forEach(b => b.addEventListener('click', () => { setTod(b.dataset.tod); $$('[data-tod]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }));
 $$('[data-sensor]').forEach(b => b.addEventListener('click', () => { userSensor = b.dataset.sensor; setSensor(userSensor); renderControls(); }));
 $$('[data-wx]').forEach(b => b.addEventListener('click', () => { weather = b.dataset.wx; $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (cur) scene.fog.density = cur.sc.fog + wxFog(); setWet(weather === 'rain'); rainLines.visible = weather === 'rain' && sensor !== 'lidar'; applyTod(); bakeEnv(); }));
@@ -262,6 +271,7 @@ let rt = 0, perfT = 0, perfN = 0, perfAcc = 0, started = false;
 function loop() {
   requestAnimationFrame(loop);
   const raw = clock.getDelta(), dt = Math.min(raw, .05);
+  if (PLN.isOpen) { PLN.tick(dt); return; }   /* the planner is 2D: the 3D view rests while it is open */
   simT += dt; beatT += dt;
   if (todK < 1) { todK = Math.min(1, todK + dt / 1.4); lerpTod(ease(todK)); if (todK >= 1) bakeEnv(); }
   tweenStep(dt);
