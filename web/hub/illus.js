@@ -6,6 +6,8 @@
 const ILL_S = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
 const illSvg = (k, inner, label) => `<svg class="ill ill-${k}" viewBox="6 4 150 116" role="img" aria-label="${esc(label)}"><g ${ILL_S}>${inner}</g></svg>`;
 const ILL = {
+  trust: () => illSvg('trust', `<path d="M80 14 L124 30 V62 C124 90 104 106 80 116 C56 106 36 90 36 62 V30 Z"/><path d="M80 26 L112 38 V62 C112 82 98 95 80 103 C62 95 48 82 48 62 V38 Z" class="ill-soft"/>
+    <path d="M62 64 L75 77 L100 50" class="ill-acc" stroke-width="3"/><circle cx="132" cy="22" r="3" class="ill-acc ill-twinkle"/><path d="M18 96 h18 M14 104 h14" class="ill-soft"/>`, 'Illustration: a shield with a check mark'),
   world: () => illSvg('world', `<path d="M18 92 L80 62 L142 92 L80 118 Z" class="ill-ground"/><path d="M38 90 L38 76 L54 68 L54 82 Z M54 68 L66 74 L66 88 L54 82"/><path d="M98 80 L98 64 L116 56 L128 62 L128 78 L110 86 Z M98 64 L110 70 L128 62 M110 70 L110 86"/>
     <path d="M30 96 L80 72 L130 96" stroke-dasharray="2 4" class="ill-acc"/><g class="ill-acc"><rect x="70" y="92" width="14" height="8" rx="2"/><circle cx="73" cy="102" r="2"/><circle cx="81" cy="102" r="2"/></g>
     <g class="ill-frames"><rect x="14" y="14" width="30" height="22" rx="2"/><rect x="20" y="20" width="30" height="22" rx="2" class="ill-soft"/><rect x="26" y="26" width="30" height="22" rx="2"/><path d="M30 42 L38 34 L44 40 L48 36 L54 44"/></g>
