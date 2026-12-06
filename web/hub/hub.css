@@ -694,3 +694,13 @@ html:has(.imm){overflow-x:clip;background:#070d18}
 .im-pc{font-size:13px;color:var(--dim)}.im-spark{width:100%;max-width:260px;height:auto;display:block;margin:4px 0}
 .im-soon li{grid-template-rows:auto}
 .im-soon li>div{position:relative;z-index:1}.im-soon li:has(.im-prev) .im-sa{opacity:.06}
+/* the night's schedule, the machine's pulse, the race against last night */
+.im-night{max-width:1180px;margin:8px 0 26px;padding:18px 20px 12px;background:rgba(7,13,24,.62);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.im-nh{margin:0 0 6px;font-size:15px;color:var(--body)}.im-nh b{color:var(--im-acc);font-weight:500}.im-nh span{color:var(--dim);font-size:13px;margin-left:8px}
+.im-night svg.nt{width:100%;height:auto;display:block}.im-night svg.nt text{fill:var(--dim);font-size:12px}
+.im-pulse{display:grid;grid-template-columns:minmax(160px,300px) repeat(4,auto);gap:22px;align-items:center;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+.im-pulse svg{width:100%;height:44px}.im-pulse b{display:block;font-size:20px;font-weight:300;color:var(--ink)}.im-pulse span{font-size:12.5px;color:var(--dim)}
+.im-race{margin:0 0 22px!important;padding-bottom:18px;border-bottom:1px solid var(--line)}.im-race svg{width:100%;height:auto}.im-race figcaption .dim{font-size:12.5px}
+@media (max-width:900px){.im-pulse{grid-template-columns:1fr 1fr}.im-pulse svg{grid-column:span 2}}
+.race-n{margin:4px 0 6px;font-size:14px}.race-n.up{color:#6fd3a0}.race-n.dn{color:#ff8a7a}.race-n b{font-weight:600}
+.im-race:last-child{border-bottom:0;padding-bottom:0;margin-bottom:0!important}

@@ -99,7 +99,10 @@ async function vFullRun(r) {
     const pick = (key, ok) => { for (const pp of pipes) { const id = pp.summary?.links?.[key], x = id && all.find(y => y.id === id); if (x && x.status === 'done' && ok(x)) return { id, from: pp }; } return null; };
     const want = [['detector_run', x => x.summary?.best_val_map50 != null], ['audio_run', x => x.summary?.audio?.pooled], ['patrol_run', x => x.summary?.detect_rate != null]];
     const got = {}; await Promise.all(want.map(async ([k, ok]) => { const f = pick(k, ok); if (f) got[k] = { run: await get(f.id), from: f.from }; }));
+    const durs = {}; for (const [k] of NIGHT_STAGES) { const d = pipes.map(pp => pp.summary?.stages?.[k]).filter(x => x?.status === 'done' && x.started && x.ended).map(x => Date.parse(x.ended) - Date.parse(x.started)).filter(x => x > 0).slice(0, 3).sort((a, b) => a - b); if (d.length) durs[k] = d[Math.floor(d.length / 2)]; }
+    Object.defineProperty(got, '_durs', { value: durs, enumerable: false });
     return got; })();
+  const pulseS = await api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => []);
   const smp = await epochSamples(det?.config?.samples_key);
   const AU = aud?.summary?.audio || null, as = aud?.series || {}, af1 = as['val/macro_f1'] || [];
   const ds = det?.series || {}, ps = pat?.series || {}, v50 = ds['val/map50'] || ds['val/ema_mAP_50'] || [], loss = ds['train/loss'] || [];
@@ -289,7 +292,16 @@ async function vFullRun(r) {
     const note = stage && stages[stage]?.note ? stages[stage].note : '';
     const status = st === 'now' ? `<p class="im-now"><i class="pulse"></i>Happening now${eta && !/NaN/.test(eta) ? ' · ' + esc(eta) : ''}${note ? ' · ' + esc(note) : ''}</p>` : st === 'next' ? `<p class="im-now dim">Starts later${night ? ' tonight' : ''}</p>` : st === 'skipped' ? '<p class="im-now dim">Skipped in this run</p>' : st === 'failed' ? '<p class="im-now bad">This stage stopped</p>' : `<p class="im-now ok">Done${c.id !== 'c6' && took(c.stages[0]) ? ' in ' + took(c.stages[0]) : ''}</p>`;
     const art = typeof ILL !== 'undefined' && ILL[c.ill] ? ILL[c.ill]() : '';
-    const vis = nx ? `<div class="im-wait">${art}<p>The first numbers are on their way: this picture fills in as soon as the stage posts them.</p></div>` : `${b.top || ''}${b.hero}`;
+    const RC = PR0 => { const PRx = PR0 || {};
+      if (c.id === 'c2' && v50.length) { const L = PRx.detector_run?.run?.series; const lv = L ? (L['val/map50'] || L['val/ema_mAP_50'] || []) : []; return raceChart({ tonight: v50, last: lv, lastWhen: 'last run', fmt: v => v.toFixed(3), N: det?.config?.epochs }); }
+      if (c.id === 'c45' && af1.length) { const lv = PRx.audio_run?.run?.series?.['val/macro_f1'] || []; return raceChart({ tonight: af1, last: lv, lastWhen: 'last run', fmt: v => v.toFixed(2), N: aud?.config?.epochs }); }
+      if (c.id === 'c5' && pd.length) { const lp = PRx.patrol_run?.run; return raceChart({ tonight: pd, last: lp?.series?.detect_rate || [], ref: lp?.summary?.baseline_detect_rate ?? null, refName: 'ground-station rule', lastWhen: 'last run', fmt: v => pct(v, 0), xname: 'iteration', N: pat?.config?.iters, smooth: true }); }
+      return ''; };
+    const race = st === 'done' || st === 'now' ? RC(prevRef) : '';
+    if (race) { const dup = { c2: 'Validation mAP50 per epoch', c45: 'Hearing model: sound score per epoch', c5: 'Intruders found, per training iteration' }[c.id];   // the race already draws tonight's curve
+      if (dup) { const t = document.createElement('template'); t.innerHTML = b.hero || ''; t.content.querySelectorAll('figure').forEach(f => { if ((f.querySelector('figcaption')?.textContent || '').startsWith(dup)) f.remove(); }); b.hero = t.innerHTML; } }
+    const raceFig = race ? `<figure class="vf im-race"><figcaption>Tonight against the last finished run ${tagsOf('SIM')}<span class="dim"> · solid: tonight · dashed: last run${c.id === 'c5' ? ' · orange: the rule to beat' : ''}</span></figcaption>${race}</figure>` : '';
+    const vis = nx ? `<div class="im-wait">${art}<p>The first numbers are on their way: this picture fills in as soon as the stage posts them.</p></div>` : `${raceFig}${b.top || ''}${b.hero}`;
     const more = nx ? '' : [restKn(b.nums) ? `<div class="im-kns">${restKn(b.nums)}</div>` : '', b.after || '', (b.details || []).join('')].join('');
     return `<section class="im-s im-ch ${st}" id="story-${c.id}" data-k="${c.id}" aria-label="Chapter ${i + 1}: ${esc(c.title)}"${st === 'now' ? ' aria-current="step"' : ''}>
       <div class="im-art" aria-hidden="true">${art}</div>
@@ -316,7 +328,7 @@ async function vFullRun(r) {
       return null; }
     if (id === 'c45' && pA?.run) { const R = pA.run, f = (R.series || {})['val/macro_f1'] || []; return { pic: spark(f), num: sNum(R.summary?.audio?.pooled?.macro_f1, 2), cap: 'sound events, macro F1', when: dayOf(pA.from) }; }
     if (id === 'c5' && pP?.run) { const R = pP.run, d = (R.series || {}).detect_rate || [], Sx = R.summary || {};
-      return { pic: spark(d, { lo: 0, ref: Sx.baseline_detect_rate }), num: pct(Sx.detect_rate, 0), cap: `intruders found${Sx.baseline_detect_rate != null ? `, against ${pct(Sx.baseline_detect_rate, 0)} for the rule (dashed)` : ''}`, when: dayOf(pP.from) }; }
+      return { pic: spark(smoothPts(d), { lo: 0, ref: Sx.baseline_detect_rate }), num: pct(Sx.detect_rate, 0), cap: `intruders found${Sx.baseline_detect_rate != null ? `, against ${pct(Sx.baseline_detect_rate, 0)} for the rule (dashed)` : ''}`, when: dayOf(pP.from) }; }
     if (id === 'c55' && pP?.run?.summary?.zoo?.attacker?.learned) { const A = pP.run.summary.zoo.attacker; return { pic: '', num: pct(A.learned.exploitability, 0), cap: `attack windows found (rule ${pct(A.rule?.exploitability, 0)})`, when: dayOf(pP.from) }; }
     return null; };
   const soon = CHAPTERS.map((c, i) => [c, i]).filter(([c, i]) => !scenes[i] && state[i] === 'next');
@@ -333,6 +345,7 @@ async function vFullRun(r) {
       ${S.superseded_by ? `<p class="supersede" role="note">Cancelled and replaced by a newer run. <a href="#/run/${esc(S.superseded_by)}">Follow the new run &rarr;</a></p>` : ''}
       <div class="im-where"><div class="im-ring">${ring}</div><div><b data-u="where">${esc(where)}</b><span class="sl" data-u="status">${stat}</span>${nowI >= 0 ? `<button type="button" class="im-go" onclick="storyGo('${CHAPTERS[nowI].id}')">Go to what is happening now</button>` : ''}</div></div>
       <div class="hls im-four">${four}</div>
+      ${(() => { const tl = nightTimeline(stages, prevRef?._durs || {}, Date.parse(r.started)); return r.status === 'running' || r.status === 'done' ? `<div class="im-night" data-u="night"><p class="im-nh">The night${r.status === 'running' ? `, expected to finish about <b>${nightHM(tl.end)}</b>` : ''} <span>stage times from earlier runs; hover a bar</span></p>${tl.svg}${nightPulse(pulseS)}</div>` : ''; })()}
       <button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></div></section>
   ${rail}
   <div class="im-chs">${scenes.join('')}${comingHtml}
