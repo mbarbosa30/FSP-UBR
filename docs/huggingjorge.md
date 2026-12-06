@@ -7,12 +7,11 @@ training runs, machine load and benchmark evidence. It runs as one Cloudflare Wo
 | Path | What |
 | --- | --- |
 | `/` | The FSP story: three proofs, the training loop, the gym (`web/index.html`) |
-| `/build/` | How FSP fits a robot stack: layers, robot and camera profiles, plug-in points (`web/build/`) |
-| `/research/` | Where physical AI is going, new measures, rules, sources (`web/research/`) |
+| `/system/` | The end-to-end loop powered by huggingJorge, why it is different, the robot reference stack, evidence rules and sources (`web/system/`) |
 | `/ubr/` | Private proposal page. Served by the Worker only to signed-in members (Cloudflare Access) and never linked publicly (`web/ubr/`) |
 | `/sim/` | FSP twin (`web/sim/`) |
 | `/hub/` | The huggingJorge gym: cards, training runs, benchmarks, machines, Connect (`web/hub/`) |
-| `/fsp*`, `/ecosystem*` | 301 to `/` and `/build/` (`web/_redirects`) |
+| `/fsp*`, `/ecosystem*`, `/build*`, `/research*` | 301 to `/` or `/system/` (`web/_redirects`; the old pages are in git history) |
 | `/api/*` | the API (`worker/index.js`), backed by Cloudflare D1 |
 
 Until a D1 database is bound and holds at least one run, the API serves **public-safe demo data** and the hub shows a

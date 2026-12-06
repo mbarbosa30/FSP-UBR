@@ -1,7 +1,14 @@
-# Old addresses. A 301 keeps the #fragment, so /fsp/#loop lands on /#loop and /ecosystem/#brains on /build/#brains.
-/fsp         /       301
-/fsp/        /       301
-/ecosystem   /build/ 301
-/ecosystem/  /build/ 301
-/fsp/*       /       301
-/ecosystem/* /build/ 301
+# Old addresses. A 301 keeps the #fragment. Old pages live in git history.
+/fsp           /          301
+/fsp/          /          301
+/fsp/*         /          301
+/ecosystem     /system/   301
+/ecosystem/    /system/   301
+/ecosystem/*   /system/   301
+/build         /system/   301
+/build/        /system/   301
+/build/*       /system/   301
+/research      /system/#sources 301
+/research/     /system/#sources 301
+/research/*    /system/#sources 301
+/system        /system/   301

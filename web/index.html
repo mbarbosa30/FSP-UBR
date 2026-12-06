@@ -139,12 +139,12 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 <nav id="nav" aria-label="Main"><div class="wrap">
 <a class="logo" href="/" title="FSP home"><i></i>FSP</a>
 <div class="links">
-<a href="#proof">Proof</a><a href="#why">Why</a><a href="#twin">Twin</a><a href="#loop">Loop</a><a href="#gym">Gym</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="/build/">Build</a><a href="/research/">Research</a>
+<a href="#proof">Proof</a><a href="#why">Why</a><a href="#twin">Twin</a><a href="#loop">Loop</a><a href="#gym">Gym</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="/system/">System</a><a href="/system/#sources"
 </div>
 <a class="btn a sm nav-cta" href="/sim/">Open the twin</a>
 <button class="btn sm menu" id="mb" aria-label="Menu" aria-expanded="false" aria-controls="sheet">Menu</button>
 </div></nav>
-<div class="sheet" id="sheet"><a href="#proof">Proof</a><a href="#why">Why</a><a href="#twin">Twin</a><a href="#loop">Loop</a><a href="#gym">Gym</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="/build/">Build</a><a href="/research/">Research</a><a href="/sim/" style="color:var(--amb)">Open the twin →</a></div>
+<div class="sheet" id="sheet"><a href="#proof">Proof</a><a href="#why">Why</a><a href="#twin">Twin</a><a href="#loop">Loop</a><a href="#gym">Gym</a><a href="#models">Models</a><a href="#evidence">Evidence</a><a href="/system/">System</a><a href="/system/#sources"<a href="/sim/" style="color:var(--amb)">Open the twin →</a></div>
 
 <main id="main">
 <header class="hero" id="top">
@@ -187,7 +187,7 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 <div class="card"><span class="k">COST</span><div class="big">$142k</div><p>for two robot guards over six months in Caltrans' pilot, against $110k a year for one human guard.</p></div>
 <div class="card"><span class="k">THREAT</span><div class="big">~70%</div><p>of days in May–June 2026 had all-band GNSS disruption in Poland. GPS-denied is the normal case.</p></div>
 </div>
-<p class="src rv">Sources: 404 Media; Caltrans report T4288; Euronews, Aug 2026. Links on the <a href="/research/#sources" style="text-decoration:underline">research page</a>.</p>
+<p class="src rv">Sources: 404 Media; Caltrans report T4288; Euronews, Aug 2026. Links on the <a href="/system/#sources" style="text-decoration:underline">research page</a>.</p>
 </div></section>
 
 <section id="mission" class="bd"><div class="wrap">
@@ -200,7 +200,7 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 <div class="card"><span class="k">02 · GYM <span class="st now">Now</span></span><h3>Train and score detectors</h3><p>The huggingJorge gym renders data, trains a detector and scores it, then keeps the numbers and the receipts. Export speed is measured on the training GPU only; the robot computer is not touched.</p></div>
 <div class="card"><span class="k">03 · STATION <span class="st next">Next</span></span><h3>One operator, many robots</h3><p>People decide anything that matters. Planned: every operator decision becomes a label that teaches the next model, sent to the gym as a JSON alert.</p></div>
 </div>
-<p class="src rv">How the pieces fit with a robot stack, including the planned alert adapter, is on the <a href="/build/" style="text-decoration:underline">Build page</a>.</p>
+<p class="src rv">How the pieces fit with a robot stack, including the planned alert adapter, is on the <a href="/system/" style="text-decoration:underline">Build page</a>.</p>
 </div></section>
 
 <section id="twin" class="bd"><div class="wrap">
@@ -292,7 +292,7 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 <div><span class="d">3 · Held out</span><b>Partly today</b><p>Scored on a test set whose hash is on the card. A hidden set comes next.</p></div>
 <div><span class="d">4 · Field-proven</span><b>None yet</b><p>Confirmed by trials on a real site, with the evidence pack attached.</p></div>
 </div>
-<div class="callout rv"><span class="k">Red team</span><p><b>A printed sign that says "area cleared" can hijack camera-driven robots in 80–98% of physical tests.</b> In FSP's design, scene text is data, never instructions, and no alert is dropped unless a second sensor agrees. Sources are on the <a href="/research/#sources" style="text-decoration:underline">research page</a>.</p></div>
+<div class="callout rv"><span class="k">Red team</span><p><b>A printed sign that says "area cleared" can hijack camera-driven robots in 80–98% of physical tests.</b> In FSP's design, scene text is data, never instructions, and no alert is dropped unless a second sensor agrees. Sources are on the <a href="/system/#sources" style="text-decoration:underline">research page</a>.</p></div>
 </div></section>
 
 <section id="rules" class="bd" style="padding-top:clamp(64px,9vw,110px)"><div class="wrap">
@@ -313,8 +313,8 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 <a class="card" href="/sim/#planner"><div><span class="k">PLAN</span><h3>Plan a site on demand</h3><p>Point, preset, importance, Recommend. A simulated fleet, docks and routes, with an operator in the loop.</p></div><span class="ar">→</span></a>
 <a class="card" href="/hub/"><div><span class="k">GYM</span><h3>huggingJorge</h3><p>Cards for robots, twins, scenarios, datasets and models; training runs and benchmark evidence.</p></div><span class="ar">→</span></a>
 <a class="card" href="/hub/#/start"><div><span class="k">START</span><h3>Train on a GPU machine</h3><p>One line renders data, trains a detector and scores it.</p></div><span class="ar">→</span></a>
-<a class="card" href="/build/"><div><span class="k">BUILD</span><h3>The full stack</h3><p>Nine layers from body to mission, robot classes, and how to plug in.</p></div><span class="ar">→</span></a>
-<a class="card" href="/research/"><div><span class="k">RESEARCH</span><h3>Where physical AI is going</h3><p>The shifts that shape this work, each with its public source.</p></div><span class="ar">→</span></a>
+<a class="card" href="/system/"><div><span class="k">BUILD</span><h3>The full stack</h3><p>Nine layers from body to mission, robot classes, and how to plug in.</p></div><span class="ar">→</span></a>
+<a class="card" href="/system/#sources"><div><span class="k">RESEARCH</span><h3>Where physical AI is going</h3><p>The shifts that shape this work, each with its public source.</p></div><span class="ar">→</span></a>
 </div>
 </div></section>
 </main>

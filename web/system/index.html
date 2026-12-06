@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The system · FSP, powered by huggingJorge</title>
+<meta name="description" content="One loop from site to fleet: data with provenance, site twins, training on a GPU machine, a model registry with fixed evals, export to the edge, and fleet runs on a live hub.">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%230f1218'/%3E%3Ccircle cx='16' cy='20' r='3' fill='%23f97316'/%3E%3C/svg%3E">
+<style>
+.hero{padding:72px 0 24px}
+.flow{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,1fr);gap:14px;position:relative;counter-reset:n}
+.flow li{position:relative;background:var(--p1);border:1px solid var(--line);border-radius:var(--r);padding:18px 16px 16px;box-shadow:var(--sh);counter-increment:n;display:flex;flex-direction:column;gap:6px;min-width:0}
+.flow li::before{content:counter(n,decimal-leading-zero);font:500 12px var(--fm);color:var(--dim);letter-spacing:.1em}
+.flow li:not(:last-child)::after{content:"";position:absolute;right:-12px;top:42px;width:10px;height:10px;border-top:2px solid var(--blue);border-right:2px solid var(--blue);transform:rotate(45deg);z-index:2}
+.flow .ic{width:40px;height:40px;border-radius:11px;background:var(--blue2);display:grid;place-items:center}
+.flow .ic svg{width:22px;height:22px;stroke:var(--blue);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.flow b{color:var(--ink);font-weight:500;font-size:17px;line-height:1.25}.flow p{margin:0;font-size:14px;line-height:1.45;color:var(--mut);flex:1}
+.flow .st{font:500 11px/1 var(--fm);letter-spacing:.08em;text-transform:uppercase;padding:5px 7px;border-radius:6px;align-self:flex-start}
+.st.now{background:#e7f6ec;color:#14532d}.st.part{background:var(--orange2);color:#7c2d12}.st.next{background:var(--p3);color:var(--mut)}
+.ledger{margin-top:14px;border-radius:var(--r);background:var(--ink);color:#e7eaf0;padding:16px 20px;display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:15px}
+.ledger b{color:#fff;font-weight:500}.ledger span{font:400 13px var(--fm);color:#aab3c2}
+.loop{display:flex;align-items:center;gap:10px;margin-top:12px;font:400 13px var(--fm);color:var(--dim)}
+.loop svg{width:100%;height:26px}@media (max-width:620px){.loop{display:none}}
+@media (max-width:1000px){.flow{grid-template-columns:repeat(3,1fr)}.flow li:nth-child(3)::after{display:none}}
+@media (max-width:620px){.flow{grid-template-columns:1fr}.flow li::after{right:auto!important;left:28px;top:auto!important;bottom:-12px;transform:rotate(135deg)!important;display:block!important}.flow li:last-child::after{display:none!important}}
+.uvp .card h3{display:flex;gap:10px;align-items:center}.uvp .card h3 i{font-style:normal;width:28px;height:28px;border-radius:8px;background:var(--orange2);color:var(--orange);display:grid;place-items:center;font:500 13px var(--fm)}
+.uvp p{margin:0;color:var(--mut);font-size:15px}
+.layers{display:grid;gap:8px;margin-top:28px}
+.layer{display:grid;grid-template-columns:64px 160px 1fr 140px;gap:16px;align-items:center;background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.layer .k{font:500 15px var(--fm);color:var(--blue)}.layer b{color:var(--ink);font-weight:500}.layer p{margin:0;color:var(--mut);font-size:15px}.layer .r{font:400 13px var(--fm);color:var(--dim);text-align:right}
+.layer.l0{border-left:4px solid var(--orange)}.layer.l0 .k{color:var(--orange)}
+@media (max-width:760px){.layer{grid-template-columns:48px 1fr}.layer p,.layer .r{grid-column:2;text-align:left}}
+.ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:28px}
+.rung{background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:18px;position:relative;overflow:hidden}
+.rung .bar{height:6px;border-radius:3px;background:var(--p3);margin-bottom:14px;overflow:hidden}.rung .bar i{display:block;height:100%;background:var(--blue)}
+.rung b{color:var(--ink);font-weight:500;display:block}.rung p{margin:6px 0 0;font-size:14px;color:var(--mut)}
+@media (max-width:760px){.ladder{grid-template-columns:1fr 1fr}}
+.mins{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}.mins div{border-top:2px solid var(--ink);padding-top:12px}
+.mins b{font-size:30px;font-weight:500;color:var(--ink);letter-spacing:-.02em;display:block;line-height:1.1}.mins span{font-size:14px;color:var(--mut)}
+@media (max-width:760px){.mins{grid-template-columns:1fr 1fr}}
+.rules{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:0}.rules li{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rules li span{font:500 13px var(--fm);color:var(--orange)}
+.src{columns:2;column-gap:32px;font-size:14px;padding-left:18px}.src li{margin:0 0 6px;break-inside:avoid}
+@media (max-width:620px){.src{columns:1}.rules li{grid-template-columns:1fr;gap:2px}}
+.cnt{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:22px;font-size:15px;color:var(--mut)}.cnt b{color:var(--ink);font-size:22px;font-weight:500;margin-right:6px}
+</style>
+</head>
+<body class="site">
+<a class="skip" href="#main">Skip to content</a>
+<header class="sb"><div class="in">
+  <a class="sb-brand" href="/" aria-label="FSP home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="#0f1218"/><path d="M8 20a8 8 0 0 1 16 0" fill="none" stroke="#5b8cff" stroke-width="2.2" stroke-linecap="round"/><path d="M11.5 20a4.5 4.5 0 0 1 9 0" fill="none" stroke="#5b8cff" stroke-width="2.2" stroke-linecap="round" opacity=".6"/><circle cx="16" cy="20" r="2.4" fill="#f97316"/></svg><span>FSP</span><small>powered by huggingJorge</small></a>
+  <nav aria-label="Site"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">huggingJorge</a><a href="/sim/">Twin</a><a href="/sim/#planner">Planner</a></nav>
+</div></header>
+
+<main id="main">
+<header class="hero"><div class="w">
+  <p class="eb">The system</p>
+  <h1>One loop from site to fleet.</h1>
+  <p class="lead">Six steps, one ledger. Data comes in with its history, gets rehearsed in a twin, trains a model, earns a score, ships to the robot and comes back as new data. huggingJorge holds the cards, hashes and scores for every step: a lean Hugging Face for physical AI.</p>
+  <div class="cnt" id="cnt" aria-live="polite"><span><b data-k="robot">5</b>robots</span><span><b data-k="twin">6</b>twins</span><span><b data-k="scenario">8</b>scenarios</span><span><b data-k="dataset">3</b>datasets</span><span><b data-k="model">5</b>models</span><span><b data-k="runs">12</b>runs</span></div>
+</div></header>
+
+<section class="s tight" id="loop" aria-labelledby="loop-h"><div class="w">
+  <h2 id="loop-h" class="rv">The loop</h2>
+  <ol class="flow rv">
+    <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="M4 10h16M8 14h5"/></svg></span><b>Intake</b><p>Robot logs (MCAP, rosbag) become datasets. Every frame keeps its source, hash and labels.</p><span class="st part">Built, no real data yet</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 12 4l9 14z"/><path d="M8 13h8"/></svg></span><b>Site twins</b><p>Browser twins of a site. Seeded weather, intrusions, fire, jamming. Exact labels for every pixel.</p><span class="st now">Live</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg></span><b>Train</b><p>One paste on a GPU machine renders data, trains the detector, hearing and patrol, then posts results.</p><span class="st now">Live, synthetic</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="m9 12 2 2 4-4"/></svg></span><b>Registry and eval</b><p>Cards for every model and dataset. Same test suites for all, test-set hash on the card.</p><span class="st now">Live</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></span><b>Edge export</b><p>ONNX and TensorRT builds with speed measured on the training GPU. Robot computer comes next.</p><span class="st part">DGX only</span></li>
+    <li><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="16" r="3"/><circle cx="17" cy="16" r="3"/><path d="M12 4v5M9 7l3-3 3 3"/></svg></span><b>Fleet and hub</b><p>Patrol runs, live training curves and operator decisions, all on one hub. Decisions return as labels.</p><span class="st part">Sim fleet, live hub</span></li>
+  </ol>
+  <div class="loop rv" aria-hidden="true"><svg viewBox="0 0 1000 26" preserveAspectRatio="none"><path d="M990 4 V14 Q990 22 980 22 H20 Q10 22 10 14 V4" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="5 5"/><path d="M4 10 10 3 16 10" fill="none" stroke="#1d4ed8" stroke-width="2"/></svg></div>
+  <p class="loop" style="margin-top:2px">every night feeds the next one</p>
+  <div class="ledger rv"><b>huggingJorge ledger</b><span>cards</span><span>sha256 of data, test sets and checkpoints</span><span>runs and curves</span><span>evals with SIM / FIELD / DGX labels</span><span>signatures: next</span></div>
+</div></section>
+
+<section class="s" id="why" aria-labelledby="why-h"><div class="w">
+  <p class="eb o">Why it is different</p>
+  <h2 id="why-h" class="rv">Lean, end to end, and honest by default.</h2>
+  <div class="grid g2 uvp" style="margin-top:28px">
+    <div class="card rv"><h3><i>1</i>One loop, not five tools</h3><p>Data, twins, training, registry, export and fleet share one card format and one ledger. A number on the hub links back to the frames it came from.</p></div>
+    <div class="card rv"><h3><i>2</i>Raw data stays home</h3><p>Footage and logs never leave the owner's machines. The hub only sees cards, fingerprints and metrics.</p></div>
+    <div class="card rv"><h3><i>3</i>Rare events on demand</h3><p>Fire in smoke, an intruder at a fence, GPS jammed. The twin makes them every night, with exact labels, before a real site ever sees them.</p></div>
+    <div class="card rv"><h3><i>4</i>Every number says where it came from</h3><p>SIM, DGX, FIELD or ASSUMED on every score. A simulated score is never shown as a field result.</p></div>
+    <div class="card rv"><h3><i>5</i>Small enough to run anywhere</h3><p>One GPU machine and one Cloudflare Worker. No cluster, no vendor lock.</p></div>
+    <div class="card rv"><h3><i>6</i>Same models for people and robots</h3><p>The detector that helps an operator watch fixed cameras is the one a robot carries on patrol.</p></div>
+  </div>
+</div></section>
+
+<section class="s" id="stack" aria-labelledby="stack-h" style="background:var(--p1);border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div class="w">
+  <p class="eb">On the robot</p>
+  <h2 id="stack-h" class="rv">Fast reflexes. Slow reasoning. Safety outside the model.</h2>
+  <p class="lead rv">A reference design, not a measurement. Stopping and geofencing never depend on a learned model. Rates are design targets.</p>
+  <div class="layers">
+    <div class="layer l0 rv"><span class="k">L0</span><b>Safety</b><p>Non-learned stop, geofence and collision avoidance on a separate controller.</p><span class="r">always on</span></div>
+    <div class="layer rv"><span class="k">L1</span><b>Perception</b><p>Real-time detectors, thermal and hearing, and a map of normal per waypoint.</p><span class="r">10 to 30 Hz</span></div>
+    <div class="layer rv"><span class="k">L2</span><b>Verify</b><p>Open-vocabulary checks, only when something looks off.</p><span class="r">on demand</span></div>
+    <div class="layer rv"><span class="k">L3</span><b>Reason</b><p>A small vision-language model writes one short event: what, where, how sure.</p><span class="r">0.1 to 1 Hz</span></div>
+    <div class="layer rv"><span class="k">L4</span><b>Act</b><p>Deterministic navigation stays in charge. The model only suggests goals.</p><span class="r">per goal</span></div>
+    <div class="layer rv"><span class="k">L5</span><b>Station</b><p>Fleet memory on site. People decide.</p><span class="r">per alert</span></div>
+  </div>
+</div></section>
+
+<section class="s" id="evidence" aria-labelledby="ev-h"><div class="w">
+  <p class="eb">Evidence</p>
+  <h2 id="ev-h" class="rv">How far to trust a number.</h2>
+  <div class="ladder">
+    <div class="rung rv"><div class="bar"><i style="width:100%"></i></div><b>1 · Reported</b><p>The team's machine posts it, with a token. Today.</p></div>
+    <div class="rung rv"><div class="bar"><i style="width:15%"></i></div><b>2 · Reproduced</b><p>A second machine gets the same answer. Next.</p></div>
+    <div class="rung rv"><div class="bar"><i style="width:55%"></i></div><b>3 · Held out</b><p>Scored on a test set whose hash is on the card. Partly today.</p></div>
+    <div class="rung rv"><div class="bar"><i style="width:0"></i></div><b>4 · Field-proven</b><p>Confirmed on a real site with the evidence attached. None yet.</p></div>
+  </div>
+  <p class="mut rv" style="margin:36px 0 0;font-size:15px">Minimum evidence before a claim counts. These are thresholds, not results.</p>
+  <div class="mins rv">
+    <div><b>59</b><span>intrusions, none missed, to claim 95% detection</span></div>
+    <div><b>299</b><span>intrusions, none missed, to claim 99%</span></div>
+    <div><b>300 km</b><span>without a collision, to claim under 0.1 per 10 km</span></div>
+    <div><b>6</b><span>nights with no false alert, to claim 0.5 a night or fewer</span></div>
+  </div>
+</div></section>
+
+<section class="s tight" id="rules" aria-labelledby="rules-h"><div class="w">
+  <p class="eb o">Rules that shape the design</p>
+  <h2 id="rules-h" class="rv">Protection, prevention, safety. Inside the law.</h2>
+  <p class="mut rv">A summary of public sources, not legal advice.</p>
+  <ul class="rules rv">
+    <li><span>Since Feb 2025</span>AI Act bans: no emotion inference, no face scraping.</li>
+    <li><span>Since Sep 2026</span>Cyber Resilience Act: 24-hour vulnerability reporting.</li>
+    <li><span>1 Jan 2027</span>SORA 2.0 ends. Patrol drones move to SORA 2.5.</li>
+    <li><span>20 Jan 2027</span>Machinery Regulation: ML safety functions need a notified body.</li>
+    <li><span>Portugal, now</span>Lei 34/2013: no sound recording without CNPD authorisation, 30-day limit.</li>
+  </ul>
+</div></section>
+
+<section class="s tight" id="sources" aria-labelledby="src-h"><div class="w">
+  <h2 id="src-h" class="rv" style="font-size:24px">Public sources</h2>
+  <ul class="src">
+    <li><a href="https://interestingengineering.com/ai-robotics/physical-ai-gave-machines-eyes-touch" rel="noopener">Interesting Engineering: inside physical AI in 2026</a></li>
+    <li><a href="https://www.therobotreport.com/nvidia-releases-new-physical-ai-models-plus-autonomous-vehicle-tools/" rel="noopener">The Robot Report: NVIDIA open physical AI models, Jan 2026</a></li>
+    <li><a href="https://blogs.nvidia.com/blog/2026/07/15/jetson-thor-robotics-edge-ai-agent/" rel="noopener">NVIDIA: new Jetson Thor computers and Cosmos 3 Edge, Jul 2026</a></li>
+    <li><a href="https://www.techtimes.com/articles/317129/20260525/lerobot-hugging-face-robot-datasets-58000.htm" rel="noopener">Tech Times: LeRobot passes 58,000 datasets, May 2026</a></li>
+    <li><a href="https://counterpointresearch.com/cn/insights/physical-ai" rel="noopener">Counterpoint Research: physical AI trends</a></li>
+    <li><a href="https://arxiv.org/html/2603.28831v1" rel="noopener">arXiv: heterogeneous UAV and UGV swarms, 2026</a></li>
+    <li><a href="https://arxiv.org/html/2512.08813" rel="noopener">arXiv: heterogeneity in multi-robot monitoring and patrol, SAC 2026</a></li>
+    <li><a href="https://www.intertek.com/blog/2026/09-10-what-eu-ai-act-omnibus-means-for-machinery-manufacturers/" rel="noopener">Intertek: AI Act omnibus and the Machinery Regulation, Sep 2026</a></li>
+    <li><a href="https://cms.law/en/deu/legal-updates/physical-ai-embodied-ai-gives-rise-to-new-legal-requirements" rel="noopener">CMS: physical AI and new legal requirements</a></li>
+    <li><a href="https://404media.co/the-roboguard-revolution-is-short-circuiting" rel="noopener">404 Media: the roboguard revolution, Aug 2026</a></li>
+    <li><a href="https://dot.ca.gov/-/media/dot-media/programs/research-innovation-system-information/documents/final-reports/t4288-robot-guards-final-report-a11y.pdf" rel="noopener">Caltrans: robot guards final report, T4288</a></li>
+    <li><a href="https://www.euronews.com/my-europe/2026/08/25/phones-drones-and-ships-running-blind-as-gps-malfunctions-across-poland" rel="noopener">Euronews: GPS malfunctions across Poland, Aug 2026</a></li>
+    <li><a href="https://arxiv.org/html/2601.17383v1" rel="noopener">arXiv: physical prompt injection against camera-driven robots</a></li>
+    <li><a href="https://artificialintelligenceact.eu/article/5/" rel="noopener">AI Act, Article 5: prohibited practices</a></li>
+    <li><a href="https://www.ul.com/resources/navigating-new-eu-machinery-regulation-eu-20231230" rel="noopener">UL Solutions: the EU Machinery Regulation</a></li>
+    <li><a href="https://www.easa.europa.eu/document-library/agency-decisions/ed-decision-2026010r" rel="noopener">EASA: ED Decision 2026/010/R (SORA)</a></li>
+    <li><a href="https://cms.law/en/mne/legal-updates/ready-respond-report-the-cyber-resilience-act-s-reporting-regime-is-here" rel="noopener">CMS: the Cyber Resilience Act reporting regime</a></li>
+    <li><a href="https://pgdlisboa.pt/leis/lei_mostra_articulado.php?nid=1924&amp;tabela=leis" rel="noopener">Lei 34/2013, private security (Portugal)</a></li>
+    <li><a href="https://www.edpb.europa.eu/system/files/documents/files/file1/edpb_guidelines_201903_video_devices_en_0.pdf" rel="noopener">EDPB guidelines 3/2019 on video devices</a></li>
+  </ul>
+</div></section>
+</main>
+<footer class="sf"><div class="w"><span>FSP · assisted surveillance and full self-patrolling, powered by huggingJorge. An independent project. Every score is simulated unless it says FIELD.</span><span><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">huggingJorge</a><a href="/sim/">Twin</a></span></div></footer>
+
+<script src="/assets/site.js"></script>
+<script>
+fetch('/api/home').then(r=>r.json()).then(d=>{const c=d.counts||{};document.querySelectorAll('#cnt b').forEach(b=>{const k=b.dataset.k;const v=k==='runs'?d.runs:c[k];if(v!=null)b.textContent=v})}).catch(()=>{});
+</script>
+</body>
+</html>
