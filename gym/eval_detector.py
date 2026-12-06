@@ -35,7 +35,7 @@ BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
 band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
 
 
-from detscore import iou, match, ap, score_image, operating_points, FP_PER_1K, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
+from detscore import iou, match, ap, pr_curve, score_image, operating_points, FP_PER_1K, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
 
 
 def _binom_cdf(k, n, p):
@@ -369,6 +369,8 @@ def main():
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows,
+           "pr_curve": {"label": label, "iou": 0.5, "columns": ["recall", "precision", "score"], "note": "raw precision/recall over every prediction that feeds AP, highest score first; at most 41 rows per class",
+                        "by_class": {names.get(c, str(c)): pr_curve(tps[c], n_gt[c]) for c in names if n_gt[c]}},
            **({"corruptions": corruptions} if corruptions else {})}
     od = a.out or os.path.dirname(ckpt)
     os.makedirs(od, exist_ok=True)

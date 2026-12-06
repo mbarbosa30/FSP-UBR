@@ -80,3 +80,8 @@ already have.
 * a score from scorer v1 shows a **pending rescore** badge on the run page, the compare view, the runs list and the model card
 * a replaced score stays on the run page under "Superseded scores" and is never used for a headline
 * the result ledger only appends; the hub keeps the latest post per (suite, scenario, model) so a re-score is not counted twice
+
+## PR curve
+
+eval.json carries `pr_curve`: per class, at most 41 rows `[recall, precision, score]`, raw (not interpolated), over the same
+predictions that feed AP at IoU 0.5, highest score first (gym/detscore.py `pr_curve`). Labelled like the rest of the eval (SIM or FIELD).

@@ -190,3 +190,14 @@ def test_optimized_path_is_dropped_when_it_disagrees_with_plain_predict(monkeypa
     def boom(*a, **k):
         raise RuntimeError("x")
     assert not rfdetr_load._same_output(boom, plain, None)[0]
+
+
+def test_pr_curve_matches_ap_inputs_and_is_capped():
+    tps = [(0.9, True), (0.8, False), (0.7, True), (0.6, True)]
+    c = detscore.pr_curve(tps, 4)
+    assert c[0] == [0.25, 1.0, 0.9] and c[-1] == [0.75, 0.75, 0.6]
+    assert detscore.pr_curve([], 0) is None
+    many = [(1 - i / 1000, i % 3 != 0) for i in range(500)]
+    big = detscore.pr_curve(many, 400, points=41)
+    assert len(big) == 41 and big[-1][0] == round(sum(ok for _, ok in many) / 400, 4)
+    assert all(a[2] >= b[2] for a, b in zip(big, big[1:]))

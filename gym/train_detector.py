@@ -111,16 +111,32 @@ def main():
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
                "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label, **({"previous_best": prev_best} if prev_best else {})}, open(os.path.join(out, "config.json"), "w"), indent=1)
 
-    run = None
+    run = smp = None
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         from hj import Hub
         hub = Hub()
         cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
                "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label,
                **({"previous_best": prev_best} if prev_best else {})}
-        run = hub.start_run(a.name, kind="train", model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private", source=label,
+        import uuid
+        run_id = "run-" + uuid.uuid4().hex[:8]
+        smp = None   # one fixed SIM validation frame, re-scored every SAMPLE_EVERY epochs for the hub filmstrip (gym/epoch_sample.py)
+        if label == "SIM" and os.environ.get("SAMPLES", "1") != "0":
+            try:
+                import epoch_sample
+                f_, jpg, w_, h_ = epoch_sample.pick(a.data)
+                smp = {"file": f_, "jpg": jpg, "w": w_, "h": h_, "key": f"samples/{run_id}/f.jpg", "index": f"samples/{run_id}/index.json", "frames": [], "every": max(1, int(os.environ.get("SAMPLE_EVERY", "2")))}
+                cfg["samples_key"] = smp["index"]
+            except Exception as e:
+                print(f"[gym] epoch samples off: {e}")
+        run = hub.start_run(a.name, kind="train", run_id=run_id, model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private", source=label,
                             **({"parent_id": parent_run} if parent_run else {}))
         print(f"[gym] logging to huggingJorge as {run.id}")
+        if smp:
+            try:
+                hub.blob(smp["key"], smp.pop("jpg"), "image/jpeg")
+            except Exception as e:
+                print(f"[gym] epoch samples off: {e}"); smp = None
         if os.environ.get("FSP_PIPELINE"):   # a full run (gym/fsp_full.sh) links this run to its scorecard as soon as it starts
             try:
                 import pipeline; pipeline.link(os.environ["FSP_PIPELINE"], "detector_run", run.id, detector_out=out)
@@ -176,7 +192,37 @@ def main():
                 key = ("val/map50", "val/map", "train/loss", "time/epoch_min", "time/elapsed_min")   # headline keys first: the hub keeps 64 per epoch
                 run.log(ep, dict(([(k, vals[k]) for k in key if k in vals] + [(k, v) for k, v in vals.items() if k not in key])[:60]))
             sent.add(ep)
+            if smp and (ep + 1) % smp["every"] == 0:
+                smp_q.put(ep)
             print(f"[gym] epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}")
+
+    import queue
+    smp_q = queue.Queue()
+
+    def sampler():   # its own thread: a slow or failed sample never delays the metrics or the training
+        while True:
+            got = [smp_q.get()]
+            while not smp_q.empty():
+                got.append(smp_q.get())   # behind: jump to the newest epoch
+            eps = [x for x in got if x is not None]
+            ep = eps[-1] if eps else None
+            if ep is not None and not any(f["epoch"] == ep for f in smp["frames"]):
+                sample_one(ep)
+            if None in got:
+                return
+
+    def sample_one(ep):
+        try:
+            ck = epoch_sample.latest_ckpt(out)
+            r = epoch_sample.sample(a.data, smp["file"], ck, a.size) if ck else None
+            if r:
+                smp["frames"].append({"epoch": ep, "key": smp["key"], "w": smp["w"], "h": smp["h"], **r})
+                hub.blob(smp["index"], json.dumps({"schema": "hj.replay/0.1", "label": "SIM", "run_id": run.id, "conf": epoch_sample.CONF, "iou": epoch_sample.IOU, "frames": smp["frames"]}).encode(), "application/json")
+        except Exception as e:
+            print(f"[gym] epoch sample skipped: {e}")
+    smp_thread = None
+    if smp:
+        smp_thread = threading.Thread(target=sampler, daemon=True); smp_thread.start()
 
     def watch():
         while not stop.wait(30):
@@ -209,6 +255,10 @@ def main():
             forward()
         except Exception:
             pass
+        if smp_thread:   # the last epoch too, then let the sampler finish (bounded: one CPU sample at most)
+            if sent:
+                smp_q.put(max(sent))
+            smp_q.put(None); smp_thread.join(timeout=300)
         hours = (time.time() - t0) / 3600
         summary = {"ok": ok, "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": source, "label": label, "gpu_hours": round(hours, 2),
                    "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"]}   # best_map50 kept for old readers

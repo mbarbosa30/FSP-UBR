@@ -68,6 +68,22 @@ def ap(tps, n_gt):
     return min(1.0, max(0.0, area))
 
 
+def pr_curve(tps, n_gt, points=41):
+    """tps [(score, is_tp)], n_gt -> raw (not interpolated) precision/recall curve for the hub's chart, at most `points` rows
+    [recall, precision, score], highest score first, evenly spaced over the ranked predictions (the last row is always kept).
+    None when there is no ground truth. Same inputs as ap(), so the curve and the AP describe the same predictions."""
+    if n_gt == 0:
+        return None
+    rows, tp, fp = [], 0, 0
+    for s, ok in sorted(tps, key=lambda x: -x[0]):
+        tp += ok; fp += not ok
+        rows.append([round(tp / n_gt, 4), round(tp / (tp + fp), 4), round(float(s), 4)])
+    if len(rows) > points:
+        step = (len(rows) - 1) / (points - 1)
+        rows = [rows[round(i * step)] for i in range(points)]
+    return rows
+
+
 def check_unit(values, what="AP"):
     """Raise ScoreError for any value outside 0..1 (used on finished reports, a second line of defence)."""
     bad = {k: v for k, v in values.items() if v is not None and not (-EPS <= v <= 1 + EPS)}

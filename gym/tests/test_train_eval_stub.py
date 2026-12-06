@@ -70,6 +70,7 @@ def test_sim_train_and_eval_post_and_sign(tmp_path, hub, fsp_home):
     ev = next(json.loads(base64.b64decode(b["b64"])) for b in blobs if b["key"].startswith("evals/"))
     assert ev["label"] == "SIM" and ev["attestation"]["signed"] and "map50" in ev
     op = ev["operating_points"]; assert op["label"] == "SIM" and op["budgets_fp_per_1k_frames"] == [1, 5, 10]
+    pc = ev["pr_curve"]; assert pc["label"] == "SIM" and pc["by_class"] and all(len(v) <= 41 and all(0 <= r <= 1 and 0 <= p <= 1 for r, p, _ in v) for v in pc["by_class"].values())
     assert all(set(v) == {"1", "5", "10"} for v in op["by_class"].values())
     import provenance
     ok, lines = provenance.verify_dir(str(out)); assert ok, lines
@@ -112,3 +113,27 @@ def test_field_eval_posts_nothing_by_default_and_never_frames(tmp_path, hub):
     run("eval_detector.py", "--data", data, "--ckpt", ck, "--size", "small", "--run-id", "run-x", "--replay", "5", "--post-field", env=env)
     assert got and all(b["kind"] == "blob" and b["blob"]["ctype"] == "application/json" and b["blob"]["key"].startswith("evals/run-x/") for b in got)
     body = json.loads(base64.b64decode(got[0]["blob"]["b64"])); assert body["label"] == "FIELD"
+
+
+def test_sim_epoch_filmstrip_sample(tmp_path, hub):
+    """One fixed SIM validation frame: its jpg is posted once, the run config names samples_key, and index.json carries the
+    checkpoint's boxes in hj.replay/0.1 format (scored in a CPU child). SAMPLES=0 turns it off."""
+    url, got = hub
+    data = coco_set(tmp_path / "coco"); env = env_for(data, url)
+    preds = tmp_path / "p.json"; json.dump({"0": [[0, [10, 10, 40, 40], 0.9], [1, [60, 40, 90, 60], 0.8]]}, open(preds, "w"))
+    env.update(STUB_PREDS=str(preds), SAMPLE_EVERY="2")
+    run("train_detector.py", "--data", data, "--epochs", 4, "--out", tmp_path / "run", "--name", "t", env=env)
+    start = next(b for b in got if b.get("kind") == "run_start"); rid = start["run"]["id"]
+    assert start["run"]["config"]["samples_key"] == f"samples/{rid}/index.json"
+    blobs = {b["blob"]["key"]: b["blob"] for b in got if b.get("kind") == "blob"}
+    assert blobs[f"samples/{rid}/f.jpg"]["ctype"] == "image/jpeg"
+    idx = json.loads(base64.b64decode(blobs[f"samples/{rid}/index.json"]["b64"]))
+    assert idx["schema"] == "hj.replay/0.1" and idx["label"] == "SIM" and idx["frames"][-1]["epoch"] == 3
+    f = idx["frames"][-1]
+    assert f["key"] == f"samples/{rid}/f.jpg" and (f["w"], f["h"]) == (96, 64)
+    assert f["gt"][0][0] == "person" and f["gt"][0][6] is True and f["false_alarms"] == 1
+    assert [p[0] for p in f["pred"]] == ["person", "vehicle"] and f["pred"][0][6] is True and f["pred"][1][6] is False
+    got.clear(); env["SAMPLES"] = "0"
+    run("train_detector.py", "--data", data, "--epochs", 2, "--out", tmp_path / "run2", "--name", "t", env=env)
+    assert "samples_key" not in next(b for b in got if b.get("kind") == "run_start")["run"]["config"]
+    assert not any(b.get("kind") == "blob" and b["blob"]["key"].startswith("samples/") for b in got)

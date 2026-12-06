@@ -143,3 +143,12 @@ Charts live in `web/hub/viz.js` (no dependencies, plain SVG strings):
 - Learning to see: a filmstrip of the same synthetic test frame as scored by earlier detectors, matched by scene from the replay manifests the eval already posts (`card.replay`). Each model had its own test set, so it is one frame, not a score. Per-epoch samples of the current run appear when the detector run's config carries `samples_key` pointing at a blob `{frames:[{epoch,key,w,h,gt,pred}]}` (same box format as `hj.replay/0.1`); until then a labelled placeholder says so.
 - Hearing: the direction fan is the hero chart, ears on vs off and the sentinel beside it; the F1 curve and range chart moved into a fold.
 - Chapters that have not started collapse into one "Coming tonight" row. "How to read" text moved into a tooltip; the data-driven "what it means" line stays. What it shows / does not show is always on the page.
+
+## Epoch filmstrip (SIM only)
+
+From the 6 Dec bundle the detector picks one fixed synthetic validation frame (most countable boxes), posts it once as
+`samples/<run>/f.jpg`, names `samples/<run>/index.json` as `samples_key` in the run config, and every `SAMPLE_EVERY` epochs
+(default 2, plus the last one) re-scores that frame with the newest checkpoint in a low-priority CPU-only child process and
+re-posts the index (hj.replay/0.1 boxes). It never touches the GPU, a failed sample is skipped, and `SAMPLES=0` turns it off.
+FIELD datasets never get samples (the trainer skips them, `epoch_sample.pick` refuses them, and the hub refuses FIELD frames).
+A run already in progress keeps the bundle it started with, so this only takes effect on the next paste.
