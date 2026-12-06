@@ -257,15 +257,52 @@ async function vFullRun(r) {
   const HN = [['hl-see', 'Sees', hSee, 'seeing'], ['hl-hear', 'Hears', hHear, 'hearing'], ['hl-speed', 'Speed', hSpeed, 'speed'], ['hl-pat', 'Patrols', hPat, 'patrol']];
   const have = HN.filter(x => x[2]), miss = HN.filter(x => !x[2]).map(x => x[3]);
   const missTxt = miss.length ? (r.status === 'running' ? (night ? 'Coming tonight: ' : 'Still to come: ') : 'Not in this run: ') + miss.join(', ') : '';
-  return `<div class="story"><div class="topbar"><a class="back" href="#/gym">&larr; Runs</a><button class="btn present-btn" onclick="togglePresent()" aria-pressed="${!!document.body?.classList.contains('present')}">Presenter view</button></div>
-  <header class="hero4"><div class="tw-media" data-k="twin">${TWIN_STILL}</div><div class="tw-shade" aria-hidden="true"></div>
-  <div class="h4c" data-k="hero"><div class="eb">full run · ${esc(r.id)}</div><h1>${esc(r.name)} ${tagsOf('SIM')} ${sig}</h1><p class="mission">Teaching patrol rovers to see, hear and share a site, in simulated worlds, in one night.</p><p class="sl" data-u="status">${stat}</p>
-  ${S.superseded_by ? `<p class="supersede" role="note">Cancelled and replaced by a newer run. <a href="#/run/${esc(S.superseded_by)}">Follow the new run &rarr;</a></p>` : ''}
-  <div class="hls">${have.map(([id, name, h]) => hl(id, name, h)).join('')}</div>${missTxt ? `<p class="h4soon" data-u="h4soon">${esc(missTxt)}</p>` : ''}</div>
-  ${tel?.map ? `<div class="tw-inset" data-k="hero-map">${miniMap(tel, { w: 280, h: 190 })}</div>` : ''}
-  <div class="tw-bar"><span class="tw-cap">Our simulated airbase twin. Not a real site.</span><button type="button" class="tw-btn" onclick="twinLive(this)">Explore the 3D twin</button></div></header>
-  <nav class="spine-w" aria-label="Progress"><p class="where" data-u="where">${esc(where)}</p>${spine}</nav>
-  <div class="chs">${chap}${coming}<section class="proofs" data-k="two" aria-label="What this proves and what it does not">${twoHtml}</section></div></div>`;
+  // ---- the page: one dark night, one full-height scene per chapter. Each scene says what happens, why it matters and what
+  // it found, with its one picture; "Look closer" holds the rest. The 20 s refresh swaps only the scenes that changed.
+  const WHY = {
+    c1: 'A rover cannot practise on a real airbase every night. A simulated twin lets it practise thousands of nights safely; every number on this page comes from that world, never from a real site.',
+    c2: 'Everything starts with the camera. If the rover cannot tell a person from a shadow or a fence post, nothing it does later matters.',
+    c3: 'Fog, rain on the lens and low sun are exactly when an intruder chooses to come. A camera model that only works in clear weather is not enough.',
+    c4: 'The rover carries a small computer on a battery. The model has to answer fast and cheaply enough to react while driving.',
+    c45: 'Sound goes round walls and through the dark. Four microphones tell the rover where to look before the camera can see anything.',
+    c5: 'Seeing is not enough: three rovers have to be in the right place at the right time, share the site and still get back to charge.',
+    c55: 'A patrol anyone can learn is easy to beat. So it faces an attacker who watches first, sites four times bigger, rough ground and blocked routes.',
+    c6: 'Every number is labelled as simulated, assumed or measured. This is what tonight can claim, and what still needs the real field.' };
+  const firstKn = h => (h || '').match(/<div class="kn">[\s\S]*?<\/div>/)?.[0] || '';
+  const restKn = h => { const f = firstKn(h); return f ? h.replace(f, '') : ''; };
+  const ring = (() => { const R = 46, C = 2 * Math.PI * R; return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="7"/><circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--im-acc)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="67" text-anchor="middle" style="font-size:22px;fill:var(--ink);font-weight:300">${Math.round(p * 100)}%</text></svg>`; })();
+  const scenes = CHAPTERS.map((c, i) => { const st = state[i], b = body[i] || {}, nx = st === 'next';
+    const stage = c.stages.find(k => stages[k]?.status === 'running');
+    const eta = st === 'now' ? (c.id === 'c2' ? etaTrain(S, det, v50) : c.id === 'c45' ? etaAudio(S, aud) : c.id === 'c5' ? etaPatrol(S, pat) : null) : null;
+    const note = stage && stages[stage]?.note ? stages[stage].note : '';
+    const status = st === 'now' ? `<p class="im-now"><i class="pulse"></i>Happening now${eta && !/NaN/.test(eta) ? ' · ' + esc(eta) : ''}${note ? ' · ' + esc(note) : ''}</p>` : st === 'next' ? `<p class="im-now dim">Starts later${night ? ' tonight' : ''}</p>` : st === 'skipped' ? '<p class="im-now dim">Skipped in this run</p>' : st === 'failed' ? '<p class="im-now bad">This stage stopped</p>' : `<p class="im-now ok">Done${c.id !== 'c6' && took(c.stages[0]) ? ' in ' + took(c.stages[0]) : ''}</p>`;
+    const art = typeof ILL !== 'undefined' && ILL[c.ill] ? ILL[c.ill]() : '';
+    const vis = nx || !b.hero ? `<div class="im-wait">${art}<p>${nx ? 'The picture for this chapter appears when it starts.' : 'Waiting for the first numbers.'}</p></div>` : `${b.top || ''}${b.hero}`;
+    const more = nx ? '' : [restKn(b.nums) ? `<div class="im-kns">${restKn(b.nums)}</div>` : '', b.after || '', (b.details || []).join('')].join('');
+    return `<section class="im-s im-ch ${st}" id="story-${c.id}" data-k="${c.id}" aria-label="Chapter ${i + 1}: ${esc(c.title)}"${st === 'now' ? ' aria-current="step"' : ''}>
+      <div class="im-art" aria-hidden="true">${art}</div>
+      <div class="im-grid"><div class="im-text"><p class="im-idx">${String(i + 1).padStart(2, '0')}<span> / ${String(CHAPTERS.length).padStart(2, '0')} · ${esc(c.short)}</span></p>
+        <h2>${esc(c.title)}</h2><p class="im-line">${c.line}</p>${status}
+        ${nx ? '' : firstKn(b.nums) ? `<div class="im-num">${firstKn(b.nums)}</div>` : ''}
+        ${st === 'done' && b.learned ? `<p class="im-learn"><b>What it learned.</b> ${b.learned}</p>` : ''}
+        <p class="im-why"><b>Why it matters.</b> ${esc(WHY[c.id] || '')}</p></div>
+        <div class="im-vis">${vis}</div></div>
+      ${more ? `<details class="im-more" data-d="more-${c.id}"><summary>Look closer <span>every chart and number behind this chapter</span></summary><div class="im-more-b">${more}</div></details>` : ''}</section>`; }).join('');
+  const rail = `<nav class="im-rail" data-k="rail" aria-label="Chapters"><ol>${CHAPTERS.map((c, i) => `<li class="${state[i]}"><button type="button" onclick="storyGo('${c.id}')"${state[i] === 'now' ? ' aria-current="step"' : ''}><i></i><span>${esc(c.short)}</span><em>${esc(micro[i] || '')}</em></button></li>`).join('')}</ol></nav>`;
+  const four = HN.map(([id, name, h, w]) => hl(id, name, h, r.status === 'running' ? (night ? 'later tonight' : 'still to come') : 'not in this run')).join('');
+  return `<div class="story imm">
+  <section class="im-s im-title" id="story-top" data-k="hero"><div class="im-photo" aria-hidden="true">${TWIN_STILL}</div>
+    <div class="im-tin"><a class="im-back" href="#/gym">&larr; All runs</a>
+      <p class="im-kick">One night of training · ${esc(r.id)} ${tagsOf('SIM')} ${sig}</p>
+      <h1>Teaching patrol rovers to see, hear and share a site</h1>
+      <p class="im-lead">Tonight a DGX trains every skill a patrol rover needs, in a simulated airbase, then tests it the way an attacker would. Each chapter below fills in as it happens.</p>
+      ${S.superseded_by ? `<p class="supersede" role="note">Cancelled and replaced by a newer run. <a href="#/run/${esc(S.superseded_by)}">Follow the new run &rarr;</a></p>` : ''}
+      <div class="im-where"><div class="im-ring">${ring}</div><div><b data-u="where">${esc(where)}</b><span class="sl" data-u="status">${stat}</span>${nowI >= 0 ? `<button type="button" class="im-go" onclick="storyGo('${CHAPTERS[nowI].id}')">Go to what is happening now</button>` : ''}</div></div>
+      <div class="hls im-four">${four}</div>
+      <button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></div></section>
+  ${rail}
+  <div class="im-chs">${scenes}
+  <section class="im-s im-end" id="story-coming" data-k="two" aria-label="What this proves and what it does not"><div class="im-end-in"><p class="im-kick">After tonight</p><h2>What this run shows, and what it does not</h2>${twoHtml || `<div class="two2"><div><h3>Shown tonight</h3><ul class="pills ok">${SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h3>Not shown yet</h3><ul class="pills no">${NOT_SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`}</div></section></div></div>`;
 }
 
 // ---- the page keeps its place on the 20 s refresh: only changed chapters are swapped, numbers glide, open sections stay open
