@@ -22,7 +22,7 @@
 #   weights) -> eval with operating points -> sim-to-real gap (FIELD_SIG=<field_sig.json>, optional) -> EXPORT + accuracy parity
 #   (PyTorch vs ONNX vs TensorRT FP16 on the same frames) -> AUDIO -> PATROL (3 rovers, camera,radar,lidar,mics, battery safety
 #   layer, then the strategy zoo, a watching attacker, bigger sites and the proof-of-patrol certificate) -> post, with a live stage timeline
-#   and the FSP scorecard on the hub. Resumable (also on a newer bundle: stages not done yet run the newer code); an unfinished
+#   and the FSP scorecard on the hub. Makes a signing key on first use (NO_SIGN=1 skips); uses ~/fsp-field/field_sig.json when present. Resumable (also on a newer bundle: stages not done yet run the newer code); an unfinished
 #   v1 run is archived, marked superseded on the hub and a v2 run starts (NEW=1 always starts a new one).
 #   Audio is a stage of it (after EXPORT, ~35-45 min, training capped at AUDIO_MAX_MIN=25) and patrol then learns to listen
 #   (+~15-20 min for the listening families, the audio on/off ablation and the fleet check).
@@ -78,6 +78,13 @@ if [ -n "${AUDIO:-}" ] && [ -z "${FSP_FULL:-}${RUN_ALL:-}" ]; then   # simulated
   exec bash "$SRC/fsp_audio/audio.sh"
 fi
 if [ -n "${FSP_FULL:-}" ] || [ -n "${RUN_ALL:-}" ]; then   # the whole night in one paste: detector -> eval -> export -> patrol -> post (resumable)
+  # signing: results are signed with this machine's ed25519 key; the first full run makes one (~/.fsp, private key stays here)
+  if [ ! -f "$HOME/.fsp/signing.key" ] && [ -z "${NO_SIGN:-}" ]; then
+    python3 "$SRC/gym/sign.py" keygen >/dev/null && echo "[gym] made this machine's signing key; its public key id (safe to share):" && python3 "$SRC/gym/sign.py" pubkey || echo "[gym] signing key not made: results will be hashed, not signed"
+  fi
+  # sim-to-real gap: a field signature (aggregate numbers from a real clip) in ~/fsp-field/field_sig.json is picked up by itself
+  if [ -z "${FIELD_SIG:-}" ] && [ -f "$HOME/fsp-field/field_sig.json" ]; then export FIELD_SIG="$HOME/fsp-field/field_sig.json"; fi
+  if [ -n "${FIELD_SIG:-}" ] && ! "$HOME/fsp-gym/bin/python" -c "import cv2" 2>/dev/null; then "$HOME/fsp-gym/bin/pip" install -q opencv-python-headless 2>/dev/null || true; fi
   exec bash "$SRC/gym/fsp_full.sh"
 fi
 if [ -n "${EXPORT:-}" ]; then   # ONNX + TensorRT FP16 export and latency at 512 and 640 (DGX GPU, not the robot computer): EXPORT=1 or EXPORT=~/fsp-runs/<folder>
