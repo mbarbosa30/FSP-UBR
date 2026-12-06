@@ -271,13 +271,18 @@ async function vFullRun(r) {
   const firstKn = h => (h || '').match(/<div class="kn">[\s\S]*?<\/div>/)?.[0] || '';
   const restKn = h => { const f = firstKn(h); return f ? h.replace(f, '') : ''; };
   const ring = (() => { const R = 46, C = 2 * Math.PI * R; return `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${R}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="7"/><circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--im-acc)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="67" text-anchor="middle" style="font-size:22px;fill:var(--ink);font-weight:300">${Math.round(p * 100)}%</text></svg>`; })();
-  const scenes = CHAPTERS.map((c, i) => { const st = state[i], b = body[i] || {}, nx = st === 'next';
+  const clean = h => { if (!h) return ''; const t = document.createElement('template'); t.innerHTML = h;   // placeholders out: a scene shows data or nothing
+    t.content.querySelectorAll('figure').forEach(f => { if (f.querySelector('.hero-wait') && !f.querySelector('svg, img, canvas, table')) f.remove(); });
+    t.content.querySelectorAll('.hero-wait').forEach(x => x.remove()); return t.innerHTML.trim(); };
+  const hasData = h => /<(svg|img|canvas|table)\b/.test(h || '');
+  const scenesA = CHAPTERS.map((c, i) => { const st = state[i], b0 = body[i] || {}, b = { ...b0, hero: clean(b0.hero), top: clean(b0.top), after: clean(b0.after) }, nx = st === 'next' || (st !== 'done' && !hasData(b.hero) && !hasData(b.top));
+    if (nx && st !== 'now') return '';
     const stage = c.stages.find(k => stages[k]?.status === 'running');
     const eta = st === 'now' ? (c.id === 'c2' ? etaTrain(S, det, v50) : c.id === 'c45' ? etaAudio(S, aud) : c.id === 'c5' ? etaPatrol(S, pat) : null) : null;
     const note = stage && stages[stage]?.note ? stages[stage].note : '';
     const status = st === 'now' ? `<p class="im-now"><i class="pulse"></i>Happening now${eta && !/NaN/.test(eta) ? ' · ' + esc(eta) : ''}${note ? ' · ' + esc(note) : ''}</p>` : st === 'next' ? `<p class="im-now dim">Starts later${night ? ' tonight' : ''}</p>` : st === 'skipped' ? '<p class="im-now dim">Skipped in this run</p>' : st === 'failed' ? '<p class="im-now bad">This stage stopped</p>' : `<p class="im-now ok">Done${c.id !== 'c6' && took(c.stages[0]) ? ' in ' + took(c.stages[0]) : ''}</p>`;
     const art = typeof ILL !== 'undefined' && ILL[c.ill] ? ILL[c.ill]() : '';
-    const vis = nx || !b.hero ? `<div class="im-wait">${art}<p>${nx ? 'The picture for this chapter appears when it starts.' : 'Waiting for the first numbers.'}</p></div>` : `${b.top || ''}${b.hero}`;
+    const vis = nx ? `<div class="im-wait">${art}<p>The first numbers are on their way: this picture fills in as soon as the stage posts them.</p></div>` : `${b.top || ''}${b.hero}`;
     const more = nx ? '' : [restKn(b.nums) ? `<div class="im-kns">${restKn(b.nums)}</div>` : '', b.after || '', (b.details || []).join('')].join('');
     return `<section class="im-s im-ch ${st}" id="story-${c.id}" data-k="${c.id}" aria-label="Chapter ${i + 1}: ${esc(c.title)}"${st === 'now' ? ' aria-current="step"' : ''}>
       <div class="im-art" aria-hidden="true">${art}</div>
@@ -287,7 +292,11 @@ async function vFullRun(r) {
         ${st === 'done' && b.learned ? `<p class="im-learn"><b>What it learned.</b> ${b.learned}</p>` : ''}
         <p class="im-why"><b>Why it matters.</b> ${esc(WHY[c.id] || '')}</p></div>
         <div class="im-vis">${vis}</div></div>
-      ${more ? `<details class="im-more" data-d="more-${c.id}"><summary>Look closer <span>every chart and number behind this chapter</span></summary><div class="im-more-b">${more}</div></details>` : ''}</section>`; }).join('');
+      ${more ? `<details class="im-more" data-d="more-${c.id}"><summary>Look closer <span>every chart and number behind this chapter</span></summary><div class="im-more-b">${more}</div></details>` : ''}</section>`; });
+  const scenes = scenesA;
+  const soon = CHAPTERS.map((c, i) => [c, i]).filter(([c, i]) => !scenes[i] && state[i] === 'next');
+  const comingHtml = soon.length ? `<section class="im-s im-soon" data-k="soon" aria-label="Still to come"><div class="im-soon-in"><p class="im-kick">${night ? 'Later tonight' : 'Still to come'}</p><h2>${soon.length} more chapter${soon.length > 1 ? 's' : ''} fill in as the night goes on</h2>
+    <ol>${soon.map(([c, i]) => `<li id="story-${c.id}"><span class="im-sn">${String(i + 1).padStart(2, '0')}</span><div><b>${esc(c.title)}</b><p>${c.line}</p><p class="im-sw">${esc(WHY[c.id] || '')}</p></div><span class="im-sa" aria-hidden="true">${typeof ILL !== 'undefined' && ILL[c.ill] ? ILL[c.ill]() : ''}</span></li>`).join('')}</ol></div></section>` : '';
   const rail = `<nav class="im-rail" data-k="rail" aria-label="Chapters"><ol>${CHAPTERS.map((c, i) => `<li class="${state[i]}"><button type="button" onclick="storyGo('${c.id}')"${state[i] === 'now' ? ' aria-current="step"' : ''}><i></i><span>${esc(c.short)}</span><em>${esc(micro[i] || '')}</em></button></li>`).join('')}</ol></nav>`;
   const four = HN.map(([id, name, h, w]) => hl(id, name, h, r.status === 'running' ? (night ? 'later tonight' : 'still to come') : 'not in this run')).join('');
   return `<div class="story imm">
@@ -301,7 +310,7 @@ async function vFullRun(r) {
       <div class="hls im-four">${four}</div>
       <button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></div></section>
   ${rail}
-  <div class="im-chs">${scenes}
+  <div class="im-chs">${scenes.join('')}${comingHtml}
   <section class="im-s im-end" id="story-coming" data-k="two" aria-label="What this proves and what it does not"><div class="im-end-in"><p class="im-kick">After tonight</p><h2>What this run shows, and what it does not</h2>${twoHtml || `<div class="two2"><div><h3>Shown tonight</h3><ul class="pills ok">${SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h3>Not shown yet</h3><ul class="pills no">${NOT_SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`}</div></section></div></div>`;
 }
 
