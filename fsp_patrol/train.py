@@ -98,7 +98,7 @@ def mics_from_audio(eval_path, budget="1.0"):
     ops = (ev.get("operating_points") or {}).get("intrusion_cues") or {}
     op = ops.get(str(budget)) or {}
     if op.get("recall") is None:
-        return {"mics.p": f"assumed (audio run {eval_path} has no operating point at {budget} false alarms per hour)"}
+        return {"mics.p": f"assumed (audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))} has no operating point at {budget} false alarms per hour)"}   # a folder name, never a path: summaries are public
     old = dict(E.CFG["sensors"]["mics"])
     E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
     if op.get("test_false_alarms_per_h") is not None:
