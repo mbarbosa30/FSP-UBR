@@ -586,3 +586,15 @@ ul.pills.no li{border-style:dashed}ul.pills.no li::before{content:"○ ";color:v
 @media (max-width:720px){.chs::before{display:none}.chap,.chap.chap{grid-template-columns:minmax(0,1fr);padding:30px 0}.ch-art{position:static;justify-content:flex-start;margin-bottom:10px}
   .story .proofs{padding-left:0}.kn b{font-size:32px}.nr-t{min-width:0}}
 @media (prefers-reduced-motion:reduce){.nr-seg{transition:none}}
+
+/* the six new tests: one tile per promised feature, a small picture and one number */
+.six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.six-t{position:relative;display:flex;width:100%;text-align:left;border:0;border-radius:0;font:inherit;cursor:pointer;flex-direction:column;gap:6px;padding:18px 18px 16px;background:var(--p1);color:inherit;text-decoration:none;min-height:178px}
+.six-t:hover,.six-t:focus-visible{background:var(--p2)}.six-t:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.six-n{position:absolute;top:16px;right:16px;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.six-h{font-size:13.5px;font-weight:600;color:var(--ink);padding-right:22px;line-height:1.3}
+.six-v{height:56px;display:flex;align-items:center}.six-v .mini{width:100%;max-width:220px;height:auto;overflow:visible}
+.six-num{font-size:30px;font-weight:300;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink)}.six-num small{font-size:13px;color:var(--dim);font-weight:400;letter-spacing:0;margin-left:4px}
+.six-s{font-size:12.5px;color:var(--mut);line-height:1.4}
+@media (max-width:900px){.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.six{grid-template-columns:1fr}.six-t{min-height:0}}

@@ -126,7 +126,17 @@ def stage(d, name, status, note=None):
 
 
 def link(d, key, value, **extra):
-    st = read(d); st.setdefault("links", {})[key] = value
+    st = read(d); old = (st.get("links") or {}).get(key)
+    if key.endswith("_run") and old and old != value:
+        # a stage restarted on a resumed run (stopped and pasted again): the hub run of the stopped attempt is closed, not left "running"
+        h = hub()
+        if h:
+            try:
+                if (h.run(old) or {}).get("status") == "running":   # a finished earlier attempt (e.g. the patrol before hearing) stays as it is
+                    h.ingest({"kind": "run_end", "run_id": old, "status": "cancelled", "summary": {"superseded_by": value, "superseded_note": "stage restarted with newer code on the same full run"}})
+            except Exception as e:
+                print(f"[full] closing the earlier {key} skipped: {e}")
+    st.setdefault("links", {})[key] = value
     for k, v in extra.items():
         st.setdefault("paths", {})[k] = v
     write(d, st); push(st)

@@ -26,7 +26,12 @@ CFG = {
     "surfaces": {   # speed m/s (R planning 1.0 patrol; M field clip 0.22 median on rough test ground), W draw, stuck prob per 100 m
         "asphalt": (1.0, 40.0, 0.001), "paving": (0.8, 45.0, 0.003), "grass": (0.5, 60.0, 0.01),
         "tall_grass": (0.25, 80.0, 0.06), "bank": (0.3, 90.0, 0.08), "kerb": (0.2, 90.0, 0.25),
+        "rubble": (0.18, 110.0, 0.15),   # A: broken ground, ruts, debris, soft soil (terrain levels 1 and 2 only)
     },
+    # terrain irregularities (A): level 0 = the original sites; 1 = rough; 2 = very rough. Rough patches of rubble, banks and
+    # tall grass grow with the level, and routes get blocked without warning mid-shift (a parked truck, a fallen fence
+    # panel, a flooded track) for 20 to 60 min; a rover that runs into one loses detour_s and must find another way.
+    "terrain": {"patches_per_level": 5, "scatter_per_level": 0.025, "blocks_per_h": [0.0, 1.5, 4.0], "block_s": [1200.0, 3600.0], "detour_s": 90.0},
     "idle_w": 15.0, "battery_wh": 220.0, "charge_w": 150.0, "reserve": 0.25,
     "see_m": 30.0, "key_m": 25.0, "mic_m": 45.0,
     "p_det_day": 0.85, "p_det_night": 0.45, "p_mic": 0.35,
@@ -82,7 +87,7 @@ def _angdiff(a, b):
 class Site:
     """A seeded synthetic site on a grid: obstacles, surfaces, a node graph, perimeter segments, chargers, key spots."""
 
-    def __init__(self, seed, cfg=CFG, layout="v1", n_chargers=2, n_keys=3):
+    def __init__(self, seed, cfg=CFG, layout="v1", n_chargers=2, n_keys=3, terrain=0):
         """layout v1: the original generator. v2: also internal fence lines with gaps (blind corners), and the caller
         picks the number of docks and key spots. Both are seeded; no real site is used."""
         r = np.random.default_rng(seed); G = cfg["grid"]; self.cfg = cfg; self.G = G; self.seed, self.layout = seed, layout
@@ -112,6 +117,13 @@ class Site:
                 else:
                     x = int(r2.integers(10, G - 10)); y0, y1 = sorted(r2.integers(4, G - 4, 2)); g = int(r2.integers(y0, max(y0 + 1, y1)))
                     obst[y0:y1, x] = True; obst[max(y0, g - 2):g + 2, x] = False
+        self.terrain = int(terrain)
+        if self.terrain:   # terrain irregularities on their own random stream: level 0 sites are unchanged
+            T = cfg["terrain"]; r3 = np.random.default_rng(seed + 77017)
+            for _ in range(int(round(T["patches_per_level"] * self.terrain * A))):
+                k = str(r3.choice(["rubble", "rubble", "bank", "tall_grass"])); w, h = r3.integers(2, 7, 2); x, y = r3.integers(2, G - 2 - w), r3.integers(2, G - 2 - h)
+                surf[y:y + h, x:x + w] = SURF.index(k)
+            surf[(r3.random((G, G)) < T["scatter_per_level"] * self.terrain) & (surf != SURF.index("asphalt"))] = SURF.index("rubble")
         obst[:2, :] = obst[-2:, :] = obst[:, :2] = obst[:, -2:] = True   # fence band
         self.surf, self.obst = surf, obst
         step = 3; pts = [(y, x) for y in range(3, G - 3, step) for x in range(3, G - 3, step) if not obst[y, x]]
@@ -220,12 +232,14 @@ class Patrol:
         self.rate_h = cfg["intruder_rate_per_h"] * getattr(site, "fence_m", 0) / REF_FENCE_M if getattr(site, "fence_m", 0) else cfg["intruder_rate_per_h"]
         self.gaps = None   # set to a list per segment (record_gaps) to collect revisit gaps for the attacker analysis
         self.path = None   # set to a list to collect (rover, from node, to node) decisions for the route-entropy metric
+        self.rb = np.random.default_rng(seed + 271828); self.blocks = {}; site._blocked = set()   # unexpected blocked routes (terrain >= 1)
+        self.block_rate = cfg["terrain"]["blocks_per_h"][min(2, getattr(site, "terrain", 0))] if getattr(site, "terrain", 0) else 0.0
         self.stuck_until = np.zeros(n_rovers); self.stranded = np.zeros(n_rovers, bool)
         self.last_seen = np.zeros(len(site.segs)); self.key_seen = np.zeros(len(site.keys))
         self.intr = []; self._next_intr = self.ri.exponential(3600 / self.rate_h)
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
                       "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
-                      "wh": 0.0, "key_gap_max": 0.0, "key_stale_area": 0.0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0}
+                      "wh": 0.0, "key_gap_max": 0.0, "key_stale_area": 0.0, "detours": 0, "blocks": 0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0}
         # listening mode: audio=None takes AUDIO_DEFAULT; False forces the original episode; a dict turns on the camera field
         # of view, sentinel power and (with "listen" and mics in the kit) audio cues, slewing and investigating. All its
         # random draws use their own stream, so the two arms of an ablation share layout, intruders and arrivals.
@@ -405,6 +419,15 @@ class Patrol:
             elif self.comms[i] == "lora" and flip < T["lora_recover_p"]:
                 self.comms[i] = "lte"
         drain = c["faults"]["battery_drain_factor"] if self.events and self._on("battery_drain", i) else 1.0
+        if v != u and self.blocks.get((u, v), -1) > self.t:   # an unexpected block: time and energy lost, the route is now known blocked
+            dt = c["terrain"]["detour_s"]; use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain
+            self.bat[i] -= use; self.stats["wh"] += use; self.stats["detours"] += 1; rew -= 1.0
+            s._blocked.add((u, v)); s._blocked.add((v, u))
+            self._t(t=self.t + dt, r=i, ev="blocked", node=int(u), to=int(v))
+            self.free_at[i] = self.t + dt
+            if self.bat[i] <= 0:
+                self.stranded[i] = True; self.stats["stranded"] += 1; rew -= 50.0
+            return rew
         if v == u:   # stay: charge if at a charger, else wait a minute watching
             dt = 60.0
             if u in s.chargers:
@@ -532,6 +555,13 @@ class Patrol:
                 self._t(t=ts, r=-1, ev="stale", stale_min=[int(max(0.0, ts - x) // 60) for x in self.last_seen])
         if dt:
             self.stats["key_gap_max"] = max(self.stats["key_gap_max"], float((t_new - self.key_seen).max()))
+        if self.block_rate and dt:   # routes blocked without warning; they clear after a while (and are forgotten)
+            for _k in range(self.rb.poisson(self.block_rate * dt / 3600)):
+                keys = list(self.s.edge); u0, v0 = keys[int(self.rb.integers(len(keys)))]; until = t_new + self.rb.uniform(*c["terrain"]["block_s"])
+                self.blocks[(u0, v0)] = self.blocks[(v0, u0)] = until; self.stats["blocks"] += 1
+            done_ = [e for e, t in self.blocks.items() if t <= t_new]
+            for e in done_:
+                self.blocks.pop(e, None); self.s._blocked.discard(e)
         for e in self.events:   # scenario spawns: a decoy cue on a fence, a quiet intruder heading for a key spot
             if e["kind"] in ("decoy", "key_intruder", "intruder_at") and e["t0"] <= t_new and id(e) not in self._spawned:
                 self._spawned.add(id(e))
@@ -599,7 +629,8 @@ class Patrol:
                 "wh_per_km": round(st["wh"] / (st["m"] / 1000), 1) if st["m"] > 50 else None,
                 "wh_per_detection": round(st["wh"] / st["detected"], 1) if st["detected"] else None,
                 "key_stale_share": round(st["key_stale_area"] / T, 3), "fleet_false_alerts_per_h": round(st["false_alerts"] / (T / 3600), 2),
-                "fence_m": round(float(getattr(self.s, "fence_m", 0)), 0), "rovers": self.n, **(self._audio_summary(T) if self.au else {})}
+                "fence_m": round(float(getattr(self.s, "fence_m", 0)), 0), "rovers": self.n,
+                "terrain": int(getattr(self.s, "terrain", 0)), "detours": st["detours"], "blocks": st["blocks"], **(self._audio_summary(T) if self.au else {})}
 
     def _audio_summary(self, T):
         st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None
@@ -696,7 +727,10 @@ def _path_next(site, u, goals, cost="t"):
             return x
         if du > d[x]:
             continue
+        bl = getattr(site, "_blocked", None)
         for y in site.nbr[x]:
+            if bl and (x, y) in bl:
+                continue
             e = site.edge[(x, y)]; w = e["t"] * (1 + 20 * e["p_stuck"])
             if du + w < d.get(y, np.inf):
                 d[y] = du + w; prev[y] = x; heapq.heappush(h, (d[y], y))

@@ -205,13 +205,14 @@ def _cfg(grid):
 
 
 def _episode(args):
-    name, learned, site_seed, ep_seed, rovers, kit, grid, layout, record = args
-    cfg = _cfg(grid); site = E.Site(site_seed, cfg=cfg, layout=layout)
+    name, learned, site_seed, ep_seed, rovers, kit, grid, layout, record = args[:9]
+    terrain = args[9] if len(args) > 9 else 0
+    cfg = _cfg(grid); site = E.Site(site_seed, cfg=cfg, layout=layout, terrain=terrain)
     env = E.Patrol(site, rovers, seed=ep_seed, sensors=kit, cfg=cfg)
     if record:
         env.gaps = [[] for _ in range(len(site.segs))]; env.path = []
     summ = E.run(env, policy_for(name, learned))[1]
-    out = {"name": name, "site": site_seed, "ep": ep_seed, "grid": grid, "rovers": rovers, "summary": summ}
+    out = {"name": name, "site": site_seed, "ep": ep_seed, "grid": grid, "rovers": rovers, "terrain": terrain, "summary": summ}
     if record:
         out["gaps"] = [[round(b - a, 1) for a, b in g] for g in env.gaps]
         out["path"] = env.path; out["horizon"] = float(env.t)
@@ -313,7 +314,7 @@ def gap_regularity(eps):
 
 # ---------------------------------------------------------------- the zoo
 def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=range(400, 412), sizes=((48, 3), (96, 3), (96, 6), (144, 6), (144, 9)),
-            size_sites=range(500, 508), layout="v2", names=None, log=print):
+            size_sites=range(500, 508), layout="v2", names=None, log=print, terrain_sites=range(600, 616), terrains=(0, 1, 2)):
     names = list(names or STRATS) + (["learned"] if learned is not None else [])
     log(f"[zoo] {len(names)} strategies x {len(sites)} sites (headline), attacker on {len(attack_sites)} sites, {len(sizes)} site sizes")
     # 1. headline: same sites and intruder arrivals for every strategy (paired)
@@ -345,10 +346,22 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
             scale.append({"strategy": nm, "grid": G, "side_m": side, "area_ha": round(side * side / 1e4, 1), "rovers": rv,
                           "fence_m": S[0].get("fence_m") if S else None, **{k: sc[k] for k in ("detect_rate", "detect_ci95", "coverage", "wh_per_km", "wh_per_detection",
                                                                                                  "detections_per_rover_h", "km_per_h", "stranded_per_6h", "key_stale_share")}})
+    # 4. terrain: the same strategies on smooth, rough and very rough ground with routes blocked without warning
+    terr = []
+    if terrain_sites and terrains:
+        tj = [(nm, learned, sd, sd, rovers, kit, 48, layout, False, tl) for nm in names for tl in terrains for sd in terrain_sites]
+        tres = _map(tj)
+        for tl in terrains:
+            for nm in names:
+                S = [r["summary"] for r in tres if r["name"] == nm and r["terrain"] == tl]
+                sc = score(S)
+                terr.append({"strategy": nm, "terrain": tl, **{k: sc[k] for k in ("detect_rate", "detect_ci95", "coverage", "wh_per_detection", "wh_per_km", "stuck_per_6h", "stranded_per_6h")},
+                             "detours_per_6h": round(float(np.mean([x.get("detours", 0) for x in S])), 2) if S else None,
+                             "blocks_per_6h": round(float(np.mean([x.get("blocks", 0) for x in S])), 2) if S else None})
     pareto = pareto_front([{"strategy": nm, "detect_rate": head[nm]["detect_rate"], "exploitability": adv[nm]["exploitability"], "wh_per_detection": head[nm]["wh_per_detection"]} for nm in names])
     return {"label": "SIM", "assumed_parameters": True, "layout": layout, "rovers": rovers, "kit": kit, "titles": {k: TITLES[k] for k in names},
             "attack_s": ATTACK_S, "k_obs": K_OBS, "k_test": K_TEST, "sites": f"{min(sites)}-{max(sites)}", "attack_sites": f"{min(attack_sites)}-{max(attack_sites)}",
-            "headline": head, "attacker": adv, "scale": scale, "pareto": pareto,
+            "headline": head, "attacker": adv, "scale": scale, "terrain": terr, "terrain_levels": {"0": "original ground", "1": "rough", "2": "very rough"}, "pareto": pareto,
             "note": "Same sites and intruder arrivals for every strategy; vs_rule is a site-paired bootstrap. Exploitability: a best-response attacker "
                     f"that watched {K_OBS} shifts strikes after a rover leaves its chosen point on {K_TEST} fresh shifts; success = no rover sees that point for {int(ATTACK_S)} s."}
 

@@ -60,7 +60,7 @@ def act(net, greedy=False, seed=None):
 
 
 KIT = None   # set from --sensors
-VAL_SITES, VAL_EVERY = range(200, 216), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
+VAL_SITES, VAL_EVERY = range(200, 200 + int(os.environ.get("VAL_SITES", "16"))), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
 RULE = E.shielded(E.policy_target)   # the ground-station rule, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
 
@@ -205,21 +205,51 @@ def main():
         except Exception as e:
             print("[hub] not reporting:", e); hub = None
     # 1. behaviour cloning from the ground-station baseline
-    data = []
+    data = []; trs = []
     for k in range(a.bc_eps):
-        tr, _ = episode(None, a.seed * 100000 + k, a.rovers, a.mics, policy=RULE); data += [(F, act_) for F, act_, _, _ in tr]
+        tr, _ = episode(None, a.seed * 100000 + k, a.rovers, a.mics, policy=RULE); data += [(F, act_) for F, act_, _, _ in tr]; trs.append(tr)
     for ep in range(4):
         np.random.shuffle(data); L = 0
         for F, y in data:
             lg = masked_logits(net, F); loss = nn.functional.cross_entropy(lg[None], torch.tensor([y]))
             opt.zero_grad(); loss.backward(); opt.step(); L += float(loss)
         print(f"[bc] epoch {ep} loss {L / len(data):.3f}", flush=True)
-    # 2. PPO
+    # 2. PPO, anchored to the cloned rule. Full runs v2 and v3 drifted from the clone towards a random walk (detection fell from
+    # ~0.43 to ~0.25 while the rule holds ~0.44): an untrained value head gave noise advantages and the entropy bonus pulled every
+    # step towards uniform. Now: the value head is fitted on the rule's own returns first, a KL term keeps the policy near the clone
+    # unless the advantage says otherwise, the entropy bonus is small, and the clone itself is the first "best" policy, so the
+    # policy that ships is never worse than the rule's clone on the validation sites.
     gamma, lam, clip = 0.995, 0.95, 0.2
     v_scale, KL_STOP = 1.0, 0.03
+    ENT = float(os.environ.get("PPO_ENT", "0.002")); BC_BETA = (float(os.environ.get("BC_BETA0", "0.5")), float(os.environ.get("BC_BETA1", "0.1")))
+    import copy
+    bc_net = copy.deepcopy(net).eval()
+    for q in bc_net.parameters():
+        q.requires_grad_(False)
+    VR = []
+    for tr in trs:   # discounted returns along each rover's own decisions, as in the GAE below
+        for rv in {int(t_[2]) for t_ in tr}:
+            ix = [t for t, t_ in enumerate(tr) if int(t_[2]) == rv]; g = 0.0; out = []
+            for t in reversed(ix):
+                g = tr[t][3] + gamma * g; out.append((tr[t][0], g))
+            VR += out
+    if VR:
+        v_scale = max(1.0, float(np.std([g for _, g in VR])))
+        vopt = torch.optim.Adam(net.v.parameters(), lr=1e-3)
+        for ep in range(4):
+            np.random.shuffle(VR); L = 0.0
+            for s0 in range(0, len(VR), 256):
+                ch = VR[s0:s0 + 256]
+                vl = sum((net.value(torch.as_tensor(F)) - g / v_scale) ** 2 for F, g in ch) / len(ch)
+                vopt.zero_grad(); vl.backward(); vopt.step(); L += float(vl) * len(ch)
+            print(f"[value] warm-up epoch {ep} loss {L / len(VR):.3f} (return scale {v_scale:.1f})", flush=True)
+    del trs, VR
     for g_ in opt.param_groups:   # PPO fine-tunes the cloned policy: a smaller step than behaviour cloning
         g_["lr"] = a.ppo_lr
-    best = None
+    v0 = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); v0.pop("_S", None)
+    best = ((v0["detect_rate"] or 0) - 0.05 * (v0["stranded_per_6h"] or 0), -1, {k: x.clone() for k, x in net.state_dict().items()})
+    torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
+    print(f"[patrol] validation of the clone (before PPO): detect {v0['detect_rate']} stranded {v0['stranded_per_6h']}", flush=True)
     last_post = 0.0
     import scenarios as SC
     cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
@@ -247,19 +277,22 @@ def main():
         A = torch.stack([b[3] for b in batch]); A = (A - A.mean()) / (A.std() + 1e-8)
         RET = torch.stack([b[4] for b in batch]); vs = v_scale   # value targets in units of a running return scale, so a run of
         v_scale = 0.9 * v_scale + 0.1 * max(1.0, float(RET.std()))   # large negative returns cannot swamp the shared gradient clip
-        kl_stop = False
+        kl_stop = False; beta = BC_BETA[0] + (BC_BETA[1] - BC_BETA[0]) * it / max(1, a.iters - 1)
         for ep in range(3):
             if kl_stop:
                 break
             idx = np.random.permutation(len(batch))
             for s0 in range(0, len(idx), 256):
-                pl = vl = ent = 0.0; kl = 0.0
+                pl = vl = ent = anc = 0.0; kl = 0.0
                 for j in idx[s0:s0 + 256]:
                     F, y, lp0, _, ret = batch[j]; lg = masked_logits(net, F); lp = torch.log_softmax(lg, -1)
+                    with torch.no_grad():
+                        lpb = torch.log_softmax(masked_logits(bc_net, F), -1)
+                    pb = lpb.exp(); anc = anc + (pb * (lpb.clamp(min=-30) - lp.clamp(min=-30))).sum()   # KL(clone || policy)
                     ratio = torch.exp(lp[y] - lp0); aj = A[j]
                     pl = pl - torch.min(ratio * aj, torch.clamp(ratio, 1 - clip, 1 + clip) * aj)
                     vl = vl + (net.value(F) - ret / vs) ** 2; ent = ent - (lp.exp() * lp.clamp(min=-30)).sum(); kl = kl + float(lp0 - lp[y])
-                n = len(idx[s0:s0 + 256]); loss = (pl + 0.5 * vl - 0.01 * ent) / n
+                n = len(idx[s0:s0 + 256]); loss = (pl + 0.5 * vl - ENT * ent + beta * anc) / n
                 opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(net.parameters(), 0.5); opt.step()
                 if kl / n > KL_STOP:   # the policy moved too far from the one that collected the batch: stop this update
                     kl_stop = True; break
@@ -294,7 +327,8 @@ def main():
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "best_validation_iter": best[1] if best else None, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale"},
+          "best_validation_iter": best[1] if best else None, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
+                  "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(act(net, seed=11), a.rovers, a.mics), "learned_greedy": evaluate(act(net, greedy=True), a.rovers, a.mics), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
     import zoo as Z
@@ -307,7 +341,8 @@ def main():
             ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT),
                                   sites=range(300, 300 + int(os.environ.get("ZOO_SITES", "40"))), attack_sites=range(400, 400 + int(os.environ.get("ATTACK_SITES", "12"))),
                                   size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))),
-                                  sizes=tuple(tuple(int(v) for v in x.split("x")) for x in os.environ.get("ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if x.strip()))
+                                  sizes=tuple(tuple(int(v) for v in x.split("x")) for x in os.environ.get("ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if x.strip()),
+                                  terrain_sites=range(600, 600 + int(os.environ.get("TERRAIN_SITES", "16"))))
             ev["certificate"] = Z.certificate(ev["zoo"], "learned", extra={"parent_run": a.parent_run})
             print(f"[patrol] zoo done in {(time.time() - t0z) / 60:.1f} min; pareto front: {ev['zoo']['pareto']}", flush=True)
             for nm, h in ev["zoo"]["headline"].items():

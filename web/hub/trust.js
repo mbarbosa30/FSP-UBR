@@ -136,6 +136,77 @@ function trustTable(zoo) {
   return `<div class="tw"><table class="tt"><tr><th>Strategy</th><th>Detected (95% range)</th><th>Fence watched</th><th>Key spots overdue</th><th>Attack windows</th><th>Route bits</th><th>Wh/km</th><th>Wh per detection</th><th>Against the rule</th></tr>${ks.map(k => `<tr><td><i class="sw" style="background:${ST_COL[k]}"></i>${esc(stName(zoo, k))}${(zoo.pareto || []).includes(k) ? ' <span class="chip">Pareto</span>' : ''}</td><td class="mono">${p0(H[k].detect_rate)} <span class="dim">${p0(H[k].detect_ci95?.[0])}–${p0(H[k].detect_ci95?.[1])}</span></td><td class="mono">${p0(H[k].coverage)}</td><td class="mono">${p0(H[k].key_stale_share)}</td><td class="mono">${p0(A[k]?.exploitability)}</td><td class="mono">${A[k]?.route_entropy_bits != null ? (+A[k].route_entropy_bits).toFixed(2) : '–'}</td><td class="mono">${H[k].wh_per_km ?? '–'}</td><td class="mono">${H[k].wh_per_detection != null ? Math.round(H[k].wh_per_detection) : '–'}</td><td class="dim">${H[k].vs_rule ? esc(H[k].vs_rule.verdict.replace(/ \(95% CI.*\)/, '')) : 'reference'}</td></tr>`).join('')}</table></div>`;
 }
 
+
+// ---- terrain: detection as the ground gets rougher and routes get blocked without warning, one line per strategy
+function terrainChart(zoo, { w = 640, h = 300 } = {}) {
+  const T = zoo?.terrain || []; if (!T.length) return '';
+  if (MOB()) w = Math.min(w, MW());
+  const lv = [...new Set(T.map(r => r.terrain))].sort(), ks = stKeys(zoo).filter(k => T.some(r => r.strategy === k)), LBL = zoo.terrain_levels || {};
+  const P = { l: 46, r: 150, t: 16, b: 40 }, X = i => P.l + (w - P.l - P.r) * (lv.length > 1 ? i / (lv.length - 1) : .5);
+  const ys = T.map(r => r.detect_rate).filter(v => v != null), [y0, y1] = fitDomain(ys, { clamp: [0, 1], minSpan: .2 }), Y = scale(y0, y1, h - P.b, P.t);
+  let g = '';
+  for (const t of ticks(y0, y1, 4)) g += `<line class="gd" x1="${P.l}" x2="${w - P.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${p0(t)}</text>`;
+  lv.forEach((l, i) => { g += `<text x="${X(i)}" y="${h - 14}" text-anchor="middle">${esc(LBL[l] || 'level ' + l)}</text>`; });
+  const ends = [];
+  for (const k of ks) { const pts = lv.map((l, i) => { const r = T.find(x => x.strategy === k && x.terrain === l); return r?.detect_rate != null ? [X(i), Y(r.detect_rate), r] : null; }).filter(Boolean);
+    if (!pts.length) continue; const col = ST_COL[k], hi = k === 'learned' || k === 'rule';
+    g += `<polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="${hi ? 3 : 1.6}" stroke-opacity="${hi ? 1 : .55}"/>`;
+    for (const [x, y, r] of pts) g += `<circle cx="${x}" cy="${y}" r="${hi ? 5 : 3.5}" fill="${col}" stroke="var(--p1)" stroke-width="1.5" data-tip="${esc(stName(zoo, k))}, ${esc(LBL[r.terrain] || r.terrain)}: detected ${p0(r.detect_rate)} · stuck ${r.stuck_per_6h}/shift · detours ${r.detours_per_6h}/shift · ${r.wh_per_detection ?? '–'} Wh per detection"/>`;
+    ends.push({ k, y: pts.at(-1)[1] }); }
+  ends.sort((a, b) => a.y - b.y); let prev = -1e9; for (const e of ends) { e.ly = Math.max(e.y, prev + 14); prev = e.ly; }
+  for (const e of ends) g += `<text x="${w - P.r + 10}" y="${e.ly + 4}" style="fill:var(--ink)"><tspan style="fill:${ST_COL[e.k]}">●</tspan> ${esc(stName(zoo, e.k))}</text>`;
+  return `<svg class="ch vz" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Intruders detected as the terrain gets rougher, per strategy">${g}</svg>`;
+}
+
+// ---- the six new tests: one tile each, a small picture and one number, in the words used with the partner
+function miniDots(vals, { w = 200, h = 34, fmt = p0 } = {}) {   // one dot per strategy on a 0..max line
+  const v = vals.filter(x => x[1] != null); if (!v.length) return '';
+  const mx = Math.max(...v.map(x => x[1])) || 1, X = x => 8 + (w - 16) * x / mx;
+  return `<svg viewBox="0 0 ${w} ${h}" class="mini"><line x1="8" x2="${w - 8}" y1="${h / 2}" y2="${h / 2}" stroke="var(--line2)" stroke-width="2"/>${v.map(([k, x]) => `<circle cx="${X(x).toFixed(1)}" cy="${h / 2}" r="${k === 'learned' || k === 'rule' ? 6.5 : 4.5}" fill="${ST_COL[k] || '#888'}" stroke="var(--p1)" stroke-width="1.5" data-tip="${esc(k)}: ${esc(fmt(x))}"/>`).join('')}</svg>`;
+}
+function miniLine(series, { w = 200, h = 54 } = {}) {   // series: [[k, [[x, y]...]]], shared y 0..1
+  const xs = series.flatMap(([, p]) => p.map(q => q[0])); if (!xs.length) return '';
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), X = x => 8 + (w - 16) * (x1 > x0 ? (x - x0) / (x1 - x0) : .5), ys = series.flatMap(([, p]) => p.map(q => q[1])), y1 = Math.max(.2, ...ys), Y = y => h - 6 - (h - 12) * y / y1;
+  return `<svg viewBox="0 0 ${w} ${h}" class="mini">${series.map(([k, p]) => `<polyline points="${p.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' ')}" fill="none" stroke="${ST_COL[k]}" stroke-width="${k === 'learned' || k === 'rule' ? 2.6 : 1.2}" stroke-opacity="${k === 'learned' || k === 'rule' ? 1 : .5}"/>`).join('')}</svg>`;
+}
+function sixGo(id) {   // open the chart behind a tile
+  const el = document.querySelector(`[data-d="${id}"]`) || document.getElementById(id); if (!el) return;
+  if (el.tagName === 'DETAILS') el.open = true;
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+function sixTests(zoo, off) {
+  if (!zoo?.headline) return '';
+  const H = zoo.headline, A = zoo.attacker, me = H.learned ? 'learned' : 'rule', ks = stKeys(zoo), nm = k => stName(zoo, k);
+  const t = [];
+  // 1 cost / efficiency / capacity / performance
+  t.push(['Cost vs efficiency vs capacity vs performance', miniDots(ks.map(k => [k, H[k].wh_per_detection]), { fmt: v => Math.round(v) + ' Wh' }),
+    H[me].wh_per_detection != null ? `${Math.round(H[me].wh_per_detection)}<small> Wh per intruder found</small>` : '–',
+    `${nm(me)} · rule ${H.rule?.wh_per_detection != null ? Math.round(H.rule.wh_per_detection) + ' Wh' : '–'} · ${(zoo.pareto || []).length} on the Pareto front`, 'c55-pareto']);
+  // 2 much larger areas
+  const sc = zoo.scale || [], byS = k => sc.filter(r => r.strategy === k && r.detect_rate != null).map(r => [r.area_ha, r.detect_rate]).sort((a, b) => a[0] - b[0]);
+  const big = sc.filter(r => r.strategy === me).sort((a, b) => b.area_ha - a.area_ha)[0];
+  t.push(['Much larger areas to patrol', miniLine(ks.map(k => [k, byS(k)]).filter(x => x[1].length > 1)), big ? `${p0(big.detect_rate)}<small> found at ${big.area_ha} ha</small>` : '–',
+    big ? `${big.rovers} rovers, ${Math.round((big.area_ha || 0) / ((sc.find(r => r.strategy === me && r.grid === 48)?.area_ha) || 1))}x the base site` : 'runs with the zoo', 'c55-scale']);
+  // 3 terrain
+  const T = zoo.terrain || [], tr = l => T.find(r => r.strategy === me && r.terrain === l);
+  const lvls = [...new Set(T.map(r => r.terrain))].sort(), byT = k => T.filter(r => r.strategy === k && r.detect_rate != null).map(r => [r.terrain, r.detect_rate]);
+  const t0 = tr(lvls[0]), t2 = tr(lvls.at(-1));
+  t.push(['Sharper, unexpected terrain', T.length ? miniLine(ks.map(k => [k, byT(k)]).filter(x => x[1].length > 1)) : '', t2 ? `${p0(t2.detect_rate)}<small> found on very rough ground</small>` : '<small>in the next study</small>',
+    t0 && t2 ? `${((t2.detect_rate - t0.detect_rate) * 100).toFixed(0)} pts vs original ground · ${t2.detours_per_6h} detours and ${t2.stuck_per_6h} stuck per shift` : 'rough ground and routes blocked without warning', 'c55-terrain']);
+  // 4 set them free
+  const fr = ['random', 'randomized', 'info_gain'].filter(k => A[k]);
+  t.push(['Random exploration ("set them free")', miniDots([...fr, me].map(k => [k, A[k]?.exploitability])), A[me] ? `${p0(A[me].exploitability)}<small> attack windows, ${nm(me)}</small>` : '–',
+    fr.map(k => `${nm(k)} ${p0(A[k].exploitability)}`).join(' · ') + ' (lower is safer)', 'c55-att']);
+  // 5 telemetry: effort per detection
+  const eff = H[me].detections_per_rover_h ? 1 / H[me].detections_per_rover_h : null;
+  t.push(['More telemetry: effort per detection', miniDots(ks.map(k => [k, H[k].detections_per_rover_h ? 1 / H[k].detections_per_rover_h : null]), { fmt: v => v.toFixed(1) + ' rover-h' }),
+    eff != null ? `${eff.toFixed(1)}<small> rover-hours per intruder found</small>` : '–', `${H[me].wh_per_km ?? '–'} Wh/km · ${H[me].km_per_h ?? '–'} km/h driven` + (off?.low_confidence_share != null ? ` · unsure in ${p0(off.low_confidence_share)} of decisions` : ''), off ? 'c55-doubt' : 'c55-table']);
+  // 6 several strategies
+  const best = [...ks].sort((a, b) => (H[b].detect_rate ?? 0) - (H[a].detect_rate ?? 0))[0];
+  t.push(['Several patrol strategies', miniDots(ks.map(k => [k, H[k].detect_rate])), `${ks.length}<small> strategies, same sites and intruders</small>`, `most found: ${nm(best)} ${p0(H[best].detect_rate)}`, 'c55-table']);
+  return `<div class="six">${t.map(([ti, vis, num, sub, id], i) => `<button type="button" class="six-t" onclick="sixGo('${id}')" aria-label="${esc(ti)}: open the chart"><span class="six-n">${i + 1}</span><b class="six-h">${esc(ti)}</b><span class="six-v">${vis}</span><span class="six-num">${num}</span><span class="six-s">${esc(sub)}</span></button>`).join('')}</div>`;
+}
+
 // ---- the chapter
 function trustChapter(pat, S, sig) {
   const P = pat?.summary || {}, zoo = P.zoo, cert = P.certificate, off = P.telemetry?.offline, gap = S.sim_gap;
@@ -145,10 +216,12 @@ function trustChapter(pat, S, sig) {
   const nums = [Aa ? kn(p0(Aa.exploitability), 'attack windows a watching attacker finds', tagsOf('SIM', 'ASSUMED'), `rule ${p0(zoo.attacker.rule?.exploitability)} · ${Math.round(zoo.attack_s / 60)} min unseen`) : '',
     Aa ? kn((Aa.route_entropy_bits ?? 0).toFixed(2) + '<small> bits</small>', 'route unpredictability', tagsOf('SIM'), `fixed loop ${zoo.attacker.fixed?.route_entropy_bits ?? '–'} · random ${zoo.attacker.random?.route_entropy_bits ?? '–'}`) : '',
     L ? kn(L.wh_per_detection != null ? (+L.wh_per_detection).toFixed(0) + '<small> Wh</small>' : '–', 'energy per intruder found', tagsOf('SIM', 'ASSUMED'), `${L.wh_per_km ?? '–'} Wh/km driven`) : ''].join('');
-  const after = zoo ? `<div class="after"><h3 class="ah">The strategy map ${tagsOf('SIM', 'ASSUMED')} <abbr class="gl info" tabindex="0" data-tip="${glq('Eight ways to patrol the same unseen sites with the same intruders: a random walk, a fixed loop, a loop that answers alerts, sectors, randomized coverage, information gain (Bayesian search), the ground-station rule and the learned policy. Up: intruders found. Left: fewer windows for an attacker who watched the patrol first. Dot size: energy per intruder found.')}">how to read</abbr></h3>${strategyMap(zoo)}</div>` : '';
+  const six = zoo ? `<div class="after six-w"><h3 class="ah">The six new tests ${tagsOf('SIM', 'ASSUMED')}${P._study ? ` <span class="dim" style="font-weight:400">from a strategy study run beside this one${(zoo.policy || '').match(/saved (\S+ \S+)/) ? ', with the learned policy saved ' + esc(zoo.policy.match(/saved (\S+ \S+)/)[1]) : ''}</span>` : ''}</h3>${sixTests(zoo, off)}</div>` : '';
+  const after = six + (zoo ? `<div class="after" id="c55-pareto"><h3 class="ah">The strategy map ${tagsOf('SIM', 'ASSUMED')} <abbr class="gl info" tabindex="0" data-tip="${glq('Eight ways to patrol the same unseen sites with the same intruders: a random walk, a fixed loop, a loop that answers alerts, sectors, randomized coverage, information gain (Bayesian search), the ground-station rule and the learned policy. Up: intruders found. Left: fewer windows for an attacker who watched the patrol first. Dot size: energy per intruder found.')}">how to read</abbr></h3>${strategyMap(zoo)}</div>` : '');
   const dets = [];
   if (zoo) dets.push(sdet('c55-att', 'The attacker and the rule', 'attack windows per strategy, route predictability, site-paired difference against the rule',
     `<div class="vfg">${fig('What a watching attacker finds', tagsOf('SIM', 'ASSUMED'), attackerChart(zoo), '', { read: 'An attacker watches a few shifts, picks the fence point most often left alone for long enough, then strikes right after a rover leaves it. A route anyone can learn is easy to beat, even with good average coverage.' })}${fig('Against the ground-station rule, site by site', tagsOf('SIM', 'ASSUMED'), vsRuleChart(zoo), '', { read: 'Each strategy minus the rule on the same sites and intruders, with a bootstrap 95% range over sites. A range that crosses zero is not a difference.' })}</div>`));
+  if (zoo?.terrain?.length) dets.push(sdet('c55-terrain', 'Sharper, unexpected terrain', 'detection on original, rough and very rough ground with routes blocked without warning', fig('Intruders found as the ground gets rougher', tagsOf('SIM', 'ASSUMED'), terrainChart(zoo), '', { read: 'Rough ground adds rubble, banks and tall grass (slower, more energy, more chance of getting stuck). Routes also get blocked without warning for 20 to 60 min; a rover that runs into one loses 90 s and must find another way. Thick lines: the learned policy and the rule.' })));
   if (zoo?.scale?.length) dets.push(sdet('c55-scale', 'Bigger sites and fleets', 'detection and energy per detection from 1x to 9x the area', scaleGrids(zoo)));
   if (off) dets.push(sdet('c55-doubt', 'The policy\'s own doubt', 'how sure it was of each move, from its telemetry', `<div class="trio3">${doubtTiles(off)}</div>`));
   if (gap) dets.push(sdet('c55-gap', 'How far the simulation is from the real rover clip', 'feature by feature, in field spreads', fig('Sim-to-real gap of the training frames', tagsOf('SIM'), simGapChart(gap), 'Shake, blur, exposure, skyline and clutter of the rendered frames against the aggregate signature of a real low-camera clip (numbers only, no frames). 0: same distribution; 1: one field spread apart.', { read: 'Longest bars first: these are what the next render should change.' })));

@@ -203,6 +203,8 @@ async function stampAttestations(o, env) {   // every .attestation one level dow
 }
 
 // ---------- writes (runner / admin)
+// runs are shown publicly: a home-folder path (and the username in it) never reaches the database, only its last part
+const noPaths = j => j.replace(/(?<![\w.:/-])\/(?:home|Users|root)\/[^"\s\\]*/g, m => m.split('/').filter(Boolean).pop() || '');
 async function ingest(env, body) {
   const db = env.DB; const t = nowIso(); const k = body.kind;
   if (k === 'item') {
@@ -214,7 +216,7 @@ async function ingest(env, body) {
   if (k === 'run_start') {
     const r = body.run || {}; if (!r.id || !r.name) return err(400, 'run needs id and name');
     const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(r.id, r.name, r.kind || 'train', isField(r) || isField(r.config) ? 'private' : (r.visibility || 'private'), r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', JSON.stringify(r.config || {}), '{}', r.started || t).run().catch(e => ({ error: e }));
+      .bind(r.id, r.name, r.kind || 'train', isField(r) || isField(r.config) ? 'private' : (r.visibility || 'private'), r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', noPaths(JSON.stringify(r.config || {})), '{}', r.started || t).run().catch(e => ({ error: e }));
     if (ins.error) return err(409, 'a run with this id already exists');
     return json({ ok: true });
   }
@@ -228,7 +230,7 @@ async function ingest(env, body) {
     if (body.summary && typeof body.summary === 'object') await stampAttestations(body.summary, env);
     const ended = body.status === 'running' ? null : typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;   // a progress update keeps the run open
     const parent = typeof body.parent_id === 'string' && /^[\w.-]{1,80}$/.test(body.parent_id) ? body.parent_id : null;   // fills a missing lineage link, never rewrites one
-    await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', JSON.stringify(body.summary || {}), ended, parent, body.run_id).run();
+    await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', noPaths(JSON.stringify(body.summary || {})), ended, parent, body.run_id).run();
     if (isField(body.summary)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(body.run_id).run();
     return json({ ok: true });
   }
@@ -322,7 +324,10 @@ async function route(req, env, url) {
   if (p === '/api/items') return json({ ...meta, items: await listItems(env, demo, r, url.searchParams.get('type')) });
   let mt = p.match(/^\/api\/items\/(\w+)\/(.+)$/);
   if (mt) { const it = await getItem(env, demo, r, mt[1], decodeURIComponent(mt[2])); return it ? json({ ...meta, item: it }) : err(404, 'not found'); }
-  if (p === '/api/runs') return json({ ...meta, runs: await listRuns(env, demo, r) });
+  if (p === '/api/runs') {   // ?pipeline=<run id>: only the runs that name that full run (a strategy study started beside it)
+    const pl = url.searchParams.get('pipeline'), all = await listRuns(env, demo, r);
+    return json({ ...meta, runs: pl ? all.filter(x => x.config?.pipeline_run === pl) : all });
+  }
   mt = p.match(/^\/api\/runs\/([\w.-]+)\/telemetry$/);
   if (mt) { const x = await getRunTelemetry(env, demo, r, mt[1]); return x ? json({ ...meta, ...x }) : err(404, 'not found'); }
   if (p === '/api/evals') return json({ ...meta, evals: await getEvals(env, demo, r, { run: (url.searchParams.get('run') || '').replace(/[^\w.-]/g, ''), sha: (url.searchParams.get('sha') || '').replace(/[^0-9a-f]/g, ''), full: url.searchParams.get('full') === '1' }) });
