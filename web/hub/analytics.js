@@ -242,6 +242,7 @@ async function archPanel(r, model, dataset, chain) {
 async function vRun(id) {
   const d = await api('/runs/' + id); setMode(d); const r = d.run, s = r.series || {}, c = r.config || {};
   if (r.kind === 'pipeline') return vFullRun(r);
+  if ((r.summary?.kind === 'specs' || r.config?.recipe === 'specs') && typeof vSpecs === 'function') return vSpecs(r);   // spec sweep: web/hub/specs.js
   if ((r.summary?.kind === 'audio' || r.config?.recipe === 'audio') && typeof vAudioRun === 'function') return vAudioRun(r);   // fsp_audio runs: web/hub/audio.js
   LIVE = r.status === 'running';
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();

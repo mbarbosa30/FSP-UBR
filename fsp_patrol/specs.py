@@ -1,0 +1,251 @@
+"""Hardware and software spec sweep: which change to the rover helps patrol most, for its cost and its energy.
+
+    python3 fsp_patrol/specs.py [--detector-eval eval.json] [--costs costs.json] [--sites 24] [--pipeline run-id]
+
+Every spec is varied one at a time on the same sites and intruder arrivals as the current rover (a site-paired
+difference against it), then three combined stacks are tried together, on the base sites and on a large, very rough
+site. The patrol is the ground-station rule for every variant: it adapts to any kit, where a learned policy is trained
+for one. Every number is SIM; every spec effect is ASSUMED unless a detector evaluation measured it:
+
+  --detector-eval   an eval.json scored with gym/eval_detector.py --corrupt cam_480p,cam_360p,jpeg_q30,motion_blur,low_light
+                    (gym/spec_sweep.sh does that): the person recall under each camera setting, relative to clean frames,
+                    replaces the assumed camera factors.
+  --costs           a JSON file of your own cost units per option ({"base_rover": 100, "options": {"camera:thermal": 25, ...}}).
+                    Real prices stay on this machine: with this file the results are posted members-only, never public.
+                    Without it, generic relative units are used (a rover = 100) and the run is public.
+"""
+import argparse, copy, json, os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import numpy as np
+import env as E
+import zoo as Z
+
+try:
+    sys.path.insert(0, os.path.join(HERE, "..", "runner")); import hj
+except Exception:
+    hj = None
+
+SCHEMA = "fsp.spec-sweep/0.1"
+BASE_ROVERS = 3
+BASE_KIT = ["camera", "radar", "lidar"]
+
+# camera settings: (label, cost units, extra W on the computer+camera, image factor day, night, frame-rate factor, range m,
+# the detector condition that measures its image quality). The current camera as calibrated is the reference. The image
+# factor is replaced by the measured one when the detector sweep ran; the frame-rate factor (fewer frames per pass, frames
+# correlated) and the power and range stay assumed (A) until field logs measure them.
+CAMERAS = {
+    "now":     ("ZED as now (720p class, 15 fps, depth on)", 0, 0.0, 1.00, 1.00, 1.00, 30.0, None),
+    "hi":      ("ZED 1080p, 30 fps, depth on", 0, 9.0, 1.02, 1.02, 1.02, 34.0, None),
+    "lean":    ("ZED 720p, 10 fps, depth off", 0, -5.0, 1.00, 1.00, 0.97, 30.0, "cam_720p"),
+    "low":     ("480p, 5 fps, depth off", 0, -8.0, 0.90, 0.85, 0.90, 22.0, "cam_480p"),
+    "budget":  ("Generic 1080p camera, compressed stream, no depth", -8, -6.0, 0.95, 0.85, 1.00, 30.0, "jpeg_q30"),
+    "thermal": ("ZED + small thermal camera", 25, 3.0, 1.00, 1.60, 1.00, 30.0, None),
+}
+SMALL_SENSOR = {"budget", "low"}   # dimmer at dusk: the night factor also takes the measured low_light condition
+OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for "rovers"))
+    "camera":   {k: (v[0], v[1]) for k, v in CAMERAS.items()},
+    "compute":  {"low": ("Computer in low-power mode", 0), "now": ("Computer as now", 0), "max": ("Computer at full power", 0), "bigger": ("Bigger computer module", 12)},
+    "battery":  {"now": ("220 Wh battery (as now)", 0), "330": ("330 Wh battery", 6), "440": ("440 Wh battery", 12)},
+    "speed":    {"slow": ("Patrol speed x0.8", -3), "now": ("Patrol speed as now", 0), "fast": ("Patrol speed x1.25 (stronger motors)", 10)},
+    "kit":      {"cam": ("Camera only", -18), "cam_radar": ("Camera + radar", -12), "cam_lidar": ("Camera + lidar", -6), "now": ("Camera + radar + lidar (as now)", 0), "mics": ("+ 4 microphones", 3)},
+    "rovers":   {"2": ("2 rovers", -100), "now": ("3 rovers (as now)", 0), "4": ("4 rovers", 100), "6": ("6 rovers", 300)},
+    "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W (as now)", 0), "fast": ("Fast charger 300 W", 5)},
+    "traction": {"none": ("No slip guard", 0), "now": ("IMU slip guard (as now)", 0), "better": ("Better tyres and suspension", 8)},
+}
+SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "battery": "Battery", "speed": "Speed", "kit": "Sensor kit",
+               "rovers": "Fleet size", "charger": "Charging", "traction": "Traction"}
+# per-option effects not covered by CAMERAS, all A
+COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
+SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
+KITS = {"cam": ["camera"], "cam_radar": ["camera", "radar"], "cam_lidar": ["camera", "lidar"], "now": BASE_KIT, "mics": BASE_KIT + ["mics"]}
+CHARGER = {"slow": 100.0, "now": None, "fast": 300.0}   # the radio link is not in the sweep: the sim models it for telemetry only
+TRACTION = {"none": 1.0, "now": None, "better": 0.25}
+
+
+def measured_camera(detector_eval):
+    """Person recall under each camera setting / clean, on the same test images: the measured factor per setting."""
+    if not detector_eval:
+        return {}, None
+    ev = json.load(open(detector_eval)); c = ev.get("corruptions") or {}
+    clean = ((c.get("clean") or {}).get("recall") or {}).get("person")
+    out = {}
+    for k, v in (c.get("by") or {}).items():
+        r = (v.get("recall") or {}).get("person")
+        if clean and r is not None:
+            out[k] = round(r / clean, 3)
+    return out, {"test_set_sha256": ev.get("test_set_sha256"), "images": c.get("images"), "clean_person_recall": clean, "checkpoint": ev.get("checkpoint")}
+
+
+def build(choice, meas):
+    """choice: spec -> option. Returns (cfg, kit, rovers, notes)."""
+    c = copy.deepcopy(E.CFG); notes = []
+    co = choice.get("camera", "now"); cam = CAMERAS[co]; fd, fn, fps, rng, key = cam[3], cam[4], cam[5], cam[6], cam[7]
+    if key and key in meas:   # measured image quality: the same factor day and night (the test set mixes both)
+        fd = fn = meas[key]; notes.append(f"image factor measured ({key})")
+    if co in SMALL_SENSOR and "low_light" in meas:
+        fn *= meas["low_light"]; notes.append("night factor x measured low_light")
+    fd *= fps; fn *= fps
+    extra_w = cam[2]
+    w, f = COMPUTE[choice.get("compute", "now")]; extra_w += w; fd *= f; fn *= f
+    sp = SPEED[choice.get("speed", "now")]
+    if sp != 1.0:   # drive power grows with speed (rolling resistance x speed); a faster rover blurs a little more
+        c["surfaces"] = {k: (v * sp, W * sp, s) for k, (v, W, s) in c["surfaces"].items()}
+        blur = 0.95 if sp > 1 else 1.0; fd *= blur; fn *= blur
+    b = choice.get("battery", "now")
+    if b != "now":   # a heavier pack costs a little drive power
+        c["battery_wh"] = float(b); extra = (float(b) - 220.0) / 110.0 * 0.03
+        c["surfaces"] = {k: (v, W * (1 + extra), s) for k, (v, W, s) in c["surfaces"].items()}
+    c["idle_w"] = max(5.0, c["idle_w"] + extra_w)
+    p = c["sensors"]["camera"]["p"]
+    c["sensors"]["camera"] = dict(c["sensors"]["camera"], p=(min(0.99, p[0] * fd), min(0.99, p[1] * fn)), range=rng)
+    if CHARGER[choice.get("charger", "now")] is not None:
+        c["charge_w"] = CHARGER[choice["charger"]]
+    if TRACTION[choice.get("traction", "now")] is not None:
+        c["imu_slip_guard"] = TRACTION[choice["traction"]]
+    kit = KITS[choice.get("kit", "now")]
+    rovers = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
+    return c, kit, rovers, notes
+
+
+def _ep(args):
+    choice, meas, site_seed, grid, terrain = args[:5]; ep = args[5] if len(args) > 5 else 0
+    c, kit, rovers, _ = build(choice, meas)
+    if grid != c["grid"]:
+        c["grid"] = int(grid)
+    site = E.Site(site_seed, cfg=c, layout="v2", terrain=terrain)
+    env = E.Patrol(site, rovers, seed=site_seed * 10 + ep, sensors=kit, cfg=c, mics="mics" in kit)
+    summ = E.run(env, Z.policy_for("rule"))[1]
+    summ["rovers"] = rovers
+    return summ
+
+
+def _map(jobs):
+    from concurrent.futures import ProcessPoolExecutor
+    n = int(os.environ.get("ZOO_WORKERS", str(max(1, min(16, (os.cpu_count() or 2) - 1)))))
+    if n <= 1:
+        return [_ep(j) for j in jobs]
+    with ProcessPoolExecutor(n) as ex:
+        return list(ex.map(_ep, jobs, chunksize=2))
+
+
+def per_site(S, k):
+    """The shifts of one site pooled, so the paired bootstrap resamples sites, not shifts of the same site."""
+    return [{"detected": sum(x["detected"] for x in S[i:i + k]), "intruders": sum(x["intruders"] for x in S[i:i + k])} for i in range(0, len(S), k)]
+
+
+def cost_of(choice, costs):
+    base = costs.get("base_rover", 100); opt = costs.get("options", {})
+    per = sum(opt.get(f"{s}:{o}", OPTIONS[s][o][1]) for s, o in choice.items() if s != "rovers")
+    n = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
+    return round(n * (base + per), 1)
+
+
+def metrics(S, choice, costs):
+    sc = Z.score(S); hrs = sum(s["hours"] * s.get("rovers", 1) for s in S); wh = sum(s["wh"] for s in S)
+    c, _, _, _ = build(choice, {})
+    mean_w = wh / max(hrs, 1e-9); usable = c["battery_wh"] * (1 - c["reserve"])
+    return {"detect_rate": sc["detect_rate"], "detect_ci95": sc["detect_ci95"], "coverage": sc["coverage"], "wh_per_detection": sc["wh_per_detection"],
+            "mean_w_per_rover": round(mean_w, 1), "hours_per_charge": round(usable / mean_w, 2) if mean_w else None,
+            "stranded_per_6h": sc["stranded_per_6h"], "stuck_per_6h": sc["stuck_per_6h"], "false_alerts_per_h": sc["fleet_false_alerts_per_h"],
+            "ttd_median_s": sc["ttd_median_s"], "cost_units": cost_of(choice, costs)}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--detector-eval", default=None); ap.add_argument("--costs", default=None)
+    ap.add_argument("--sites", type=int, default=40); ap.add_argument("--hard-sites", type=int, default=12)
+    ap.add_argument("--eps-per-site", type=int, default=3, help="shifts per site (different intruder arrivals): one shift has only ~6 intruders, so one per site is too noisy")
+    ap.add_argument("--out", default=os.path.expanduser("~/fsp-specs")); ap.add_argument("--pipeline", default=None)
+    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); t0 = time.time()
+    meas, meas_src = measured_camera(a.detector_eval)
+    costs = json.load(open(a.costs)) if a.costs else {"base_rover": 100, "options": {}}
+    private = bool(a.costs)
+    print(f"[specs] camera factors measured: {meas or 'none (assumed)'}; costs: {'your file (results members-only)' if private else 'generic units (public)'}", flush=True)
+    sites = list(range(700, 700 + a.sites)); hard = list(range(800, 800 + a.hard_sites))
+    # 1. one spec at a time, everything else as now
+    variants = [("base", {})] + [(f"{s}:{o}", {s: o}) for s, opts in OPTIONS.items() for o in opts if o != "now"]
+    SE = [(sd, e) for sd in sites for e in range(a.eps_per_site)]; HE = [(sd, e) for sd in hard for e in range(a.eps_per_site)]
+    res = _map([(ch, meas, sd, 48, 0, e) for _, ch in variants for sd, e in SE])
+    by = {name: res[i * len(SE):(i + 1) * len(SE)] for i, (name, _) in enumerate(variants)}
+    base_m = metrics(by["base"], {}, costs)
+    rows = []
+    for name, ch in variants:
+        m = metrics(by[name], ch, costs)
+        if name != "base":
+            s, o = name.split(":")
+            m.update(spec=s, option=o, label=OPTIONS[s][o][0], vs_base=Z.paired_diff(per_site(by[name], a.eps_per_site), per_site(by["base"], a.eps_per_site)), d_cost=round(m["cost_units"] - base_m["cost_units"], 1),
+                     d_wh_per_detection=round(m["wh_per_detection"] - base_m["wh_per_detection"], 1) if m["wh_per_detection"] and base_m["wh_per_detection"] else None,
+                     measured="image measured, frame rate and power assumed" if s == "camera" and CAMERAS[o][7] in meas else "assumed")
+            rows.append(m)
+        print(f"[specs] {name:18s} detect {m['detect_rate']} Wh/det {m['wh_per_detection']} h/charge {m['hours_per_charge']} cost {m['cost_units']}", flush=True)
+    # 2. sensitivity: per spec, the spread of the detection change across its options
+    sens = []
+    for s in OPTIONS:
+        rs = [r for r in rows if r["spec"] == s and r["vs_base"]]
+        if rs:
+            lo = min(rs, key=lambda r: r["vs_base"]["mean"]); hi = max(rs, key=lambda r: r["vs_base"]["mean"])
+            sens.append({"spec": s, "title": SPEC_TITLES[s], "low": {"option": lo["option"], "label": lo["label"], "d": lo["vs_base"]["mean"], "ci95": lo["vs_base"]["ci95"], "d_cost": lo["d_cost"]},
+                         "high": {"option": hi["option"], "label": hi["label"], "d": hi["vs_base"]["mean"], "ci95": hi["vs_base"]["ci95"], "d_cost": hi["d_cost"]}})
+    sens.sort(key=lambda x: -(x["high"]["d"] - x["low"]["d"]))
+    # 3. stacks: lean (cheapest per spec that loses under 2 pts), value (gains of 2+ pts at 2+ pts per 10 units, or free gains), max
+    def pick(rule):
+        ch = {}
+        for s in OPTIONS:
+            if s == "rovers":
+                continue
+            cands = [r for r in rows if r["spec"] == s and r["vs_base"] and rule(r)]
+            if cands:
+                best = sorted(cands, key=lambda r: (rule.__name__ == "lean" and r["d_cost"], -r["vs_base"]["mean"]))[0]
+                ch[s] = best["option"]
+        return ch
+    # a gain counts only when its 95% range over sites stays above -1 pt; a saving only when it costs under 2 pts and its range stays above -6
+    bw = base_m["wh_per_detection"] or 0
+    def sure_gain(r): return r["vs_base"]["mean"] >= 0.02 and (r["vs_base"]["ci95"] or [-1])[0] > -0.01
+    def lean(r): return r["vs_base"]["mean"] > -0.02 and (r["vs_base"]["ci95"] or [-1])[0] > -0.06 and (r["d_cost"] < 0 or (r["d_wh_per_detection"] or 0) < -0.05 * bw) and not (r["spec"] == "traction" and r["option"] == "none")
+    def value(r): return sure_gain(r) and (r["d_cost"] <= 0 or r["vs_base"]["mean"] / r["d_cost"] >= 0.002)
+    def best(r): return sure_gain(r)
+    stacks = {"now": {}, "lean": pick(lean), "value": pick(value), "max": pick(best)}
+    stack_titles = {"now": "As now", "lean": "Lean: cheaper or less energy, under 2 pts lost per change", "value": "Best value: clear gains of 2+ pts per 10 cost units", "max": "Most detection: every clear gain of 2+ pts"}
+    stacks = {k: v for k, v in stacks.items() if k == "now" or v}   # a stack no change qualified for is the rover as now: not run
+    sj = [(nm, ch, sd, g, t, e) for nm, ch in stacks.items() for (g, t, ss) in ((48, 0, SE), (96, 2, HE)) for sd, e in ss]
+    sr = _map([(ch, meas, sd, g, t, e) for _, ch, sd, g, t, e in sj])
+    st_out = []
+    for nm, ch in stacks.items():
+        b0 = [x for (n_, _, _, g, _, _), x in zip(sj, sr) if n_ == nm and g == 48]; b1 = [x for (n_, _, _, g, _, _), x in zip(sj, sr) if n_ == nm and g == 96]
+        r0 = [x for (n_, _, _, g, _, _), x in zip(sj, sr) if n_ == "now" and g == 48]; r1 = [x for (n_, _, _, g, _, _), x in zip(sj, sr) if n_ == "now" and g == 96]
+        st_out.append({"stack": nm, "title": stack_titles[nm], "choice": {s: {"option": o, "label": OPTIONS[s][o][0]} for s, o in ch.items()},
+                       "base": dict(metrics(b0, ch, costs), vs_now=Z.paired_diff(per_site(b0, a.eps_per_site), per_site(r0, a.eps_per_site)) if nm != "now" else None),
+                       "hard": dict(metrics(b1, ch, costs), vs_now=Z.paired_diff(per_site(b1, a.eps_per_site), per_site(r1, a.eps_per_site)) if nm != "now" else None)})
+        print(f"[specs] stack {nm:6s} {ch} detect {st_out[-1]['base']['detect_rate']} / hard {st_out[-1]['hard']['detect_rate']} cost {st_out[-1]['base']['cost_units']}", flush=True)
+    pts = [{"name": r["spec"] + ":" + r["option"], "label": r["label"], "spec": r["spec"], "cost_units": r["cost_units"], "detect_rate": r["detect_rate"], "wh_per_detection": r["wh_per_detection"]} for r in rows] \
+        + [{"name": "base", "label": "As now", "spec": "base", "cost_units": base_m["cost_units"], "detect_rate": base_m["detect_rate"], "wh_per_detection": base_m["wh_per_detection"]}] \
+        + [{"name": "stack:" + s["stack"], "label": s["title"].split(":")[0], "spec": "stack", "cost_units": s["base"]["cost_units"], "detect_rate": s["base"]["detect_rate"], "wh_per_detection": s["base"]["wh_per_detection"]} for s in st_out if s["stack"] != "now"]
+    front = [p["name"] for p in pts if p["detect_rate"] is not None and not any(
+        q is not p and q["detect_rate"] is not None and q["cost_units"] <= p["cost_units"] and q["detect_rate"] >= p["detect_rate"] and (q["cost_units"] < p["cost_units"] or q["detect_rate"] > p["detect_rate"]) for q in pts)]
+    out = {"schema": SCHEMA, "label": "SIM", "assumed_parameters": True, "policy": "ground-station rule (adapts to any kit)", "sites": f"{sites[0]}-{sites[-1]} (48x48 cells, original ground), {a.eps_per_site} shifts each", "stacks_skipped": [k for k in ("lean", "value", "max") if k not in stacks],
+           "hard_sites": f"{hard[0]}-{hard[-1]} (96x96 cells, very rough ground), {a.eps_per_site} shifts each", "base": base_m, "rows": rows, "sensitivity": sens, "stacks": st_out, "points": pts, "pareto": front,
+           "camera_measured": meas, "camera_measured_from": meas_src, "costs": "your cost file (members-only)" if private else "generic relative units: one rover = 100",
+           "spec_titles": SPEC_TITLES, "minutes": round((time.time() - t0) / 60, 1),
+           "watch_threshold": E.WATCH_P, "caveat": f"A sensor whose detection probability falls below {E.WATCH_P:.0%} no longer counts as watching (the patrol rule then keeps returning to fence it cannot clear), so a camera whose night detection drops below that line loses far more than its detection factor alone: results near that line jump.",
+           "note": "Every variant runs on the same sites and intruder arrivals as the rover as now; vs_base is a site-paired bootstrap. Spec effects marked assumed are guesses to be replaced by measurements."}
+    json.dump(out, open(os.path.join(a.out, "specs.json"), "w"), indent=1)
+    print(f"[specs] done in {out['minutes']} min; written {os.path.join(a.out, 'specs.json')}", flush=True)
+    if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
+        pipe = a.pipeline
+        try:
+            pipe = pipe or json.load(open(os.path.expanduser("~/fsp-full/current/pipeline.json"))).get("run_id")
+        except Exception:
+            pass
+        try:
+            hub = hj.Hub()
+            run = hub.start_run("hardware and software spec sweep", kind="train", visibility="private" if private else "public", suite_id="fsp/patrol-sim", track=False,
+                                config={"recipe": "specs", "source": "synthetic", "pipeline_run_ref": pipe, "assumed_parameters": True, "sites": a.sites, "hard_sites": a.hard_sites})
+            run.finish("done", {"label": "SIM", "source": "synthetic", "kind": "specs", "specs": out})
+            print(f"[specs] posted {run.id}" + (" (members-only: your cost file)" if private else ""), flush=True)
+        except Exception as e:
+            print("[specs] posting failed:", e)
+
+
+if __name__ == "__main__":
+    main()

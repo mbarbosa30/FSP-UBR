@@ -598,3 +598,7 @@ ul.pills.no li{border-style:dashed}ul.pills.no li::before{content:"○ ";color:v
 .six-s{font-size:12.5px;color:var(--mut);line-height:1.4}
 @media (max-width:900px){.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.six{grid-template-columns:1fr}.six-t{min-height:0}}
+
+/* spec sweep stacks */
+.spec-ch{margin:6px 0 0;padding-left:16px;font-size:12.5px;color:var(--body);line-height:1.45}
+.spec-stacks .six-num small{display:inline}

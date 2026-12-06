@@ -7,8 +7,13 @@ hash. Strengths are assumed, not measured.
 import numpy as np
 from PIL import Image, ImageFilter
 
-NAMES = ("fog", "rain", "glare")
-STRENGTH = {"fog": 0.55, "rain": 22, "glare": 0.65}   # assumed: fog veil opacity, drops per frame, glare peak
+NAMES = ("fog", "rain", "glare", "cam_720p", "cam_480p", "cam_360p", "jpeg_q30", "motion_blur", "low_light")
+STRENGTH = {"fog": 0.55, "rain": 22, "glare": 0.65,   # assumed: fog veil opacity, drops per frame, glare peak
+            "jpeg_q30": 30, "motion_blur": 9, "low_light": 0.35}   # camera settings: JPEG quality, blur length px at 640, gain
+# Camera settings (for the hardware spec sweep, fsp_patrol/specs.py): what a cheaper or leaner camera setting does to the
+# same frames. cam_<N>p: the sensor delivers N lines, the model sees them upscaled to its input (detail lost, size kept).
+# Only resolutions below the renders' own can be measured this way. jpeg_q30: a heavily compressed stream. motion_blur:
+# a fast rover with a slow shutter. low_light: a smaller sensor at dusk (dimmer, noisier).
 
 
 def fog(im, r):
@@ -42,6 +47,36 @@ def glare(im, r):
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
+def lines(n):
+    def f(im, r):
+        w, h = im.size
+        if h <= n:
+            return im
+        return im.resize((max(1, round(w * n / h)), n), Image.BILINEAR).resize((w, h), Image.BILINEAR)
+    return f
+
+
+def jpeg(im, r):
+    import io
+    b = io.BytesIO(); im.save(b, "JPEG", quality=int(STRENGTH["jpeg_q30"])); b.seek(0)
+    return Image.open(b).convert("RGB")
+
+
+def motion_blur(im, r):
+    w, h = im.size; L = max(3, int(round(STRENGTH["motion_blur"] * w / 640))); a = np.asarray(im).astype(np.float32)
+    k = np.ones(L, np.float32) / L; out = np.zeros_like(a)
+    for c in range(3):   # horizontal: the rover drives and turns, the scene smears sideways
+        out[..., c] = np.apply_along_axis(lambda x: np.convolve(x, k, mode="same"), 1, a[..., c])
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def low_light(im, r):
+    a = np.asarray(im).astype(np.float32) * STRENGTH["low_light"]
+    a = a + r.normal(0, 6.0, a.shape)   # sensor noise after the gain
+    return Image.fromarray(np.clip(a / STRENGTH["low_light"] * 0.8, 0, 255).astype(np.uint8))
+
+
 def apply(name, im, seed):
     r = np.random.default_rng([NAMES.index(name), int(seed)])
-    return {"fog": fog, "rain": rain, "glare": glare}[name](im.convert("RGB"), r)
+    return {"fog": fog, "rain": rain, "glare": glare, "cam_720p": lines(720), "cam_480p": lines(480), "cam_360p": lines(360),
+            "jpeg_q30": jpeg, "motion_blur": motion_blur, "low_light": low_light}[name](im.convert("RGB"), r)
