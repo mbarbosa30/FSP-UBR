@@ -326,7 +326,7 @@ async function route(req, env, url) {
   if (mt) { const it = await getItem(env, demo, r, mt[1], decodeURIComponent(mt[2])); return it ? json({ ...meta, item: it }) : err(404, 'not found'); }
   if (p === '/api/runs') {   // ?pipeline=<run id>: only the runs that name that full run (a strategy study started beside it)
     const pl = url.searchParams.get('pipeline'), all = await listRuns(env, demo, r);
-    return json({ ...meta, runs: pl ? all.filter(x => x.config?.pipeline_run === pl) : all });
+    return json({ ...meta, runs: pl ? all.filter(x => x.config?.pipeline_run === pl || x.config?.pipeline_run_ref === pl) : all });
   }
   mt = p.match(/^\/api\/runs\/([\w.-]+)\/telemetry$/);
   if (mt) { const x = await getRunTelemetry(env, demo, r, mt[1]); return x ? json({ ...meta, ...x }) : err(404, 'not found'); }

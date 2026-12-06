@@ -21,4 +21,4 @@ else
   echo "[specs] no detector run or test set found (DET=$DET, COCO=$COCO): the patrol sweep uses the assumed camera factors"
 fi
 echo "[specs] 2/2 patrol sim, every spec"
-exec "$PY" "$SRC/fsp_patrol/specs.py" --out "$OUT" ${EV:+--detector-eval "$EV"} ${COSTS:+--costs "$COSTS"} --sites "${SITES:-40}" --hard-sites "${HARD_SITES:-12}"
+exec "$PY" "$SRC/fsp_patrol/specs.py" --out "$OUT" ${EV:+--detector-eval "$EV"} ${COSTS:+--costs "$COSTS"} --sites "${SPECS_SITES:-40}" --hard-sites "${SPECS_HARD_SITES:-12}" --eps-per-site "${SPECS_EPS:-3}"

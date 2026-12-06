@@ -86,10 +86,13 @@ async function vFullRun(r) {
   const S = r.summary || {}, stages = S.stages || {}, order = r.config?.stages || Object.keys(STAGE_NAMES), links = S.links || {};
   LIVE = r.status === 'running';
   const get = id => id ? api('/runs/' + id).then(x => x.run).catch(() => null) : null;
-  const [det, pat0, aud, film, studies] = await Promise.all([get(links.detector_run), get(links.patrol_run), get(links.audio_run), filmData().catch(() => null),
-    api('/runs?pipeline=' + encodeURIComponent(r.id)).then(x => (x.runs || []).filter(y => y.summary?.zoo)).catch(() => [])]);
+  let [det, pat0, aud, film, studies] = await Promise.all([get(links.detector_run), get(links.patrol_run), get(links.audio_run), filmData().catch(() => null),
+    api('/runs?pipeline=' + encodeURIComponent(r.id)).then(x => x.runs || []).catch(() => [])]);
   // the six new tests: from the patrol stage when it has run them, else from a strategy study started beside this run (fsp_patrol/study.py)
-  const study = studies[0] || null, pat = pat0, patT = pat0?.summary?.zoo || !study ? pat0 : { ...(pat0 || {}), summary: { ...(pat0?.summary || {}), zoo: study.summary.zoo, certificate: study.summary.certificate, _study: study.id } };
+  const specs = studies.find(y => y.summary?.kind === 'specs' && y.summary?.specs) || null; studies = studies.filter(y => y.summary?.zoo);
+  const study = studies[0] || null, pat = pat0;
+  let patT = pat0?.summary?.zoo || !study ? pat0 : { ...(pat0 || {}), summary: { ...(pat0?.summary || {}), zoo: study.summary.zoo, certificate: study.summary.certificate, _study: study.id } };
+  if (patT && specs) patT = { ...patT, summary: { ...(patT.summary || {}), _specs: { id: specs.id, X: specs.summary.specs } } };
   const smp = await epochSamples(det?.config?.samples_key);
   const AU = aud?.summary?.audio || null, as = aud?.series || {}, af1 = as['val/macro_f1'] || [];
   const ds = det?.series || {}, ps = pat?.series || {}, v50 = ds['val/map50'] || ds['val/ema_mAP_50'] || [], loss = ds['train/loss'] || [];

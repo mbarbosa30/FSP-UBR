@@ -5,7 +5,7 @@
 #
 # Stages: render + train + eval (CAMS2 detector, operating points)  ->  export (ONNX / TensorRT FP16, DGX latency)
 #         ->  audio (4-mic hearing, SIM; fsp_audio/audio.sh)  ->  patrol (BC + PPO, 3 rovers, camera,radar,lidar,mics; camera detection rate from the detector's SIM
-#         operating point)  ->  field_fa (only with FIELD_FA_DATA, FIELD, private)  ->  posted (+ scorecard, learnings)
+#         operating point; beside it, in the background: the hardware/software spec sweep)  ->  field_fa (only with FIELD_FA_DATA, FIELD, private)  ->  posted (+ scorecard, learnings)
 #
 # Detector: trained from the public pretrained RF-DETR weights (its curve climbs), epochs sized to the 70 min cap; the previous
 #   best model is scored on the same test split for before/after. Default DET_FROM=ckpt (fine-tune the previous best); DET_FROM=pretrained restarts.
@@ -98,6 +98,16 @@ if done_ export; then say "export already done (skipping)"; else
   [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && { "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" >/dev/null 2>&1 || say "posting the DGX latency failed; it is posted again at the end"; }
 fi
 
+# ---- 2c. hardware and software spec sweep (gym/spec_sweep.sh: camera settings on this detector, then every rover spec in
+#      the patrol sim), in the background beside audio and patrol; posted as its own run, linked from this run's page.
+#      NO_SPECS=1 skips it. Waited for before the run is posted.
+SPECS_PID=""
+if [ -z "${NO_SPECS:-}" ] && [ ! -f "$FULL_DIR/specs/specs.json" ]; then
+  say "spec sweep started in the background (log: $FULL_DIR/specs.log)"
+  ( DET="$DET" COCO="$COCO" OUT="$FULL_DIR/specs" FULL_DIR="$FULL_DIR" ZOO_WORKERS="${SPECS_WORKERS:-8}" bash "$GYM/spec_sweep.sh" > "$FULL_DIR/specs.log" 2>&1 ) &
+  SPECS_PID=$!
+fi
+
 # ---- 2b. audio: simulated hearing for the 4-microphone array (fsp_audio/audio.sh, SIM). Its recall at 1 false alarm per hour
 #      and its false alarms per hour become the patrol sim's mic sensor values. NO_AUDIO=1 skips it.
 AOUT="$FULL_DIR/audio"; P link "$FULL_DIR" audio_out "$AOUT"
@@ -139,6 +149,7 @@ elif [ -z "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
 fi
 
 # ---- 5. post: the run's summary with the DGX export numbers, then the scorecard and learnings on the pipeline run
+if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; fi
 P stage "$FULL_DIR" posted start
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
   "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
