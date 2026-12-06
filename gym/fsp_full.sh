@@ -26,7 +26,7 @@ done_() { P 'done?' "$FULL_DIR" "$1"; }
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v2"
+FULL_RECIPE="fsp-full-v3"   # v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -51,7 +51,7 @@ fi
 mkdir -p "$FULL_DIR"
 export FSP_PIPELINE="$FULL_DIR"
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v2 $(date +%Y-%m-%d)}"
+FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v3 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 

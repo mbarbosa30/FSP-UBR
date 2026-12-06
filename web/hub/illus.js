@@ -61,6 +61,8 @@ function miniMap(tel, { w = 360, h = 250 } = {}) {
 
 // ---- glossary: plain-words tooltips on hover and keyboard focus
 const GL = {
+  'Pareto front': 'The strategies no other strategy beats on every measure at once (here: more intruders found, fewer attack windows, less energy). Moving along it trades one for another.',
+  'exploitability': 'How often an attacker who watched the patrol first gets a free window at the spot it picked.',
   'mAP50': 'Mean average precision at 50% overlap: how well boxes match the right objects, averaged over classes. 1.0 is perfect.',
   'recall': 'The share of real objects or events that were found.',
   'DoA': 'Direction of arrival: the bearing a sound comes from, worked out from tiny time differences between the microphones.',

@@ -107,6 +107,35 @@ does not jump. "Presenter view" enlarges type and hides details and future chapt
 adds nothing to what the gym posts. The overview and the Runs page carry a small entry card that says which chapter the
 latest full run is in.
 
+## Can you trust this patrol? (recipe v3)
+
+After training, the patrol stage runs `fsp_patrol/zoo.py` and writes a proof-of-patrol certificate into `eval.json`, which the
+run's signed attestation covers. The full-run page shows it as its own chapter.
+
+- **Strategy zoo.** Eight strategies on the same 40 unseen sites (layout v2) with the same intruder arrivals: random, fixed loop, loop + alerts, sectors,
+  randomized coverage, information gain (Bayesian search), the ground-station rule and the learned policy. Every one runs under
+  the same battery safety layer. Each is compared with the rule site by site, with a bootstrap 95% range.
+- **A watching attacker.** It watches 4 shifts on a site, picks the fence point most often left unwatched for 10 minutes,
+  then strikes right after a rover leaves it on 4 fresh shifts. Its success rate is the strategy's *exploitability*. A naive
+  attacker (random point, random time) is shown beside it.
+- **Predictability.** Route entropy is the bits of choice per decision, H(next node | current node); revisit-gap
+  regularity is the coefficient of variation of revisit gaps.
+- **Cost and capacity.** Wh per km driven, Wh per intruder found and detections per rover-hour. The zoo also runs at 1x, 4x and about
+  10x the area with 3 to 9 rovers. Bigger sites get more obstacles, and intruders scale with fence length.
+- **Pareto front.** The strategies no other strategy beats on detection, exploitability and Wh per detection at once.
+- **Honest coverage.** A fence point counts as watched only through a sensor whose detection probability there and then is at
+  least 0.4. A blind camera or night rain no longer counts as watching.
+- **Comms loss is real.** During an outage, rovers keep their last picture of each other's positions and plans.
+- **Telemetry 0.2.** Each intruder's arrival, detection, confirmation and departure. Each decision, with the learned policy's
+  probability and the entropy of its choice. Predicted vs used energy. An offline scorer recomputes detection from the stream
+  and checks it against the sim.
+- **Export parity.** `gym/parity.py` scores PyTorch, ONNX and TensorRT FP16 on the same test frames. An export that loses more
+  than 0.01 mAP50 is flagged.
+- **Sim-to-real gap (optional).** With `FIELD_SIG=<field_sig.json>`, `gym/clip_signature.py` measures how far the rendered
+  training frames are from a real clip's aggregate signature (shake, blur, exposure, skyline, clutter).
+
+Everything here is SIM with assumed sensor and energy values. FIELD replaces it claim by claim as field logs arrive.
+
 ## What a full run proves, and what it does not
 
 It shows that the pipeline is reproducible end to end and how the detector and the patrol policy do on synthetic data,

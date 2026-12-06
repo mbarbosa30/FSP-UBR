@@ -306,7 +306,8 @@ def main():
             t0z = time.time()
             ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT),
                                   sites=range(300, 300 + int(os.environ.get("ZOO_SITES", "40"))), attack_sites=range(400, 400 + int(os.environ.get("ATTACK_SITES", "12"))),
-                                  size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))))
+                                  size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))),
+                                  sizes=tuple(tuple(int(v) for v in x.split("x")) for x in os.environ.get("ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if x.strip()))
             ev["certificate"] = Z.certificate(ev["zoo"], "learned", extra={"parent_run": a.parent_run})
             print(f"[patrol] zoo done in {(time.time() - t0z) / 60:.1f} min; pareto front: {ev['zoo']['pareto']}", flush=True)
             for nm, h in ev["zoo"]["headline"].items():

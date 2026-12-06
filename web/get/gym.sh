@@ -18,8 +18,10 @@
 # TEST_SITE=lab holds one site out of training entirely, to test a place the model has never seen.
 # FIELD=1 FIELD_DATA=<labelled real frames> MODELS="ours=<run>:classmaps/ours-7.yaml …" scores checkpoints on real frames
 #   locally (gym/field_eval.sh). Every number is FIELD; nothing is posted unless POST_FIELD=1 (private metrics only).
-# FSP_FULL=1 (or RUN_ALL=1), overnight: detector trained from the pretrained RF-DETR weights (previous best scored on the same test set) -> eval with operating points -> EXPORT -> PATROL policy (3 rovers,
-#   camera,radar,lidar,mics; camera detection rate from the detector's SIM operating point) -> post, with a live stage timeline
+# FSP_FULL=1 (or RUN_ALL=1), overnight: detector fine-tuned from the previous best (DET_FROM=pretrained restarts from the public
+#   weights) -> eval with operating points -> sim-to-real gap (FIELD_SIG=<field_sig.json>, optional) -> EXPORT + accuracy parity
+#   (PyTorch vs ONNX vs TensorRT FP16 on the same frames) -> AUDIO -> PATROL (3 rovers, camera,radar,lidar,mics, battery safety
+#   layer, then the strategy zoo, a watching attacker, bigger sites and the proof-of-patrol certificate) -> post, with a live stage timeline
 #   and the FSP scorecard on the hub. Resumable (also on a newer bundle: stages not done yet run the newer code); an unfinished
 #   v1 run is archived, marked superseded on the hub and a v2 run starts (NEW=1 always starts a new one).
 #   Audio is a stage of it (after EXPORT, ~35-45 min, training capped at AUDIO_MAX_MIN=25) and patrol then learns to listen
@@ -46,7 +48,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="bf3560d6561a625262181892e9f7619163d1fbc53dcb79f013cae3cf1b617a60"
+GYM_SHA256="1f6a0aa9450f0e0c8ae8f734f633741377264056b2ae42b52affe0656870842d"
 export GYM_SHA256   # the data card names the exact bundle a run used
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"

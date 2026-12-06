@@ -437,3 +437,15 @@ body.present .hero4{min-height:640px}body.present .hero4 h1{font-size:60px}body.
 .chap .ch-main > .vf{margin-bottom:30px}
 @media (max-width:720px){.h4c{padding-bottom:92px}}
 .fr figcaption b{white-space:nowrap}@media (max-width:720px){.film,.film.rows,.film.has-ghost,.film.rows.has-ghost{grid-template-columns:minmax(0,1fr)}}
+/* proof-of-patrol certificate (trust.js): a calm card, one row per claim with its range and the rule beside it */
+.cert{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--sh);position:relative;overflow:hidden}
+.cert:before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,#257de0,#00b894 60%,#f2a600)}
+.cert-h h3{margin:2px 0 4px;font-size:18px;font-weight:500}.cert-h p{margin:0 0 14px;font-size:13.5px;max-width:72ch}
+.crow{display:grid;grid-template-columns:minmax(170px,1.3fr) 72px minmax(160px,1.4fr) 150px;align-items:center;gap:6px 14px;padding:9px 0;border-top:1px solid var(--line)}
+.crow .cn{font-size:14.5px;color:var(--ink)}.crow .cn em{display:block;font-style:normal;font-size:12px;color:var(--dim)}
+.crow b{font-size:22px;font-weight:400;text-align:right;color:var(--ink)}.cbar{width:100%;height:auto;max-height:34px;display:block}
+.cv{font-size:12.5px;color:var(--mut)}.cv.ok{color:var(--ok)}.cv.no{color:var(--bad)}.cv.ok:before{content:"▲ "}.cv.no:before{content:"▼ "}
+.cert-f{font-size:13.5px;margin:12px 0 0}.corner{fill:var(--dim);font-size:12px}
+i.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+@media (max-width:720px){.crow{grid-template-columns:1fr 64px}.crow .cbar,.crow .cv{grid-column:1/-1}}
+body.present .crow .cn{font-size:18px}body.present .crow b{font-size:30px}

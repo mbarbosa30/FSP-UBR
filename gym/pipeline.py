@@ -58,7 +58,8 @@ def public_summary(st):
     return {"label": "SIM", "kind": "pipeline", "stages": st.get("stages", {}), "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},
             **({"scorecard": st["scorecard"]} if st.get("scorecard") else {}), **({"learnings": st["learnings"]} if st.get("learnings") else {}),
             **({"data_card": st["data_card"]} if st.get("data_card") else {}), **({"telemetry": st["telemetry"]} if st.get("telemetry") else {}),
-            **({"supersedes": st["supersedes"]} if st.get("supersedes") else {}), **({"bundle_sha256": st["bundle_sha256"]} if st.get("bundle_sha256") else {})}
+            **({"supersedes": st["supersedes"]} if st.get("supersedes") else {}), **({"bundle_sha256": st["bundle_sha256"]} if st.get("bundle_sha256") else {}),
+            **({"sim_gap": st["sim_gap"]} if st.get("sim_gap") else {})}
 
 
 def refresh_cards(st):
@@ -188,6 +189,17 @@ def previous_best(ev, runs_root):
     return best
 
 
+def rule_value(zoo, name):
+    """The rule's value for a certificate claim, from the zoo headline and attacker tables."""
+    h, a = (zoo.get("headline") or {}).get("rule") or {}, (zoo.get("attacker") or {}).get("rule") or {}
+    for key, v in (("intruders detected", h.get("detect_rate")), ("fence watched", h.get("coverage")), ("key spots overdue", h.get("key_stale_share")),
+                   ("attack window", a.get("exploitability")), ("route unpredictability", a.get("route_entropy_bits")), ("energy per km", h.get("wh_per_km")),
+                   ("rovers stranded", h.get("stranded_per_6h"))):
+        if name.startswith(key):
+            return v
+    return None
+
+
 def build_scorecard(st, runs_root):
     P = st.get("paths", {}); out = P.get("detector_out")
     ev = load(os.path.join(out, "eval.json")) if out else None
@@ -235,6 +247,10 @@ def build_scorecard(st, runs_root):
                     rows.append({"name": f"{k} @ {res}: p50 / p95 ms, fps", "value": v["p50_ms"], "p95": v.get("p95_ms"), "fps": v.get("fps"), "label": "DGX"})
                 elif v.get("skipped") or v.get("error") or v.get("latency_error"):
                     rows.append({"name": f"{k} @ {res}", "value": None, "label": "DGX", "note": (v.get("skipped") or v.get("error") or v.get("latency_error"))[:120]})
+        par = load(os.path.join(out, "export", "parity.json")) or {}
+        for k, v in (par.get("backends") or {}).items():   # does the exported engine score like the PyTorch model?
+            if k != "pytorch" and v.get("map50") is not None:
+                rows.append({"name": f"{k} accuracy vs PyTorch, mAP50 difference", "value": v.get("delta_map50_vs_pytorch"), "label": "DGX", "note": v.get("verdict")})
         sc["layers"].append({"layer": "edge", "rows": rows, "note": exp.get("latency_label")})
     aud = load(os.path.join(P.get("audio_out", ""), "eval.json")) if P.get("audio_out") else None
     if aud:   # fsp_audio: simulated hearing (SIM); its operating point feeds the patrol sim's mic sensor
@@ -280,6 +296,17 @@ def build_scorecard(st, runs_root):
                 else:
                     lrows.append({"name": f"{b['title']}: intruders detected", "value": h.get("detect_on"), "label": "SIM", "before": h.get("detect_off"), "before_name": "microphones off"})
             sc["layers"].append({"layer": "listening", "rows": lrows, "note": f"{lis.get('episodes_per_family')} episodes per family per arm, same seeds; audio parameters assumed unless fed from the SIM audio run"})
+        cert, zoo = pat.get("certificate") or {}, pat.get("zoo") or {}
+        if cert.get("claims"):   # proof of patrol: the claims a site owner could check, with the strategy zoo and the attacker behind them
+            trows = [{"name": c["claim"] + f" ({c['unit']})", "value": c["value"], "ci95": c.get("ci95"), "label": "SIM", "better": c.get("better")} for c in cert["claims"]]
+            for r in trows:
+                rv = rule_value(zoo, r["name"])
+                if rv is not None:
+                    r["before"], r["before_name"] = rv, "ground-station rule"
+            pv = pat.get("paired", {}).get("learned_minus_rule") or {}
+            trows.append({"name": "learned minus rule, detection, site-paired", "value": pv.get("mean"), "ci95": pv.get("ci95"), "n": pv.get("sites"), "label": "SIM", "note": pv.get("verdict")})
+            sc["layers"].append({"layer": "trust", "rows": trows, "pareto": zoo.get("pareto"), "strategy": cert.get("strategy"),
+                                 "note": f"proof-of-patrol certificate; attacker watches {zoo.get('k_obs')} shifts, attacks {zoo.get('k_test')} fresh ones; assumed sensor and energy values"})
         old = load(os.path.join(P.get("patrol_noaudio_out", ""), "eval.json")) if P.get("patrol_noaudio_out") else None
         if old and old.get("learned"):   # the patrol trained before hearing existed, on the original (non-listening) sites
             next(l for l in sc["layers"] if l["layer"] == "patrol")["before_hearing"] = {
@@ -351,6 +378,11 @@ def scorecard(d, runs_root):
             x = load(p, {})
             if x.get("scorecard"):
                 prev = x["scorecard"]; break
+    gap = load(os.path.join(os.path.dirname(state_path(d)), "sim_gap.json"))
+    if gap:   # sim-to-real gap of the training frames against the real rover clip's field signature (aggregate numbers only)
+        st["sim_gap"] = gap
+        sc["layers"].append({"layer": "sim-to-real", "rows": [{"name": f"{k} gap (field spreads)", "value": v, "label": "SIM", "note": "rendered frames against the aggregate signature of a real clip"} for k, v in list(gap.items())[:8]],
+                             "note": "distance of the rendered training frames from the real rover clip, feature by feature; 0 = same distribution, 1 = one field spread apart"})
     st["scorecard"] = sc; st["learnings"] = learnings(sc, prev)
     try:
         refresh_cards(st)
