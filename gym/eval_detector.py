@@ -143,7 +143,11 @@ def main():
             for b in iter(lambda: f.read(1 << 20), b""):
                 h.update(b)
         return h.hexdigest()
-    test_sha = sha256(os.path.join(d, "_annotations.coco.json"))   # the test set's fingerprint: same hash, same test
+    # the test set's fingerprint: same hash, same test. It covers the labels AND the pixels (detscore.test_set_fingerprint),
+    # so a changed camera look or lens is a new test set even when the boxes are identical.
+    from detscore import test_set_fingerprint
+    test_sha, test_fp = test_set_fingerprint(d)
+    print(f"[eval] test set {test_sha[:12]} ({test_fp})")
 
     from PIL import Image
     import rfdetr_load
@@ -366,7 +370,7 @@ def main():
            "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"},
            "inference": {"resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not the robot computer)",
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
-           "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
+           "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "test_set_fingerprint": test_fp, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows,
            "pr_curve": {"label": label, "iou": 0.5, "columns": ["recall", "precision", "score"], "note": "raw precision/recall over every prediction that feeds AP, highest score first; at most 41 rows per class",

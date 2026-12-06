@@ -428,7 +428,8 @@ def load_split(data, split):
         by[g["image_id"]].append((names[g["category_id"]], [x, y, x + w, y + h], h))
     recs = [{"id": im["id"], "file": im["file_name"], "path": os.path.join(d, im["file_name"]), "w": im["width"], "h": im["height"],
              "gts": by[im["id"]], "cond": conds.get(im["file_name"], {}), "manifest": manifest.get(im["file_name"], {})} for im in coco["images"]]
-    sha = hashlib.sha256(open(os.path.join(d, "_annotations.coco.json"), "rb").read()).hexdigest()
+    from detscore import test_set_fingerprint
+    sha = test_set_fingerprint(d)[0]   # labels + pixels, the same key eval_detector.py writes
     return recs, list(names.values()), sha
 
 

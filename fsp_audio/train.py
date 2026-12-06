@@ -25,8 +25,8 @@ BUDGETS = [0.5, 1.0, 2.0, 5.0]          # false alarms per hour on background-on
 THRESHOLDS = [round(x, 2) for x in np.arange(0.2, 0.96, 0.05)] + [0.97, 0.98, 0.99, 0.995, 0.998]   # fine tail: full run v2 still had
 # 4.7 false alarms per hour on validation at 0.95, so budgets of 0.5 to 2 per hour had no threshold at all
 BASE_THRESHOLDS = [3, 4, 5, 6, 8, 10, 12, 15, 18, 22, 26]   # dB above the clip's noise floor
-PRESETS = {
-    "full":  {"n_train": 8000, "n_val": 800, "n_test": 1600, "n_train_bg": 0.3, "n_val_bg": 540, "n_test_bg": 720, "bg_s": 20.0, "clip_s": 5.0, "epochs": 60, "batch": 32},
+PRESETS = {   # test background 8 h: zero false alarms then bounds the rate under 0.37/h, so the 0.5/h budget can be shown
+    "full":  {"n_train": 8000, "n_val": 800, "n_test": 1600, "n_train_bg": 0.3, "n_val_bg": 540, "n_test_bg": 1440, "bg_s": 20.0, "clip_s": 5.0, "epochs": 60, "batch": 32},
     "tiny":  {"n_train": 16, "n_val": 8, "n_test": 8, "n_train_bg": 0.25, "n_val_bg": 3, "n_test_bg": 3, "bg_s": 5.0, "clip_s": 5.0, "epochs": 1, "batch": 8},
     "smoke": {"n_train": 120, "n_val": 30, "n_test": 40, "n_train_bg": 0.2, "n_val_bg": 12, "n_test_bg": 16, "bg_s": 10.0, "clip_s": 5.0, "epochs": 4, "batch": 16},
 }

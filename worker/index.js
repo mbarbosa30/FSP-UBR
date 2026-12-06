@@ -343,8 +343,15 @@ async function route(req, env, url) {
     if (!row) return err(404, 'not found');
     const ek = mt[1].match(EVAL_KEY);
     if (ek) { const ev = (await getEvals(env, demo, r, { run: ek[1], full: true })).find(x => x.key === mt[1]); return ev ? json(ev.eval) : err(404, 'not found'); }
+    const rid = (mt[1].match(/(?:^|\/)(run-[a-z0-9]+)(?:\/|$)/) || [])[1];   // a run's files follow the run's visibility
+    let pub = true;
+    if (rid) {
+      const run = await env.DB.prepare('SELECT visibility FROM runs WHERE id = ?').bind(rid).first();
+      pub = !run || run.visibility === 'public';
+      if (!pub && !canSeePrivate(r)) return err(404, 'not found');
+    }
     const bin = Uint8Array.from(atob(row.b64), c => c.charCodeAt(0));
-    return new Response(bin, { headers: { 'content-type': row.ctype, 'cache-control': 'public, max-age=86400' } });
+    return new Response(bin, { headers: { 'content-type': row.ctype, 'cache-control': pub ? 'public, max-age=86400' : 'private, no-store' } });
   }
   return err(404, 'not found');
 }
@@ -352,9 +359,10 @@ async function route(req, env, url) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.pathname === '/ubr' || url.pathname.startsWith('/ubr/')) {   // private proposal pages: fail closed unless a verified Access member or a token holder
+    if (url.pathname === '/ubr' || url.pathname.startsWith('/ubr/')) {   // private partner pages: fail closed unless a verified Access member or the admin.
+      // The runner token does NOT open them: it is pasted into shells on GPU machines and is meant for posting runs only.
       let r = 'public'; try { r = await role(req, env); } catch { /* stay public */ }
-      if (r === 'public') return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+      if (r !== 'member' && r !== 'admin') return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
       if (url.pathname === '/ubr') return Response.redirect(url.origin + '/ubr/', 301);
       const res = await env.ASSETS.fetch(req); const h = new Headers(res.headers); h.set('cache-control', 'private, no-store'); h.set('x-robots-tag', 'noindex, nofollow');
       return new Response(res.body, { status: res.status, headers: h });

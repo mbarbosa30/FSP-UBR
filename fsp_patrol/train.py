@@ -51,14 +51,16 @@ def act(net, greedy=False, seed=None):
     def pol(F, env, i):
         with torch.no_grad():
             lg = masked_logits(net, F)
-        if greedy:
-            return int(lg.argmax())
-        return int(torch.multinomial(torch.softmax(lg, -1), 1, generator=g)) if g is not None else int(torch.distributions.Categorical(logits=lg).sample())
+        pr = torch.softmax(lg, -1)
+        a = int(lg.argmax()) if greedy else int(torch.multinomial(pr, 1, generator=g)) if g is not None else int(torch.distributions.Categorical(logits=lg).sample())
+        if env is not None and getattr(env, "tel", None) is not None:   # telemetry: how sure the policy was (for offline "about to break" checks)
+            nz = pr[pr > 0]; env._last_decision = {"p": round(float(pr[a]), 4), "H_bits": round(float(-(nz * nz.log2()).sum()), 4)}
+        return a
     return pol
 
 
 KIT = None   # set from --sensors
-VAL_SITES, VAL_EVERY = range(200, 208), 25   # validation sites for keeping the best policy; test sites stay 100-119
+VAL_SITES, VAL_EVERY = range(200, 216), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
 RULE = E.shielded(E.policy_target)   # the ground-station rule, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
 
@@ -134,15 +136,21 @@ def wilson(k, n):
     return [round((c - w) / d, 3), round((c + w) / d, 3)]
 
 
-def evaluate(policy_fn, rovers, mics, sites=range(100, 120)):
-    S = []
+HEAD_SITES, HEAD_LAYOUT = range(100, 140), "v2"   # headline: 40 held-out sites on the layout the curriculum trains on
+
+
+def evaluate(policy_fn, rovers, mics, sites=None, layout=None):
+    """Held-out sites, same intruder arrivals for every policy (paired by site). Keeps the per-site summaries in "_S"."""
+    S = []; sites = HEAD_SITES if sites is None else sites; layout = layout or HEAD_LAYOUT
     for sd in sites:
-        env = E.Patrol(E.Site(sd), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
+        env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
     m = lambda key: round(float(np.mean([s[key] for s in S if s[key] is not None])), 3)
     return {"detect_rate": round(k / n, 3) if n else None, "detect_ci95": wilson(k, n), "intruders": n, "ttd_median_s": m("ttd_median_s"),
             "stale_share": m("stale_share"), "key_watched_share": m("key_watched_share"), "stuck_per_6h": m("stuck"), "stranded_per_6h": m("stranded"), "km_per_6h": m("km"),
-            "false_alerts_per_h": m("false_alerts_per_h"), "confirmed_rate": m("confirmed_rate")}
+            "false_alerts_per_h": m("false_alerts_per_h"), "confirmed_rate": m("confirmed_rate"), "coverage": round(1 - m("stale_share"), 3),
+            "key_stale_share": m("key_stale_share"), "wh_per_km": m("wh_per_km"), "fleet_false_alerts_per_h": m("fleet_false_alerts_per_h"),
+            "sites": f"{min(sites)}-{max(sites)}", "layout": layout, "_S": S}
 
 
 def main():
@@ -156,7 +164,7 @@ def main():
     ap.add_argument("--parent-run", default=os.environ.get("PARENT_RUN"), help="hub run id of the detector run that fed the camera numbers")
     ap.add_argument("--curriculum", type=int, default=int(os.environ.get("CURRICULUM", "1")), help="1: train on scenario families with regret-driven replay (fresh layout per episode); 0: the original fixed site pool")
     ap.add_argument("--suite-every", type=int, default=int(os.environ.get("SUITE_EVERY", "25")), help="quick scenario-suite eval every N iterations (live family cards)")
-    ap.add_argument("--suite-eps", type=int, default=int(os.environ.get("SUITE_EPS", "8")), help="episodes per family in the final suite eval")
+    ap.add_argument("--suite-eps", type=int, default=int(os.environ.get("SUITE_EPS", "16")), help="episodes per family in the final suite eval")
     ap.add_argument("--audio-eval", default=os.environ.get("AUDIO_EVAL"), help="eval.json of an fsp_audio run: mic detection rate and false alarms per hour from its SIM operating point")
     ap.add_argument("--listen", type=int, default=None, help="1: rovers listen (audio cues, camera field of view, slewing, investigating, listening sentinels, listening families and the audio on/off ablation); default on with --audio-eval")
     ap.add_argument("--listen-eps", type=int, default=int(os.environ.get("LISTEN_EPS", "8")), help="episodes per listening family per arm in the ablation")
@@ -275,7 +283,7 @@ def main():
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
         if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
-            v = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); score = (v["detect_rate"] or 0) - 0.05 * (v["stranded_per_6h"] or 0)
+            v = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); v.pop("_S", None); score = (v["detect_rate"] or 0) - 0.05 * (v["stranded_per_6h"] or 0)
             h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
             if best is None or score > best[0]:
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
@@ -283,17 +291,35 @@ def main():
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
         net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
-    ev = {"source": "synthetic", "sites": "seeds 100-119, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
+    ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "best_validation_iter": best[1] if best else None, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale"},
           "learned": evaluate(act(net, seed=11), a.rovers, a.mics), "learned_greedy": evaluate(act(net, greedy=True), a.rovers, a.mics), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
-          "random": evaluate(E.policy_random, a.rovers, a.mics)}
+          "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
+    import zoo as Z
+    SL, SR = ev["learned"].pop("_S"), ev["ground_station_baseline"].pop("_S"); ev["learned_greedy"].pop("_S", None); ev["random"].pop("_S", None)
+    ev["paired"] = {"learned_minus_rule": Z.paired_diff(SL, SR), "how": "same sites and intruder arrivals; difference in detected share per site, bootstrap over sites"}
+    print(f"[patrol] learned vs rule, paired by site: {ev['paired']['learned_minus_rule']}", flush=True)
+    if int(os.environ.get("ZOO", "1")):
+        try:   # strategy zoo, learning attacker, site size and fleet scaling, proof-of-patrol certificate
+            t0z = time.time()
+            ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT),
+                                  sites=range(300, 300 + int(os.environ.get("ZOO_SITES", "40"))), attack_sites=range(400, 400 + int(os.environ.get("ATTACK_SITES", "12"))),
+                                  size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))))
+            ev["certificate"] = Z.certificate(ev["zoo"], "learned", extra={"parent_run": a.parent_run})
+            print(f"[patrol] zoo done in {(time.time() - t0z) / 60:.1f} min; pareto front: {ev['zoo']['pareto']}", flush=True)
+            for nm, h in ev["zoo"]["headline"].items():
+                ad = ev["zoo"]["attacker"][nm]
+                print(f"[zoo] {nm:11s} detect {h['detect_rate']} coverage {h['coverage']} exploitability {ad['exploitability']} entropy {ad['route_entropy_bits']} bits  Wh/km {h['wh_per_km']}  vs rule {(h.get('vs_rule') or {}).get('verdict', '-')}", flush=True)
+        except Exception as e:
+            import traceback; traceback.print_exc(); print("[patrol] zoo skipped:", e)
     try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
         pol = act(net, seed=13); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
         ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": {**SC.FAMILIES, **(SC.AUDIO_FAMILIES if a.listen else {})}, "episodes_per_family": a.suite_eps,
                            "seeds": f"{SC.EVAL_BASE}+1000*family+episode (layout v2, never trained on)",
                            "learned": L, "ground_station": B, "pass": {f: SC.passes(f, L[f], B[f]) for f in L},
+                           "verdict": {f: SC.verdict(f, L[f], B[f]) for f in L},
                            "curriculum": {"on": bool(cur), "replay_weight": cur.w if cur else None, "buffer_end": len(cur.buf) if cur else None}}
         ev["scaling"] = {"label": "SIM", "learned": SC.rover_scaling(pol, a.kit), "ground_station": SC.rover_scaling(RULE, a.kit),
                          "note": "held-out sites 100-105; energy per km2 of site per hour; coverage = share of fence not stale"}
@@ -312,10 +338,14 @@ def main():
     tel_path = os.path.join(a.out, "telemetry.jsonl")
     try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
         import telemetry as TM
-        tsites = [int(x) for x in os.environ.get("TELEMETRY_SITES", "100,101").split(",") if x.strip()]
-        tsha, per = TM.record(act(net, seed=19), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES)
+        tsites = [int(x) for x in os.environ.get("TELEMETRY_SITES", "100,101,102,103").split(",") if x.strip()]
+        tsha, per = TM.record(act(net, seed=19), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES, layout=HEAD_LAYOUT, strategy="learned")
+        rsha, _ = TM.record(RULE, tsites, a.rovers, a.kit, os.path.join(a.out, "telemetry_rule.jsonl"), PARAM_SOURCES, layout=HEAD_LAYOUT, strategy="rule")
+        offline = TM.score_stream(tel_path)
         ev["telemetry"] = {"schema": TM.SCHEMA, "file": "telemetry.jsonl", "sha256": tsha, "sites": tsites, "events": sum(len(v) for v in per.values()),
-                           "streams": TM.STREAMS, "params": TM.param_sources(PARAM_SOURCES), "summary": TM.summarize(per, a.kit)}
+                           "streams": TM.STREAMS, "params": TM.param_sources(PARAM_SOURCES), "summary": TM.summarize(per, a.kit),
+                           "rule_sha256": rsha, "offline": offline}
+        print(f"[patrol] offline scorer agrees with the sim: {offline['agree']}; decision p (5/50/95%) {offline['decision_p']}", flush=True)
         print(f"[patrol] telemetry: {ev['telemetry']['events']} events on sites {tsites} -> {tel_path} (sha256 {tsha[:12]})", flush=True)
     except Exception as e:
         print("[patrol] telemetry skipped:", e)
@@ -327,7 +357,7 @@ def main():
     json.dump(ev, open(os.path.join(a.out, "eval.json"), "w"), indent=1); print(json.dumps({k: v for k, v in ev.items() if k != "telemetry"}, indent=1))
     try:   # hash, chain and sign the policy, its score and its telemetry like the detector runs
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym")); import provenance
-        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "eval.json", "history.json", "telemetry.jsonl")],
+        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "eval.json", "history.json", "telemetry.jsonl", "telemetry_rule.jsonl") if os.path.exists(os.path.join(a.out, f))],
                                               [a.detector_eval] if a.detector_eval else [], label="SIM")
     except Exception as e:
         print("[patrol] provenance skipped:", e)
@@ -355,7 +385,8 @@ def post(hub, run, setup, model_id, ev):
                             "attestation": ev.get("attestation"), "data_card": ev.get("data_card"),
                             "telemetry": {k: v for k, v in (ev.get("telemetry") or {}).items() if k not in ("file",)},
                             "scenarios": ev.get("scenarios"), "scaling": ev.get("scaling"), "range_curves": ev.get("range_curves"),
-                            "listen": ev.get("listen"), "listening": ev.get("listening")})
+                            "listen": ev.get("listen"), "listening": ev.get("listening"),
+                            "paired": ev.get("paired"), "zoo": ev.get("zoo"), "certificate": ev.get("certificate")})
 
 
 if __name__ == "__main__":

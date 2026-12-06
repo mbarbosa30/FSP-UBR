@@ -182,3 +182,18 @@ def operating_points(tps, n_gt, neg_scores, n_neg, budgets=FP_PER_1K, ci=None, f
             row["ci95"] = list(ci(k, n_gt))
         out[str(b)] = row
     return out
+
+
+def test_set_fingerprint(d):
+    """(sha256, kind) of a COCO split folder: labels and pixels (the per-frame SHA-256 manifest of fsp_to_coco.py) when
+    _manifest.jsonl is there, else labels only. eval_detector.py and compare.py both key "the same test set" on it."""
+    import hashlib, os
+    ann, man = os.path.join(d, "_annotations.coco.json"), os.path.join(d, "_manifest.jsonl")
+    if os.path.exists(man):
+        hh = hashlib.sha256()
+        for pth in (ann, man):
+            with open(pth, "rb") as f:
+                hh.update(hashlib.sha256(f.read()).digest())
+        return hh.hexdigest(), "labels+pixels"
+    with open(ann, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest(), "labels only (no _manifest.jsonl)"

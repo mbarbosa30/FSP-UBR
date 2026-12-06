@@ -8,6 +8,12 @@ with the schema id, the parameters and where each came from. Events:
   false_alert           a sensor alert with nothing there, attributed to a sensor in proportion to its assumed rate
   slip_caught / stuck   IMU slip guard caught a slip and backed off / the rover got stuck anyway
   stranded              battery empty away from a charger
+  (0.2) intruder_arrive / detect / confirm / intruder_leave   every intruder's life, so detection can be recomputed offline
+  (0.2) decide          each decision: candidates, choice, battery margin after it, and for a learned policy the chosen
+                        probability and the entropy of its choice (the input of an offline "about to break" check)
+  (0.2) move            adds wh_pred (energy model) and wh_used (with faults): predicted vs actual energy
+  (0.2) hit             adds p, the detection probability the sim used for that look (the sensor's confidence proxy)
+  (0.2) end             the episode summary the sim computed, so an offline scorer can be checked against it
 Everything is SIM. The detector trains on camera frames only; mics, radar, lidar, IMU, battery and comms here are
 behavioural models with assumed numbers until field logs replace them.
 """
@@ -17,7 +23,7 @@ import numpy as np
 
 import env as E
 
-SCHEMA = "fsp.patrol-telemetry/0.1"
+SCHEMA = "fsp.patrol-telemetry/0.2"
 STREAMS = {   # what each stream is and how it is made; the detector only ever sees "camera"
     "camera": {"type": "RGB synthetic (three.js renders)", "model": "trains and tests the detector; in the patrol sim a hit probability per look (day, night) and a false-alarm rate per hour"},
     "mics": {"type": "audio direction of arrival, synthetic", "model": "bearing to the source plus Gaussian error; no waveform is simulated or stored"},
@@ -46,20 +52,21 @@ def param_sources(sources=None):
     return out
 
 
-def record(policy, sites, rovers, kit, path, sources=None):
+def record(policy, sites, rovers, kit, path, sources=None, layout="v2", strategy="learned"):
     """Run one episode per site with telemetry on, write the jsonl stream, return (sha256, events per site)."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     head = {"schema": SCHEMA, "label": "SIM", "rovers": rovers, "kit": list(kit) + ["imu", "odometry", "battery", "comms"], "sites": list(sites),
-            "streams": STREAMS, "params": param_sources(sources), "note": "simulated; the detector trains on camera only; other sensors are behavioural models with assumed numbers"}
-    per = {}; head["site_maps"] = {str(sd): site_map(E.Site(sd)) for sd in sites}
+            "streams": STREAMS, "params": param_sources(sources), "layout": layout, "strategy": strategy, "episode_seed": "= site seed", "note": "simulated; the detector trains on camera only; other sensors are behavioural models with assumed numbers"}
+    per = {}; head["site_maps"] = {str(sd): site_map(E.Site(sd, layout=layout)) for sd in sites}
     with open(path, "w") as f:
         f.write(json.dumps(head) + "\n")
         for sd in sites:
             tel = []
-            env = E.Patrol(E.Site(sd), rovers, seed=sd, sensors=kit, telemetry=tel)
-            E.run(env, policy)
+            env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, sensors=kit, telemetry=tel)
+            _, summ = E.run(env, policy)
+            tel.append({"t": float(env.t), "r": -1, "ev": "end", "summary": {k: summ[k] for k in ("intruders", "detected", "detect_rate", "ttd_median_s", "wh", "stranded", "stuck", "km")}})
             for e in sorted(tel, key=lambda x: x["t"]):
-                f.write(json.dumps({"site": sd, **e}) + "\n")
+                f.write(json.dumps({"site": sd, "strategy": strategy, **e}) + "\n")
             per[sd] = tel
     h = hashlib.sha256(open(path, "rb").read()).hexdigest()
     return h, per
@@ -73,7 +80,7 @@ def site_map(site):
             "segs": [yx(p) for p in site.segs], "keys": [yx(p) for p in site.keys], "docks": [yx(site.nodes[c]) for c in site.chargers]}
 
 
-def summarize(per_site, kit, bin_s=1800, horizon_s=None, max_doa=300, max_bat=150):
+def summarize(per_site, kit, bin_s=1800, horizon_s=None, max_doa=300, max_bat=150, layout="v2"):
     """Small public summary for the hub. Pooled over the recorded sites: per-sensor counts per time bin (real hits and
     false alerts), DoA bearing points with their error, slip/stuck/stranded times. From the first site only: battery per
     rover, odometry, comms share."""
@@ -108,4 +115,30 @@ def summarize(per_site, kit, bin_s=1800, horizon_s=None, max_doa=300, max_bat=15
             "doa": thin(doa, max_doa), "doa_sigma_deg_assumed": E.CFG["telemetry"]["doa_sigma_deg"],
             "battery": {r: thin(v, max_bat) for r, v in bat.items()}, "battery_wh": E.CFG["battery_wh"], "slips": slips,
             "odometry_km": odo, "comms_share": {k: round(v / tot, 3) for k, v in comm.items()},
-            "map": site_map(E.Site(sites[0])) if sites else None, "stale_min": thin(stale, 40), "tracks": {r: thin(v, 250) for r, v in tracks.items()}}
+            "map": site_map(E.Site(sites[0], layout=layout)) if sites else None, "stale_min": thin(stale, 40), "tracks": {r: thin(v, 250) for r, v in tracks.items()}}
+
+
+def score_stream(path):
+    """Offline scorer: recompute the headline numbers of each episode from the stream alone, and check them against the
+    summary the sim wrote at the end. Also the policy's confidence profile and the energy model's error."""
+    per = {}
+    with open(path) as f:
+        head = json.loads(f.readline())
+        for line in f:
+            e = json.loads(line); per.setdefault(e["site"], []).append(e)
+    out = {"schema": head.get("schema"), "sites": {}, "agree": True}
+    P, H, err = [], [], []
+    for sd, evs in per.items():
+        arr = {e["iid"] for e in evs if e["ev"] == "intruder_arrive"}; det = {e["iid"]: e for e in evs if e["ev"] == "detect" and e["iid"] in arr}
+        ttd = sorted(e["ttd_s"] for e in det.values()); wh = sum(e.get("wh_used", 0.0) for e in evs if e["ev"] == "move")
+        end = next((e["summary"] for e in evs if e["ev"] == "end"), {})
+        P += [e["p"] for e in evs if e["ev"] == "decide" and "p" in e]; H += [e["H_bits"] for e in evs if e["ev"] == "decide" and "H_bits" in e]
+        err += [e["wh_used"] - e["wh_pred"] for e in evs if e["ev"] == "move" and "wh_pred" in e]
+        rec = {"intruders": len(arr), "detected": len(det), "detect_rate": round(len(det) / len(arr), 3) if arr else None,
+               "ttd_median_s": round(float(np.median(ttd)), 0) if ttd else None, "end": end}
+        rec["agree"] = rec["intruders"] == end.get("intruders") and rec["detected"] == end.get("detected")
+        out["agree"] &= rec["agree"]; out["sites"][str(sd)] = rec
+    q = lambda x: [round(float(v), 4) for v in np.quantile(x, [.05, .5, .95])] if x else None
+    out["decision_p"] = q(P); out["decision_entropy_bits"] = q(H); out["energy_model_error_wh"] = q(err)
+    out["low_confidence_share"] = round(float(np.mean(np.asarray(P) < 0.5)), 3) if P else None
+    return out

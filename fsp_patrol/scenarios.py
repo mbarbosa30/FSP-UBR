@@ -154,7 +154,7 @@ def family_score(family, S):
            "stranded": int(sum(s["stranded"] for s in S)), "stuck": int(sum(s["stuck"] for s in S)),
            "key_watched_share": round(float(np.mean([s["key_watched_share"] for s in S])), 3),
            "coverage": round(1 - float(np.mean([s["stale_share"] for s in S])), 3),
-           "ttd_s": [t for s in S for t in s.get("ttd_s", [])]}
+           "ttd_s": [t for s in S for t in s.get("ttd_s", [])], "per_ep": [[int(s["detected"]), int(s["intruders"])] for s in S]}
     if family == "distraction":
         kk = sum(s["key_caught"] for s in S); nn = sum(s["key_intruders"] for s in S)
         out.update({"value": round(kk / nn, 3) if nn else None, "ci95": wilson(kk, nn), "n": nn,
@@ -209,6 +209,25 @@ def passes(f, learned, base):
     if f == "distraction":
         ok = ok and learned.get("key_watched_share", 0) >= base.get("key_watched_share", 0)
     return bool(ok)
+
+
+def verdict(f, learned, base, n_boot=2000):
+    """Three-level verdict against the rule on the same seeds: 'proven' when the episode-paired 95% interval of the
+    difference clears zero, 'met' when only the point estimate does, 'not met' otherwise ('worse, proven' when the
+    interval is below zero). The low_battery family is judged on its own pass share."""
+    if f == "low_battery":
+        ci = learned.get("pass_ci95") or [0, 0]
+        return "proven" if ci[0] >= 0.9 else "met" if learned.get("pass_share") == 1.0 else "not met"
+    a, b = learned.get("per_ep") or [], base.get("per_ep") or []
+    d = [x[0] / x[1] - y[0] / y[1] for x, y in zip(a, b) if x[1] and y[1]]
+    ok = passes(f, learned, base)
+    if len(d) < 8:   # too few paired episodes for an interval to mean anything
+        return "met" if ok else "not met"
+    r = np.random.default_rng(0); bs = [np.mean(np.asarray(d)[r.integers(len(d), size=len(d))]) for _ in range(n_boot)]
+    lo, hi = float(np.quantile(bs, .025)), float(np.quantile(bs, .975))
+    if hi < 0:
+        return "worse, proven"
+    return "proven" if ok and lo > 0 else "met" if ok else "not met"
 
 
 class Curriculum:

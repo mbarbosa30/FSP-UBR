@@ -1,0 +1,32 @@
+// Access boundaries in the Worker, against an in-memory D1 stand-in (node:sqlite): node worker/test_access.mjs
+// Partner pages: members and admin only (never the runner token). Run files (blobs) follow their run's visibility.
+import { readFileSync } from 'node:fs';
+let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
+const W = (await import('./index.js')).default;
+const raw = new sqlite.DatabaseSync(':memory:');
+for (const f of ['0001_init.sql', '0002_blobs.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+class Stmt {
+  constructor(sql, args = []) { this.sql = sql; this.args = args; }
+  bind(...a) { return new Stmt(this.sql, a); }
+  async first() { return raw.prepare(this.sql).get(...this.args) ?? null; }
+  async all() { return { results: raw.prepare(this.sql).all(...this.args) }; }
+  async run() { const r = raw.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; }
+}
+const DB = { prepare: s => new Stmt(s), batch: async xs => Promise.all(xs.map(x => x.run())) };
+const env = { DB, RUNNER_TOKEN: 'runner-t', ADMIN_TOKEN: 'admin-t', ASSETS: { fetch: async () => new Response('partner page') } };
+const get = async (path, token) => { const r = await W.fetch(new Request('https://x.test' + path, { headers: token ? { authorization: 'Bearer ' + token } : {} }), env, {}); return [r.status, r.headers.get('cache-control'), await r.text()]; };
+const post = b => W.fetch(new Request('https://x.test/api/ingest', { method: 'POST', body: JSON.stringify(b), headers: { 'content-type': 'application/json', authorization: 'Bearer runner-t' } }), env, {});
+let bad = 0; const ok = (c, m) => { console.log((c ? 'ok    ' : 'FAIL  ') + m); if (!c) bad++; };
+const b64 = s => Buffer.from(s).toString('base64');
+
+ok((await get('/ubr/'))[0] === 404, 'partner page: anonymous gets 404');
+ok((await get('/ubr/', 'runner-t'))[0] === 404, 'partner page: the runner token does not open it');
+ok((await get('/ubr/', 'admin-t'))[0] === 200, 'partner page: admin opens it');
+await post({ kind: 'run_start', run: { id: 'run-pub1', name: 'pub', visibility: 'public', config: { source: 'synthetic' } } });
+await post({ kind: 'run_start', run: { id: 'run-prv1', name: 'prv', visibility: 'private', config: { source: 'synthetic' } } });
+await post({ kind: 'blob', blob: { key: 'replays/run-pub1/f000.jpg', ctype: 'image/jpeg', b64: b64('a') } });
+await post({ kind: 'blob', blob: { key: 'replays/run-prv1/f000.jpg', ctype: 'image/jpeg', b64: b64('b') } });
+let [st, cc] = await get('/api/blob/replays/run-pub1/f000.jpg'); ok(st === 200 && /public/.test(cc), 'public run file: served and cached publicly');
+[st] = await get('/api/blob/replays/run-prv1/f000.jpg'); ok(st === 404, 'private run file: hidden from the public');
+[st, cc] = await get('/api/blob/replays/run-prv1/f000.jpg', 'runner-t'); ok(st === 200 && /no-store/.test(cc), 'private run file: runner sees it, never cached');
+process.exit(bad ? 1 : 0);

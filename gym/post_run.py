@@ -371,7 +371,8 @@ def main():
             body["edge"] = {"label": "DGX", "latency_label": exp.get("latency_label"), "checkpoint_sha256": exp.get("checkpoint_sha256"),
                             "by_input": {r: {k: {x: v.get(x) for x in ("p50_ms", "p95_ms", "fps", "providers", "built_with", "skipped", "error", "latency_error", "note") if v.get(x) is not None}
                                              for k, v in row.items() if isinstance(v, dict)} for r, row in (exp.get("by_input") or {}).items()},
-                            "attestation": provenance.public_attestation(os.path.join(run_dir, "export"), "export")}
+                            "attestation": provenance.public_attestation(os.path.join(run_dir, "export"), "export"),
+                            "parity": load(os.path.join(run_dir, "export", "parity.json"))}
         if not body.get("attestation"):
             att = provenance.public_attestation(run_dir, "train")
             if att:

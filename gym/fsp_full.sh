@@ -92,6 +92,8 @@ if done_ export; then say "export already done (skipping)"; else
   P stage "$FULL_DIR" export start
   "$PY" -c "import onnx" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q "rfdetr[onnxexport]" onnxruntime 2>/dev/null || true
   if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}"; then P stage "$FULL_DIR" export done; else P stage "$FULL_DIR" export failed; fi
+  # accuracy parity: PyTorch vs ONNX vs TensorRT FP16 on the same test frames (an export that loses accuracy is flagged)
+  "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "${PARITY_RES:-640}" --limit "${PARITY_N:-400}" || say "parity check failed (see above); the export numbers stand without it"
   # the speed chapter reads the detector run's DGX latency: post it now rather than after patrol (post_run skips what is there)
   [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && { "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" >/dev/null 2>&1 || say "posting the DGX latency failed; it is posted again at the end"; }
 fi
