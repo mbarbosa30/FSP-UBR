@@ -436,3 +436,4 @@ body.present .hero4{min-height:640px}body.present .hero4 h1{font-size:60px}body.
 @media (max-width:720px){.film.rows,.film{grid-template-columns:minmax(0,1fr)}.film.rows .fr figcaption b{font-size:22px}}
 .chap .ch-main > .vf{margin-bottom:30px}
 @media (max-width:720px){.h4c{padding-bottom:92px}}
+.fr figcaption b{white-space:nowrap}@media (max-width:720px){.film,.film.rows,.film.has-ghost,.film.rows.has-ghost{grid-template-columns:minmax(0,1fr)}}
