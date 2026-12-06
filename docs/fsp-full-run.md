@@ -136,3 +136,10 @@ Charts live in `web/hub/viz.js` (no dependencies, plain SVG strings):
 - Every main chart carries a "how to read" line and a "what it means" line written from the posted numbers. Glossary terms (mAP50, recall, DoA, Wilson interval, operating point, p95, F1, epoch, ablation) have plain-words tooltips on hover and keyboard focus.
 - `web/hub/illus.js`: original line illustrations per chapter (no robot photos or real imagery), a hero mini-map that replays the posted rover tracks from the patrol telemetry (rings mark logged microphone bearings) or, before telemetry exists, an illustrative loop labelled "Illustration, not data". Numbers count up on first view, lines draw in once, the active chapter pulses; all motion is off under prefers-reduced-motion.
 - Theme: page #f4f5f7, white cards with a soft shadow, ink #14171f, body #2b303a, accent #1d4ed8, secondary #c2410c, 2 px data strokes.
+
+### Story page v4: real twin hero, filmstrip, less text
+
+- Hero: a still of our own simulated airbase twin (`web/hub/twin-airbase.jpg`, rendered from /sim/#airbase-1), slow pan (off under reduced motion). "Explore the 3D twin" swaps in the live /sim/ iframe on click only. Patrol telemetry, when posted, shows as a small replay inset. Only headline numbers that exist are shown; the rest are one line.
+- Learning to see: a filmstrip of the same synthetic test frame as scored by earlier detectors, matched by scene from the replay manifests the eval already posts (`card.replay`). Each model had its own test set, so it is one frame, not a score. Per-epoch samples of the current run appear when the detector run's config carries `samples_key` pointing at a blob `{frames:[{epoch,key,w,h,gt,pred}]}` (same box format as `hj.replay/0.1`); until then a labelled placeholder says so.
+- Hearing: the direction fan is the hero chart, ears on vs off and the sentinel beside it; the F1 curve and range chart moved into a fold.
+- Chapters that have not started collapse into one "Coming tonight" row. "How to read" text moved into a tooltip; the data-driven "what it means" line stays. What it shows / does not show is always on the page.

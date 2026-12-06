@@ -83,3 +83,47 @@ function storyIntro(app) {
   if (!app.querySelector('.story') || NOANIM()) return;
   app.querySelectorAll('.story [data-num]').forEach(el => { const to = +el.dataset.num, dec = +el.dataset.dec || 0, unit = el.dataset.unit || ''; el.dataset.num = 0; el.textContent = (0).toFixed(dec) + unit; setTimeout(() => glide(el, to, dec, unit), 120); });
 }
+
+// ---- v4: the same synthetic test frame scored by our detectors over time (real replay frames the eval already posts; nothing invented)
+const FS = { items: null, t: 0, man: new Map(), smp: new Map() };
+const fsBlob = k => { if (!FS.man.has(k)) FS.man.set(k, fetch('/api/blob/' + k).then(r => r.ok ? r.json() : null).catch(() => null)); return FS.man.get(k); };
+async function filmData() {
+  if (!FS.items || Date.now() - FS.t > 300e3) { try { FS.items = (await api('/items')).items.filter(i => i.type === 'model' && i.card?.replay); FS.t = Date.now(); } catch { FS.items = FS.items || []; } }
+  const mans = (await Promise.all(FS.items.map(async m => { const man = await fsBlob(m.card.replay); return man?.frames?.length ? { m, man } : null; }))).filter(Boolean);
+  const key = f => JSON.stringify([f.cond?.site, f.cond?.seed, f.cond?.tod, f.cond?.weather, (f.gt || []).map(g => g.slice(1, 5).map(x => Math.round(x * 100)))]);
+  const by = new Map();
+  for (const x of mans) for (const f of x.man.frames) { const k = key(f); if (!by.has(k)) by.set(k, []); const l = by.get(k); if (!l.some(y => y.x === x)) l.push({ x, f }); }
+  let best = null, bs = -1;
+  for (const l of by.values()) { if (l.length < 2) continue; const fd = l.map(y => y.f.gt.filter(g => g[6]).length); const s = l.length * 100 + (Math.max(...fd) - Math.min(...fd)) * 10 + Math.min(8, l[0].f.gt.length); if (s > bs) { bs = s; best = l; } }
+  if (!best) return null;
+  return best.sort((a, b) => Date.parse(a.x.man.made) - Date.parse(b.x.man.made)).slice(-4).map(({ x, f }) => ({ name: x.m.name || x.m.id, made: x.man.made, run: x.man.run_id, f }));
+}
+// per-epoch samples of one run, only when the detector run says it posts them (config.samples_key -> {frames:[{epoch,key,w,h,gt,pred}]}); refetched every minute
+async function epochSamples(key) {
+  if (!key) return null; const c = FS.smp.get(key); if (c && Date.now() - c.t < 60e3) return c.v;
+  const v = await fetch('/api/blob/' + key).then(r => r.ok ? r.json() : null).catch(() => null);
+  FS.smp.set(key, { v: v?.frames?.length ? v : null, t: Date.now() }); return FS.smp.get(key).v;
+}
+const fsDay = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Lisbon' }); };
+function filmCrop(tiles) {   // one shared zoom on where the objects are (same crop on every tile): a box when they cluster, a horizon strip when they spread wide
+  const bs = tiles.flatMap(x => [...(x.f.gt || []).map(g => g.slice(1, 5)), ...(x.f.pred || []).map(p => p.slice(1, 5))]); if (!bs.length) return null;
+  const x0 = Math.min(...bs.map(b => b[0])), y0 = Math.min(...bs.map(b => b[1])), x1 = Math.max(...bs.map(b => b[2])), y1 = Math.max(...bs.map(b => b[3]));
+  const pad = 0.07, fit = (a, b, min) => { const c = Math.min(1, Math.max(min, b - a + 2 * pad)); return [Math.max(0, Math.min(1 - c, (a + b) / 2 - c / 2)), c]; };
+  let [x, cw] = fit(x0, x1, 0.4), [y, ch] = fit(y0, y1, 0.3);
+  if (cw < 0.75) { const c = Math.max(cw, ch); [x, cw] = fit(x0, x1, c); [y, ch] = fit(y0, y1, c); }   // clustered: keep the frame's shape
+  else { x = 0; cw = 1; }
+  return ch > 0.85 && cw > 0.85 ? null : { x, y, cw, ch };
+}
+function filmTiles(tiles, { ghost = '' } = {}) {
+  const z = filmCrop(tiles), ar = (tiles[0].f.w || 800) / (tiles[0].f.h || 450), strip = z && z.cw / z.ch * ar > 2.4;
+  const zs = z ? ` style="position:absolute;width:${(100 / z.cw).toFixed(2)}%;left:${(-z.x / z.cw * 100).toFixed(2)}%;top:${(-z.y / z.ch * 100).toFixed(2)}%"` : '', boxAr = z ? ` style="aspect-ratio:${(z.cw / z.ch * ar).toFixed(3)}"` : '';
+  const t = tiles.map((x, i) => { const g = x.f.gt.length, fd = x.f.gt.filter(y => y[6]).length, fa = x.f.false_alarms || 0;
+    return `<figure class="fr" style="--i:${i}"><div class="thumb${z ? ' zoom' : ''}"${boxAr}><div class="zi"${zs}><img src="/api/blob/${esc(x.f.key)}" alt="Simulated camera frame, ${esc(x.cap)}: ${fd} of ${g} objects found, ${fa} false alarms" loading="lazy">${overlay(x.f)}</div></div><figcaption><b>${fd}<small> / ${g}</small></b><span>${esc(x.cap)}${fa ? ` · ${fa} false alarm${fa > 1 ? 's' : ''}` : ''}</span></figcaption></figure>`; }).join('');
+  return `<div class="film${strip ? ' rows' : ''}${ghost ? ' has-ghost' : ''}">${t}${ghost ? `<figure class="fr ghost" style="--i:${tiles.length}"><div class="gbox"><span>${ghost}</span></div></figure>` : ''}</div><p class="flegend"><i class="k ok"></i>found <i class="k miss"></i>missed <i class="k fa"></i>false alarm</p>`;
+}
+function twinLive(btn) {   // swap the still for the live three.js twin, only on request (heavy, and never under reduced motion by default)
+  const h = btn.closest('.hero4'); if (!h) return; const m = h.querySelector('.tw-media'); const on = !h.classList.contains('live');
+  h.classList.toggle('live', on); btn.textContent = on ? 'Back to the story' : 'Explore the 3D twin';
+  m.innerHTML = on ? '<iframe src="/sim/#airbase-1" title="Simulated airbase twin, interactive 3D" allow="fullscreen"></iframe>' : TWIN_STILL;
+}
+const TWIN_STILL = '<img src="twin-airbase.jpg" alt="Our simulated airbase twin at night: runway, apron, hangars and a tower, rendered by the FSP browser simulator. Not a real site." fetchpriority="high">';
