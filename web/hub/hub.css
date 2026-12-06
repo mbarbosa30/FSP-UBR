@@ -443,9 +443,90 @@ body.present .hero4{min-height:640px}body.present .hero4 h1{font-size:60px}body.
 .cert-h h3{margin:2px 0 4px;font-size:18px;font-weight:500}.cert-h p{margin:0 0 14px;font-size:13.5px;max-width:72ch}
 .crow{display:grid;grid-template-columns:minmax(170px,1.3fr) 72px minmax(160px,1.4fr) 150px;align-items:center;gap:6px 14px;padding:9px 0;border-top:1px solid var(--line)}
 .crow .cn{font-size:14.5px;color:var(--ink)}.crow .cn em{display:block;font-style:normal;font-size:12px;color:var(--dim)}
-.crow b{font-size:22px;font-weight:400;text-align:right;color:var(--ink)}.cbar{width:100%;height:auto;max-height:34px;display:block}
+.crow b{font-size:22px;font-weight:400;text-align:right;color:var(--ink)}.cbar{width:100%;height:auto;max-height:48px;display:block}
 .cv{font-size:12.5px;color:var(--mut)}.cv.ok{color:var(--ok)}.cv.no{color:var(--bad)}.cv.ok:before{content:"▲ "}.cv.no:before{content:"▼ "}
 .cert-f{font-size:13.5px;margin:12px 0 0}.corner{fill:var(--dim);font-size:12px}
 i.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 @media (max-width:720px){.crow{grid-template-columns:1fr 64px}.crow .cbar,.crow .cv{grid-column:1/-1}}
 body.present .crow .cn{font-size:18px}body.present .crow b{font-size:30px}
+
+/* ---------- v5: one layout system for the run story (2026-12-06). Rhythm on an 8 px grid; one width; every chapter the same anatomy:
+   header -> lead (hero visual + key numbers) -> wide visual -> what it learned -> folds. Overrides the earlier layers above. */
+.story{max-width:1180px}
+/* top nav: one row that scrolls sideways on small screens instead of wrapping */
+@media (max-width:720px){nav.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(90deg,#000 88%,transparent)}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a{flex:none}}
+/* hero: text and map side by side, never on top of each other */
+.hero4{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto 1fr;align-items:start;min-height:520px}
+.hero4 .h4c{grid-column:1;grid-row:1/span 2;align-self:end;max-width:none;padding:40px 48px 84px}
+.hero4 .tw-inset{position:relative;right:auto;top:auto;grid-column:2;grid-row:1;margin:28px 28px 0 0;width:auto;z-index:1}
+.hero4 h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.hero4 h1 .lab{font-size:12px}
+.hero4 .hls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 32px;margin-top:28px}
+.hero4 .hl{min-width:0}.hero4 .hl b{font-size:56px}.hero4 .hd2{display:block;margin:6px 0 4px;font-size:13.5px}.hero4 .hs{display:block;font-size:13px;line-height:1.45}
+@media (max-width:1100px){.hero4 .hls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.hero4{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.hero4 .h4c{grid-row:auto;padding:28px 22px 24px}.hero4 .tw-inset{grid-column:1;grid-row:auto;margin:0 22px 72px}.hero4 .hl b{font-size:44px}}
+/* the chapter spine: one compact row for any number of chapters, short enough to stay out of the way */
+.spine-w{padding:10px 0 8px;margin:0 0 24px}
+.where{margin:0 0 6px;font-size:13px}
+.spine,.spine.spine{grid-template-columns:repeat(var(--n,8),minmax(0,1fr))}
+.spine::before,.spine::after{left:calc(50% / var(--n,8));top:7px}.spine::before{right:calc(50% / var(--n,8))}
+.spine::after{top:6.5px;width:calc((100% - 100% / var(--n,8)) * var(--p,0))}
+.spine .dot{width:15px;height:15px}.spine button{gap:2px;padding:0 2px}
+.sl2{font-size:13px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.spine .ms{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+@media (max-width:1100px){.spine .ms{display:none}}
+@media (max-width:720px){.spine-w{top:56px}.sl2{display:none}.spine .dot{width:13px;height:13px}.where{font-size:12.5px}}
+.chap,.chap.chap{scroll-margin-top:150px}
+/* chapter anatomy */
+.chap{padding:36px 44px}.chap.cmp{padding:24px 44px}
+.ch-h{align-items:flex-start;gap:14px}.ch-h .ch-n{padding-top:5px;min-width:26px}
+.ch-h h2{font-size:26px;line-height:1.2;margin:0 0 4px}
+.ch-p{margin:14px 0 24px;max-width:72ch;font-size:16.5px;line-height:1.6}
+.ch-g{grid-template-columns:minmax(0,1fr) 300px;gap:40px;align-items:start}
+.ch-g.solo,#story-c6 .ch-g,#story-c55 .ch-g{grid-template-columns:minmax(0,1fr)}
+#story-c55 .ch-g:not(.solo){grid-template-columns:minmax(0,1fr) 280px}
+.ch-n2{padding-top:4px}
+.kn{padding:0 0 18px;margin:0 0 18px}.kn b{font-size:36px;font-weight:400;line-height:1.1}.kn b small{font-size:17px}
+.kc{display:block;font-size:14px;line-height:1.45;color:var(--body);margin-top:6px}.kc .lab{font-size:10.5px;vertical-align:1px}
+.ks{display:block;font-size:12.5px;line-height:1.45;color:var(--dim);margin-top:4px}
+.vf figcaption,.hero figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;line-height:1.35;margin-bottom:14px}
+.vf figcaption .lab{font-size:10.5px}abbr.gl.info{margin-left:2px;font-size:12px;padding:1px 9px}
+.means{font-size:15.5px;line-height:1.55;margin:14px 0 0;max-width:72ch}
+.after{margin:32px 0 0;padding-top:28px;border-top:1px solid var(--line)}.after .ah{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;font-weight:600;margin:0 0 16px;color:var(--ink)}
+.learned{margin:28px 0 0;font-size:15.5px;line-height:1.55;padding:14px 18px}
+details.sd{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}details.sd + details.sd{margin-top:0}
+details.sd summary{font-size:15px}details.sd summary em{font-size:13px;color:var(--dim);font-style:normal;margin-left:8px}
+.sdb{padding:18px 0 6px}
+.story .vfg{gap:40px}.story .vfg.duo{gap:40px 44px}
+/* charts: text at a readable size wherever the SVG lands */
+.story svg.ch,.story svg.vz{width:100%;height:auto;max-width:100%}
+.story svg.vz text,.story svg.ch text{font-size:12.5px}
+.ledger td,.ledger th{padding:10px 12px}.ledger td:nth-child(3){white-space:nowrap}
+@media (max-width:900px){.ch-g,#story-c55 .ch-g:not(.solo){grid-template-columns:minmax(0,1fr)}.ch-n2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}}
+@media (max-width:720px){.chap,.chap.cmp{padding:22px 18px}.ch-h h2{font-size:21px}.ch-p{font-size:15.5px;margin:10px 0 18px}.kn b{font-size:28px}.ch-n2{grid-template-columns:minmax(0,1fr)}.learned{font-size:15px}}
+/* trust chapter */
+.cert{padding:22px 24px}.crow{grid-template-columns:minmax(0,1.3fr) 76px minmax(0,1.5fr) 150px;padding:11px 0}
+/* charts never grow past their drawn size (so their text stays the size it was drawn at), except the lead chart of a
+   chapter, which fills its column up to 720 px; side-by-side figures in folds sit two to a row on wide screens */
+.story svg.vz text,.story svg.ch text{font-size:12.5px}
+.story .ch-g > figure svg.vz,.story .ch-g > figure svg.ch,.story .after svg.vz{max-width:min(100%,720px)!important}
+.story .vfg,.story .vfg.duo{grid-template-columns:repeat(2,minmax(0,1fr));gap:40px 44px}
+.story .vfg > .vf.wide,.story .vfg > div{grid-column:1/-1}
+@media (max-width:1100px){.story .vfg,.story .vfg.duo{grid-template-columns:minmax(0,1fr)}}
+/* tables inside the story: sentence-case headers, compact, numbers aligned */
+.story table th{text-transform:none;letter-spacing:0;font:600 12.5px var(--f);color:var(--mut);padding:8px 10px}
+.story table td{padding:9px 10px;font-size:14px}.story table td.mono{font-size:13.5px;font-variant-numeric:tabular-nums}
+.story .tw{overflow-x:auto}
+.story .tw-inset svg,.story .cbar,.story svg.mm{width:100%}
+.story table td.mono{white-space:normal}.story table td .dim{font-family:var(--f);font-size:12.5px}
+.story table td div.dim{margin-top:3px;line-height:1.4}
+@media (max-width:720px){
+  .story svg.vz text,.story svg.ch text{font-size:10.5px}
+  .crow,.cert .crow{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.crow .cbar,.crow .cv{grid-column:1/-1}.crow b{font-size:20px}
+  .cert{padding:18px 16px}
+  .ledger tr:first-child{display:none}
+  .ledger tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .ledger td{padding:0!important;border:0!important}
+  .ledger td:nth-child(1){grid-column:1/-1;font-weight:500;color:var(--ink)}
+  .ledger td:nth-child(2){grid-column:1}.ledger td:nth-child(3){grid-column:2;grid-row:2;text-align:right}
+  .ledger td:nth-child(4){grid-column:1/-1;font-size:12.5px;color:var(--dim)}.ledger td:nth-child(4):not(:empty)::before{content:"before: "}
+}

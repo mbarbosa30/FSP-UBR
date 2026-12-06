@@ -23,8 +23,8 @@ function certCard(cert, zoo, sig = '') {
   const W = 220, rows = cert.claims.map(c => { const d = share(c), f = fmt(c), rv = rule(c.claim);
     let bar = '';
     if (d) { const X = v => 4 + (W - 8) * Math.max(0, Math.min(1, (v - d[0]) / (d[1] - d[0])));
-      bar = `<svg class="cbar" viewBox="0 0 ${W} 22" role="img" aria-label="${esc(c.claim)}: ${esc(f(c.value))}${rv != null ? ', rule ' + esc(f(rv)) : ''}"><line x1="4" x2="${W - 4}" y1="11" y2="11" class="gd"/>`
-        + (c.ci95 ? `<line x1="${X(c.ci95[0])}" x2="${X(c.ci95[1])}" y1="11" y2="11" stroke="${ST_COL.learned}" stroke-opacity=".32" stroke-width="8" stroke-linecap="round" data-tip="95% range ${esc(f(c.ci95[0]))} to ${esc(f(c.ci95[1]))}"/>` : '')
+      bar = `<svg class="cbar" viewBox="0 0 ${W} 34" role="img" aria-label="${esc(c.claim)}: ${esc(f(c.value))}${rv != null ? ', rule ' + esc(f(rv)) : ''}"><rect x="4" y="7" width="${W - 8}" height="8" rx="4" fill="var(--p2)"/><text x="4" y="31" font-size="10" style="fill:var(--dim)">${esc(f(d[0]))}</text><text x="${W - 4}" y="31" font-size="10" text-anchor="end" style="fill:var(--dim)">${esc(f(d[1]))}</text>`
+        + (c.ci95 ? `<line x1="${X(c.ci95[0])}" x2="${X(c.ci95[1])}" y1="11" y2="11" stroke="${ST_COL.learned}" stroke-opacity=".35" stroke-width="8" stroke-linecap="round" data-tip="95% range ${esc(f(c.ci95[0]))} to ${esc(f(c.ci95[1]))}"/>` : '')
         + (rv != null ? `<path d="M${X(rv)} 4l5 7-5 7-5-7z" fill="${ST_COL.rule}" stroke="var(--p1)" stroke-width="2" data-tip="ground-station rule: ${esc(f(rv))}"/>` : '')
         + `<circle cx="${X(c.value ?? 0)}" cy="11" r="5.5" fill="${ST_COL.learned}" stroke="var(--p1)" stroke-width="2" data-tip="${esc(cert.title)}: ${esc(f(c.value))}"/></svg>`; }
     const better = rv == null || c.value == null ? '' : (c.better === 'higher' ? c.value > rv : c.value < rv) ? '<span class="cv ok">better than the rule</span>' : Math.abs(c.value - rv) < 1e-9 ? '<span class="cv">same as the rule</span>' : '<span class="cv no">worse than the rule</span>';
@@ -40,12 +40,12 @@ function certCard(cert, zoo, sig = '') {
 function strategyMap(zoo, { w = 700, h = 380 } = {}) {
   const ks = stKeys(zoo); if (!ks.length) return '';
   if (MOB()) w = Math.min(w, MW());
-  const P = { l: 56, r: 150, t: 18, b: 46 }, H = zoo.headline, A = zoo.attacker, front = new Set(zoo.pareto || []);
+  const P = { l: 46, r: MOB() ? 128 : 150, t: 18, b: 46 }, H = zoo.headline, A = zoo.attacker, front = new Set(zoo.pareto || []);
   const ys = ks.flatMap(k => [H[k].detect_rate, ...(H[k].detect_ci95 || [])]).filter(v => v != null), [y0, y1] = fitDomain(ys, { clamp: [0, 1], minSpan: 0.2 });
   const X = scale(0, 1, P.l, w - P.r), Y = scale(y0, y1, h - P.b, P.t), whs = ks.map(k => H[k].wh_per_detection).filter(v => v != null);
   const R = v => v == null ? 6 : 5 + 9 * Math.sqrt((v - Math.min(...whs)) / Math.max(1e-9, Math.max(...whs) - Math.min(...whs)));
   let g = '';
-  for (const t of [0, .25, .5, .75, 1]) g += `<line class="gd" x1="${X(t)}" x2="${X(t)}" y1="${P.t}" y2="${h - P.b}"/><text x="${X(t)}" y="${h - P.b + 16}" text-anchor="middle">${p0(t)}</text>`;
+  for (const t of (MOB() ? [0, .5, 1] : [0, .25, .5, .75, 1])) g += `<line class="gd" x1="${X(t)}" x2="${X(t)}" y1="${P.t}" y2="${h - P.b}"/><text x="${X(t)}" y="${h - P.b + 16}" text-anchor="middle">${p0(t)}</text>`;
   for (const t of ticks(y0, y1, 4)) g += `<line class="gd" x1="${P.l}" x2="${w - P.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${p0(t)}</text>`;
   g += `<text x="${(P.l + w - P.r) / 2}" y="${h - 8}" text-anchor="middle">attack windows a watching attacker finds (lower is safer)</text><text transform="translate(14 ${(P.t + h - P.b) / 2}) rotate(-90)" text-anchor="middle">intruders detected</text>`;
   g += `<text x="${P.l + 8}" y="${P.t + 14}" class="corner">safer and sharper ↖</text>`;
@@ -88,16 +88,16 @@ function vsRuleChart(zoo, { w = 640 } = {}) {
 function attackerChart(zoo, { w = 640 } = {}) {
   const ks = stKeys(zoo).filter(k => zoo.attacker?.[k]); if (!ks.length) return '';
   if (MOB()) w = Math.min(w, MW());
-  const A = zoo.attacker, lw = 150, rowh = 30, X = scale(0, 1, lw, w - 150), mxH = Math.max(1, ...ks.map(k => A[k].route_entropy_bits || 0)); let g = '';
+  const A = zoo.attacker, lw = 150, rowh = 30, X = scale(0, 1, lw, w - 190), mxH = Math.max(1, ...ks.map(k => A[k].route_entropy_bits || 0)); let g = '';
   for (const t of [0, .5, 1]) g += `<line class="gd" x1="${X(t)}" x2="${X(t)}" y1="0" y2="${ks.length * rowh}"/><text x="${X(t)}" y="${ks.length * rowh + 14}" text-anchor="middle">${p0(t)}</text>`;
   ks.sort((a, b) => A[a].exploitability - A[b].exploitability).forEach((k, i) => { const y = i * rowh + rowh / 2, a = A[k], col = ST_COL[k];
     g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(stName(zoo, k))}</text>`;
     g += `<rect x="${lw}" y="${y - 6}" width="${Math.max(2, X(a.exploitability) - lw)}" height="12" rx="4" fill="${col}" data-tip="${esc(stName(zoo, k))}: a watching attacker found a ${Math.round(zoo.attack_s / 60)} min window ${p0(a.exploitability)} of the time${a.exploitability_ci95 ? ` (95% ${p0(a.exploitability_ci95[0])} to ${p0(a.exploitability_ci95[1])})` : ''}; a naive one ${p0(a.naive_window)}"/>`;
     if (a.exploitability_ci95) g += `<line x1="${X(a.exploitability_ci95[0])}" x2="${X(a.exploitability_ci95[1])}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width="1.5" opacity=".55"/>`;
     g += `<line x1="${X(a.naive_window)}" x2="${X(a.naive_window)}" y1="${y - 9}" y2="${y + 9}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="2 2" data-tip="naive attacker (random point, random time): ${p0(a.naive_window)}"/>`;
-    const ex = w - 140, bw = 110 * (a.route_entropy_bits || 0) / mxH;
-    g += `<rect x="${ex}" y="${y - 4}" width="${Math.max(1.5, bw)}" height="8" rx="3" fill="var(--p3)"/><text x="${ex + bw + 6}" y="${y + 4}" style="fill:var(--mut)">${a.route_entropy_bits ?? '–'} bits</text>`; });
-  g += `<text x="${w - 140}" y="-4" style="fill:var(--mut)">route unpredictability</text>`;
+    const ex = w - 172, bw = 86 * (a.route_entropy_bits || 0) / mxH;
+    g += `<rect x="${ex}" y="${y - 4}" width="${Math.max(1.5, bw)}" height="8" rx="3" fill="var(--p3)"/><text x="${ex + bw + 6}" y="${y + 4}" style="fill:var(--mut)">${a.route_entropy_bits != null ? (+a.route_entropy_bits).toFixed(2) : '–'}</text>`; });
+  g += `<text x="${w - 172}" y="-4" style="fill:var(--mut)">route bits per decision</text>`;
   return `<svg class="ch vz" viewBox="0 -16 ${w} ${ks.length * rowh + 36}" style="max-width:${w}px" role="img" aria-label="Attack windows found per strategy, and route unpredictability">${g}</svg><p class="dim" style="font-size:13px;margin:4px 0 0">Bar: share of attacks a watching attacker got through unseen for ${Math.round(zoo.attack_s / 60)} min after picking its spot from ${zoo.k_obs} observed shifts, on ${zoo.k_test} fresh shifts. Dotted tick: a naive attacker. Grey: bits of choice per decision (0 = a fixed loop anyone can learn).</p>`;
 }
 
@@ -133,7 +133,7 @@ function simGapChart(gap) {
 function trustTable(zoo) {
   const ks = stKeys(zoo); if (!ks.length) return '';
   const H = zoo.headline, A = zoo.attacker;
-  return `<div class="tw"><table><tr><th>Strategy</th><th>Detected</th><th>95% range</th><th>Fence watched</th><th>Key spots overdue</th><th>Attack windows</th><th>Route bits</th><th>Wh/km</th><th>Wh per detection</th><th>vs rule</th></tr>${ks.map(k => `<tr><td><i class="sw" style="background:${ST_COL[k]}"></i>${esc(stName(zoo, k))}${(zoo.pareto || []).includes(k) ? ' <span class="chip">Pareto</span>' : ''}</td><td class="mono">${p0(H[k].detect_rate)}</td><td class="mono dim">${p0(H[k].detect_ci95?.[0])}–${p0(H[k].detect_ci95?.[1])}</td><td class="mono">${p0(H[k].coverage)}</td><td class="mono">${p0(H[k].key_stale_share)}</td><td class="mono">${p0(A[k]?.exploitability)}</td><td class="mono">${A[k]?.route_entropy_bits ?? '–'}</td><td class="mono">${H[k].wh_per_km ?? '–'}</td><td class="mono">${H[k].wh_per_detection ?? '–'}</td><td class="mono dim">${H[k].vs_rule ? esc(H[k].vs_rule.verdict) : 'reference'}</td></tr>`).join('')}</table></div>`;
+  return `<div class="tw"><table class="tt"><tr><th>Strategy</th><th>Detected (95% range)</th><th>Fence watched</th><th>Key spots overdue</th><th>Attack windows</th><th>Route bits</th><th>Wh/km</th><th>Wh per detection</th><th>Against the rule</th></tr>${ks.map(k => `<tr><td><i class="sw" style="background:${ST_COL[k]}"></i>${esc(stName(zoo, k))}${(zoo.pareto || []).includes(k) ? ' <span class="chip">Pareto</span>' : ''}</td><td class="mono">${p0(H[k].detect_rate)} <span class="dim">${p0(H[k].detect_ci95?.[0])}–${p0(H[k].detect_ci95?.[1])}</span></td><td class="mono">${p0(H[k].coverage)}</td><td class="mono">${p0(H[k].key_stale_share)}</td><td class="mono">${p0(A[k]?.exploitability)}</td><td class="mono">${A[k]?.route_entropy_bits != null ? (+A[k].route_entropy_bits).toFixed(2) : '–'}</td><td class="mono">${H[k].wh_per_km ?? '–'}</td><td class="mono">${H[k].wh_per_detection != null ? Math.round(H[k].wh_per_detection) : '–'}</td><td class="dim">${H[k].vs_rule ? esc(H[k].vs_rule.verdict.replace(/ \(95% CI.*\)/, '')) : 'reference'}</td></tr>`).join('')}</table></div>`;
 }
 
 // ---- the chapter

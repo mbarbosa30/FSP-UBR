@@ -103,7 +103,7 @@ def mics_from_audio(eval_path, budget="1.0"):
     E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
     if op.get("test_false_alarms_per_h") is not None:
         E.CFG["sensors"]["mics"]["fa_h"] = float(op["test_false_alarms_per_h"])
-    tag = (f"SIM audio {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
+    tag = (f"SIM audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
            f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
            + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background"))
     A = E.CFG["audio"]; A["p"] = round(op["recall"], 4); E.SOURCES_AUDIO["p"] = tag
