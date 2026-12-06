@@ -93,6 +93,13 @@ async function vFullRun(r) {
   const study = studies[0] || null, pat = pat0;
   let patT = pat0?.summary?.zoo || !study ? pat0 : { ...(pat0 || {}), summary: { ...(pat0?.summary || {}), zoo: study.summary.zoo, certificate: study.summary.certificate, _study: study.id } };
   if (patT && specs) patT = { ...patT, summary: { ...(patT.summary || {}), _specs: { id: specs.id, X: specs.summary.specs } } };
+  const prevRef = await (async () => {   // the most recent earlier full run that finished each stage: tonight's reference while a chapter waits
+    const all = await api('/runs').then(x => x.runs || []).catch(() => []);
+    const pipes = all.filter(x => x.kind === 'pipeline' && x.id !== r.id && Date.parse(x.started) < Date.parse(r.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+    const pick = (key, ok) => { for (const pp of pipes) { const id = pp.summary?.links?.[key], x = id && all.find(y => y.id === id); if (x && x.status === 'done' && ok(x)) return { id, from: pp }; } return null; };
+    const want = [['detector_run', x => x.summary?.best_val_map50 != null], ['audio_run', x => x.summary?.audio?.pooled], ['patrol_run', x => x.summary?.detect_rate != null]];
+    const got = {}; await Promise.all(want.map(async ([k, ok]) => { const f = pick(k, ok); if (f) got[k] = { run: await get(f.id), from: f.from }; }));
+    return got; })();
   const smp = await epochSamples(det?.config?.samples_key);
   const AU = aud?.summary?.audio || null, as = aud?.series || {}, af1 = as['val/macro_f1'] || [];
   const ds = det?.series || {}, ps = pat?.series || {}, v50 = ds['val/map50'] || ds['val/ema_mAP_50'] || [], loss = ds['train/loss'] || [];
@@ -294,9 +301,27 @@ async function vFullRun(r) {
         <div class="im-vis">${vis}</div></div>
       ${more ? `<details class="im-more" data-d="more-${c.id}"><summary>Look closer <span>every chart and number behind this chapter</span></summary><div class="im-more-b">${more}</div></details>` : ''}</section>`; });
   const scenes = scenesA;
+  const spark = (pts, { lo = null, hi = null, ref = null } = {}) => { if (!pts || pts.length < 2) return '';
+    const W = 260, H = 56, xs = pts.map(q => q[0]), ys = pts.map(q => q[1]).concat(ref != null ? [ref] : []); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = lo ?? Math.min(...ys), y1 = hi ?? Math.max(...ys);
+    const X = v => 4 + (W - 8) * (v - x0) / Math.max(1e-9, x1 - x0), Y = v => H - 6 - (H - 12) * (v - y0) / Math.max(1e-9, y1 - y0);
+    const d = pts.map((q, k) => (k ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join(''), e = pts.at(-1);
+    return `<svg class="im-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ref != null ? `<line x1="4" x2="${W - 4}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#f47230" stroke-width="1.2" stroke-dasharray="4 3"/>` : ''}<path d="${d} L${X(e[0])} ${H - 4} L${X(pts[0][0])} ${H - 4}Z" fill="rgba(134,182,255,.12)"/><path d="${d}" fill="none" stroke="#86b6ff" stroke-width="1.8"/><circle cx="${X(e[0])}" cy="${Y(e[1])}" r="3.5" fill="#86b6ff"/></svg>`; };
+  const dayOf = x => { try { return new Date(x.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); } catch { return ''; } };
+  const PR = prevRef || {}, pD = PR.detector_run, pA = PR.audio_run, pP = PR.patrol_run;
+  const prevCard = id => {
+    if ((id === 'c2' || id === 'c3' || id === 'c4') && pD?.run) { const R = pD.run, Sx = R.summary || {}, se = R.series || {}, v = se['val/map50'] || se['val/ema_mAP_50'] || [];
+      if (id === 'c2') return { pic: spark(v), num: sNum(Sx.best_val_map50), cap: 'validation mAP50, best', when: dayOf(pD.from) };
+      if (id === 'c4') { const e = Sx.edge?.by_input; let b = null; if (e) for (const rs of Object.keys(e).sort((a, b2) => b2 - a)) for (const k of ['trt_fp16', 'onnx', 'pytorch']) if (!b && e[rs][k]?.p95_ms != null) b = e[rs][k].p95_ms;
+        return b != null ? { pic: '', num: sNum(b, 1) + '<small> ms</small>', cap: 'per frame, p95, DGX GPU', when: dayOf(pD.from) } : null; }
+      return null; }
+    if (id === 'c45' && pA?.run) { const R = pA.run, f = (R.series || {})['val/macro_f1'] || []; return { pic: spark(f), num: sNum(R.summary?.audio?.pooled?.macro_f1, 2), cap: 'sound events, macro F1', when: dayOf(pA.from) }; }
+    if (id === 'c5' && pP?.run) { const R = pP.run, d = (R.series || {}).detect_rate || [], Sx = R.summary || {};
+      return { pic: spark(d, { lo: 0, ref: Sx.baseline_detect_rate }), num: pct(Sx.detect_rate, 0), cap: `intruders found${Sx.baseline_detect_rate != null ? `, against ${pct(Sx.baseline_detect_rate, 0)} for the rule (dashed)` : ''}`, when: dayOf(pP.from) }; }
+    if (id === 'c55' && pP?.run?.summary?.zoo?.attacker?.learned) { const A = pP.run.summary.zoo.attacker; return { pic: '', num: pct(A.learned.exploitability, 0), cap: `attack windows found (rule ${pct(A.rule?.exploitability, 0)})`, when: dayOf(pP.from) }; }
+    return null; };
   const soon = CHAPTERS.map((c, i) => [c, i]).filter(([c, i]) => !scenes[i] && state[i] === 'next');
-  const comingHtml = soon.length ? `<section class="im-s im-soon" data-k="soon" aria-label="Still to come"><div class="im-soon-in"><p class="im-kick">${night ? 'Later tonight' : 'Still to come'}</p><h2>${soon.length} more chapter${soon.length > 1 ? 's' : ''} fill in as the night goes on</h2>
-    <ol>${soon.map(([c, i]) => `<li id="story-${c.id}"><span class="im-sn">${String(i + 1).padStart(2, '0')}</span><div><b>${esc(c.title)}</b><p>${c.line}</p><p class="im-sw">${esc(WHY[c.id] || '')}</p></div><span class="im-sa" aria-hidden="true">${typeof ILL !== 'undefined' && ILL[c.ill] ? ILL[c.ill]() : ''}</span></li>`).join('')}</ol></div></section>` : '';
+  const comingHtml = soon.length ? `<section class="im-s im-soon" data-k="soon" aria-label="Still to come"><div class="im-soon-in"><p class="im-kick">${night ? 'Later tonight' : 'Still to come'}</p><h2>${soon.length} more chapter${soon.length > 1 ? 's' : ''} fill in as the night goes on</h2>${Object.keys(PR).length ? '<p class="im-soon-p">Until then, each card shows what the last finished run reached, so tonight has something to beat.</p>' : ''}
+    <ol>${soon.map(([c, i]) => `<li id="story-${c.id}"><span class="im-sn">${String(i + 1).padStart(2, '0')}</span><div><b>${esc(c.title)}</b><p>${c.line}</p><p class="im-sw">${esc(WHY[c.id] || '')}</p>${(q => q ? `<div class="im-prev"><span class="im-pl">Last run, ${esc(q.when)}</span>${q.pic}<b>${q.num}</b><span class="im-pc">${esc(q.cap)}</span></div>` : '')(prevCard(c.id))}</div><span class="im-sa" aria-hidden="true">${typeof ILL !== 'undefined' && ILL[c.ill] ? ILL[c.ill]() : ''}</span></li>`).join('')}</ol></div></section>` : '';
   const rail = `<nav class="im-rail" data-k="rail" aria-label="Chapters"><ol>${CHAPTERS.map((c, i) => `<li class="${state[i]}"><button type="button" onclick="storyGo('${c.id}')"${state[i] === 'now' ? ' aria-current="step"' : ''}><i></i><span>${esc(c.short)}</span><em>${esc(micro[i] || '')}</em></button></li>`).join('')}</ol></nav>`;
   const four = HN.map(([id, name, h, w]) => hl(id, name, h, r.status === 'running' ? (night ? 'later tonight' : 'still to come') : 'not in this run')).join('');
   return `<div class="story imm">
