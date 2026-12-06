@@ -590,6 +590,29 @@ def run(env, policy, trace=None):
     return total, env.summary()
 
 
+def safe_mask(F, reserve=None):
+    """Deterministic safety layer under every policy, learned or rule: never take a move that leaves less battery than
+    the reserve to reach a charger; when low at a charger, charge; when every move is below the reserve, only the moves
+    that keep the most margin (towards a charger) are allowed. A function of the features alone, so PPO can use it in
+    both acting and the loss. Columns: 5 margin after the move, 6 stay, 7 candidate is a charger, 8 battery share."""
+    r = CFG["reserve"] if reserve is None else reserve
+    F = np.asarray(F); n = len(F); m = F[:, 5] >= r
+    at_charger, bat = bool(F[-1, 7]) and bool(F[-1, 6]), float(F[0, 8])
+    if at_charger and bat < r + 0.15:
+        m = np.zeros(n, bool); m[-1] = True                      # charge before leaving
+    elif not m.any():
+        m = F[:, 5] >= F[:, 5].max() - 1e-6                      # head for the charger
+    return m
+
+
+def shielded(policy):
+    """Wrap any policy with the safety layer: an unsafe pick is replaced by the safe candidate with the most margin."""
+    def pol(F, env, i):
+        a = policy(F, env, i); m = safe_mask(F)
+        return a if m[a] else int(np.flatnonzero(m)[np.argmax(np.asarray(F)[m, 5])])
+    return pol
+
+
 def policy_random(F, env, i):
     return int(env.r.integers(len(F)))
 

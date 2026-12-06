@@ -36,16 +36,30 @@ class Net(nn.Module):
         return self.v(torch.cat([F.mean(0), F.max(0).values])).squeeze(-1)
 
 
-def act(net, greedy=False):
+def masked_logits(net, F):
+    """Logits with the safety layer applied (env.safe_mask): unsafe moves get -inf, in acting and in the PPO loss alike."""
+    lg = net.logits(F if torch.is_tensor(F) else torch.as_tensor(F))
+    m = torch.as_tensor(E.safe_mask(F.numpy() if torch.is_tensor(F) else F))
+    return lg.masked_fill(~m, -1e9)
+
+
+def act(net, greedy=False, seed=None):
+    """greedy=True takes the top candidate. The deployed and scored policy SAMPLES (seed= makes it reproducible): on
+    sites 100-109 after a 30-iteration run, sampling detected 0.51 against the rule's 0.44, greedy only 0.27, because
+    identical rovers taking the same argmax bunch up and repeat themselves (and a predictable patrol is easier to dodge)."""
+    g = torch.Generator().manual_seed(seed) if seed is not None else None
     def pol(F, env, i):
         with torch.no_grad():
-            lg = net.logits(torch.as_tensor(F))
-        return int(lg.argmax()) if greedy else int(torch.distributions.Categorical(logits=lg).sample())
+            lg = masked_logits(net, F)
+        if greedy:
+            return int(lg.argmax())
+        return int(torch.multinomial(torch.softmax(lg, -1), 1, generator=g)) if g is not None else int(torch.distributions.Categorical(logits=lg).sample())
     return pol
 
 
 KIT = None   # set from --sensors
-RULE = E.policy_target   # the ground-station rule (policy_target_audio when the rovers listen)
+VAL_SITES, VAL_EVERY = range(200, 208), 25   # validation sites for keeping the best policy; test sites stay 100-119
+RULE = E.shielded(E.policy_target)   # the ground-station rule, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
 
 
@@ -133,7 +147,7 @@ def evaluate(policy_fn, rovers, mics, sites=range(100, 120)):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default="runs/patrol"); ap.add_argument("--iters", type=int, default=150); ap.add_argument("--eps", type=int, default=6)
+    ap.add_argument("--out", default="runs/patrol"); ap.add_argument("--iters", type=int, default=150); ap.add_argument("--ppo-lr", dest="ppo_lr", type=float, default=1e-4); ap.add_argument("--eps", type=int, default=6)
     ap.add_argument("--rovers", type=int, default=2); ap.add_argument("--mics", action="store_true"); ap.add_argument("--bc-eps", type=int, default=40)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--sensors", default=None, help="sensor kit, e.g. camera,radar,lidar,mics (default camera,radar,lidar plus mics with --mics)")
@@ -158,7 +172,7 @@ def main():
         KIT = a.sensors.split(","); a.mics = "mics" in KIT
     a.listen = bool(a.audio_eval) if a.listen is None else bool(a.listen)
     if a.listen:
-        E.AUDIO_DEFAULT = {"listen": True}; RULE = E.policy_target_audio; a.mics = True
+        E.AUDIO_DEFAULT = {"listen": True}; RULE = E.shielded(E.policy_target_audio); a.mics = True
         if KIT and "mics" not in KIT:
             KIT = KIT + ["mics"]
         PARAM_SOURCES.update({f"listening.{k}": v for k, v in E.SOURCES_AUDIO.items()})
@@ -189,11 +203,15 @@ def main():
     for ep in range(4):
         np.random.shuffle(data); L = 0
         for F, y in data:
-            lg = net.logits(torch.as_tensor(F)); loss = nn.functional.cross_entropy(lg[None], torch.tensor([y]))
+            lg = masked_logits(net, F); loss = nn.functional.cross_entropy(lg[None], torch.tensor([y]))
             opt.zero_grad(); loss.backward(); opt.step(); L += float(loss)
         print(f"[bc] epoch {ep} loss {L / len(data):.3f}", flush=True)
     # 2. PPO
     gamma, lam, clip = 0.995, 0.95, 0.2
+    v_scale, KL_STOP = 1.0, 0.03
+    for g_ in opt.param_groups:   # PPO fine-tunes the cloned policy: a smaller step than behaviour cloning
+        g_["lr"] = a.ppo_lr
+    best = None
     last_post = 0.0
     import scenarios as SC
     cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
@@ -209,23 +227,34 @@ def main():
             EP_R.append(sum(r for _, _, _, r in tr))
             Fs = [torch.as_tensor(F) for F, _, _, _ in tr]
             with torch.no_grad():
-                V = torch.stack([net.value(F) for F in Fs]); LP = torch.stack([torch.log_softmax(net.logits(F), -1)[a_] for F, (_, a_, _, _) in zip(Fs, tr)])
-            R = torch.tensor([r for _, _, _, r in tr], dtype=torch.float32); adv = torch.zeros_like(R); g = 0.0
-            for t in reversed(range(len(R))):
-                nv = V[t + 1] if t + 1 < len(R) else 0.0; delta = R[t] + gamma * nv - V[t]; g = delta + gamma * lam * g; adv[t] = g
+                V = torch.stack([net.value(F) for F in Fs]) * v_scale; LP = torch.stack([torch.log_softmax(masked_logits(net, F), -1)[a_] for F, (_, a_, _, _) in zip(Fs, tr)])
+            R = torch.tensor([r for _, _, _, r in tr], dtype=torch.float32); adv = torch.zeros_like(R)
+            # GAE along each rover's own decisions (the trace interleaves the rovers; chaining across them gave a rover the
+            # next decision of another rover as its successor, one cause of the full run v2 collapse)
+            for rv in {int(t_[2]) for t_ in tr}:
+                ix = [t for t, t_ in enumerate(tr) if int(t_[2]) == rv]; g = 0.0
+                for k_, t in reversed(list(enumerate(ix))):
+                    nv = V[ix[k_ + 1]] if k_ + 1 < len(ix) else 0.0; delta = R[t] + gamma * nv - V[t]; g = delta + gamma * lam * g; adv[t] = g
             batch += [(F, tr[t][1], LP[t], adv[t], adv[t] + V[t]) for t, F in enumerate(Fs)]
         A = torch.stack([b[3] for b in batch]); A = (A - A.mean()) / (A.std() + 1e-8)
+        RET = torch.stack([b[4] for b in batch]); vs = v_scale   # value targets in units of a running return scale, so a run of
+        v_scale = 0.9 * v_scale + 0.1 * max(1.0, float(RET.std()))   # large negative returns cannot swamp the shared gradient clip
+        kl_stop = False
         for ep in range(3):
+            if kl_stop:
+                break
             idx = np.random.permutation(len(batch))
             for s0 in range(0, len(idx), 256):
-                pl = vl = ent = 0.0
+                pl = vl = ent = 0.0; kl = 0.0
                 for j in idx[s0:s0 + 256]:
-                    F, y, lp0, _, ret = batch[j]; lg = net.logits(F); lp = torch.log_softmax(lg, -1)
+                    F, y, lp0, _, ret = batch[j]; lg = masked_logits(net, F); lp = torch.log_softmax(lg, -1)
                     ratio = torch.exp(lp[y] - lp0); aj = A[j]
                     pl = pl - torch.min(ratio * aj, torch.clamp(ratio, 1 - clip, 1 + clip) * aj)
-                    vl = vl + (net.value(F) - ret) ** 2; ent = ent - (lp.exp() * lp).sum()
+                    vl = vl + (net.value(F) - ret / vs) ** 2; ent = ent - (lp.exp() * lp.clamp(min=-30)).sum(); kl = kl + float(lp0 - lp[y])
                 n = len(idx[s0:s0 + 256]); loss = (pl + 0.5 * vl - 0.01 * ent) / n
                 opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(net.parameters(), 0.5); opt.step()
+                if kl / n > KL_STOP:   # the policy moved too far from the one that collected the batch: stop this update
+                    kl_stop = True; break
         dr = [s["detect_rate"] for s in S if s["detect_rate"] is not None]
         tt = [s["ttd_median_s"] for s in S if s["ttd_median_s"] is not None]
         h = {"iter": it, "detect_rate": round(float(np.mean(dr)), 3) if dr else None, "stale_share": round(float(np.mean([s["stale_share"] for s in S])), 3),
@@ -235,7 +264,7 @@ def main():
         if cur:
             h.update(cur.log_iter(it, outcomes))
         if cur and a.suite_every and ((it + 1) % a.suite_every == 0 or it == a.iters - 1):   # quick live family cards
-            q = SC.run_suite(act(net, greedy=True), a.rovers, a.kit, episodes=2, base=SC.EVAL_BASE + 500)
+            q = SC.run_suite(act(net, seed=it), a.rovers, a.kit, episodes=2, base=SC.EVAL_BASE + 500)
             live_suite = {f: v.get("value") for f, v in q.items()}
             h.update({f"suite/{f}": v for f, v in live_suite.items() if v is not None}); last_post = 0.0
         hist.append(h); print(json.dumps(h), flush=True)
@@ -245,14 +274,23 @@ def main():
             except Exception: pass
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
+        if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
+            v = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); score = (v["detect_rate"] or 0) - 0.05 * (v["stranded_per_6h"] or 0)
+            h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
+            if best is None or score > best[0]:
+                best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
+            print(f"[patrol] validation at iter {it}: detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]})", flush=True)
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
+    if best is not None:
+        net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
     ev = {"source": "synthetic", "sites": "seeds 100-119, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "learned": evaluate(act(net, greedy=True), a.rovers, a.mics), "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
+          "best_validation_iter": best[1] if best else None, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale"},
+          "learned": evaluate(act(net, seed=11), a.rovers, a.mics), "learned_greedy": evaluate(act(net, greedy=True), a.rovers, a.mics), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.policy_random, a.rovers, a.mics)}
     try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
-        pol = act(net, greedy=True); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
+        pol = act(net, seed=13); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
         ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": {**SC.FAMILIES, **(SC.AUDIO_FAMILIES if a.listen else {})}, "episodes_per_family": a.suite_eps,
                            "seeds": f"{SC.EVAL_BASE}+1000*family+episode (layout v2, never trained on)",
                            "learned": L, "ground_station": B, "pass": {f: SC.passes(f, L[f], B[f]) for f in L},
@@ -266,7 +304,7 @@ def main():
     if a.listen:
         try:   # what listening unlocks: audio on vs off on the same seeds, learned policy and the rule
             import listening as LI
-            ev["listening"] = LI.unlocks(act(net, greedy=True), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
+            ev["listening"] = LI.unlocks(act(net, seed=17), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
                                          fleet_sites=range(100, 100 + int(os.environ.get("LISTEN_FLEET_SITES", "6"))))
             print("[patrol] listening (SIM, audio on vs off, same seeds): " + json.dumps({b["key"]: b["headline"] for b in ev["listening"]["benefits"]}), flush=True)
         except Exception as e:
@@ -275,7 +313,7 @@ def main():
     try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
         import telemetry as TM
         tsites = [int(x) for x in os.environ.get("TELEMETRY_SITES", "100,101").split(",") if x.strip()]
-        tsha, per = TM.record(act(net, greedy=True), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES)
+        tsha, per = TM.record(act(net, seed=19), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES)
         ev["telemetry"] = {"schema": TM.SCHEMA, "file": "telemetry.jsonl", "sha256": tsha, "sites": tsites, "events": sum(len(v) for v in per.values()),
                            "streams": TM.STREAMS, "params": TM.param_sources(PARAM_SOURCES), "summary": TM.summarize(per, a.kit)}
         print(f"[patrol] telemetry: {ev['telemetry']['events']} events on sites {tsites} -> {tel_path} (sha256 {tsha[:12]})", flush=True)

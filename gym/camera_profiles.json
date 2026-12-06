@@ -37,9 +37,10 @@
     "pitch": "estimated",
     "fps": "estimated",
     "lens": "estimated",
-    "jit": "estimated",
-    "look": "estimated",
-    "tilt": "estimated"
+    "jit": "measured: gym/clip_signature.py on the 7 min field clip (camera pitch about its 1 s mean, p75 1.53 deg; jit 2.7 gives the same p75 with the simulator's three-sine shake)",
+    "look": "estimated; blur share measured (33% of frames under the blur line)",
+    "tilt": "estimated",
+    "jit_tail": "measured: p95 5.4 deg, jolts over cracks and kerbs"
    },
    "lens": {
     "model": "division",
@@ -51,7 +52,7 @@
     "lambda1": -0.0085,
     "lambda2": -0.0174
    },
-   "jit": 2.0,
+   "jit": 2.7,
    "look": {
     "p": 0.6,
     "gamma": [
@@ -71,7 +72,7 @@
      0.6
     ],
     "wb": 0.08,
-    "blur_p": 0.3,
+    "blur_p": 0.33,
     "blur_px": [
      2,
      7
@@ -124,6 +125,10 @@
      25
     ],
     "p_pitch": 0.25
+   },
+   "jit_tail": {
+    "p": 0.05,
+    "deg": 5.4
    }
   },
   "ugv-b": {

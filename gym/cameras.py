@@ -48,6 +48,10 @@ def sample(name, site, seed, cfg=None):
             cam["roll_deg"] = round(sgn * (_u(k + "|roll", *tm["big_deg"]) if big else _u(k + "|roll", -tm["small_deg"], tm["small_deg"])), 2)
             if _u(k + "|ptilt_big", 0, 1) < tm.get("p_pitch", 0):
                 cam["pitch_deg"] = round(cam["pitch_deg"] + (-1 if _u(k + "|psgn", 0, 1) < 0.5 else 1) * _u(k + "|pbig", *tm["big_deg"]), 2)
+        jt = p.get("jit_tail")   # jolts: with probability p the frame is caught mid-jolt, pitched off by up to deg (clip signature p95)
+        if jt and _u(k + "|jolt", 0, 1) < jt["p"]:
+            j = round((-1 if _u(k + "|jolt_sgn", 0, 1) < 0.5 else 1) * _u(k + "|jolt_deg", 0.5 * jt["deg"], jt["deg"]), 2)
+            cam["pitch_deg"] = round(cam["pitch_deg"] + j, 2); cam["jolt_deg"] = j
     if p.get("look"):   # field look (gym/look.py): sky-metered exposure, vignetting, colour drift, motion blur, body in view
         cam["look"] = {**p["look"], "size": p["look"].get("size", cam["size"])}
     if p.get("lens"):   # a measured unrectified lens: render a wider pinhole, fsp_to_coco.py bends it into the lens

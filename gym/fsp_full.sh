@@ -8,7 +8,7 @@
 #         operating point)  ->  field_fa (only with FIELD_FA_DATA, FIELD, private)  ->  posted (+ scorecard, learnings)
 #
 # Detector: trained from the public pretrained RF-DETR weights (its curve climbs), epochs sized to the 70 min cap; the previous
-#   best model is scored on the same test split for before/after. DET_FROM=ckpt fine-tunes from the previous best instead.
+#   best model is scored on the same test split for before/after. Default DET_FROM=ckpt (fine-tune the previous best); DET_FROM=pretrained restarts.
 # Knobs: FULL_DIR=~/fsp-full/current (state; NEW=1 archives a finished one and starts again)  FP_BUDGET=5 (false positives
 #   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
@@ -62,20 +62,30 @@ if done_ eval && [ -f "$DET/eval.json" ]; then
 else
   DET="$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-640-full"
   P link "$FULL_DIR" detector_out "$DET"
-  # the detector learns from the public pretrained RF-DETR weights, so its curve climbs; the previous best model is scored
-  # on the same test split (and the validation frames, for a reference line). DET_FROM=ckpt fine-tunes from it instead.
-  if [ "${DET_FROM:-pretrained}" = "ckpt" ]; then DET_INIT="${INIT:-best}"; DET_BASE="${BASELINE:-init}"; else DET_INIT="${INIT:-coco}"; DET_BASE="${BASELINE:-best}"; fi
+  # default: fine-tune from the previous best checkpoint, scored before and after on the same test split. Full run v2 trained
+  # from the public pretrained weights for 22 epochs and lost 0.09 mAP50 on the same test set (0.782 vs 0.872), so
+  # DET_FROM=pretrained is now opt-in (give it more epochs, e.g. EPOCHS=60 MAX_MIN=180).
+  if [ "${DET_FROM:-ckpt}" = "ckpt" ]; then DET_INIT="${INIT:-best}"; DET_BASE="${BASELINE:-init}"; else DET_INIT="${INIT:-coco}"; DET_BASE="${BASELINE:-best}"; fi
   say "detector: render + train (from ${DET_INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
   export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
          ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-640}" \
          EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.046}" MAX_MIN="${MAX_MIN:-70}" BATCH="${BATCH:-16}" ACCUM="${ACCUM:-1}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
-         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B 640 from pretrained (full run v2)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
+         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B 640 (full run, from ${DET_FROM:-ckpt})}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
          GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" OUT="$DET"
   if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then :; else
     P stage "$FULL_DIR" train failed --note "detector stage failed; see the terminal log"; say "detector stage failed: nothing downstream can run. Fix and paste again (finished stages are skipped)"; exit 1
   fi
 fi
 COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}"
+
+# ---- 1b. sim-to-real gap: the training frames' field signature against the real rover clip's (gym/clip_signature.py).
+# FIELD_SIG is a field_sig.json made on the machine that holds the clip (only aggregate numbers, no frames); unset = skip.
+if [ -n "${FIELD_SIG:-}" ] && [ -f "$FIELD_SIG" ]; then
+  if "$PY" "$GYM/clip_signature.py" frames "$COCO" --out "$FULL_DIR/sim_sig.json" --max "${GAP_FRAMES:-1500}" >/dev/null \
+     && "$PY" "$GYM/clip_signature.py" gap "$FIELD_SIG" "$FULL_DIR/sim_sig.json" > "$FULL_DIR/sim_gap.json"; then
+    say "sim-to-real gap, in field spreads (0 = same as the clip), worst first: $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(", ".join(f"{k} {v}" for k, v in list(d.items())[:5]))' "$FULL_DIR/sim_gap.json")"
+  else say "sim-to-real gap skipped (needs OpenCV in the gym venv: pip install opencv-python-headless)"; fi
+fi
 
 # ---- 2. export: ONNX and TensorRT FP16 at 512 and 640, latency on this machine (DGX GPU, not the robot computer)
 if done_ export; then say "export already done (skipping)"; else
