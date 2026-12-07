@@ -32,6 +32,14 @@ CFG = {
     # tall grass grow with the level, and routes get blocked without warning mid-shift (a parked truck, a fallen fence
     # panel, a flooded track) for 20 to 60 min; a rover that runs into one loses detour_s and must find another way.
     "terrain": {"patches_per_level": 5, "scatter_per_level": 0.025, "blocks_per_h": [0.0, 1.5, 4.0], "block_s": [1200.0, 3600.0], "detour_s": 90.0},
+    # relief (A): every site has a height map, never a flat plane. Fractal hills, mounds and ditches, amplitude by terrain
+    # level (0 = gentle, 1 = rough, 2 = very rough); roads stay smoother. Slope slows a rover uphill and on steep descents,
+    # climbing costs energy (m g dh / efficiency), steep ground raises the risk of getting stuck, ground above max_grade is
+    # impassable (tipping), a crest or a ditch wall blocks the line of sight of camera, radar and lidar (eye height to a
+    # person's head), and a rover standing on a slope shakes: its camera detects less per look.
+    "relief": {"amp_m": [2.5, 7.0, 13.0], "mounds_per_level": [2, 5, 9], "ditches_per_level": [1, 3, 6], "ditch_m": [0.8, 2.2],
+               "mass_kg": 60.0, "eta": 0.55, "max_grade": 0.42, "steep_grade": 0.18, "steep_stuck_per_100m": 0.06,
+               "shake_grade": 0.14, "shake_cam": 0.85, "eye_m": 1.0, "target_m": 1.6},
     "idle_w": 15.0, "battery_wh": 220.0, "charge_w": 150.0, "reserve": 0.25,
     "see_m": 30.0, "key_m": 25.0, "mic_m": 45.0,
     "p_det_day": 0.85, "p_det_night": 0.45, "p_mic": 0.35,
@@ -126,6 +134,9 @@ class Site:
             surf[(r3.random((G, G)) < T["scatter_per_level"] * self.terrain) & (surf != SURF.index("asphalt"))] = SURF.index("rubble")
         obst[:2, :] = obst[-2:, :] = obst[:, :2] = obst[:, -2:] = True   # fence band
         self.surf, self.obst = surf, obst
+        self.h = self._relief(seed, G, A, surf) if cfg.get("relief") else None
+        if self.h is not None:   # a rover on a steep spot: its camera shakes (per node, used by Patrol._p)
+            gy, gx = np.gradient(self.h, cfg["cell_m"]); self.grade = np.hypot(gy, gx)
         step = 3; pts = [(y, x) for y in range(3, G - 3, step) for x in range(3, G - 3, step) if not obst[y, x]]
         self.nodes = np.array(pts); idx = {p: i for i, p in enumerate(pts)}
         self.nbr = [[] for _ in pts]; self.edge = {}
@@ -138,7 +149,10 @@ class Site:
                     line = self._line((y, x), (y + dy, x + dx))
                     if any(obst[a, b] for a, b in line):
                         continue
-                    self.nbr[i].append(j); self.edge[(i, j)] = self._edge_cost(line)
+                    e_ = self._edge_cost(line, (y, x))
+                    if e_ is None:   # too steep to drive: no edge
+                        continue
+                    self.nbr[i].append(j); self.edge[(i, j)] = e_
         self._keep_largest()
         # perimeter segments: points along the inner fence line
         ring = [(2, x) for x in range(2, G - 2, 4)] + [(y, G - 3) for y in range(2, G - 2, 4)] + [(G - 3, x) for x in range(G - 3, 1, -4)] + [(y, 2) for y in range(G - 3, 1, -4)]
@@ -157,13 +171,48 @@ class Site:
         n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2 + 1
         return {(int(round(a[0] + (b[0] - a[0]) * t)), int(round(a[1] + (b[1] - a[1]) * t))) for t in np.linspace(0, 1, n)}
 
-    def _edge_cost(self, line):
+    def _relief(self, seed, G, A, surf):
+        """Height map in metres on its own random stream: fractal hills, mounds, ditches; roads smoothed."""
+        R = self.cfg["relief"]; lv = min(self.terrain, len(R["amp_m"]) - 1); r = np.random.default_rng(seed + 31337)
+        def octave(cells):
+            n = max(2, int(G / cells) + 2); z = r.standard_normal((n, n)); xs = np.linspace(0, n - 1, G)
+            zi = np.array([np.interp(xs, np.arange(n), row) for row in z]); return np.array([np.interp(xs, np.arange(n), col) for col in zi.T]).T
+        h = octave(14) + 0.5 * octave(6) + 0.25 * octave(3)
+        h = (h - h.mean()) / (np.ptp(h) or 1.0) * R["amp_m"][lv]
+        yy, xx = np.mgrid[0:G, 0:G]
+        for _ in range(int(round(R["mounds_per_level"][lv] * A))):
+            cy, cx, rad = r.uniform(4, G - 4), r.uniform(4, G - 4), r.uniform(1.5, 4.5)
+            h += r.uniform(0.6, 1.2) * R["amp_m"][lv] * 0.25 * np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * rad ** 2))
+        for _ in range(int(round(R["ditches_per_level"][lv] * A))):   # a drainage ditch or a rut line: narrow, steep-sided
+            y0, x0, ang, L = r.uniform(4, G - 4), r.uniform(4, G - 4), r.uniform(0, np.pi), r.uniform(8, 25)
+            d = np.abs((yy - y0) * np.cos(ang) - (xx - x0) * np.sin(ang)); along = (yy - y0) * np.sin(ang) + (xx - x0) * np.cos(ang)
+            h -= r.uniform(*R["ditch_m"]) * np.exp(-(d / 0.9) ** 2) * ((along > 0) & (along < L))
+        road = surf == SURF.index("asphalt")
+        if road.any():   # roads are graded: replace them by a local mean
+            k = 3; pad = np.pad(h, k, mode="edge"); sm = sum(pad[k + dy:k + dy + G, k + dx:k + dx + G] for dy in range(-k, k + 1) for dx in range(-k, k + 1)) / (2 * k + 1) ** 2
+            h = np.where(road, sm, h)
+        return h
+
+    def _ordered(self, line, a):
+        return sorted(line, key=lambda q: (q[0] - a[0]) ** 2 + (q[1] - a[1]) ** 2) if a is not None else sorted(line)
+
+    def _edge_cost(self, line, a=None):
         c = self.cfg; L = math.dist(*[min(line), max(line)]) * c["cell_m"] or c["cell_m"]
-        per = L / len(line); t = e = 0.0; p_ok = 1.0
-        for a, b in line:
-            v, w, s = c["surfaces"][SURF[self.surf[a, b]]]
-            dt = per / v; t += dt; e += (w + c["idle_w"]) * dt / 3600; p_ok *= (1 - s) ** (per / 100)
-        return {"t": t, "wh": e, "p_stuck": 1 - p_ok, "m": L}
+        pts = self._ordered(line, a); per = L / max(1, len(pts) - 1) if len(pts) > 1 else L; t = e = 0.0; p_ok = 1.0
+        H = getattr(self, "h", None); R = c.get("relief")
+        for k_, (y, x) in enumerate(pts):
+            v, w, s = c["surfaces"][SURF[self.surf[y, x]]]
+            if H is not None and R and k_:   # slope from the previous point: uphill slows and costs, steep is risky, too steep is a wall
+                py, px = pts[k_ - 1]; dh = float(H[y, x] - H[py, px]); g = dh / per
+                if abs(g) > R["max_grade"]:
+                    return None
+                v = v * (1 - min(0.75, 2.5 * max(0.0, g))) * (0.8 if g < -R["steep_grade"] else 1.0)
+                if dh > 0:
+                    e += R["mass_kg"] * 9.81 * dh / R["eta"] / 3600
+                if abs(g) > R["steep_grade"]:
+                    s = s + R["steep_stuck_per_100m"] * (abs(g) - R["steep_grade"]) / (R["max_grade"] - R["steep_grade"])
+            dt = per / v; t += dt; e += (w + c["idle_w"]) * dt / 3600; p_ok *= (1 - min(0.95, s)) ** (per / 100)
+        return {"t": t, "wh": e, "p_stuck": 1 - p_ok, "m": L, "climb_m": float(max(0.0, H[pts[-1]] - H[pts[0]])) if H is not None else 0.0}
 
     def _keep_largest(self):
         n = len(self.nodes); seen = [-1] * n; comp = 0
@@ -188,8 +237,26 @@ class Site:
             for k, q in enumerate(targets):
                 if math.dist(p, q) * c > rng_m:
                     continue
-                V[i, k] = not any(self.obst[a, b] for a, b in self._line(tuple(p), tuple(q)) if (a, b) != tuple(q) and not (a < 2 or b < 2 or a >= self.G - 2 or b >= self.G - 2))
+                ln = self._line(tuple(p), tuple(q))
+                if any(self.obst[a, b] for a, b in ln if (a, b) != tuple(q) and not (a < 2 or b < 2 or a >= self.G - 2 or b >= self.G - 2)):
+                    continue
+                V[i, k] = self._terrain_clear(tuple(p), tuple(q), ln)
         return V
+
+    def _terrain_clear(self, p, q, ln):
+        """Line of sight over the ground: from the sensor (eye height) to a person's head at the target."""
+        H = getattr(self, "h", None)
+        if H is None:
+            return True
+        R = self.cfg["relief"]; G = self.G; cl = lambda y, x: (min(G - 1, max(0, y)), min(G - 1, max(0, x)))
+        z0 = H[cl(*p)] + R["eye_m"]; z1 = H[cl(*q)] + R["target_m"]; D = math.dist(p, q) or 1.0
+        for a, b in ln:
+            if (a, b) in (p, q):
+                continue
+            f = math.dist(p, (a, b)) / D
+            if H[cl(a, b)] > z0 + (z1 - z0) * f:
+                return False
+        return True
 
     def _within(self, targets, rng_m):
         c = self.cfg["cell_m"]
@@ -338,6 +405,10 @@ class Patrol:
             p *= self.c["weather"]["rain"].get(k, 1.0)
         if self._on("fog"):
             p *= self.c["audio"]["fog"].get(k, 1.0)
+        if k == "camera" and getattr(self.s, "h", None) is not None:   # standing on a slope: the camera shakes
+            y, x = self.s.nodes[self.pos[i]]
+            if self.s.grade[y, x] > self.c["relief"]["shake_grade"]:
+                p *= self.c["relief"]["shake_cam"]
         if k == "camera" and self.au and self.parked[i]:
             p *= self.A["sentinel_cam_duty"]
         if k == "mics" and self._on("wind"):
@@ -441,7 +512,7 @@ class Patrol:
                 use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain; self.bat[i] = min(c["battery_wh"], self.bat[i] - use); self.stats["wh"] += use
         else:
             e = s.edge[(u, v)]; dt = e["t"]; use = (e["wh"] + self._sensor_w() * dt / 3600) * drain; self._wh_pred = e["wh"] + self._sensor_w() * dt / 3600
-            self.bat[i] -= use; self.stats["wh"] += use; self.stats["m"] += e["m"]; self.odom[i] += e["m"]
+            self.bat[i] -= use; self.stats["wh"] += use; self.stats["m"] += e["m"]; self.stats["climb_m"] = self.stats.get("climb_m", 0.0) + e.get("climb_m", 0.0); self.odom[i] += e["m"]
             if self.au:
                 self.parked[i] = False; self.stats["moving_s"] += dt; self.stats["moving_wh"] += use; self.heading[i] = self._bearing_nodes(u, v)
             x = self.r.random()
@@ -630,7 +701,8 @@ class Patrol:
                 "wh_per_detection": round(st["wh"] / st["detected"], 1) if st["detected"] else None,
                 "key_stale_share": round(st["key_stale_area"] / T, 3), "fleet_false_alerts_per_h": round(st["false_alerts"] / (T / 3600), 2),
                 "fence_m": round(float(getattr(self.s, "fence_m", 0)), 0), "rovers": self.n,
-                "terrain": int(getattr(self.s, "terrain", 0)), "detours": st["detours"], "blocks": st["blocks"], **(self._audio_summary(T) if self.au else {})}
+                "terrain": int(getattr(self.s, "terrain", 0)), "detours": st["detours"], "blocks": st["blocks"], "climb_m": round(st.get("climb_m", 0.0), 1),
+                "relief_m": round(float(np.ptp(self.s.h)), 1) if getattr(self.s, "h", None) is not None else 0.0, **(self._audio_summary(T) if self.au else {})}
 
     def _audio_summary(self, T):
         st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None

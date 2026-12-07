@@ -75,7 +75,8 @@ EVAL_BASE, TRAIN_BASE = 20000, 200000   # eval seeds never overlap training seed
 def make(family, seed, gen=0):
     """-> (site kwargs, patrol kwargs). gen > 0 is a mutation of the same seed: same layout, jittered events."""
     r = np.random.default_rng([seed, gen, (NAMES + AUDIO_NAMES).index(family)])
-    site = {"seed": seed, "layout": "v2", "n_chargers": int(r.integers(1, 4)), "n_keys": int(r.integers(2, 5))}
+    site = {"seed": seed, "layout": "v2", "n_chargers": int(r.integers(1, 4)), "n_keys": int(r.integers(2, 5)),
+            "terrain": int(np.random.default_rng([seed, gen, 9091]).choice([0, 0, 1, 1, 2]))}   # wild ground: gentle, rough or very rough, own stream
     pk = {"events": [], "start_bat": 1.0}
     hz = E.CFG["horizon_s"]; t0 = float(r.uniform(0.5, 3.5)) * H
     if family == "weather":
