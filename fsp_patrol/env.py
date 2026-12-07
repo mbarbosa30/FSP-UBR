@@ -17,7 +17,9 @@ A = assumed until field data replaces it; every value lives in CFG so a field lo
 
 Site generation is seeded; no real site is used. A real site graph can be loaded on the owner's machines only.
 """
+import json
 import math
+import os
 
 import numpy as np
 
@@ -88,13 +90,55 @@ AUDIO_DEFAULT = None  # train.py sets {"listen": True} so every Patrol it builds
 SOURCES_AUDIO = {k: "assumed" for k in CFG["audio"]}
 SURF = list(CFG["surfaces"])
 
+# Field calibration (optional, private): a JSON file kept off the repo, {"source", "measured", "cfg": {...}}.
+# field_check.py compares the sim with and without it. FSP_FIELD_SIM=<file> merges its cfg into CFG at import, so every
+# Site, Patrol, training run and sweep in the process runs as fielded (FSP_FIELD alone does not: training stays as
+# assumed). Its numbers come from a robot's own logs and stay on the machines that hold them; the repo carries only the model. Keys it may set beyond the existing ones:
+#   camera_px: {"f_px", "person_m", "px50", "hill", "looks"} -- detection chance from the person's height in pixels at the
+#              detector's input (a Hill curve in px: half at px50), over `looks` effectively independent frames of one stop. Replaces the
+#              flat per-look P inside a fixed camera range: far people are small, and small people are missed.
+#   look_s:    seconds a rover stands still at each node to look (the robot's checkpoint dwell); costs time and idle power.
+#   v_cap:     the robot's speed cap in m/s; no surface is driven faster.
+#   relief.eye_m below 0.6: tall grass and banks block the camera's and lidar's line of sight.
+FIELD = None
 
-def _angdiff(a, b):
-    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+def _merge(a, b):
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(a.get(k), dict):
+            _merge(a[k], v)
+        else:
+            a[k] = v
+
+
+def load_field(path, cfg=CFG):
+    """Merge a field calibration file into cfg (in place). Returns the file's contents."""
+    global FIELD
+    F = json.load(open(path)); _merge(cfg, F.get("cfg", {})); FIELD = {k: v for k, v in F.items() if k != "cfg"}
+    return F
+
+
+if os.environ.get("FSP_FIELD_SIM") and os.path.exists(os.environ["FSP_FIELD_SIM"]):
+    load_field(os.environ["FSP_FIELD_SIM"])
+
+
+def cam_px_p(cp, d_m):
+    """P(one stop alerts on a person d_m away): per-frame chance from the person's pixel height at the detector,
+    pf = 1 / (1 + (px50 / px) ** hill), over cp['looks'] effectively independent frames of the stop."""
+    px = cp["person_m"] * cp["f_px"] / max(float(d_m), 0.5)
+    pf = 1.0 / (1.0 + (cp["px50"] / px) ** cp["hill"])
+    return 1.0 - (1.0 - pf) ** cp["looks"]
+
+
+def cam_px_range(cp, floor=0.03):
+    """Distance in m beyond which one stop alerts less than `floor` of the time."""
+    pf = 1.0 - (1.0 - floor) ** (1.0 / cp["looks"]); px = cp["px50"] * (pf / (1.0 - pf)) ** (1.0 / cp["hill"])
+    return cp["person_m"] * cp["f_px"] / max(px, 1.0)
 
 
 class Site:
     """A seeded synthetic site on a grid: obstacles, surfaces, a node graph, perimeter segments, chargers, key spots."""
+    cam_fall = cam_key_fall = None   # set only under a field camera model (camera_px)
 
     def __init__(self, seed, cfg=CFG, layout="v1", n_chargers=2, n_keys=3, terrain=0):
         """layout v1: the original generator. v2: also internal fence lines with gaps (blind corners), and the caller
@@ -163,9 +207,20 @@ class Site:
         self.chargers = list(r.choice(free, size=2, replace=False))[:n_chargers] if layout == "v1" else list(r.choice(free, size=n_chargers, replace=False))
         self.keys = self.nodes[r.choice(free, size=3, replace=False)] if layout == "v1" else self.nodes[r.choice(free, size=n_keys, replace=False)]
         self.fence_m = len(ring) * 4 * cfg["cell_m"]   # perimeter length the segments stand for
-        self.vis_key = self._visibility(self.keys, cfg["key_m"])
+        cp = cfg.get("camera_px"); rng = {k: v["range"] for k, v in cfg["sensors"].items()}
+        if cp:   # pixels on target decide the camera's reach, not a fixed range
+            rng["camera"] = min(rng["camera"], cam_px_range(cp))
+        self.vis_key = self._visibility(self.keys, min(cfg["key_m"], rng["camera"]) if cp else cfg["key_m"])
         self.hear_seg = self._within(self.segs, cfg["mic_m"])
-        self.cover = {k: (self._visibility(self.segs, v["range"]) if v["los"] else self._within(self.segs, v["range"])) for k, v in cfg["sensors"].items()}
+        self.cover = {k: (self._visibility(self.segs, rng[k]) if v["los"] else self._within(self.segs, rng[k])) for k, v in cfg["sensors"].items()}
+        self.cam_fall = self.cam_key_fall = None
+        if cp:   # per node and target: the share of the camera's near-range chance left at that distance
+            def fall(T, V):
+                F = np.zeros(V.shape)
+                for a_, b_ in zip(*np.nonzero(V)):
+                    F[a_, b_] = cam_px_p(cp, math.dist(self.nodes[a_], T[b_]) * cfg["cell_m"])
+                return F
+            self.cam_fall = fall(self.segs, self.cover["camera"]); self.cam_key_fall = fall(self.keys, self.vis_key)
         self.dist_charger = self._dijkstra(self.chargers)
 
     def _line(self, a, b):
@@ -203,6 +258,8 @@ class Site:
         H = getattr(self, "h", None); R = c.get("relief")
         for k_, (y, x) in enumerate(pts):
             v, w, s = c["surfaces"][SURF[self.surf[y, x]]]
+            if c.get("v_cap"):
+                v = min(v, c["v_cap"])
             if H is not None and R and k_:   # slope from the previous point: uphill slows and costs, steep is risky, too steep is a wall
                 py, px = pts[k_ - 1]; dh = float(H[y, x] - H[py, px]); g = dh / per
                 if abs(g) > R["max_grade"]:
@@ -234,12 +291,15 @@ class Site:
 
     def _visibility(self, targets, rng_m):
         V = np.zeros((len(self.nodes), len(targets)), bool); c = self.cfg["cell_m"]
+        low = {SURF.index("tall_grass"), SURF.index("bank")} if (self.cfg.get("relief") or {}).get("eye_m", 1.0) < 0.6 else set()
         for i, p in enumerate(self.nodes):
             for k, q in enumerate(targets):
                 if math.dist(p, q) * c > rng_m:
                     continue
                 ln = self._line(tuple(p), tuple(q))
                 if any(self.obst[a, b] for a, b in ln if (a, b) != tuple(q) and not (a < 2 or b < 2 or a >= self.G - 2 or b >= self.G - 2)):
+                    continue
+                if low and any(self.surf[a, b] in low for a, b in ln if (a, b) not in (tuple(p), tuple(q))):   # a low camera sees into the grass, not over it
                     continue
                 V[i, k] = self._terrain_clear(tuple(p), tuple(q), ln)
         return V
@@ -367,7 +427,7 @@ class Patrol:
             it.setdefault("hits", {}).setdefault("mics", self.t)
             if "camera" in self.kit and not self._on("camera_blind", i):   # slew to the bearing and look
                 self.heading[i] = est
-                if s.cover["camera"][v, seg] and self._fov_ok(i, seg) and self.r.random() < self._p("camera", night, i):
+                if s.cover["camera"][v, seg] and self._fov_ok(i, seg) and self.r.random() < self._p("camera", night, i) * (s.cam_fall[v, seg] if s.cam_fall is not None else 1.0):
                     if "camera" not in it["hits"]:
                         it["hits"]["camera"] = self.t; self.stats["slew_confirms"] += 1
             self._t(t=self.t, r=i, ev="hit", sensor="mics", seg=seg, range_m=d, night=bool(night), doa_deg=est, true_deg=true)
@@ -525,7 +585,8 @@ class Patrol:
             else:
                 use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain; self.bat[i] = min(c["battery_wh"], self.bat[i] - use); self.stats["wh"] += use
         else:
-            e = s.edge[(u, v)]; dt = e["t"]; use = (e["wh"] + self._sensor_w() * dt / 3600) * drain; self._wh_pred = e["wh"] + self._sensor_w() * dt / 3600
+            e = s.edge[(u, v)]; lk = c.get("look_s", 0.0); dt = e["t"] + lk   # look_s: the stop at the node to look (field: the checkpoint dwell)
+            use = (e["wh"] + c["idle_w"] * lk / 3600 + self._sensor_w() * dt / 3600) * drain; self._wh_pred = e["wh"] + c["idle_w"] * lk / 3600 + self._sensor_w() * dt / 3600
             self.bat[i] -= use; self.stats["wh"] += use; self.stats["m"] += e["m"]; self.stats["climb_m"] = self.stats.get("climb_m", 0.0) + e.get("climb_m", 0.0); self.odom[i] += e["m"]
             if self.au:
                 self.parked[i] = False; self.stats["moving_s"] += dt; self.stats["moving_wh"] += use; self.heading[i] = self._bearing_nodes(u, v)
@@ -564,7 +625,10 @@ class Patrol:
             if k != "mics" or not self.au:
                 p_ = self._p(k, night, i)
                 if p_ > 0:
-                    miss[s.cover[k][v]] *= (1 - p_)
+                    if k == "camera" and s.cam_fall is not None:   # far fence points get the smaller chance their pixel size allows
+                        miss *= 1 - p_ * s.cam_fall[v]
+                    else:
+                        miss[s.cover[k][v]] *= (1 - p_)
         seen = (1 - miss) >= WATCH_P   # for the gap log only: a point counts as watched once its combined chance passes WATCH_P
         if self.gaps is not None:
             for g in np.flatnonzero(seen):
@@ -575,7 +639,8 @@ class Patrol:
         if "camera" in self.kit:   # key spots need eyes, refreshed the same gradual way
             pc = self._p("camera", night, i); kv = s.vis_key[v]
             if pc > 0 and kv.any():
-                self.key_seen[kv] = self.t - (self.t - self.key_seen[kv]) * (1 - pc)
+                pk_ = pc * s.cam_key_fall[v, kv] if s.cam_key_fall is not None else pc
+                self.key_seen[kv] = self.t - (self.t - self.key_seen[kv]) * (1 - pk_)
         if self.au and self._ears(i):
             self._listen(i, night)
         for it in self.intr:
@@ -597,6 +662,8 @@ class Patrol:
                     pk = self._p(k, night, i) * (c["faults"]["quiet_mics_factor"] if k == "mics" else 1.0)
                 else:
                     sees = s.cover[k][v, it["seg"]]; pk = self._p(k, night, i)
+                if sees and k == "camera" and s.cam_fall is not None:   # a far person is small in the image: less chance
+                    pk *= s.cam_key_fall[v, it["key"]] if it.get("key") is not None else s.cam_fall[v, it["seg"]]
                 if sees and k == "camera" and self.au and not self._fov_ok(i, it["seg"]):
                     sees = False
                 if sees and self.r.random() < pk:

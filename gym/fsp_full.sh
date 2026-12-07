@@ -109,6 +109,14 @@ if [ -z "${NO_SPECS:-}" ] && [ ! -f "$FULL_DIR/specs/specs.json" ]; then
   ( DET="$DET" COCO="$COCO" OUT="$FULL_DIR/specs" FULL_DIR="$FULL_DIR" ZOO_WORKERS="${SPECS_WORKERS:-8}" bash "$GYM/spec_sweep.sh" > "$FULL_DIR/specs.log" 2>&1 ) &
   SPECS_PID=$!
 fi
+# ---- 2d. sim against the field (fsp_patrol/field_check.py): only when FSP_FIELD names a private calibration file made
+#      from a robot's own logs. The sim as assumed, the robot as fielded and the upgrades, posted members-only.
+FIELD_PID=""
+if [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && [ ! -f "$FULL_DIR/field/field_check.json" ]; then
+  say "field check started in the background (log: $FULL_DIR/field.log)"
+  ( ZOO_WORKERS="${SPECS_WORKERS:-8}" "$PY" "$SRC/fsp_patrol/field_check.py" --field "$FSP_FIELD" --out "$FULL_DIR/field" > "$FULL_DIR/field.log" 2>&1 ) &
+  FIELD_PID=$!
+fi
 
 # ---- 2b. audio: simulated hearing for the 4-microphone array (fsp_audio/audio.sh, SIM). Its recall at 1 false alarm per hour
 #      and its false alarms per hour become the patrol sim's mic sensor values. NO_AUDIO=1 skips it.
@@ -151,6 +159,7 @@ elif [ -z "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
 fi
 
 # ---- 5. post: the run's summary with the DGX export numbers, then the scorecard and learnings on the pipeline run
+if [ -n "$FIELD_PID" ]; then wait "$FIELD_PID" && say "field check posted" || say "field check failed (see $FULL_DIR/field.log)"; fi
 if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; fi
 P stage "$FULL_DIR" posted start
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
