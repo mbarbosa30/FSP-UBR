@@ -109,7 +109,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "adding the audio stage" in r.stdout and "detector already trained" in r.stdout and "export already done" in r.stdout
     st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
-    assert S["audio"]["status"] == "done" and S["patrol"]["status"] == "done" and S["posted"]["status"] == "done"
+    assert S["audio"]["status"] == "done" and S["patrol"]["status"] == "done" and S["posted"]["status"] == "done", r.stdout[-4000:]
     assert st["paths"]["patrol_out"].endswith("patrol-listen") and st["paths"]["patrol_noaudio_out"].endswith("patrol")
     lev = json.load(open(os.path.join(fd, "patrol-listen", "eval.json"))); assert lev["listen"] is True
     lis = lev["listening"]; assert lis["label"] == "SIM" and [b["key"] for b in lis["benefits"]] == ["sentinel", "behind_wall", "far_hearing", "noisy_night", "fleet"]

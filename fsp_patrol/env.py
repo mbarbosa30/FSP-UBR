@@ -144,6 +144,10 @@ def cam_px_range(cp, floor=0.03):
     return cp["person_m"] * cp["f_px"] / max(px, 1.0)
 
 
+def _angdiff(a, b):
+    return abs((a - b + 180.0) % 360.0 - 180.0)
+
+
 class Site:
     """A seeded synthetic site on a grid: obstacles, surfaces, a node graph, perimeter segments, chargers, key spots."""
     cam_fall = cam_key_fall = None   # set only under a field camera model (camera_px)
