@@ -122,7 +122,7 @@ async function vFullRun(r) {
   const bestEdge = (() => { if (!edge?.by_input) return null; const res = Object.keys(edge.by_input).sort((a, b) => b - a); for (const rs of res) for (const k of ['trt_fp16', 'onnx', 'pytorch']) { const v = edge.by_input[rs][k]; if (v?.p95_ms != null) return { res: rs, k, v }; } return null; })();
   const pd = ps.detect_rate || [];
   const hSee = perc?.value != null ? { v: perc.value, d: 3, delta: perc.before != null ? sgn(perc.value - perc.before, x => x.toFixed(3)) + ' vs best earlier model' : '', sub: 'held-out test frames', tags: tagsOf('SIM') }
-    : v50.length ? { v: v50.at(-1)[1], d: 3, delta: v50.length > 1 ? sgn(v50.at(-1)[1] - v50[0][1], x => x.toFixed(3)) + ' since epoch 1' : '', sub: 'validation mAP50' + (det?.config?.previous_best?.val_map50 != null ? ` · best before ${(+det.config.previous_best.val_map50).toFixed(3)}` : ''), tags: tagsOf('SIM') } : null;
+    : v50.length ? { v: v50.at(-1)[1], d: 3, delta: v50.length > 1 ? sgn(v50.at(-1)[1] - v50[0][1], x => x.toFixed(3)) + ' since epoch 1' : '', sub: 'validation mAP50, trainer\'s own score (the fair before/after is the test score at the end)', tags: tagsOf('SIM') } : null;
   const hSpeed = bestEdge ? { v: bestEdge.v.p95_ms, d: 1, unit: ' ms', delta: '', sub: 'p95 per frame · DGX GPU, not the robot', tags: tagsOf('DGX') } : null;
   const hPat = patr?.value != null ? { v: patr.value * 100, d: 0, unit: '%', delta: patr.before != null ? sgn((patr.value - patr.before) * 100, x => x.toFixed(0)) + ' pts vs ground-station rule' : '', sub: 'intruders found on unseen sites', tags: tagsOf('SIM', 'ASSUMED') }
     : pd.length ? { v: pd.at(-1)[1] * 100, d: 0, unit: '%', delta: pd.length > 1 ? sgn((pd.at(-1)[1] - pd[0][1]) * 100, x => x.toFixed(0)) + ' pts since iteration 1' : '', sub: 'intruders found in training', tags: tagsOf('SIM', 'ASSUMED') } : null;
@@ -142,7 +142,7 @@ async function vFullRun(r) {
   // 2 seeing
   { const N = det?.config?.epochs, doneE = v50.length ? v50.at(-1)[0] + 1 : 0, perCls = Object.keys(ds).filter(k => /AP/.test(k) && !/mAP/.test(k)).slice(0, 8);
     const [lo, hi] = v50.length > 1 ? fitDomain(v50.map(p => p[1]), { clamp: [0, 1], minSpan: 0.04 }) : [0, 1];
-    const pb = det?.config?.previous_best, pbRef = pb?.val_map50 != null ? [{ y: pb.val_map50, label: 'previous best ' + (+pb.val_map50).toFixed(3) }] : [];
+    const pb = det?.config?.previous_best, pbRef = [];   // the previous best's validation number comes from the gym scorer, this curve from the trainer's own: not drawn on the same axis
     const chart = det ? vzLine({ h: 200, series: [{ name: 'validation mAP50', pts: v50, color: VA }], refs: pbRef, xfmt: ep, yfmt: v => v.toFixed(3), clamp: [0, 1], minSpan: 0.04, best: true, smooth: true, label: 'Detector validation mAP50 per epoch',
       delta: v50.length > 1 ? `${sgn(v50.at(-1)[1] - v50[0][1], x => x.toFixed(3))} since epoch 1` : null }) + (v50.length > 1 ? contextStrip(lo, hi, v50.at(-1)[1], { fmt: v => v.toFixed(2) }) : '') : wait('The detector run links here as soon as training starts.');
     const n = det ? [kn(N ? `${doneE}<small> / ${N}</small>` : doneE, 'epochs', ''), v50.length ? kn(sNum(v50.at(-1)[1]), 'validation mAP50', tagsOf('SIM'), v50.length > 1 ? `best ${sNum(Math.max(...v50.map(p => p[1])))} · first epoch ${sNum(v50[0][1])}` : '') : ''].join('') : '';
@@ -296,12 +296,12 @@ async function vFullRun(r) {
     const RC = PR0 => { const PRx = PR0 || {};
       if (c.id === 'c2' && v50.length) { const L = PRx.detector_run?.run?.series; const lv = L ? (L['val/map50'] || L['val/ema_mAP_50'] || []) : []; return raceChart({ tonight: v50, last: lv, lastWhen: 'last run', fmt: v => v.toFixed(3), N: det?.config?.epochs }); }
       if (c.id === 'c45' && af1.length) { const lv = PRx.audio_run?.run?.series?.['val/macro_f1'] || []; return raceChart({ tonight: af1, last: lv, lastWhen: 'last run', fmt: v => v.toFixed(2), N: aud?.config?.epochs }); }
-      if (c.id === 'c5' && pd.length) { const lp = PRx.patrol_run?.run; return raceChart({ tonight: pd, last: lp?.series?.detect_rate || [], ref: lp?.summary?.baseline_detect_rate ?? null, refName: 'ground-station rule', lastWhen: 'last run', fmt: v => pct(v, 0), xname: 'iteration', N: pat?.config?.iters, smooth: true }); }
+      if (c.id === 'c5' && pd.length) { const lp = PRx.patrol_run?.run; return raceChart({ tonight: pd, last: lp?.series?.detect_rate || [], lastWhen: 'last run', fmt: v => pct(v, 0), xname: 'iteration', N: pat?.config?.iters, smooth: true }); }
       return ''; };
     const race = st === 'done' || st === 'now' ? RC(prevRef) : '';
     if (race) { const dup = { c2: 'Validation mAP50 per epoch', c45: 'Hearing model: sound score per epoch', c5: 'Intruders found, per training iteration' }[c.id];   // the race already draws tonight's curve
       if (dup) { const t = document.createElement('template'); t.innerHTML = b.hero || ''; t.content.querySelectorAll('figure').forEach(f => { if ((f.querySelector('figcaption')?.textContent || '').startsWith(dup)) f.remove(); }); b.hero = t.innerHTML; } }
-    const raceFig = race ? `<figure class="vf im-race"><figcaption>Tonight against the last finished run ${tagsOf('SIM')}<span class="dim"> · solid: tonight · dashed: last run${c.id === 'c5' ? ' · orange: the rule to beat' : ''}</span></figcaption>${race}</figure>` : '';
+    const raceFig = race ? `<figure class="vf im-race"><figcaption>Tonight against the last finished run ${tagsOf('SIM')}<span class="dim"> · solid: tonight · dashed: last run · same scorer, ${c.id === 'c5' ? 'training shifts (the rule is compared on held-out sites at the end)' : 'validation frames'}</span></figcaption>${race}</figure>` : '';
     const vis = nx ? `<div class="im-wait">${art}<p>The first numbers are on their way: this picture fills in as soon as the stage posts them.</p></div>` : `${raceFig}${b.top || ''}${b.hero}`;
     const more = nx ? '' : [restKn(b.nums) ? `<div class="im-kns">${restKn(b.nums)}</div>` : '', b.after || '', (b.details || []).join('')].join('');
     return `<section class="im-s im-ch ${st}" id="story-${c.id}" data-k="${c.id}" aria-label="Chapter ${i + 1}: ${esc(c.title)}"${st === 'now' ? ' aria-current="step"' : ''}>
@@ -329,7 +329,7 @@ async function vFullRun(r) {
       return null; }
     if (id === 'c45' && pA?.run) { const R = pA.run, f = (R.series || {})['val/macro_f1'] || []; return { pic: spark(f), num: sNum(R.summary?.audio?.pooled?.macro_f1, 2), cap: 'sound events, macro F1', when: dayOf(pA.from) }; }
     if (id === 'c5' && pP?.run) { const R = pP.run, d = (R.series || {}).detect_rate || [], Sx = R.summary || {};
-      return { pic: spark(smoothPts(d), { lo: 0, ref: Sx.baseline_detect_rate }), num: pct(Sx.detect_rate, 0), cap: `intruders found${Sx.baseline_detect_rate != null ? `, against ${pct(Sx.baseline_detect_rate, 0)} for the rule (dashed)` : ''}`, when: dayOf(pP.from) }; }
+      return { pic: spark(smoothPts(d), { lo: 0 }), num: pct(Sx.detect_rate, 0), cap: `intruders found on held-out sites${Sx.baseline_detect_rate != null ? `, against ${pct(Sx.baseline_detect_rate, 0)} for the rule on the same sites` : ''} (curve: its training)`, when: dayOf(pP.from) }; }
     if (id === 'c55' && pP?.run?.summary?.zoo?.attacker?.learned) { const A = pP.run.summary.zoo.attacker; return { pic: '', num: pct(A.learned.exploitability, 0), cap: `attack windows found (rule ${pct(A.rule?.exploitability, 0)})`, when: dayOf(pP.from) }; }
     return null; };
   const soon = CHAPTERS.map((c, i) => [c, i]).filter(([c, i]) => !scenes[i] && state[i] === 'next');
