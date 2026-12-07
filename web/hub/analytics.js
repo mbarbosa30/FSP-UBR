@@ -499,7 +499,8 @@ function staleStrip(stale, { w = 520 } = {}) {   // fence segments (rows) x time
 }
 const PRESENT_KEY = 'hj-present';
 function togglePresent() { document.body.classList.toggle('present'); try { localStorage.setItem(PRESENT_KEY, document.body.classList.contains('present') ? '1' : ''); } catch { } }
-try { if (localStorage.getItem(PRESENT_KEY)) document.body.classList.add('present'); } catch { }
+// presenter mode has no switch on the page any more: clear a flag an older version may have left, which enlarged every page
+try { localStorage.removeItem(PRESENT_KEY); } catch { }
 function familyCards(scn, ps) {
   const fam = scn?.families || FAMILY_FALLBACK, live = f => (ps?.['suite/' + f] || []);
   return `<div class="fams">${Object.entries(fam).map(([f, m]) => { const L = scn?.learned?.[f], B = scn?.ground_station?.[f], lv = live(f), last = lv.at(-1);
