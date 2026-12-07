@@ -95,7 +95,19 @@ def main():
                      "camera_reach_m": round(E.cam_px_range(cp), 1) if cp else E.CFG["sensors"]["camera"]["range"],
                      "vs_fielded": Z.paired_diff(pooled(k), pooled(1)) if k != 1 else None})
         print(f"[field] {label:44s} found {rows[-1]['found']:6.1%}  reach {rows[-1]['camera_reach_m']:5.1f} m  ttd {rows[-1]['ttd_median_s']}  km {rows[-1]['km_per_shift']}", flush=True)
-    out = {"schema": SCHEMA, "label": "SIM", "source": F.get("source"), "measured": F.get("measured"), "sites": f"{sites[0]}-{sites[-1]}, {a.eps} shifts each, {a.cell} m cells",
+    fc = cfg_for(F, {}, None); A0 = E.CFG
+    params = [   # what the sim assumed against what the field calibration says, one row per parameter it changed
+        {"key": "camera_reach_m", "name": "Camera reach for a standing person", "unit": "m", "assumed": A0["sensors"]["camera"]["range"],
+         "field": round(E.cam_px_range(fc["camera_px"]), 1) if fc.get("camera_px") else None},
+        {"key": "speed_mps", "name": "Driving speed on paving", "unit": "m/s", "assumed": A0["surfaces"]["paving"][0],
+         "field": min(A0["surfaces"]["paving"][0], fc.get("v_cap") or 1e9)},
+        {"key": "eye_m", "name": "Camera height", "unit": "m", "assumed": A0["relief"]["eye_m"], "field": fc["relief"]["eye_m"]},
+        {"key": "look_s", "name": "Stop to look at each point", "unit": "s", "assumed": A0.get("look_s", 0.0), "field": fc.get("look_s", 0.0)},
+        {"key": "idle_w", "name": "Power standing", "unit": "W", "assumed": A0["idle_w"], "field": fc["idle_w"]},
+        {"key": "drive_w", "name": "Extra power driving on paving", "unit": "W", "assumed": A0["surfaces"]["paving"][1], "field": fc["surfaces"]["paving"][1]},
+        {"key": "lidar_m", "name": "Lidar range", "unit": "m", "assumed": A0["sensors"]["lidar"]["range"], "field": fc["sensors"]["lidar"]["range"]}]
+    params = [p for p in params if p["field"] is not None and p["field"] != p["assumed"]]
+    out = {"schema": SCHEMA, "label": "SIM", "source": F.get("source"), "measured": F.get("measured"), "params": params, "sites": f"{sites[0]}-{sites[-1]}, {a.eps} shifts each, {a.cell} m cells",
            "rows": rows, "minutes": round((time.time() - t0) / 60, 1),
            "note": "As fielded uses the field calibration; the upgrades are assumed effects on its measured camera model. Site-paired bootstrap against as fielded."}
     json.dump(out, open(os.path.join(a.out, "field_check.json"), "w"), indent=1)

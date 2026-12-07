@@ -26,9 +26,12 @@ import numpy as np
 CFG = {
     "cell_m": 5.0, "grid": 48,
     "surfaces": {   # speed m/s (R planning 1.0 patrol; M field clip 0.22 median on rough test ground), W draw, stuck prob per 100 m
-        "asphalt": (1.0, 40.0, 0.001), "paving": (0.8, 45.0, 0.003), "grass": (0.5, 60.0, 0.01),
-        "tall_grass": (0.25, 80.0, 0.06), "bank": (0.3, 90.0, 0.08), "kerb": (0.2, 90.0, 0.25),
-        "rubble": (0.18, 110.0, 0.15),   # A: broken ground, ruts, debris, soft soil (terrain levels 1 and 2 only)
+        # draw (W above standing) R: UBR's rough-ground runs, 4 Dec, 1 m/s: 32 W total on the easy stretch, 45 W on average,
+        # 56 W on the roughest, 15 W standing (so 17 / 30 / 41 W above standing); surfaces in between are interpolated (A).
+        # A lab measurement at 0.29 m/s gave 4.2 W above standing (14.5 W per m/s), in line with the easy stretch.
+        "asphalt": (1.0, 17.0, 0.001), "paving": (0.8, 20.0, 0.003), "grass": (0.5, 30.0, 0.01),
+        "tall_grass": (0.25, 38.0, 0.06), "bank": (0.3, 41.0, 0.08), "kerb": (0.2, 41.0, 0.25),
+        "rubble": (0.18, 41.0, 0.15),   # A: broken ground, ruts, debris, soft soil (terrain levels 1 and 2 only)
     },
     # terrain irregularities (A): level 0 = the original sites; 1 = rough; 2 = very rough. Rough patches of rubble, banks and
     # tall grass grow with the level, and routes get blocked without warning mid-shift (a parked truck, a fallen fence
@@ -42,7 +45,12 @@ CFG = {
     "relief": {"amp_m": [2.5, 7.0, 13.0], "mounds_per_level": [2, 5, 9], "ditches_per_level": [1, 3, 6], "ditch_m": [0.8, 2.2],
                "mass_kg": 60.0, "eta": 0.55, "max_grade": 0.42, "steep_grade": 0.18, "steep_stuck_per_100m": 0.06,
                "shake_grade": 0.14, "shake_cam": 0.85, "eye_m": 1.0, "target_m": 1.6},
-    "idle_w": 15.0, "battery_wh": 220.0, "charge_w": 150.0, "reserve": 0.25,
+    # R (UBR, 4 Dec): two 6 Ah 3S packs in parallel, 133 Wh, used from full to 20 %; 15 W standing (a lab log measured 16.1 W).
+    # Bumps pull 150-240 W peaks for a moment (voltage sags about 1 V): not modelled. charge_w stays assumed (about 1C).
+    "idle_w": 15.0, "battery_wh": 133.0, "charge_w": 150.0, "reserve": 0.20,
+    # an off-grid charging station (A until chosen): None = mains, unlimited. {"wh": 1024, "eff": 0.9, "solar_w": 0} is a
+    # 1 kWh power station (EcoFlow DELTA 3 Plus class: 1024 Wh LFP, 500 W solar input); solar_w charges it by day only.
+    "station": None,
     "see_m": 30.0, "key_m": 25.0, "mic_m": 45.0,
     "p_det_day": 0.85, "p_det_night": 0.45, "p_mic": 0.35,
     # the rover's sensor kit (R: camera, radar, lidar, IMU, motor values reported; mic array being added). Per sensor:
@@ -356,6 +364,8 @@ class Patrol:
         self.r = np.random.default_rng(seed); self.ri = np.random.default_rng(seed + 7919)   # intruders on their own stream: kits compare paired
         self.t = 0.0; self.free_at = np.zeros(n_rovers)
         self.pos = np.array(self.r.choice(site.chargers, n_rovers)); self.bat = np.full(n_rovers, cfg["battery_wh"] * start_bat)
+        st = cfg.get("station")   # one off-grid station shared by the site's chargers (None: mains)
+        self.station = {"wh": float(st["wh"]), "cap": float(st["wh"]), "eff": float(st.get("eff", 0.9)), "solar_w": float(st.get("solar_w", 0.0)), "t": 0.0, "min": float(st["wh"]), "denied_s": 0.0} if st else None
         self.known_pos = self.pos.copy()   # where the others are as the fleet last heard (frozen during a comms loss)
         self.rate_h = cfg["intruder_rate_per_h"] * getattr(site, "fence_m", 0) / REF_FENCE_M if getattr(site, "fence_m", 0) else cfg["intruder_rate_per_h"]
         self.gaps = None   # set to a list per segment (record_gaps) to collect revisit gaps for the attacker analysis
@@ -576,7 +586,15 @@ class Patrol:
         if v == u:   # stay: charge if at a charger, else wait a minute watching
             dt = 60.0
             if u in s.chargers:
-                self.bat[i] = min(c["battery_wh"], self.bat[i] + c["charge_w"] * dt / 3600)
+                want = min(c["battery_wh"] - self.bat[i], c["charge_w"] * dt / 3600)
+                if self.station is not None:   # an off-grid station: solar tops it up by day, every charge draws on it
+                    S_ = self.station; day = max(0.0, min(self.t + dt, c["night_from_s"]) - max(S_["t"], 0.0)) if self.t < c["night_from_s"] else 0.0
+                    S_["wh"] = min(S_["cap"], S_["wh"] + S_["solar_w"] * day / 3600); S_["t"] = max(S_["t"], self.t + dt)
+                    got = min(want, S_["wh"] * S_["eff"]); S_["wh"] -= got / S_["eff"]; S_["min"] = min(S_["min"], S_["wh"])
+                    if got < want * 0.5:
+                        S_["denied_s"] += dt
+                    want = got
+                self.bat[i] = self.bat[i] + want
                 if self.au:
                     self.parked[i] = True
             elif self.au:   # a parked sentinel: low power, mics on, camera duty-cycled
@@ -792,7 +810,9 @@ class Patrol:
                 "key_stale_share": round(st["key_stale_area"] / T, 3), "fleet_false_alerts_per_h": round(st["false_alerts"] / (T / 3600), 2),
                 "fence_m": round(float(getattr(self.s, "fence_m", 0)), 0), "rovers": self.n,
                 "terrain": int(getattr(self.s, "terrain", 0)), "detours": st["detours"], "blocks": st["blocks"], "climb_m": round(st.get("climb_m", 0.0), 1),
-                "relief_m": round(float(np.ptp(self.s.h)), 1) if getattr(self.s, "h", None) is not None else 0.0, **(self._audio_summary(T) if self.au else {})}
+                "relief_m": round(float(np.ptp(self.s.h)), 1) if getattr(self.s, "h", None) is not None else 0.0,
+                **({"station_min_share": round(self.station["min"] / self.station["cap"], 3), "station_end_share": round(self.station["wh"] / self.station["cap"], 3),
+                    "charge_denied_s": round(self.station["denied_s"], 0)} if self.station else {}), **(self._audio_summary(T) if self.au else {})}
 
     def _audio_summary(self, T):
         st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None

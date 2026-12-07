@@ -46,11 +46,12 @@ SMALL_SENSOR = {"budget", "low"}   # dimmer at dusk: the night factor also takes
 OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for "rovers"))
     "camera":   {k: (v[0], v[1]) for k, v in CAMERAS.items()},
     "compute":  {"low": ("Computer in low-power mode", 0), "now": ("Computer as now", 0), "max": ("Computer at full power", 0), "bigger": ("Bigger computer module", 12)},
-    "battery":  {"now": ("220 Wh battery (as now)", 0), "330": ("330 Wh battery", 6), "440": ("440 Wh battery", 12)},
+    "battery":  {"now": ("133 Wh, two 6 Ah packs (as now)", 0), "200": ("200 Wh, three packs", 4), "266": ("266 Wh, four packs", 8)},
     "speed":    {"slow": ("Patrol speed x0.8", -3), "now": ("Patrol speed as now", 0), "fast": ("Patrol speed x1.25 (stronger motors)", 10)},
     "kit":      {"cam": ("Camera only", -18), "cam_radar": ("Camera + radar", -12), "cam_lidar": ("Camera + lidar", -6), "now": ("Camera + radar + lidar (as now)", 0), "mics": ("+ 4 microphones", 3)},
     "rovers":   {"2": ("2 rovers", -100), "now": ("3 rovers (as now)", 0), "4": ("4 rovers", 100), "6": ("6 rovers", 300)},
-    "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W (as now)", 0), "fast": ("Fast charger 300 W", 5)},
+    "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W on mains (as now)", 0), "fast": ("Fast charger 300 W", 5),
+                 "station": ("Off-grid 1 kWh power station, no mains", 6), "station_solar": ("1 kWh power station + 400 W solar panel", 10)},
     "traction": {"none": ("No slip guard", 0), "now": ("IMU slip guard (as now)", 0), "better": ("Better tyres and suspension", 8)},
 }
 SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "battery": "Battery", "speed": "Speed", "kit": "Sensor kit",
@@ -59,7 +60,8 @@ SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "ba
 COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
 SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
 KITS = {"cam": ["camera"], "cam_radar": ["camera", "radar"], "cam_lidar": ["camera", "lidar"], "now": BASE_KIT, "mics": BASE_KIT + ["mics"]}
-CHARGER = {"slow": 100.0, "now": None, "fast": 300.0}   # the radio link is not in the sweep: the sim models it for telemetry only
+CHARGER = {"slow": 100.0, "now": None, "fast": 300.0, "station": None, "station_solar": None}
+STATION = {"station": {"wh": 1024.0, "eff": 0.9, "solar_w": 0.0}, "station_solar": {"wh": 1024.0, "eff": 0.9, "solar_w": 400.0 * 0.75}}   # R: EcoFlow DELTA 3 Plus class; panel at 75 % of rated (A)   # the radio link is not in the sweep: the sim models it for telemetry only
 TRACTION = {"none": 1.0, "now": None, "better": 0.25}
 
 
@@ -94,13 +96,15 @@ def build(choice, meas):
         blur = 0.95 if sp > 1 else 1.0; fd *= blur; fn *= blur
     b = choice.get("battery", "now")
     if b != "now":   # a heavier pack costs a little drive power
-        c["battery_wh"] = float(b); extra = (float(b) - 220.0) / 110.0 * 0.03
+        c["battery_wh"] = float(b); extra = (float(b) - 133.0) / 67.0 * 0.03   # each extra pack: a little more weight to carry
         c["surfaces"] = {k: (v, W * (1 + extra), s) for k, (v, W, s) in c["surfaces"].items()}
     c["idle_w"] = max(5.0, c["idle_w"] + extra_w)
     p = c["sensors"]["camera"]["p"]
     c["sensors"]["camera"] = dict(c["sensors"]["camera"], p=(min(0.99, p[0] * fd), min(0.99, p[1] * fn)), range=rng)
     if CHARGER[choice.get("charger", "now")] is not None:
         c["charge_w"] = CHARGER[choice["charger"]]
+    if choice.get("charger") in STATION:
+        c["station"] = dict(STATION[choice["charger"]])
     if TRACTION[choice.get("traction", "now")] is not None:
         c["imu_slip_guard"] = TRACTION[choice["traction"]]
     kit = KITS[choice.get("kit", "now")]
@@ -148,7 +152,10 @@ def metrics(S, choice, costs):
     return {"detect_rate": sc["detect_rate"], "detect_ci95": sc["detect_ci95"], "coverage": sc["coverage"], "wh_per_detection": sc["wh_per_detection"],
             "mean_w_per_rover": round(mean_w, 1), "hours_per_charge": round(usable / mean_w, 2) if mean_w else None,
             "stranded_per_6h": sc["stranded_per_6h"], "stuck_per_6h": sc["stuck_per_6h"], "false_alerts_per_h": sc["fleet_false_alerts_per_h"],
-            "ttd_median_s": sc["ttd_median_s"], "cost_units": cost_of(choice, costs)}
+            "ttd_median_s": sc["ttd_median_s"], "cost_units": cost_of(choice, costs),
+            **({"station_min_share": round(float(np.mean([s["station_min_share"] for s in S if "station_min_share" in s])), 3),
+                "charge_denied_min_per_6h": round(float(np.mean([s["charge_denied_s"] / 60 * 6 / max(s["hours"], 1e-9) for s in S if "charge_denied_s" in s])), 1)}
+               if any("station_min_share" in s for s in S) else {})}
 
 
 def main():

@@ -1,0 +1,328 @@
+// The full-run page (kind pipeline): one daylight dashboard. Every section answers one question with a chart first
+// and a sentence second. Data: the pipeline run, its linked detector / hearing / patrol runs, the runs posted beside it
+// (spec sweep, strategy study, sim-against-field check), the previous full run (ghost curves, stage times) and telemetry.
+// Charts are plain SVG drawn here; hover any mark for its numbers (the hub's [data-tip] tooltip).
+
+const RP = { memo: {} };
+const rpEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const rpPct = (v, d = 0) => v == null ? '–' : (100 * v).toFixed(d) + '%';
+const rpNum = (v, d = 0) => v == null ? '–' : (+v).toFixed(d);
+const rpPts = (v, d = 1) => v == null ? '' : (v >= 0 ? '+' : '−') + Math.abs(100 * v).toFixed(d) + ' pts';
+const rpDur = ms => { if (ms == null || !isFinite(ms)) return '–'; const m = Math.round(ms / 60e3); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+const rpTime = t => t ? new Date(t).toISOString().slice(11, 16) : '–';
+const rpDay = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
+const RPC = { cob: '#2457d6', cob2: '#9db4ee', slate: '#8a94a6', slate2: '#cfd5df', em: '#0e8a5f', amb: '#c27a00', sig: '#d9442f', ink: '#0e1726', ink3: '#667085', hair: '#e3e8ef' };
+const RP_STAGES = { render: 'Render worlds', train: 'Train the eyes', eval: 'Exam', export: 'Edge export', audio: 'Train the ears', patrol: 'Train the patrol', field_fa: 'Field false alarms', posted: 'Posted' };
+
+function rpTag(t) { const k = String(t).toUpperCase(); const c = { SIM: 'sim', FIELD: 'field', ASSUMED: 'ass', DGX: 'dgx' }[k] || 'sim';
+  const why = { SIM: 'Simulated: synthetic worlds, never real footage', FIELD: 'Measured on a real robot', ASSUMED: 'Rests on assumed values', DGX: 'Measured on the training machine, not the robot' }[k] || '';
+  return `<span class="rp-tag ${c}" data-tip="${rpEsc(why)}">${rpEsc(k === 'ASSUMED' ? 'assumed' : k === 'FIELD' ? 'field' : k === 'DGX' ? 'DGX' : 'sim')}</span>`; }
+
+// ---------------------------------------------------------------- data
+async function rpData(r) {
+  const S = r.summary || {}, links = S.links || {};
+  const get = id => id ? api('/runs/' + id).then(x => x.run).catch(() => null) : Promise.resolve(null);
+  const [det, aud, pat, side, tel] = await Promise.all([get(links.detector_run), get(links.audio_run), get(links.patrol_run),
+    api('/runs?pipeline=' + encodeURIComponent(r.id)).then(x => x.runs || []).catch(() => []),
+    api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => [])]);
+  const full = async x => x && !x.summary ? await get(x.id) : x;
+  const specs = await full(side.find(y => y.summary?.kind === 'specs' && y.summary?.specs) || null);
+  const field = await full(side.find(y => y.summary?.kind === 'field_check' && y.summary?.field_check) || null);
+  const study = await full(side.find(y => y.summary?.zoo) || null);
+  if (!RP.memo[r.id]) RP.memo[r.id] = (async () => {   // the previous full run: ghost curves and typical stage times (fetched once per page)
+    const all = await api('/runs').then(x => x.runs || []).catch(() => []);
+    const prev = all.filter(x => x.kind === 'pipeline' && x.id !== r.id && Date.parse(x.started) < Date.parse(r.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+    const p = prev.find(x => x.summary?.links?.detector_run) || null;
+    if (!p) return { prev: null };
+    const L = p.summary.links;
+    const [pd, pa, pp] = await Promise.all([get(L.detector_run), get(L.audio_run), get(L.patrol_run)]);
+    return { prev: p, pd, pa, pp };
+  })();
+  const ref = await RP.memo[r.id].catch(() => ({ prev: null }));
+  return { r, S, det, aud, pat, specs, field, study, tel, ...ref };
+}
+const rpSer = (run, ...keys) => { const s = run?.series || {}; for (const k of keys) if ((s[k] || []).length) return s[k]; return []; };
+const rpRow = (S, layer, re) => ((S.scorecard?.layers || []).find(l => l.layer === layer)?.rows || []).find(x => re.test(x.name)) || null;
+
+// ---------------------------------------------------------------- chart primitives
+// labels beside points without overlaps: try right, left, above, below; drop the label (the tooltip stays) if none fits
+function rpPlace(items, W, H, m, dots = []) {
+  const boxes = dots.map(d => [d.x - 7, d.y - 7, d.x + 7, d.y + 7]), out = [];
+  for (const it of items) { const w = it.t.length * 6.6 + 4, h = 13;
+    const cand = [[it.x + 9, it.y + 4, 'start'], [it.x - 9, it.y + 4, 'end'], [it.x, it.y - 10, 'middle'], [it.x, it.y + 17, 'middle']];
+    for (const [x, y, a] of cand) { const x0 = a === 'start' ? x : a === 'end' ? x - w : x - w / 2, b = [x0, y - 10, x0 + w, y - 10 + h];
+      if (b[0] < m.l - 30 || b[2] > W - 2 || b[1] < 0 || b[3] > H - m.b + 4) continue;
+      if (boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
+      boxes.push(b); out.push(`<text x="${x}" y="${y}" text-anchor="${a}" class="rp-lab"${it.c ? ` style="fill:${it.c}"` : ''}>${rpEsc(it.t)}</text>`); break; } }
+  return out.join('');
+}
+function rpScale(d0, d1, r0, r1) { const k = (r1 - r0) / ((d1 - d0) || 1); return v => r0 + (v - d0) * k; }
+function rpTicks(a, b, n = 4) { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n || 1))); const m = [1, 2, 2.5, 5, 10].find(x => (b - a) / (st * x) <= n) || 10; const s = st * m; const out = []; for (let v = Math.ceil(a / s) * s; v <= b + 1e-9; v += s) out.push(+v.toFixed(10)); return out; }
+
+// a line chart: series [{name, pts:[[x,y]], color, dash, w, end:true}], marks [{x, label}], band {y0,y1}
+function rpLines(series, o = {}) {
+  const W = o.w || 520, H = o.h || 200, m = { l: 40, r: o.r ?? 64, t: 14, b: 26 };
+  const xs = series.flatMap(s => s.pts.map(p => p[0])), ys = series.flatMap(s => s.pts.map(p => p[1])).concat(o.yref || []);
+  if (!xs.length) return `<div class="rp-wait">${rpEsc(o.empty || 'Waiting for the first points')}</div>`;
+  let y0 = o.ymin ?? Math.min(...ys), y1 = o.ymax ?? Math.max(...ys); if (y1 - y0 < 1e-9) { y0 -= 0.05; y1 += 0.05; } const pad = (y1 - y0) * 0.08; if (o.ymin == null) y0 -= pad; if (o.ymax == null) y1 += pad;
+  const x0 = o.xmin ?? Math.min(...xs), x1 = Math.max(o.xmax ?? -Infinity, ...xs);
+  const X = rpScale(x0, x1 || 1, m.l, W - m.r), Y = rpScale(y0, y1, H - m.b, m.t), yf = o.yfmt || (v => v.toFixed(2));
+  let g = '';
+  for (const t of rpTicks(y0, y1, 4)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}" class="rp-grid"/><text x="${m.l - 8}" y="${Y(t) + 4}" text-anchor="end" class="rp-ax">${rpEsc(yf(t))}</text>`;
+  for (const t of o.xticks || rpTicks(x0, x1, 5)) g += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" class="rp-ax">${rpEsc((o.xfmt || (v => v))(t))}</text>`;
+  for (const mk of o.marks || []) g += `<line x1="${X(mk.x)}" x2="${X(mk.x)}" y1="${m.t}" y2="${H - m.b}" class="rp-mark"/><text x="${X(mk.x) + 4}" y="${m.t + 10}" class="rp-ax">${rpEsc(mk.label)}</text>`;
+  const ends = [];
+  for (const s of series) {
+    if (!s.pts.length) continue;
+    const d = s.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('');
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (s.dots) for (const p of s.pts) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="#fff" stroke="${s.color}" stroke-width="1.6" data-tip="${rpEsc(s.name)} · ${rpEsc((o.xname || 'step') + ' ' + p[0])}: ${rpEsc(yf(p[1]))}"/>`;
+    const L = s.pts.at(-1); g += `<circle cx="${X(L[0])}" cy="${Y(L[1])}" r="3.2" fill="${s.color}" data-tip="${rpEsc(s.name)}: ${rpEsc(yf(L[1]))}"/>`;
+    if (s.end !== false) ends.push({ y: Y(L[1]), x: X(L[0]), s, v: L[1] });
+  }
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;   // end labels never overlap
+  for (const e of ends) g += `<text x="${W - m.r + 8}" y="${e.y + 4}" class="rp-lab" style="fill:${e.s.lab || e.s.color}">${rpEsc(e.s.name)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="${rpEsc(o.aria || 'chart')}">${g}</svg>`;
+}
+
+// sparkline with an optional ghost (the previous run)
+function rpSpark(pts, ghost, color = RPC.cob) {
+  const W = 220, H = 44, all = pts.concat(ghost || []); if (!pts.length) return `<svg viewBox="0 0 ${W} ${H}" class="rp-spark"></svg>`;
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]); const X = rpScale(Math.min(...xs), Math.max(...xs) || 1, 2, W - 6), lo = Math.min(...ys), hi = Math.max(...ys), Y = rpScale(lo - (hi - lo) * .1 - 1e-9, hi + (hi - lo) * .1 + 1e-9, H - 3, 3);
+  const path = P => P.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('');
+  const L = pts.at(-1);
+  return `<svg viewBox="0 0 ${W} ${H}" class="rp-spark" aria-hidden="true">${ghost?.length ? `<path d="${path(ghost)}" fill="none" stroke="${RPC.slate2}" stroke-width="1.6"/>` : ''}<path d="${path(pts)}" fill="none" stroke="${color}" stroke-width="2"/><circle cx="${X(L[0])}" cy="${Y(L[1])}" r="3" fill="${color}"/></svg>`;
+}
+
+// ---------------------------------------------------------------- sections
+function rpSpan(r) {   // the run's real start and end: the earliest stage start (the hub card can be registered later) to the last stage end
+  const st = Object.values(r.summary?.stages || {}), a = st.map(x => Date.parse(x.started)).filter(isFinite), b = st.map(x => Date.parse(x.ended)).filter(isFinite);
+  const t0 = Math.min(Date.parse(r.started), ...a), t1 = r.status === 'running' ? Date.now() : Math.max(...b, r.ended ? Date.parse(r.ended) : 0, t0);
+  return [t0, t1];
+}
+function rpHeader(D) {
+  const { r, S } = D, live = r.status === 'running', [t0, t1] = rpSpan(r);
+  const st = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
+  const cur = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
+  return `<header class="rp-head">
+    <div class="rp-id"><a href="#/gym" class="rp-back">Runs</a><h1>${rpEsc(r.name)}</h1>
+      <div class="rp-meta"><span class="rp-state ${live ? 'live' : r.status}">${live ? 'Training now' : r.status === 'done' ? 'Finished' : rpEsc(r.status)}</span>
+      <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}</div></div>
+    <p class="rp-lede">One night on the DGX: render worlds, teach the robot to see and hear, train its patrol, then check every result against the run before and against what the real robot does.</p>
+  </header>`;
+}
+
+// stage timeline: tonight's bars, the previous run's durations as hairlines underneath, "now" when live
+function rpTimeline(D) {
+  const { r, S, prev, pat } = D, st = S.stages || {}, order = (r.config?.stages || Object.keys(RP_STAGES)).filter(k => k in RP_STAGES || st[k]);
+  const pst = prev?.summary?.stages || {}, now = Date.now(), t0 = rpSpan(r)[0];
+  const rows = order.map(k => { const s = st[k] || {}, a = s.started ? Date.parse(s.started) : null, b = s.ended ? Date.parse(s.ended) : s.status === 'running' ? now : null;
+    const ps = pst[k], pd = ps?.started && ps?.ended ? Date.parse(ps.ended) - Date.parse(ps.started) : null; return { k, s, a, b, pd }; });
+  // while live: each running or waiting stage is expected to take what it took last time
+  let cursor = now; for (const x of rows) { if (x.s.status === 'running' && x.pd) { x.eb = Math.max(now, x.a + x.pd); cursor = x.eb; } else if (!x.a && r.status === 'running' && x.pd) { x.ea = cursor; x.eb = cursor + x.pd; cursor = x.eb; } }
+  const end = Math.max(now * (r.status === 'running' ? 1 : 0), ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), t0 + 3600e3);
+  D.eta = r.status === 'running' && cursor > now ? cursor : null;
+  const W = 1236, rowH = 30, m = { l: 150, r: 120, t: 24 }, H = m.t + rows.length * rowH + 10, X = rpScale(t0, end, m.l, W - m.r);
+  let g = '';
+  const hrs = (end - t0) / 3600e3, step = hrs > 12 ? 2 : 1;
+  for (let h = 0; h <= hrs + 1e-9; h += step) { const x = X(t0 + h * 3600e3); g += `<line x1="${x}" x2="${x}" y1="${m.t - 6}" y2="${H - 6}" class="rp-grid"/><text x="${x}" y="${m.t - 10}" text-anchor="middle" class="rp-ax">${h} h</text>`; }
+  rows.forEach((x, i) => { const y = m.t + i * rowH, cy = y + rowH / 2;
+    g += `<text x="${m.l - 12}" y="${cy + 4}" text-anchor="end" class="rp-row">${rpEsc(RP_STAGES[x.k] || x.k)}</text>`;
+    if (x.eb && x.s.status === 'running') g += `<rect x="${X(now)}" y="${cy - 7}" width="${Math.max(0, X(x.eb) - X(now))}" height="14" rx="3" class="rp-bar exp" data-tip="expected from the last run: about ${rpDur(x.eb - now)} left"/>`;
+    if (x.ea) g += `<rect x="${X(x.ea)}" y="${cy - 7}" width="${Math.max(2, X(x.eb) - X(x.ea))}" height="14" rx="3" class="rp-bar exp" data-tip="${rpEsc(RP_STAGES[x.k] || x.k)}: about ${rpDur(x.pd)}, as last run"/>`;
+    if (x.a != null) { const xa = X(x.a), xb = Math.max(xa + 3, X(x.b ?? x.a)); const running = x.s.status === 'running';
+      g += `<rect x="${xa}" y="${cy - 7}" width="${xb - xa}" height="14" rx="3" class="rp-bar ${running ? 'run' : x.s.status}" data-tip="${rpEsc(RP_STAGES[x.k] || x.k)}: ${running ? 'running for ' : ''}${rpDur((x.b ?? x.a) - x.a)}${x.pd ? ` · last run ${rpDur(x.pd)}` : ''}"/>`;
+      if (x.pd && x.s.status !== 'running') { const xp = X(x.a + x.pd); g += `<line x1="${xa}" x2="${xp}" y1="${cy + 10}" y2="${cy + 10}" stroke="${RPC.slate2}" stroke-width="2"/><line x1="${xp}" x2="${xp}" y1="${cy + 6}" y2="${cy + 14}" stroke="${RPC.slate}" stroke-width="1.5"/>`; }
+      const d = (x.b ?? x.a) - x.a, faster = x.pd && x.s.status === 'done' ? d - x.pd : null;
+      g += `<text x="${xb + 8}" y="${cy + 4}" class="rp-val">${rpDur(d)}${faster != null && Math.abs(faster) > 60e3 ? `<tspan class="${faster < 0 ? 'good' : 'bad'}"> ${faster < 0 ? '−' : '+'}${rpDur(Math.abs(faster))}</tspan>` : ''}</text>`;
+    } else if (!x.ea) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${cy}" y2="${cy}" class="rp-wait-line"/>`;
+  });
+  if (r.status === 'running') g += `<line x1="${X(now)}" x2="${X(now)}" y1="${m.t - 4}" y2="${H - 6}" class="rp-now"/>`;
+  const early = pat?.summary?.stopped_early;
+  const note = early ? `Patrol training stopped at iteration ${early.at_iter + 1}: no gain of ${(early.min_gain * 100).toFixed(1)} points for ${early.patience_validations} checks in a row, so ${early.saved_iters} iterations went to the stages after it.`
+    : 'Patrol training stops by itself once validation stops improving; the time saved goes to the stages after it.';
+  return rpSection('time', 'Where the night goes', 'Each stage against the same stage in the previous run (grey line underneath).',
+    `<div class="rp-card"><svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="stage timeline">${g}</svg><p class="rp-foot">${rpEsc(note)}</p></div>`);
+}
+
+function rpInstruments(D) {
+  const { S, det, aud, pat, pd, pa, pp, field } = D;
+  const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), pv50 = rpSer(pd, 'val/map50', 'val/ema_mAP_50');
+  const per = rpRow(S, 'perception', /^mAP50 \(all/), testV = per?.value ?? det?.summary?.test_map50, before = per?.before ?? D.pd?.summary?.test_map50;
+  const f1 = rpSer(aud, 'val/macro_f1'), pf1 = rpSer(pa, 'val/macro_f1'), AU = aud?.summary?.audio || {};
+  const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), pvl = rpSer(pp, 'val/learned');
+  const prow = rpRow(S, 'patrol', /^intruders detected/);
+  const FC = field?.summary?.field_check, fr = k => (FC?.rows || []).find(x => x.key === k);
+  const tile = (name, big, unit, delta, deltaGood, sub, spark, tags) => `<div class="rp-inst">
+      <div class="rp-inst-h"><span>${name}</span><span class="rp-tags">${tags}</span></div>
+      <div class="rp-big">${big}<small>${unit}</small></div>
+      ${delta ? `<div class="rp-delta ${deltaGood ? 'good' : 'bad'}">${rpEsc(delta)}</div>` : '<div class="rp-delta"> </div>'}
+      ${spark}<p>${rpEsc(sub)}</p></div>`;
+  const see = testV != null ? tile('Sees', rpNum(testV, 3), '', before != null ? `${(testV - before >= 0 ? '+' : '−') + Math.abs(testV - before).toFixed(3)} on the same test frames` : '', testV >= (before ?? 0), 'Detector score (mAP50) on frames it never trained on', rpSpark(v50, pv50), rpTag('SIM'))
+    : v50.length ? tile('Sees', rpNum(v50.at(-1)[1], 3), '', 'still training', true, 'Trainer\'s validation score; the exam comes at the end', rpSpark(v50, pv50), rpTag('SIM')) : tile('Sees', '–', '', '', true, 'Starts once the worlds are rendered', '', rpTag('SIM'));
+  const hearV = AU.pooled?.macro_f1 ?? f1.at(-1)?.[1], hb = pa?.summary?.audio?.pooled?.macro_f1;
+  const hear = hearV != null ? tile('Hears', rpNum(hearV, 2), '', hb != null ? `${hearV - hb >= 0 ? '+' : '−'}${Math.abs(hearV - hb).toFixed(2)} on the last run` : '', hearV >= (hb ?? 0), `Sound-event score (F1)${AU.doa?.median_deg != null ? `; direction off by ${AU.doa.median_deg.toFixed(0)}° (median)` : ''}`, rpSpark(f1, pf1), rpTag('SIM')) : tile('Hears', '–', '', '', true, 'Trains after the detector', '', rpTag('SIM'));
+  const L = prow?.value ?? vl.at(-1)?.[1], R = prow?.before ?? vr.at(-1)?.[1];
+  const patrol = L != null ? tile('Patrols', rpNum(100 * L, 0), '%', R != null ? `${rpPts(L - R, 1)} vs the simple rule` : '', L >= (R ?? 0), 'Intruders found on sites it never trained on', rpSpark(vl, pvl), rpTag('SIM') + rpTag('ASSUMED')) : tile('Patrols', '–', '', '', true, 'Trains last', '', rpTag('SIM') + rpTag('ASSUMED'));
+  const A = fr('assumed'), F = fr('fielded');
+  const gap = A && F ? tile('Reality gap', rpNum(100 * F.found, 0), '%', `${rpPts(F.found - A.found, 0)} once the sim behaves like the real robot`, false, `Found by the robot as fielded today, against ${rpPct(A.found, 0)} under the old assumptions`,
+      `<div class="rp-gapbar" aria-hidden="true"><i style="width:${100 * A.found / Math.max(A.found, .01)}%"></i><b style="width:${100 * F.found / Math.max(A.found, .01)}%"></b></div>`, rpTag('SIM') + rpTag('FIELD'))
+    : tile('Reality gap', '–', '', '', true, 'Appears when a field calibration file is given to the run', '', rpTag('FIELD'));
+  return `<section class="rp-insts" data-k="insts">${see}${hear}${patrol}${gap}</section>`;
+}
+
+function rpLearning(D) {
+  const { det, aud, pat, pd, pa, pp } = D;
+  const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), pv = rpSer(pd, 'val/map50', 'val/ema_mAP_50'), test = det?.summary?.test_map50;
+  const c1 = rpLines([{ name: 'previous run', pts: pv, color: RPC.slate2, lab: RPC.slate, w: 1.8 }, { name: 'tonight', pts: v50, color: RPC.cob }], { w: 374, r: 78, h: 210, yfmt: v => v.toFixed(2), xfmt: v => v + 1, xname: 'epoch', marks: [], aria: 'detector validation score per epoch', empty: 'The detector has not started' });
+  const f1 = rpSer(aud, 'val/macro_f1'), pf = rpSer(pa, 'val/macro_f1');
+  const c2 = rpLines([{ name: 'previous run', pts: pf, color: RPC.slate2, lab: RPC.slate, w: 1.8 }, { name: 'tonight', pts: f1, color: RPC.cob }], { w: 374, r: 78, h: 210, yfmt: v => v.toFixed(2), xname: 'epoch', aria: 'hearing score per epoch', empty: 'Hearing trains after the detector' });
+  const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), early = pat?.summary?.stopped_early;
+  const c3 = rpLines([{ name: 'simple rule', pts: vr, color: RPC.slate, dash: '5 4', w: 1.6 }, { name: 'learned', pts: vl, color: RPC.cob, dots: true }], { w: 374, r: 78, h: 210, yfmt: v => (100 * v).toFixed(0) + '%', xname: 'iteration', marks: early ? [{ x: early.last_gain_iter, label: 'last clear gain' }] : [], aria: 'patrol validation: learned policy against the rule', empty: 'Patrol training starts last' });
+  const card = (t, s, c, tags) => `<div class="rp-card"><div class="rp-ch"><h3>${t}</h3><span class="rp-tags">${tags}</span></div><p class="rp-cs">${s}</p>${c}</div>`;
+  return rpSection('learn', 'How it learned', 'Tonight against the previous run, on data held out from training.',
+    `<div class="rp-g3">${card('Seeing', 'Validation score per epoch' + (test != null ? `; final exam ${test.toFixed(3)}` : ''), c1, rpTag('SIM'))}${card('Hearing', 'Sound-event F1 per epoch', c2, rpTag('SIM'))}${card('Patrolling', 'Share of intruders found on held-out sites, learned policy against the simple rule', c3, rpTag('SIM') + rpTag('ASSUMED'))}</div>`);
+}
+
+// sim against the field: what changed between assumption and measurement, then what closes the gap
+function rpField(D) {
+  const FC = D.field?.summary?.field_check;
+  if (!FC) return rpSection('field', 'Sim against the real robot', 'How far the simulator\'s assumptions are from a real robot\'s logs.',
+    `<div class="rp-card rp-empty">No field calibration in this run. Give the run a calibration file made from a robot's logs (FSP_FIELD) and this section compares the simulator with what the robot actually does.</div>`);
+  const P = FC.params || [], W = 485, rowH = 38, m = { l: 214, r: 66, t: 22 }, H = m.t + P.length * rowH + 4;
+  const lg = v => Math.log10(Math.max(1e-3, v)), span = Math.max(1, ...P.map(p => p.assumed > 0 && p.field > 0 ? Math.abs(lg(p.field / p.assumed)) : 0)) * 1.15;
+  const X = rpScale(-span, span, m.l, W - m.r); let g = '';
+  for (const t of [-1, 0, 1].filter(t => Math.abs(t) <= span)) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t - 6}" y2="${H}" class="${t ? 'rp-grid' : 'rp-zero'}"/><text x="${X(t)}" y="${m.t - 10}" text-anchor="middle" class="rp-ax">${t ? (t > 0 ? '10× more' : '10× less') : 'as assumed'}</text>`;
+  P.forEach((p, i) => { const cy = m.t + i * rowH + rowH / 2, ok = p.assumed > 0 && p.field > 0, rr = ok ? p.field / p.assumed : null, nu = !p.assumed && p.field, x1 = ok ? X(lg(rr)) : nu ? X(span) : X(0), off = nu ? 10 : rr == null ? 0 : Math.max(rr, 1 / rr);
+    const col = off >= 2 ? RPC.amb : off >= 1.25 ? '#d9a54a' : RPC.em;   // how far off the assumption was, not whether that is good
+    g += `<text x="${m.l - 14}" y="${cy + 4}" text-anchor="end" class="rp-row">${rpEsc(p.name)}</text><line x1="${X(0)}" x2="${x1}" y1="${cy}" y2="${cy}" stroke="${col}" stroke-width="3" stroke-linecap="round" opacity=".35"/>`
+      + `<circle cx="${X(0)}" cy="${cy}" r="5" fill="#fff" stroke="${RPC.slate}" stroke-width="1.6" data-tip="assumed: ${nu ? 'not modelled' : rpEsc(p.assumed) + ' ' + rpEsc(p.unit)}"/><circle cx="${x1}" cy="${cy}" r="6" fill="${col}" data-tip="measured: ${rpEsc(p.field)} ${rpEsc(p.unit)}"/>`
+      + `<text x="${W - m.r + 10}" y="${cy + 4}" class="rp-val">${rpEsc(p.field)} <tspan class="rp-unit">${rpEsc(p.unit)}</tspan></text>`; });
+  const dumb = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="assumed against measured, per parameter">${g}</svg>`;
+  // variants: found share with its 95% range, the assumed sim as a reference line
+  const rows = FC.rows || [], A = rows.find(x => x.key === 'assumed'), base = rows.find(x => x.key === 'fielded');
+  const vs = rows.filter(x => x.key !== 'assumed'), W2 = 695, rh = 30, m2 = { l: 262, r: 96, t: 22 }, H2 = m2.t + vs.length * rh + 6;
+  const top = Math.max(A?.found || 0, ...vs.map(x => (base?.found ?? 0) + ((x.vs_fielded?.ci95 || [])[1] ?? 0)), ...vs.map(x => x.found)) * 1.08;
+  const X2 = rpScale(0, top, m2.l, W2 - m2.r); let h = '';
+  for (const t of rpTicks(0, top, 4)) h += `<line x1="${X2(t)}" x2="${X2(t)}" y1="${m2.t - 6}" y2="${H2}" class="rp-grid"/><text x="${X2(t)}" y="${m2.t - 10}" text-anchor="middle" class="rp-ax">${(100 * t).toFixed(0)}%</text>`;
+  if (A) h += `<line x1="${X2(A.found)}" x2="${X2(A.found)}" y1="${m2.t - 6}" y2="${H2}" stroke="${RPC.amb}" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${X2(A.found) - 6}" y="${H2 - 4}" text-anchor="end" class="rp-ax" style="fill:${RPC.amb}">old assumption ${rpPct(A.found, 0)}</text>`;
+  vs.forEach((x, i) => { const cy = m2.t + i * rh + rh / 2, isBase = x.key === 'fielded', ci = x.vs_fielded?.ci95, lo = ci && base ? base.found + ci[0] : null, hi = ci && base ? base.found + ci[1] : null;
+    const clear = ci && ci[0] > 0;
+    h += `<text x="${m2.l - 12}" y="${cy + 4}" text-anchor="end" class="rp-row${isBase ? ' strong' : ''}">${rpEsc(x.label.replace(/^\+ /, ''))}</text>`
+      + `<rect x="${m2.l}" y="${cy - 8}" width="${Math.max(2, X2(x.found) - m2.l)}" height="16" rx="3" fill="${isBase ? RPC.ink : clear ? RPC.cob : RPC.cob2}" data-tip="${rpEsc(x.label)}: ${rpPct(x.found, 1)} found${x.vs_fielded ? ` · ${rpPts(x.vs_fielded.mean)} vs as fielded (95%: ${rpPts(ci?.[0])} to ${rpPts(ci?.[1])})` : ''} · camera reach ${x.camera_reach_m} m"/>`
+      + (lo != null ? `<line x1="${X2(Math.max(0, lo))}" x2="${X2(hi)}" y1="${cy}" y2="${cy}" stroke="${RPC.ink}" stroke-width="1.2" opacity=".55"/>` : '')
+      + `<text x="${W2 - m2.r + 10}" y="${cy + 4}" class="rp-val">${rpPct(x.found, 1)}<tspan class="rp-unit"> · ${rpNum(x.camera_reach_m, 0)} m</tspan></text>`; });
+  const bars = `<svg viewBox="0 0 ${W2} ${H2}" class="rp-svg" role="img" aria-label="intruders found by each upgrade">${h}</svg>`;
+  const best = vs.filter(x => x.key !== 'fielded').sort((a, b) => b.found - a.found)[0];
+  return rpSection('field', 'Sim against the real robot', 'The simulator rerun with numbers measured from a robot\'s own logs, then with possible upgrades. Same sites, same intruders.',
+    `<div class="rp-g2 wide-right"><div class="rp-card"><div class="rp-ch"><h3>What the logs changed</h3><span class="rp-tags">${rpTag('FIELD')}</span></div><p class="rp-cs">Each parameter: the old assumption (hollow) and the measurement (filled), on a ratio scale.</p>${dumb}</div>
+     <div class="rp-card"><div class="rp-ch"><h3>What closes the gap</h3><span class="rp-tags">${rpTag('SIM')}${rpTag('FIELD')}</span></div><p class="rp-cs">Intruders found, 3 rovers. Dark bar: the robot as fielded. Blue: upgrades that clearly help; pale: no clear difference. Right: how far the camera reaches.</p>${bars}
+     ${best && base ? `<p class="rp-foot">Biggest step: <b>${rpEsc(best.label.replace(/^\+ /, ''))}</b>, ${rpPct(best.found, 1)} against ${rpPct(base.found, 1)} as fielded. Upgrades are modelled on the measured camera, not yet measured themselves.</p>` : ''}</div></div>`);
+}
+
+function rpSpecs(D) {
+  const X = D.specs?.summary?.specs;
+  if (!X) return rpSection('hw', 'What-if hardware', 'Each change to the rover tried on its own, then in combinations.', `<div class="rp-card rp-empty">The spec sweep runs beside the training and posts here when it ends.</div>`);
+  const pts = X.points || [], front = new Set(X.pareto || []), b = X.base || {};
+  const W = 590, H = 300, m = { l: 48, r: 20, t: 16, b: 34 };
+  const cs = pts.map(p => p.cost_units), ds = pts.map(p => p.detect_rate).filter(v => v != null);
+  const Xs = rpScale(Math.min(...cs) * 0.9, Math.max(...cs) * 1.05, m.l, W - m.r), Ys = rpScale(Math.min(...ds) * 0.85, Math.max(...ds) * 1.08, H - m.b, m.t);
+  let g = '';
+  for (const t of rpTicks(Math.min(...ds) * 0.85, Math.max(...ds) * 1.08, 4)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Ys(t)}" y2="${Ys(t)}" class="rp-grid"/><text x="${m.l - 8}" y="${Ys(t) + 4}" text-anchor="end" class="rp-ax">${(100 * t).toFixed(0)}%</text>`;
+  for (const t of rpTicks(Math.min(...cs) * 0.9, Math.max(...cs) * 1.05, 5)) g += `<text x="${Xs(t)}" y="${H - 12}" text-anchor="middle" class="rp-ax">${t}</text>`;
+  g += `<text x="${W - m.r}" y="${H - 1}" text-anchor="end" class="rp-ax">cost units (one rover = 100)</text>`;
+  const fr = pts.filter(p => front.has(p.name) && p.detect_rate != null).sort((a, b) => a.cost_units - b.cost_units);
+  if (fr.length > 1) g += `<path d="${fr.map((p, i) => (i ? 'L' : 'M') + Xs(p.cost_units) + ',' + Ys(p.detect_rate)).join('')}" fill="none" stroke="${RPC.em}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+  const labs = [];
+  for (const p of pts) { if (p.detect_rate == null) continue; const st = p.spec === 'stack', base = p.name === 'base', on = front.has(p.name);
+    g += `<circle cx="${Xs(p.cost_units)}" cy="${Ys(p.detect_rate)}" r="${st || base ? 6.5 : 4.5}" fill="${base ? RPC.ink : st ? RPC.cob : on ? RPC.em : '#fff'}" stroke="${base ? RPC.ink : st ? RPC.cob : on ? RPC.em : RPC.slate}" stroke-width="1.5" data-tip="${rpEsc(p.label)}: ${rpPct(p.detect_rate, 0)} found · ${p.cost_units} cost units${p.wh_per_detection ? ` · ${Math.round(p.wh_per_detection)} Wh per detection` : ''}"/>`;
+    if (st || base) labs.push({ x: Xs(p.cost_units), y: Ys(p.detect_rate), t: base ? 'as now' : p.label.split(':')[0].toLowerCase(), c: base ? RPC.ink : RPC.cob }); }
+  g += rpPlace(labs, W, H, m, pts.filter(p => p.detect_rate != null).map(p => ({ x: Xs(p.cost_units), y: Ys(p.detect_rate) })));
+  const scat = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="cost against intruders found">${g}</svg>`;
+  // sensitivity: for each spec, the worst and best option's change, with its cost change
+  const sens = (X.sensitivity || []).slice(0, 8), W2 = 590, rh = 34, m2 = { l: 120, r: 16, t: 20 }, H2 = m2.t + sens.length * rh;
+  const mx = Math.max(0.05, ...sens.flatMap(s => [Math.abs(s.low.d), Math.abs(s.high.d)])) * 1.1, X2 = rpScale(-mx, mx, m2.l, W2 - m2.r);
+  let t = `<line x1="${X2(0)}" x2="${X2(0)}" y1="${m2.t - 8}" y2="${H2}" class="rp-zero"/><text x="${X2(-mx)}" y="${m2.t - 8}" class="rp-ax">finds fewer</text><text x="${X2(mx)}" y="${m2.t - 8}" text-anchor="end" class="rp-ax">finds more</text>`;
+  sens.forEach((s, i) => { const cy = m2.t + i * rh + rh / 2; t += `<text x="${m2.l - 10}" y="${cy + 4}" text-anchor="end" class="rp-row">${rpEsc(s.title)}</text>`;
+    for (const [o, col] of [[s.low, RPC.sig], [s.high, RPC.em]]) { if (o.d == null) continue; const a = X2(Math.min(0, o.d)), b2 = X2(Math.max(0, o.d));
+      t += `<rect x="${a}" y="${cy - 8}" width="${Math.max(1.5, b2 - a)}" height="16" rx="2.5" fill="${o.d >= 0 ? RPC.em : RPC.sig}" opacity="${o.ci95 && (o.ci95[0] > 0 || o.ci95[1] < 0) ? 0.9 : 0.35}" data-tip="${rpEsc(o.label)}: ${rpPts(o.d)} (95%: ${rpPts(o.ci95?.[0])} to ${rpPts(o.ci95?.[1])}) · cost ${o.d_cost >= 0 ? '+' : ''}${o.d_cost}"/>`; } });
+  const torn = `<svg viewBox="0 0 ${W2} ${H2}" class="rp-svg" role="img" aria-label="which spec matters most">${t}</svg>`;
+  const kpi = (v, l) => `<div class="rp-kpi"><b>${v}</b><span>${l}</span></div>`;
+  return rpSection('hw', 'What-if hardware', 'Every option tried on the same sites and intruders as the rover as it is now. Cost in relative units.',
+    `<div class="rp-kpis">${kpi(rpPct(b.detect_rate, 0), 'found, rover as now')}${kpi(b.wh_per_detection != null ? Math.round(b.wh_per_detection) + ' Wh' : '–', 'energy per detection')}${kpi(rpNum(b.hours_per_charge, 1) + ' h', 'per charge')}${kpi(rpNum(b.false_alerts_per_h, 1), 'false alerts per hour, fleet')}</div>
+     <div class="rp-g2"><div class="rp-card"><div class="rp-ch"><h3>Cost against detection</h3><span class="rp-tags">${rpTag('SIM')}${rpTag('ASSUMED')}</span></div><p class="rp-cs">Each dot is one change. Green: nothing cheaper finds more. Blue: combined stacks.</p>${scat}</div>
+     <div class="rp-card"><div class="rp-ch"><h3>Which spec matters most</h3><span class="rp-tags">${rpTag('SIM')}</span></div><p class="rp-cs">Worst and best option per spec, in points of intruders found. Faded: within the noise.</p>${torn}</div></div>
+     <a class="rp-more" href="#/run/${D.specs.id}">Every option and stack</a>`);
+}
+
+function rpStrategies(D) {
+  const Z = D.study?.summary?.zoo || D.pat?.summary?.zoo;
+  if (!Z) return rpSection('strat', 'Patrol strategies, ground and scale', 'Eight ways to patrol, on bigger sites and rougher ground, against an attacker who watches first.', `<div class="rp-card rp-empty">The strategy study runs after patrol training and posts here.</div>`);
+  const T = Z.titles || {}, names = Object.keys(Z.headline || {}), front = new Set(Z.pareto || []);
+  // detection against exploitability
+  const W = 450, H = 300, m = { l: 44, r: 16, t: 16, b: 36 };
+  const P = names.map(n => ({ n, d: Z.headline[n].detect_rate, e: Z.attacker?.[n]?.exploitability, w: Z.headline[n].wh_per_detection, h: Z.attacker?.[n]?.route_entropy_bits })).filter(p => p.d != null && p.e != null);
+  const e0 = Math.max(0, Math.min(...P.map(p => p.e)) - 0.08), e1 = Math.min(1.02, Math.max(...P.map(p => p.e)) + 0.05);
+  const Xs = rpScale(e0, e1, m.l, W - m.r), Ys = rpScale(Math.min(...P.map(p => p.d)) * 0.8, Math.max(...P.map(p => p.d)) * 1.1, H - m.b, m.t);
+  let g = '';
+  for (const t of rpTicks(Math.min(...P.map(p => p.d)) * 0.8, Math.max(...P.map(p => p.d)) * 1.1, 4)) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Ys(t)}" y2="${Ys(t)}" class="rp-grid"/><text x="${m.l - 8}" y="${Ys(t) + 4}" text-anchor="end" class="rp-ax">${(100 * t).toFixed(0)}%</text>`;
+  for (const t of rpTicks(e0, e1, 4)) g += `<text x="${Xs(t)}" y="${H - 14}" text-anchor="middle" class="rp-ax">${(100 * t).toFixed(0)}%</text>`;
+  g += `<text x="${W - m.r}" y="${H - 1}" text-anchor="end" class="rp-ax">attacker success after watching (lower is safer)</text>`;
+  const lab = []; for (const p of P) { const on = front.has(p.n), x = Xs(p.e), y = Ys(p.d), learned = /learn/.test(p.n);
+    g += `<circle cx="${x}" cy="${y}" r="${on ? 6.5 : 5}" fill="${learned ? RPC.cob : on ? RPC.em : '#fff'}" stroke="${learned ? RPC.cob : on ? RPC.em : RPC.slate}" stroke-width="1.6" data-tip="${rpEsc(T[p.n] || p.n)}: ${rpPct(p.d, 0)} found · attacker wins ${rpPct(p.e, 0)}${p.w ? ` · ${Math.round(p.w)} Wh per detection` : ''}${p.h != null ? ` · route randomness ${p.h.toFixed(2)} bits` : ''}"/>`;
+    lab.push({ x, y, t: T[p.n] || p.n }); }
+  g += rpPlace(lab.map(l => ({ ...l, t: String(l.t).split(':')[0] })), W, H, m, lab);
+  const sc = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="detection against exploitability per strategy">${g}</svg>`;
+  // scale: detection by site area, per strategy, at 3 rovers
+  const S = (Z.scale || []), areas = [...new Set(S.map(x => x.area_ha))].sort((a, b) => a - b), rov = [...new Set(S.map(x => x.rovers))];
+  const want = names.filter(n => /rule|learn|random|sweep|lawn/.test(n)).slice(0, 4).concat(names).filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
+  const pal = [RPC.cob, RPC.ink, RPC.em, RPC.amb];
+  const ser = want.map((n, i) => ({ name: String(T[n] || n).split(':')[0], color: pal[i], dots: true, pts: areas.map(a => { const x = S.filter(y => y.strategy === n && y.area_ha === a).sort((p, q) => q.rovers - p.rovers)[0]; return x?.detect_rate != null ? [a, x.detect_rate] : null; }).filter(Boolean) }));
+  const c2 = rpLines(ser, { w: 337, h: 240, r: 124, yfmt: v => (100 * v).toFixed(0) + '%', xfmt: v => v + ' ha', xname: 'hectares', aria: 'detection as sites grow' });
+  // terrain
+  const TR = Z.terrain || [], lv = [...new Set(TR.map(x => x.terrain))].sort();
+  const ter = want.map((n, i) => ({ name: String(T[n] || n).split(':')[0], color: pal[i], dots: true, pts: lv.map(l => { const x = TR.find(y => y.strategy === n && y.terrain === l); return x?.detect_rate != null ? [+l, x.detect_rate] : null; }).filter(Boolean) }));
+  const lvName = { 0: 'smooth', 1: 'rough', 2: 'very rough' };
+  const c3 = rpLines(ter, { w: 337, h: 240, r: 124, xticks: lv.map(Number), yfmt: v => (100 * v).toFixed(0) + '%', xfmt: v => lvName[v] ?? v, xname: 'ground', aria: 'detection by ground roughness' });
+  return rpSection('strat', 'Patrol strategies, ground and scale', `${names.length} ways to patrol on the same sites, then bigger sites${rov.length > 1 ? ' with more rovers' : ''} and rougher ground. An attacker watches ${Z.k_obs || 'a few'} shifts before striking.`,
+    `<div class="rp-g3 first-wide"><div class="rp-card"><div class="rp-ch"><h3>Finds more, or is harder to game?</h3><span class="rp-tags">${rpTag('SIM')}${rpTag('ASSUMED')}</span></div><p class="rp-cs">Up is better, left is safer. Green: no strategy beats it on detection, safety and energy at once. Blue: the learned policy.</p>${sc}</div>
+     <div class="rp-card"><div class="rp-ch"><h3>Bigger sites</h3><span class="rp-tags">${rpTag('SIM')}</span></div><p class="rp-cs">Intruders found as the site grows.</p>${c2}</div>
+     <div class="rp-card"><div class="rp-ch"><h3>Rougher ground</h3><span class="rp-tags">${rpTag('SIM')}</span></div><p class="rp-cs">Hills, ditches, rubble and routes blocked without warning.</p>${c3}</div></div>`);
+}
+
+function rpScorecard(D) {
+  const L = D.S.scorecard?.layers || [], learn = D.S.learnings || [];
+  if (!L.length) return rpSection('score', 'Scorecard', 'Every number this run produced, against the best before it.', `<div class="rp-card rp-empty">Written when the run posts its results.</div>`);
+  const names = { perception: 'Seeing', hearing: 'Hearing', patrol: 'Patrolling', edge: 'On the edge', scenarios: 'Scenarios', listening: 'Listening', trust: 'Trust', 'field false alarms': 'Field false alarms', provenance: 'Provenance' };
+  const lower = /time to|stranded|stuck|false|error|latency|ms|exploit/i;
+  const fmt = (v, n) => v == null ? '–' : typeof v !== 'number' ? rpEsc(v) : /mAP|AP50|recall|F1|found|detected|coverage|share/i.test(n) && v <= 1 ? (v < 1 && /found|detected|recall|coverage|share/i.test(n) ? rpPct(v, 1) : v.toFixed(3)) : Math.abs(v) >= 100 ? Math.round(v) : (+v).toFixed(v % 1 ? 2 : 0);
+  const rows = L.filter(l => l.rows?.length && l.layer !== 'provenance').map(l => `<tbody><tr class="rp-sg"><th colspan="4">${rpEsc(names[l.layer] || l.layer)}</th></tr>${l.rows.map(x => {
+    const d = x.value != null && x.before != null && typeof x.value === 'number' ? x.value - x.before : null, good = d == null ? null : lower.test(x.name) ? d < 0 : d > 0;
+    return `<tr><td>${rpEsc(x.name)}${x.ci95 ? `<span class="rp-ci mono"> ${fmt(x.ci95[0], x.name)}–${fmt(x.ci95[1], x.name)}</span>` : ''}</td><td class="mono num">${fmt(x.value, x.name)}</td><td class="mono num mut">${x.before != null ? fmt(x.before, x.name) : ''}${x.before_name ? `<span class="rp-bn">${rpEsc(x.before_name)}</span>` : ''}</td><td>${d != null && Math.abs(d) > 1e-9 ? `<span class="rp-chip ${good ? 'good' : 'bad'}">${good ? 'better' : 'worse'}</span>` : ''}${x.label ? rpTag(x.label) : ''}</td></tr>`; }).join('')}</tbody>`).join('');
+  return rpSection('score', 'Scorecard', 'Every number this run produced, against the best earlier result on the same test.',
+    `<div class="rp-g2 wide-left"><div class="rp-card rp-tablecard"><table class="rp-table"><thead><tr><th>Measure</th><th class="num">Tonight</th><th class="num">Before</th><th></th></tr></thead>${rows}</table></div>
+     <div class="rp-card"><div class="rp-ch"><h3>What changed</h3></div><ul class="rp-learn">${learn.map(x => `<li>${rpEsc(x)}</li>`).join('') || '<li class="mut">Nothing yet.</li>'}</ul></div></div>`);
+}
+
+function rpCompute(D) {
+  const T = (D.tel || []).filter(x => x.t).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); if (!T.length) return '';
+  if (new Set(T.map(x => x.t)).size < 3) return '';
+  const t0 = Date.parse(T[0].t), pts = k => T.filter(x => x[k] != null).map(x => [(Date.parse(x.t) - t0) / 60e3, x[k]]);
+  const c = rpLines([{ name: 'GPU busy %', pts: pts('gpu_util'), color: RPC.cob }, { name: 'power W', pts: pts('power_w'), color: RPC.amb }, { name: 'temperature °C', pts: pts('temp_c'), color: RPC.slate }], { w: 1236, h: 170, r: 130, yfmt: v => v.toFixed(0), xfmt: v => Math.round(v) + ' min', xname: 'minute', aria: 'training machine telemetry' });
+  return rpSection('machine', 'The training machine', 'GPU load, power and temperature while this run trains.', `<div class="rp-card">${c}</div>`);
+}
+
+function rpSection(id, title, sub, body) {
+  return `<section class="rp-sec" id="rp-${id}" data-k="${id}"><div class="rp-sh"><h2>${rpEsc(title)}</h2><p>${rpEsc(sub)}</p></div>${body}</section>`;
+}
+
+async function vRunPage(r) {
+  const D = await rpData(r);
+  LIVE = r.status === 'running';
+  const tl = rpTimeline(D);
+  const nav = [['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
+  return `<div class="rp">${rpHeader(D)}
+    <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
+    ${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${rpCompute(D)}
+    <p class="rp-colophon">Every number is simulated unless tagged field. Raw robot data never leaves its owner's machines; only metrics are posted here.</p></div>`;
+}
