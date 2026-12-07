@@ -357,6 +357,13 @@ async function vFullRun(r) {
       <div class="hls im-four">${four}</div></div></section>
   ${rail}
   <div class="im-chs">${scenes.join('')}${comingHtml}
+  ${specs?.summary?.specs && typeof specTornado === 'function' ? (() => { const X = specs.summary.specs, v = (X.stacks || []).find(q => q.stack === 'value');
+    return `<section class="im-s im-ch done" id="story-specs" data-k="specs" aria-label="What to improve on the rover"><div class="im-grid"><div class="im-text"><p class="im-idx">What if<span> · hardware and software</span></p>
+      <h2>What to improve on the rover</h2><p class="im-line">Every spec changed one at a time against the rover as it is now, on ${(X.rows || [])[0]?.vs_base?.sites || 40} sites with the same intruders, then the best changes tried together.</p>
+      ${v?.base?.vs_now ? `<div class="im-num"><div class="kn"><b>${ptsOf(v.base.vs_now.mean)}</b><span class="kc">intruders found with the best-value changes together</span><span class="ks">${Object.values(v.choice || {}).map(c => esc(c.label)).join(' + ')} · ${Math.round((v.base.cost_units / X.base.cost_units - 1) * 100)}% more cost</span></div></div>` : ''}
+      <p class="im-why"><b>Why it matters.</b> It ranks where money and measurement pay off before anything is bought. Camera image quality is measured on tonight's detector; every other effect and every cost is assumed.</p>
+      <a class="im-go" style="display:inline-block;text-decoration:none" href="#/run/${esc(specs.id)}">Open the full what-if sweep</a></div>
+      <div class="im-vis"><figure class="vf"><figcaption>Which change moves detection most ${tagsOf('SIM', 'ASSUMED')}<span class="dim"> each row: a spec's worst and best option, in points against the rover as now</span></figcaption>${specTornado(X, 680)}</figure>${specAnswers(X)}</div></div></section>`; })() : ''}
   <section class="im-s im-end" id="story-coming" data-k="two" aria-label="What this proves and what it does not"><div class="im-end-in"><p class="im-kick">After tonight</p><h2>What this run shows, and what it does not</h2>${twoHtml || `<div class="two2"><div><h3>Shown tonight</h3><ul class="pills ok">${SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h3>Not shown yet</h3><ul class="pills no">${NOT_SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`}</div></section></div></div>`;
 }
 

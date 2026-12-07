@@ -5,10 +5,10 @@ const SPEC_COL = { camera: '#257de0', compute: '#6a4ce2', battery: '#008a17', sp
 const ptsOf = d => d == null ? '–' : (d >= 0 ? '+' : '−') + Math.abs(d * 100).toFixed(1) + ' pts';
 const cuOf = d => d == null ? '–' : d === 0 ? 'same cost' : (d > 0 ? '+' : '−') + Math.abs(d) + ' cost units';
 
-function specTornado(X) {   // per spec: its worst and best option, in detection points against the rover as now
+function specTornado(X, W0) {   // per spec: its worst and best option, in detection points against the rover as now
   const S = X.sensitivity || []; if (!S.length) return '';
-  const mob = MOB(); let w = mob ? MW() : 900;
-  const cT = mob ? 0 : 150, cL = mob ? 0 : 190, cR = mob ? 0 : 190, rh = mob ? 64 : 42, P = { t: 16, b: 30 }, h = P.t + P.b + rh * S.length;
+  const mob = MOB(); let w = mob ? MW() : (W0 || 900);
+  const cT = mob ? 0 : (w < 800 ? 118 : 150), cL = mob ? 0 : (w < 800 ? 150 : 190), cR = mob ? 0 : (w < 800 ? 150 : 190), rh = mob ? 64 : 42, P = { t: 16, b: 30 }, h = P.t + P.b + rh * S.length;
   const m = Math.max(0.05, ...S.flatMap(s => [s.low.d, s.high.d]).map(Math.abs)) * 1.25;
   const x0 = mob ? 14 : cT + cL, x1 = w - (mob ? 14 : cR), Xd = v => x0 + (x1 - x0) * (Math.max(-m, Math.min(m, v)) + m) / (2 * m);
   let g = `<line x1="${Xd(0)}" x2="${Xd(0)}" y1="${P.t - 6}" y2="${h - P.b + 4}" stroke="var(--line2)" stroke-width="1.5"/><text x="${Xd(0)}" y="${h - 10}" text-anchor="middle">as now</text>`;
@@ -16,7 +16,8 @@ function specTornado(X) {   // per spec: its worst and best option, in detection
   S.forEach((s, i) => {
     const y = P.t + rh * i + (mob ? 40 : rh / 2), col = SPEC_COL[s.spec] || '#888';
     if (mob) g += `<text x="${x0}" y="${y - 22}" style="fill:var(--ink);font-weight:600">${esc(s.title)}</text><text x="${x0}" y="${y - 9}" style="font-size:11px">${esc(shortOpt(s.low.label))} → ${esc(shortOpt(s.high.label))}</text>`;
-    else g += `<text x="0" y="${y + 4}" style="fill:var(--ink);font-weight:600">${esc(s.title)}</text><text x="${cT + cL - 14}" y="${y + 4}" text-anchor="end" style="font-size:12px">${esc(shortOpt(s.low.label))}</text><text x="${w - cR + 14}" y="${y + 4}" style="font-size:12px">${esc(shortOpt(s.high.label))}</text>`;
+    else { const nar = w < 800, so = l => { const t = shortOpt(l); return nar && t.length > 22 ? t.slice(0, 21) + '…' : t; };
+      g += `<text x="0" y="${y + 4}" style="fill:var(--ink);font-weight:600">${esc(nar && s.title.length > 14 ? s.title.split(' ')[0] : s.title)}</text><text x="${cT + cL - 14}" y="${y + 4}" text-anchor="end" style="font-size:12px"><title>${esc(s.low.label)}</title>${esc(so(s.low.label))}</text><text x="${w - cR + 14}" y="${y + 4}" style="font-size:12px"><title>${esc(s.high.label)}</title>${esc(so(s.high.label))}</text>`; }
     const a = Xd(Math.min(s.low.d, 0)), b = Xd(Math.max(s.high.d, 0));
     g += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><rect x="${a}" y="${y - 5}" width="${Math.max(2, b - a)}" height="10" rx="5" fill="${col}" fill-opacity=".22"/>`;
     for (const e of [s.low, s.high]) {
@@ -60,7 +61,7 @@ function stackCards(X) {
     const b = s.base, hd = s.hard, ch = Object.values(s.choice || {}), same = (X.stacks || []).find(o => o.stack !== 'now' && o.stack !== s.stack && (X.stacks || []).indexOf(o) < (X.stacks || []).indexOf(s) && JSON.stringify(o.choice) === JSON.stringify(s.choice));
     return `<div class="six-t" style="cursor:default"><b class="six-h">${esc(s.title.split(':')[0])}</b><span class="six-s">${esc(s.title.split(':')[1] || '')}</span>
       <span class="six-num">${ptsOf(b.vs_now?.mean)}<small>intruders found</small></span>
-      <span class="six-s">${ptsOf(hd.vs_now?.mean)} on a large, very rough site · ${b.cost_units} cost units (now ${X.base?.cost_units}) · ${b.hours_per_charge ?? '–'} h per charge · ${b.wh_per_detection ?? '–'} Wh per intruder found</span>
+      <span class="six-s">${ptsOf(hd.vs_now?.mean)} on a large, very rough site · ${b.cost_units} cost units (now ${X.base?.cost_units}) · ${b.hours_per_charge ?? '–'} h per charge · ${b.wh_per_detection != null ? Math.round(b.wh_per_detection) : '–'} Wh per intruder found (now ${Math.round(X.base?.wh_per_detection)}) · ${b.false_alerts_per_h ?? '–'} false alerts per hour (now ${X.base?.false_alerts_per_h})</span>
       ${same ? `<span class="six-s">same changes as ${esc(same.title.split(':')[0])}</span>` : ''}<ul class="spec-ch">${ch.length ? ch.map(c => `<li>${esc(c.label)}</li>`).join('') : '<li>no change passed the bar</li>'}</ul></div>`; }).join('')}</div>`;
 }
 
@@ -88,7 +89,8 @@ async function vSpecs(r) {
   const top = (X.sensitivity || [])[0], best = (X.stacks || []).find(s => s.stack === 'value');
   const means = top ? `${esc(top.title)} moves detection most: from ${ptsOf(top.low.d)} (${esc(shortOpt(top.low.label))}) to ${ptsOf(top.high.d)} (${esc(shortOpt(top.high.label))}).` : '';
   const camNote = Object.keys(X.camera_measured || {}).length ? `Camera image quality measured on the detector's own test images (${X.camera_measured_from?.images ?? '–'} images); frame rate, power and range are assumed.` : 'Camera effects are assumed: run gym/spec_sweep.sh on the DGX to measure them on the detector.';
-  return head + `<p class="hub-note">Every option runs on the same ${esc(X.sites)} sites and intruder arrivals as the rover as now, with the ground-station rule driving (it adapts to any kit). ${esc(camNote)} Costs: ${esc(X.costs)}. Everything here is a simulation with assumed values; it ranks where to measure next, it does not replace measuring.${X.caveat ? ' ' + esc(X.caveat) : ''}</p>
+  const nS = (X.rows || [])[0]?.vs_base?.sites; return head + `<p class="hub-note">Every option runs on the same ${nS ? nS + ' sites' : 'sites'} (${esc((X.sites || '').split(', ').slice(1).join(', ') || 'several shifts each')}) and intruder arrivals as the rover as now, with the ground-station rule driving (it adapts to any kit). ${esc(camNote)} Costs: ${esc(X.costs)}. Everything here is a simulation with assumed values; it ranks where to measure next, it does not replace measuring.${X.caveat ? ' ' + esc(X.caveat) : ''}</p>
+    ${specAnswers(X)}
     <div class="grid g12">
       ${panel('s12', 'Which change moves detection most ' + SIMB + ' ' + tagsOf('ASSUMED'), 'Each row is one spec. Dots: its worst and its best option, in points of intruders found against the rover as now; thin line: the 95% range over sites. Longer rows matter more.', specTornado(X) + (means ? `<p class="means">${means}</p>` : ''))}
       ${panel('s12', 'Cost against detection ' + SIMB + ' ' + tagsOf('ASSUMED'), 'Every option as one dot, coloured by spec. Up is better, left is cheaper. The dashed line joins the best trade-offs: nothing else is both cheaper and better.', specMap(X))}
@@ -96,4 +98,17 @@ async function vSpecs(r) {
       ${cameraBars(X) ? panel('s12', 'Camera settings, measured on the detector ' + SIMB, 'Person recall under each camera setting, as a share of recall on the clean test frames (same images, same detector). Only settings below the renders\' own resolution can be measured this way.', cameraBars(X)) : ''}
       ${panel('s12', 'Every option', 'The numbers behind the charts.', specTable(X))}
     </div>`;
+}
+
+function specAnswers(X) {   // the sweep in three sentences: what pays, what saves, what does not matter
+  const R = (X.rows || []).filter(r => r.vs_base), sure = r => (r.vs_base.ci95 || [0])[0] > 0, clear0 = r => r.vs_base.ci95 && r.vs_base.ci95[0] <= 0 && r.vs_base.ci95[1] >= 0;
+  const pays = R.filter(sure).sort((a, b) => b.vs_base.mean / Math.max(1, b.d_cost) - a.vs_base.mean / Math.max(1, a.d_cost)).slice(0, 3);
+  const hurts = R.filter(r => (r.vs_base.ci95 || [0, 0])[1] < 0).sort((a, b) => a.vs_base.mean - b.vs_base.mean).slice(0, 2);
+  const none = [...new Set(R.filter(clear0).map(r => (X.spec_titles || {})[r.spec] || r.spec))].filter(t => !R.some(r => ((X.spec_titles || {})[r.spec] || r.spec) === t && !clear0(r)));
+  const v = (X.stacks || []).find(s => s.stack === 'value');
+  return `<div class="spec-ans">
+    <div><b>Pays off</b><p>${pays.map(r => `${esc(r.label.replace(/ \(.*\)/, ''))} <span class="up">${ptsOf(r.vs_base.mean)}</span> for ${cuOf(r.d_cost)}`).join('; ') || 'no single change clearly helps'}.</p></div>
+    <div><b>Hurts</b><p>${hurts.map(r => `${esc(r.label.replace(/ \(.*\)/, ''))} <span class="dn">${ptsOf(r.vs_base.mean)}</span>`).join('; ') || 'nothing clearly hurts'}.</p></div>
+    <div><b>Makes no clear difference</b><p>${none.length ? esc(none.join(', ').toLowerCase()) : 'every spec moved detection'}: save the money, or measure before spending it.</p></div>
+    ${v?.base?.vs_now ? `<div><b>Best value together</b><p>${Object.values(v.choice || {}).map(c => esc(c.label)).join(' + ')}: <span class="up">${ptsOf(v.base.vs_now.mean)}</span>, ${Math.round((v.base.cost_units / X.base.cost_units - 1) * 100)}% more cost, ${Math.round((v.base.wh_per_detection / X.base.wh_per_detection - 1) * 100)}% energy per intruder found${v.base.false_alerts_per_h > X.base.false_alerts_per_h * 1.3 ? `, but false alerts rise to ${v.base.false_alerts_per_h} per hour` : ''}.</p></div>` : ''}</div>`;
 }
