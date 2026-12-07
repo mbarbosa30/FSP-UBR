@@ -7,7 +7,7 @@ hash. Strengths are assumed, not measured.
 import numpy as np
 from PIL import Image, ImageFilter
 
-NAMES = ("fog", "rain", "glare", "cam_720p", "cam_480p", "cam_360p", "jpeg_q30", "motion_blur", "low_light")
+NAMES = ("fog", "rain", "glare", "cam_720p", "cam_480p", "cam_360p", "jpeg_q30", "motion_blur", "low_light", "low_light_enh", "motion_blur_enh")
 STRENGTH = {"fog": 0.55, "rain": 22, "glare": 0.65,   # assumed: fog veil opacity, drops per frame, glare peak
             "jpeg_q30": 30, "motion_blur": 9, "low_light": 0.35}   # camera settings: JPEG quality, blur length px at 640, gain
 # Camera settings (for the hardware spec sweep, fsp_patrol/specs.py): what a cheaper or leaner camera setting does to the
@@ -76,7 +76,22 @@ def low_light(im, r):
     return Image.fromarray(np.clip(a / STRENGTH["low_light"] * 0.8, 0, 255).astype(np.uint8))
 
 
+def enhance(im):
+    """The software filter a robot could run before its detector: denoise, stretch the contrast, lift the shadows."""
+    from PIL import ImageFilter, ImageOps
+    im = im.filter(ImageFilter.MedianFilter(3)); im = ImageOps.autocontrast(im, cutoff=1)
+    a = np.asarray(im).astype(np.float32) / 255.0
+    return Image.fromarray(np.clip(255 * a ** 0.8, 0, 255).astype(np.uint8))
+
+
+def sharpen(im):
+    from PIL import ImageFilter
+    return im.filter(ImageFilter.UnsharpMask(radius=2, percent=120, threshold=2))
+
+
 def apply(name, im, seed):
-    r = np.random.default_rng([NAMES.index(name), int(seed)])
+    r = np.random.default_rng([NAMES.index(name.replace("_enh", "")), int(seed)])   # a filtered condition gets the same noise as its plain one: paired
     return {"fog": fog, "rain": rain, "glare": glare, "cam_720p": lines(720), "cam_480p": lines(480), "cam_360p": lines(360),
-            "jpeg_q30": jpeg, "motion_blur": motion_blur, "low_light": low_light}[name](im.convert("RGB"), r)
+            "jpeg_q30": jpeg, "motion_blur": motion_blur, "low_light": low_light,
+            # the same degradations, then the software filter: does filtering the image before the detector win anything back?
+            "low_light_enh": lambda im, r: enhance(low_light(im, r)), "motion_blur_enh": lambda im, r: sharpen(motion_blur(im, r))}[name](im.convert("RGB"), r)

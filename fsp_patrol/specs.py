@@ -40,7 +40,6 @@ CAMERAS = {
     "lean":    ("ZED 720p, 10 fps, depth off", 0, -5.0, 1.00, 1.00, 0.97, 30.0, "cam_720p"),
     "low":     ("480p, 5 fps, depth off", 0, -8.0, 0.90, 0.85, 0.90, 22.0, "cam_480p"),
     "budget":  ("Generic 1080p camera, compressed stream, no depth", -8, -6.0, 0.95, 0.85, 1.00, 30.0, "jpeg_q30"),
-    "thermal": ("ZED + small thermal camera", 25, 3.0, 1.00, 1.60, 1.00, 30.0, None),
     # adaptive: low resolution and frame rate while driving, full resolution only at a look point or on an alert (A: the
     # high setting's extra power for about 30 % of the time)
     "adaptive": ("Low res while driving, high res when stopped or alerted", 0, 9.0 * 0.3, 1.02, 1.02, 1.0, 34.0, None),
@@ -51,7 +50,13 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     "compute":  {"low": ("Computer in low-power mode", 0), "now": ("Computer as now", 0), "max": ("Computer at full power", 0), "bigger": ("Bigger computer module", 12)},
     "battery":  {"now": ("133 Wh, two 6 Ah packs (as now)", 0), "200": ("200 Wh, three packs", 4), "266": ("266 Wh, four packs", 8)},
     "speed":    {"slow": ("Patrol speed x0.8", -3), "now": ("Patrol speed as now", 0), "fast": ("Patrol speed x1.25 (stronger motors)", 10)},
-    "kit":      {"cam": ("Camera only", -18), "cam_radar": ("Camera + radar", -12), "cam_lidar": ("Camera + lidar", -6), "now": ("Camera + radar + lidar (as now)", 0), "mic1": ("+ 1 basic microphone", 1), "mics": ("+ 4-mic array with direction", 3)},
+    "kit":      {"cam": ("Camera only", -18), "cam_radar": ("Camera + radar", -12), "cam_lidar": ("Camera + lidar", -6), "now": ("Camera + radar + lidar (as now)", 0)},
+    # what the rover sees at night and through murk (A, except the software filter, measured on the detector when the sweep ran it)
+    "night":    {"now": ("No night aid (as now)", 0), "filter": ("Software image filter before the detector", 0), "ir": ("IR illuminator + night mode", 5),
+                 "thermal": ("Small thermal camera beside the ZED", 25), "ir_filter": ("IR illuminator + image filter", 5)},
+    # what it hears: no microphone, one plain one, the 4-mic array raw, or with its on-board beamforming and noise suppression
+    "hearing":  {"now": ("No microphones (as now)", 0), "mic1": ("1 basic microphone", 1), "array": ("4-mic array, raw channels", 3),
+                 "dsp": ("4-mic array + beamforming and noise suppression", 3)},
     "rovers":   {"2": ("2 rovers", -100), "now": ("3 rovers (as now)", 0), "4": ("4 rovers", 100), "6": ("6 rovers", 300)},
     "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W on mains (as now)", 0), "fast": ("Fast charger 300 W", 5),
                  "station": ("Off-grid 1 kWh power station, no mains", 6), "station_solar": ("1 kWh power station + 400 W solar panel", 10)},
@@ -60,11 +65,14 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     "terrain":  {"none": ("No terrain memory", 0), "now": ("Learns rough ground by driving it (IMU, shared)", 0), "survey": ("Rough ground surveyed in advance", 4)},
 }
 SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "battery": "Battery", "speed": "Speed", "kit": "Sensor kit",
-               "rovers": "Fleet size", "charger": "Charging", "traction": "Traction", "habits": "Look and listen habit", "terrain": "Terrain knowledge"}
+               "rovers": "Fleet size", "charger": "Charging", "traction": "Traction", "habits": "Look and listen habit", "terrain": "Terrain knowledge",
+               "night": "Night vision", "hearing": "Hearing"}
+NIGHT = {"filter": (1.0, 1.15, 1.0), "ir": (1.0, 1.45, 4.0), "thermal": (1.0, 1.6, 3.0), "ir_filter": (1.0, 1.55, 5.0)}   # day factor, night factor, extra W (A)
+HEARING = {"mic1": ("mic1", 1.0, 1.0), "array": ("mics", 1.0, 1.0), "dsp": ("mics", 1.3, 0.5)}   # sensor, range factor, false-alarm factor (A)
 # per-option effects not covered by CAMERAS, all A
 COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
 SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
-KITS = {"cam": ["camera"], "cam_radar": ["camera", "radar"], "cam_lidar": ["camera", "lidar"], "now": BASE_KIT, "mic1": BASE_KIT + ["mic1"], "mics": BASE_KIT + ["mics"]}
+KITS = {"cam": ["camera"], "cam_radar": ["camera", "radar"], "cam_lidar": ["camera", "lidar"], "now": BASE_KIT}
 CHARGER = {"slow": 100.0, "now": None, "fast": 300.0, "station": None, "station_solar": None}
 STATION = {"station": {"wh": 1024.0, "eff": 0.9, "solar_w": 0.0}, "station_solar": {"wh": 1024.0, "eff": 0.9, "solar_w": 400.0 * 0.75}}   # R: EcoFlow DELTA 3 Plus class; panel at 75 % of rated (A)   # the radio link is not in the sweep: the sim models it for telemetry only
 TRACTION = {"none": 1.0, "now": None, "better": 0.25}
@@ -95,6 +103,12 @@ def build(choice, meas):
     fd *= fps; fn *= fps
     extra_w = cam[2]
     w, f = COMPUTE[choice.get("compute", "now")]; extra_w += w; fd *= f; fn *= f
+    nv = choice.get("night", "now")
+    if nv in NIGHT:
+        d_, n_, w_ = NIGHT[nv]
+        if nv in ("filter", "ir_filter") and "low_light_enh" in meas and meas.get("low_light"):   # the filter, measured on this detector
+            n_ = (n_ / 1.15 if nv == "ir_filter" else 1.0) * meas["low_light_enh"] / meas["low_light"]; notes.append("image filter measured (low_light_enh)")
+        fd *= d_; fn *= n_; extra_w += w_
     sp = SPEED[choice.get("speed", "now")]
     if sp != 1.0:   # drive power grows with speed (rolling resistance x speed); a faster rover blurs a little more
         c["surfaces"] = {k: (v * sp, W * sp, s) for k, (v, W, s) in c["surfaces"].items()}
@@ -115,7 +129,11 @@ def build(choice, meas):
     if choice.get("habits") == "stop":
         c["look_s"] = 5.0
     c["terrain_memory"] = {"none": "none", "now": "imu", "survey": "oracle"}[choice.get("terrain", "now")]
-    kit = KITS[choice.get("kit", "now")]
+    kit = list(KITS[choice.get("kit", "now")])
+    hr = choice.get("hearing", "now")
+    if hr in HEARING:
+        sens, rf, ff = HEARING[hr]; kit.append(sens)
+        c["sensors"][sens] = dict(c["sensors"][sens], range=c["sensors"][sens]["range"] * rf, fa_h=c["sensors"][sens]["fa_h"] * ff)
     rovers = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
     return c, kit, rovers, notes
 
@@ -191,7 +209,7 @@ def main():
             s, o = name.split(":")
             m.update(spec=s, option=o, label=OPTIONS[s][o][0], vs_base=Z.paired_diff(per_site(by[name], a.eps_per_site), per_site(by["base"], a.eps_per_site)), d_cost=round(m["cost_units"] - base_m["cost_units"], 1),
                      d_wh_per_detection=round(m["wh_per_detection"] - base_m["wh_per_detection"], 1) if m["wh_per_detection"] and base_m["wh_per_detection"] else None,
-                     measured="image measured, frame rate and power assumed" if s == "camera" and CAMERAS[o][7] in meas else "assumed")
+                     measured="image measured, frame rate and power assumed" if s == "camera" and CAMERAS[o][7] in meas else "filter measured, the rest assumed" if s == "night" and o in ("filter", "ir_filter") and "low_light_enh" in meas else "assumed")
             rows.append(m)
         print(f"[specs] {name:18s} detect {m['detect_rate']} Wh/det {m['wh_per_detection']} h/charge {m['hours_per_charge']} cost {m['cost_units']}", flush=True)
     # 2. sensitivity: per spec, the spread of the detection change across its options

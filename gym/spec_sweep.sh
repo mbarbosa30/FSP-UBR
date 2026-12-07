@@ -15,7 +15,7 @@ EV=""
 if [ -z "${NO_CAMERA:-}" ] && [ -n "$DET" ] && [ -d "$DET" ] && [ -d "$COCO/test" ]; then
   echo "[specs] 1/2 camera settings on the detector in $DET"
   if CORRUPT= "$PY" "$GYM/eval_detector.py" --data "$COCO" --split test --ckpt "$DET" --size "${SIZE:-small}" --model-id spec-sweep --no-publish --replay 0 \
-       --corrupt "cam_720p,cam_480p,cam_360p,jpeg_q30,motion_blur,low_light" --corrupt-n "${CORRUPT_N:-300}" --out "$OUT/camera"; then EV="$OUT/camera/eval.json"
+       --corrupt "cam_720p,cam_480p,cam_360p,jpeg_q30,motion_blur,low_light,low_light_enh,motion_blur_enh" --corrupt-n "${CORRUPT_N:-300}" --out "$OUT/camera"; then EV="$OUT/camera/eval.json"
   else echo "[specs] the camera sweep failed; the patrol sweep uses the assumed camera factors"; fi
 else
   echo "[specs] no detector run or test set found (DET=$DET, COCO=$COCO): the patrol sweep uses the assumed camera factors"

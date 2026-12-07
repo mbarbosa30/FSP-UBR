@@ -1,7 +1,7 @@
 // The hardware and software spec sweep (fsp_patrol/specs.py): which change to the rover helps patrol most, for its cost and
 // its energy. One spec at a time against the rover as now (site-paired), then three stacks on base and very rough sites.
-const SPEC_ORDER = ['camera', 'compute', 'battery', 'speed', 'kit', 'rovers', 'charger', 'traction'];
-const SPEC_COL = { camera: '#257de0', compute: '#6a4ce2', battery: '#008a17', speed: '#f2a600', kit: '#00b894', rovers: '#f47230', charger: '#ee7fac', traction: '#ec4647' };
+const SPEC_ORDER = ['camera', 'night', 'hearing', 'compute', 'battery', 'speed', 'kit', 'rovers', 'charger', 'traction', 'habits', 'terrain'];
+const SPEC_COL = { camera: '#257de0', compute: '#6a4ce2', battery: '#008a17', speed: '#f2a600', kit: '#00b894', rovers: '#f47230', charger: '#ee7fac', traction: '#ec4647', night: '#3b3f9e', hearing: '#0f8f8f', habits: '#8a6d1d', terrain: '#7a4a2a' };
 const ptsOf = d => d == null ? '–' : (d >= 0 ? '+' : '−') + Math.abs(d * 100).toFixed(1) + ' pts';
 const cuOf = d => d == null ? '–' : d === 0 ? 'same cost' : (d > 0 ? '+' : '−') + Math.abs(d) + ' cost units';
 
