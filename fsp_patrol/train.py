@@ -100,6 +100,11 @@ def mics_from_audio(eval_path, budget="1.0"):
     ev = json.load(open(eval_path))
     ops = (ev.get("operating_points") or {}).get("intrusion_cues") or {}
     op = ops.get(str(budget)) or {}
+    if op.get("recall") is None:   # the model cannot stay under this budget: take the tightest budget it can meet, with its real false alarms
+        for b_ in sorted(float(k) for k in ops if k.replace(".", "", 1).isdigit()):
+            if b_ > float(budget) and (ops.get(str(b_)) or {}).get("recall") is not None:
+                print(f"[patrol] the hearing model has no operating point at {budget} false alarms per hour; using its {b_} per hour point", flush=True)
+                budget, op = str(b_), ops[str(b_)]; break
     if op.get("recall") is None:
         return {"mics.p": f"assumed (audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))} has no operating point at {budget} false alarms per hour)"}   # a folder name, never a path: summaries are public
     old = dict(E.CFG["sensors"]["mics"])
