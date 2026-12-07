@@ -1102,3 +1102,12 @@ header.top .full b{color:#141414}header.top .full span{color:#ee4b0f}
 .xlinks+.btn.start{margin-left:10px}
 nav.tabs a.on{box-shadow:inset 0 -2px 0 #ee4b0f!important}
 @media (max-width:860px){.xlinks{display:none}}
+
+/* one typeface across FSP: Archivo (wide and light for headlines, thin for numbers) */
+@font-face{font-family:'Archivo';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2-variations'),url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2')}
+:root{--f:'Archivo',system-ui,-apple-system,sans-serif;--fl:'Archivo',system-ui,sans-serif}
+body,.v4-svg text{font-family:var(--f)}
+.v4-hero h1,.nx-top h1{font-weight:300;font-stretch:110%;letter-spacing:-.03em}
+.v4-sh h2{font-weight:340;font-stretch:108%;letter-spacing:-.02em}
+.nx-num,.v4-num b,.nx-big,.nx-eta b,.nx-dn,.read b{font-family:var(--f)!important;font-weight:200!important;font-stretch:100%}
+.brand b{font-stretch:118%;letter-spacing:.01em}
