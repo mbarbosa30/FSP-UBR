@@ -60,6 +60,9 @@ def act(net, greedy=False, seed=None):
 
 
 KIT = None   # set from --sensors
+# training time goes where it still buys something: PPO stops once validation has not improved by MIN_GAIN (detection
+# share) for PATIENCE validations in a row, after at least MIN_ITERS; the time saved goes to the stages after it
+PATIENCE, MIN_GAIN, MIN_ITERS = int(os.environ.get("PATIENCE", "4")), float(os.environ.get("MIN_GAIN", "0.005")), int(os.environ.get("MIN_ITERS", "100"))
 VAL_SITES, VAL_EVERY = range(200, 200 + int(os.environ.get("VAL_SITES", "16"))), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
 RULE = E.shielded(E.policy_target)   # the ground-station rule, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
@@ -331,6 +334,8 @@ def main():
             print(f"[patrol] resuming at iteration {start} from {os.path.basename(ckpt)} (best so far: iteration {best[1]})", flush=True)
         except Exception as e:
             print(f"[patrol] could not resume ({e}); starting PPO from the clone", flush=True)
+    sig = (best[0], max(best[1], start - 1)) if best else (float("-inf"), start - 1)   # last clear gain: (score, iteration)
+    stopped = None
     for it in range(start, a.iters):
         batch = []; S = []; EP_R = []; outcomes = []
         draws = [cur.draw() for _ in range(a.eps)] if cur else []
@@ -400,16 +405,25 @@ def main():
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
             print(f"[patrol] validation at iter {it}: detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
             post_val(it, v)
+            if score >= sig[0] + MIN_GAIN:
+                sig = (score, it)
+            elif it + 1 >= MIN_ITERS and it - sig[1] >= PATIENCE * VAL_EVERY and it < a.iters - 1:
+                stopped = {"at_iter": it, "last_gain_iter": sig[1], "patience_validations": PATIENCE, "min_gain": MIN_GAIN,
+                           "saved_iters": a.iters - 1 - it}
+                print(f"[patrol] no gain of {MIN_GAIN:.3f} on validation since iteration {sig[1]}: stopping at {it}, "
+                      f"{stopped['saved_iters']} iterations left for the stages after", flush=True)
         if (it + 1) % 5 == 0 or it == a.iters - 1:   # a checkpoint to resume from, written atomically
             torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "hist": hist}, ckpt + ".tmp")
             os.replace(ckpt + ".tmp", ckpt)
+        if stopped:
+            break
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
         net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "best_validation_iter": best[1] if best else None, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
+          "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11), "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
