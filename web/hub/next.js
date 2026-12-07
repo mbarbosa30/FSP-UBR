@@ -28,6 +28,9 @@ async function nxRun() {
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
   const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
+  if (rpSer(D.pp, 'val/learned').length < 3) {   // the last patrol with a real learning curve, when the last full run's patrol was cut short
+    for (const x of D.hist.filter(h => /^patrol policy/.test(h.name || '') && h.id !== D.pat?.id).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)).slice(0, 5)) {
+      const f = (await api('/runs/' + x.id).catch(() => null))?.run; if (rpSer(f, 'val/learned').length >= 3) { D.pp = f; break; } } }
   const st = r.summary?.stages || {}, running = V4_LANES.find(([k]) => st[k]?.status === 'running'), live = r.status === 'running';
   const det = D.det, ep = rpSer(det, 'val/map50', 'val/ema_mAP_50').length, eps = det?.config?.epochs, it = rpSer(D.pat, 'reward').length;
   const doing = !live ? (r.status === 'done' ? 'Finished' : 'Stopped') : running?.[0] === 'train' ? (ep ? `Training the eyes, epoch ${ep}${eps ? ' of ' + eps : ''}` : `Training the eyes, first of ${eps || 'its'} epochs`) : running?.[0] === 'patrol' ? `Training the patrol, iteration ${it || 1}` : running ? running[1] : 'Between stages';

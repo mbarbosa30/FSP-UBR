@@ -1034,3 +1034,4 @@ footer nav{flex-wrap:wrap}
 .nx-lead .film{display:block}.nx-lead .film .fr{background:none;border:0;padding:0;box-shadow:none}.nx-lead .film .thumb{border-radius:10px}
 .nx-big{font-size:56px;font-weight:600;letter-spacing:-.03em;line-height:1;margin:0 0 6px}.nx-big small{font-size:20px;color:var(--mut);font-weight:500}
 .nx-lead-t>p{margin:0 0 14px;color:var(--body)}
+.nx-lead .film figcaption{display:none}

@@ -127,7 +127,7 @@ function v4Races(D) {
     v4Lines([{ name: 'tonight', pts: f1, color: V4.cob, w: 2.4 }, { name: 'last run', pts: pf1, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'epoch', aria: 'hearing F1 per epoch', empty: 'Trains after the detector is exported' }),
     AU?.pooled?.recall != null ? `Finds ${pct(AU.pooled.recall, 0)} of sound events in test audio${AU.doa?.median_deg != null ? `; direction off by ${AU.doa.median_deg.toFixed(0)}° (median)` : ''}.` : rec.length ? `Recall so far ${pct(rec.at(-1)[1], 0)}.` : 'F1 balances found events against false ones.');
   const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), L = vl.at(-1)?.[1], R = vr.at(-1)?.[1], ships = pat?.summary?.eval?.ships || pat?.summary?.ships;
-  const pl = rpSer(pp, 'val/learned'), pr = rpSer(pp, 'val/rule'), ghost = !vl.length && pl.length;
+  const pl = rpSer(pp, 'val/learned'), pr = rpSer(pp, 'val/rule'), ghost = !vl.length && pl.length >= 2;
   const patrol = v4Race('Patrolling', 'Does the learned patrol find more intruders than the simple rule, on sites it never saw?',
     L != null ? Math.round(L * 100) : '–', L != null ? '% found' : '', L != null && R != null ? `${v4Pts(L - R)} vs the rule (${Math.round(R * 100)}%)` : '', L >= (R ?? 0),
     ghost ? v4Lines([{ name: 'last run, learned', pts: pl, color: V4.cob, w: 1.6, dash: '1 0' }, { name: 'rule', pts: pr, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'iteration', gap: true, yfmt: v => Math.round(v * 100) + '%', aria: 'patrol last run: learned against the rule' })
