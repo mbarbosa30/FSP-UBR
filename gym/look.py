@@ -53,6 +53,7 @@ def apply(png, look, key, size=None):
     w, h = im.size
     a = np.asarray(im, dtype=np.float32) / 255.0
     r = _rng(key)
+    day = (look.get("tod") or "").lower() == "day"   # the tone was measured at dusk: milder by day (below)
     if look.get("p") is not None and r.random() >= look["p"]:   # only a share of frames: the look was measured at dusk
         return png, None
     # motion blur first: it happens in the scene, before the sensor clips
@@ -63,16 +64,19 @@ def apply(png, look, key, size=None):
         a = a * (1.0 + r.uniform(-look["wb"], look["wb"], 3)).astype(np.float32)
     # vignetting: radial fall-off to the corners
     if look.get("vignette"):
-        v = _pick(r, look["vignette"])
+        v = _pick(r, look["vignette"]) * (0.5 if day else 1.0)   # the fall-off shows most against a dusk sky
         yy, xx = np.mgrid[0:h, 0:w]
         rr = ((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2
         a = a * (1.0 - v * np.clip(rr / 2.0, 0, 1) ** 1.2)[..., None].astype(np.float32)
-    # exposure metered on the brightest part: the clip_pct percentile of luma goes to white, then a gamma darkens mids
+    # exposure metered on the brightest part: the clip_pct percentile of luma goes to white, then a gamma darkens mids.
+    # The tone numbers were measured on a dusk clip (backlit sky, dark ground): in a daytime scene only a mild version applies
+    # (gamma pulled most of the way back to 1, no crushed blacks), as the same camera by day does not silhouette people.
     if look.get("gamma"):
         y = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
         top = max(float(np.percentile(y, _pick(r, look.get("clip_pct", [84, 93])))), 1e-3)
-        a = np.clip(a / top, 0, 1) ** _pick(r, look["gamma"])
-        if look.get("black"):   # the sensor's black level crushes the darkest shadows
+        g = _pick(r, look["gamma"]); g = 1.0 + 0.25 * (g - 1.0) if day else g
+        a = np.clip(a / (top if not day else max(top, float(np.percentile(y, 99)))), 0, 1) ** g
+        if look.get("black") and not day:   # the sensor's black level crushes the darkest shadows
             k = _pick(r, look["black"]); a = np.clip((a - k) / (1 - k), 0, 1)
     a = np.clip(a, 0, 1)
     mask = None

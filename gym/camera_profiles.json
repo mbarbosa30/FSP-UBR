@@ -38,7 +38,7 @@
     "fps": "estimated",
     "lens": "estimated",
     "jit": "measured: gym/clip_signature.py on the 7 min field clip (camera pitch about its 1 s mean, p75 1.53 deg; jit 2.7 gives the same p75 with the simulator's three-sine shake)",
-    "look": "estimated; blur share measured (33% of frames under the blur line)",
+    "look": "estimated from a dusk clip (about 18:00 in early December); the tone (exposure, gamma, black level, vignette) applies in full at dusk and night, mildly by day; blur share measured (33% of frames under the blur line)",
     "tilt": "estimated",
     "jit_tail": "measured: p95 5.4 deg, jolts over cracks and kerbs"
    },

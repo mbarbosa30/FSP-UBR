@@ -175,7 +175,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                         b["box2d"] = lens.map_box(b["box2d"], w, h, cam["lens"], cam["hfov"])
                 body = None
                 if cam.get("look"):   # field look, seeded by the output file name (gym/look.py)
-                    rgb, body = fieldlook.apply(rgb, cam["look"], f"{stem}_{fr}")
+                    rgb, body = fieldlook.apply(rgb, {**cam["look"], "tod": cond.get("tod")}, f"{stem}_{fr}")
                 img_id = len(coco[s]["images"]) + 1
                 fn = f"{stem}_{fr}.png"
                 with open(os.path.join(dst, s, fn), "wb") as f:
