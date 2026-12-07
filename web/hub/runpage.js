@@ -242,7 +242,7 @@ function rpSpecs(D) {
   g += rpPlace(labs, W, H, m, pts.filter(p => p.detect_rate != null).map(p => ({ x: Xs(p.cost_units), y: Ys(p.detect_rate) })));
   const scat = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="cost against intruders found">${g}</svg>`;
   // sensitivity: for each spec, the worst and best option's change, with its cost change
-  const sens = (X.sensitivity || []).slice(0, 8), W2 = 590, rh = 34, m2 = { l: 120, r: 16, t: 20 }, H2 = m2.t + sens.length * rh;
+  const sens = (X.sensitivity || []).slice(0, 12), W2 = 590, rh = 34, m2 = { l: 120, r: 16, t: 20 }, H2 = m2.t + sens.length * rh;
   const mx = Math.max(0.05, ...sens.flatMap(s => [Math.abs(s.low.d), Math.abs(s.high.d)])) * 1.1, X2 = rpScale(-mx, mx, m2.l, W2 - m2.r);
   let t = `<line x1="${X2(0)}" x2="${X2(0)}" y1="${m2.t - 8}" y2="${H2}" class="rp-zero"/><text x="${X2(-mx)}" y="${m2.t - 8}" class="rp-ax">finds fewer</text><text x="${X2(mx)}" y="${m2.t - 8}" text-anchor="end" class="rp-ax">finds more</text>`;
   sens.forEach((s, i) => { const cy = m2.t + i * rh + rh / 2; t += `<text x="${m2.l - 10}" y="${cy + 4}" text-anchor="end" class="rp-row">${rpEsc(s.title)}</text>`;
