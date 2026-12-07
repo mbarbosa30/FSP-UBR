@@ -64,7 +64,21 @@ KIT = None   # set from --sensors
 # share) for PATIENCE validations in a row, after at least MIN_ITERS; the time saved goes to the stages after it
 PATIENCE, MIN_GAIN, MIN_ITERS = int(os.environ.get("PATIENCE", "4")), float(os.environ.get("MIN_GAIN", "0.005")), int(os.environ.get("MIN_ITERS", "100"))
 VAL_SITES, VAL_EVERY = range(200, 200 + int(os.environ.get("VAL_SITES", "16"))), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
-RULE = E.shielded(E.policy_target)   # the ground-station rule, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
+# The teacher and the reference: UBR's own loop (Sentinela X C1: rovers drive one loop inside the fence, evenly phased). Until
+# 7 Dec the learner cloned policy_target and was scored against it; on held-out sites the loop finds 71 % of intruders to its 29 %,
+# so every earlier "learned vs rule" race was against the weaker plan. TEACHER=target restores the old behaviour.
+TEACHER_NAME = os.environ.get("TEACHER", "loop")
+if TEACHER_NAME == "loop":
+    E.TEACHER = E.policy_loop
+REF_NAME = {"loop": "UBR loop (rovers on one loop inside the fence, evenly phased)", "target": "ground-station rule (stalest fence first)"}.get(TEACHER_NAME, TEACHER_NAME)
+# a real site twin (FSP_SITE, read in place, never copied): a share of training episodes runs there, and the final race is on it
+try:
+    import twin as TW
+    TWIN = TW.load()
+except Exception as e:
+    print(f"[patrol] twin site not loaded ({e})", flush=True); TWIN = None
+TWIN_P = float(os.environ.get("TWIN_P", "0.3"))
+RULE = E.shielded(E.TEACHER or E.policy_target)   # the reference, under the same safety layer as the learned policy, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
 
 
@@ -130,6 +144,8 @@ def episode(net, seed, rovers, mics, policy=None, scen=None):
     if scen:
         import scenarios as SC
         env = SC.build(scen[0], scen[1], rovers, KIT or (["camera", "radar", "lidar"] + (["mics"] if mics else [])), gen=scen[2])
+    elif TWIN and np.random.default_rng(int(seed) + 777).random() < TWIN_P:   # the real site, new intruders each seed
+        env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=KIT)
     else:
         env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=KIT)
     tr = []
@@ -276,7 +292,7 @@ def main():
         KIT = a.sensors.split(","); a.mics = "mics" in KIT
     a.listen = bool(a.audio_eval) if a.listen is None else bool(a.listen)
     if a.listen:
-        E.AUDIO_DEFAULT = {"listen": True}; RULE = E.shielded(E.policy_target_audio); a.mics = True
+        E.AUDIO_DEFAULT = {"listen": True}; RULE = E.shielded(E.TEACHER or E.policy_target_audio); a.mics = True
         if KIT and "mics" not in KIT:
             KIT = KIT + ["mics"]
         PARAM_SOURCES.update({f"listening.{k}": v for k, v in E.SOURCES_AUDIO.items()})
@@ -290,9 +306,9 @@ def main():
     run = None
     if hub:
         try:
-            rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="private" if FIELD_MIX else "public", model_id=model_id, suite_id="fsp/patrol-sim",
+            rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="private" if (FIELD_MIX or TWIN) else "public", model_id=model_id, suite_id="fsp/patrol-sim",
                                 config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
-                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None}, **({"parent_id": a.parent_run} if a.parent_run else {}))
+                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None, "teacher": TEACHER_NAME, "twin": bool(TWIN)}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
             if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
                 try:
@@ -469,10 +485,18 @@ def main():
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
         net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
+    if TWIN:   # the race on the real site: learned, the reference, and the old rule; 2 to 6 rovers; same seeds for all
+        t0t = time.time(); site_, _, kit_ = TWIN
+        pol_l = act(net, greedy=best_mode == "greedy", seed=13)
+        pols = {"learned": pol_l, "ubr_loop": E.shielded(E.policy_loop), "ground_station_rule": E.shielded(E.policy_target)}
+        R_ = TW.race(pols, site_, a.kit, rovers=tuple(int(x) for x in os.environ.get("TWIN_ROVERS", "2,3,4,6").split(",")), seeds=int(os.environ.get("TWIN_SEEDS", "12")))
+        twin_ev = {"label": "SIM on a site twin", "site": {k: v for k, v in (getattr(site_, "plan_meta", {}) or {}).items() if k != "sources"},
+                   "assumed": (getattr(site_, "plan_meta", {}) or {}).get("sources", {}), "race": R_, "verdict": TW.verdict(R_)}
+        print(f"[patrol] twin race in {(time.time() - t0t) / 60:.1f} min: " + json.dumps({p: {n: v["detect_rate"] for n, v in R_[p].items()} for p in R_}), flush=True)
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
+          "reference": REF_NAME, "teacher": TEACHER_NAME, **({"twin": twin_ev} if TWIN else {}), "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}

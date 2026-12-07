@@ -112,6 +112,7 @@ AUDIO_NF = 5          # extra per-candidate features in listening episodes
 REFRESH_S = 120.0     # a fence point watched less than this long ago is still fresh: looking again is a re-watch, not new watching
 WATCH_P = 0.4         # coverage refresh is gradual in P(detect); this only marks when a point counts as watched in the gap log
 REF_FENCE_M = 11 * 4 * 4 * 5.0   # fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence
+TEACHER = None       # train.py sets policy_loop: the residual prior's pick comes from this policy (default: policy_target)
 PRIOR = False         # train.py sets True: every Patrol adds the rule's pick as a last input column (residual policy)
 AUDIO_DEFAULT = None  # train.py sets {"listen": True} so every Patrol it builds (suite, scaling, telemetry) listens
 SOURCES_AUDIO = {k: "assumed" for k in CFG["audio"]}
@@ -683,7 +684,7 @@ class Patrol:
         if key not in cache:
             if len(cache) > 64:
                 cache.clear()
-            cache[key] = shielded(policy_target_audio if self.listen else policy_target)(np.asarray(F)[:, :self._nf_base], self, i)
+            cache[key] = shielded(TEACHER or (policy_target_audio if self.listen else policy_target))(np.asarray(F)[:, :self._nf_base], self, i)
         return cache[key]
 
     def _t(self, **kw):
@@ -1150,6 +1151,43 @@ def policy_target_audio(F, env, i):
     return policy_target(F, env, i)
 
 
+# ---- UBR's own plan: one loop just inside the fence, rovers evenly phased (Sentinela X C1). On held-out generated sites it
+# finds 71 % of intruders against 29 % for policy_target, and on the Santa Margarida twin about twice as many at 2 to 6 rovers.
+def loop_nodes(site):
+    """The loop UBR drives: for each fence point in perimeter order, the nearest node that sees it; consecutive repeats
+    dropped. Distances from every loop node are cached on the site (Dijkstra on the trainer's own edge costs)."""
+    if getattr(site, "_loop", None) is not None:
+        return site._loop, site._loop_d
+    L = []
+    for k in range(len(site.segs)):
+        ok = np.flatnonzero(site.cover["camera"][:, k])
+        if not len(ok):
+            continue
+        j = int(ok[np.argmin(np.linalg.norm(site.nodes[ok] - site.segs[k], axis=1))])
+        if not L or L[-1] != j:
+            L.append(j)
+    if len(L) > 1 and L[0] == L[-1]:
+        L.pop()
+    site._loop = L; site._loop_d = {j: site._dijkstra([j]) for j in set(L)}
+    return site._loop, site._loop_d
+
+
+def policy_loop(F, env, i):
+    """Follow the loop; rover i starts i/n of the way round, so the rovers stay evenly phased. Charging is left to the
+    shield (it sends a rover home at the reserve and charges it), after which the rover rejoins the loop where it is."""
+    s = env.s; L, D = loop_nodes(s); cand = env.candidates(i); u = env.pos[i]
+    ptr = env.__dict__.setdefault("_loop_ptr", {})
+    if i not in ptr:
+        ptr[i] = (i * len(L)) // max(1, env.n)
+    if u == L[ptr[i]]:
+        ptr[i] = (ptr[i] + 1) % len(L)
+    elif u in s.chargers and F[0, 8] < 0.95:   # at a dock and not full: charge (the shield decides when it must)
+        return len(cand) - 1
+    d = D[L[ptr[i]]]
+    return int(np.argmin([d[c] for c in cand]))
+
+
+
 def rule_actor(F, env, i):
     """The ground-station rule as a policy that reuses the pick already made for the observation (env.prior)."""
-    return env.rule_choice(i, F) if getattr(env, "prior", False) else shielded(policy_target_audio if getattr(env, "listen", False) else policy_target)(F, env, i)
+    return env.rule_choice(i, F) if getattr(env, "prior", False) else shielded(TEACHER or (policy_target_audio if getattr(env, "listen", False) else policy_target))(F, env, i)

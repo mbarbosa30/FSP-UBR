@@ -56,6 +56,7 @@ function v4Lines(S, o = {}) {
 // ------------------------------------------------------------------ Run
 const V4_LANES = [['render', 'Render worlds'], ['train', 'Train the eyes'], ['eval', 'Exam'], ['export', 'Export for the robot'], ['audio', 'Train the ears'], ['patrol', 'Train the patrol'], ['field_fa', 'Field false alarms'], ['posted', 'Post results']];
 const V4_RECIPES = {
+  'fsp-full-v5': ['Patrol learns from UBR\'s own loop, not the weaker rule: on held-out sites the loop finds 71 % of intruders to the rule\'s 29 %', 'A third of patrol practice on the Santa Margarida twin, read where it lives (members only)', 'Final race on the twin: learned, UBR loop and the old rule, 2 to 6 rovers', 'Detector stops once it stops improving, so the night goes to the patrol', 'Detector at 784 px, person recall by pixel height, dusk look only at dusk and night'],
   'fsp-full-v4': ['Detector input 784 px (was 640), for far, small people', 'Person recall measured by pixel height', 'Patrol builds on the simple rule and ships only if it beats it', 'Half the patrol practice runs as the calibrated robot (members only)', 'Dusk look from the field clip applied to dusk and night frames only', 'Hearing feeds the patrol at its real false-alarm rate', 'Other robots compared on the same sites'],
 };
 
@@ -130,10 +131,10 @@ function v4Races(D) {
     AU?.pooled?.recall != null ? `Finds ${pct(AU.pooled.recall, 0)} of sound events in test audio${AU.doa?.median_deg != null ? `; direction off by ${AU.doa.median_deg.toFixed(0)}° (median)` : ''}.` : rec.length ? `Recall so far ${pct(rec.at(-1)[1], 0)}.` : 'F1 balances found events against false ones.');
   const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), L = vl.at(-1)?.[1], R = vr.at(-1)?.[1], ships = pat?.summary?.eval?.ships || pat?.summary?.ships;
   const pl = rpSer(pp, 'val/learned'), pr = rpSer(pp, 'val/rule'), ghost = !vl.length && pl.length >= 2;
-  const patrol = v4Race('Patrolling', 'Does the learned patrol find more intruders than the simple rule, on sites it never saw?',
-    L != null ? Math.round(L * 100) : '–', L != null ? '% found' : '', L != null && R != null ? `${v4Pts(L - R)} vs the rule (${Math.round(R * 100)}%)` : '', L >= (R ?? 0),
+  const patrol = v4Race('Patrolling', 'Does the learned patrol find more intruders than UBR\'s own loop, on sites it never saw?',
+    L != null ? Math.round(L * 100) : '–', L != null ? '% found' : '', L != null && R != null ? `${v4Pts(L - R)} vs ${pat?.config?.teacher === 'loop' ? 'UBR\'s loop' : 'the rule'} (${Math.round(R * 100)}%)` : '', L >= (R ?? 0),
     ghost ? v4Lines([{ name: 'last run, learned', pts: pl, color: V4.cob, w: 1.6, dash: '1 0' }, { name: 'rule', pts: pr, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'iteration', gap: true, r: 118, yfmt: v => Math.round(v * 100) + '%', aria: 'patrol last run: learned against the rule' })
-      : v4Lines([{ name: 'learned', pts: vl, color: V4.cob, w: 2.4 }, { name: 'rule', pts: vr, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'iteration', gap: true, r: 118, yfmt: v => Math.round(v * 100) + '%', aria: 'patrol: learned policy against the rule on held-out sites', empty: 'Trains last, after hearing' }),
+      : v4Lines([{ name: 'learned', pts: vl, color: V4.cob, w: 2.4 }, { name: pat?.config?.teacher === 'loop' ? 'UBR loop' : 'rule', pts: vr, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'iteration', gap: true, r: 118, yfmt: v => Math.round(v * 100) + '%', aria: 'patrol: learned policy against the rule on held-out sites', empty: 'Trains last, after hearing' }),
     ghost ? `Tonight trains last. Shown: the last run, where the learned patrol ended ${Math.round(Math.abs(pl.at(-1)[1] - pr.at(-1)[1]) * 100)} points ${pl.at(-1)[1] < pr.at(-1)[1] ? 'behind' : 'ahead of'} the rule. This run ships the rule unless the learned patrol clearly beats it.`
       : ships ? `Ships: <b>${ships === 'learned' ? 'the learned patrol' : 'the rule'}</b>.` : 'The rule ships unless the learned patrol clearly beats it. Green: learned ahead; red: behind.');
   return `<section class="v4-sec"><div class="v4-sh"><h2>Three races tonight</h2><p>Each against its reference, on data held out from training. Hover a line for the value at each step.</p></div><div class="v4-races">${eyes}${ears}${patrol}</div></section>`;

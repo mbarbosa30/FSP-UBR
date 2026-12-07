@@ -93,6 +93,9 @@ class PlanSite(E.Site):
         self.hear_seg = self._within(self.segs, cfg["mic_m"])
         self.cover = {k: (self._visibility(self.segs, v["range"]) if v["los"] else self._within(self.segs, v["range"])) for k, v in cfg["sensors"].items()}
         self.dist_charger = self._dijkstra(self.chargers)
+        # the fields env.Site gained after this loader was written: without fence_m the trainer counted no fence as watched
+        self.fence_m = sum(math.dist(poly[i], poly[i - 1]) for i in range(len(poly)))
+        self.terrain = 0; self.h = None; self.grade = None; self.inside = self.seg_ok = None
 
     def _visibility(self, targets, rng_m):
         """Only buildings and walls block sight; the area outside the perimeter does not (the fence is seen from inside)."""

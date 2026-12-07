@@ -28,7 +28,7 @@ done_() { P 'done?' "$FULL_DIR" "$1"; }
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v4"   # v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
+FULL_RECIPE="fsp-full-v5"   # v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on the Santa Margarida twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -77,7 +77,7 @@ exec > >(tee -a "$FULL_DIR/full.log") 2>&1   # every line also goes to full.log:
 say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v4 $(date +%Y-%m-%d)}"
+FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v5 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
@@ -172,7 +172,13 @@ if done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already tra
   # half the patrol episodes run as the calibrated robot (its ranges drawn per episode), read from the hub's private copy; the
   # patrol run is then members-only. NO_FIELD_MIX=1 trains on the assumed robot alone (public).
   FMIX=""; [ -z "${NO_FIELD_MIX:-}" ] && [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && FMIX="$FSP_FIELD" && say "patrol: half the episodes as the calibrated robot (members-only run)"
-  if FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
+  # the real site: the Santa Margarida twin, read where it lives (never copied). 30 % of training episodes run there and the final
+  # race (learned, UBR loop, old rule; 2 to 6 rovers) is on it. NO_TWIN=1 leaves it out. The patrol run is then members-only.
+  TW="${FSP_SITE:-}"; [ -z "$TW" ] && [ -z "${NO_TWIN:-}" ] && for d in /data/shared/twins/smargarida-twin "$HOME/work/smargarida-twin"; do [ -f "$d/config.json" ] && TW="$d" && break; done
+  [ -n "${NO_TWIN:-}" ] && TW=""
+  [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
+  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop})"
+  if FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
        --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"}; then P stage "$FULL_DIR" patrol done; else P stage "$FULL_DIR" patrol failed; fi
 fi
 

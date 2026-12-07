@@ -1,0 +1,80 @@
+"""The patrol on a real site twin: load it, drive UBR's own plan on it, and score policies there.
+
+    FSP_SITE=/data/shared/twins/smargarida-twin   (a twin folder, read in place)   or   FSP_SITE=<fsp.plan/v1 json>
+
+The twin is confidential: it is read on the machine that holds it, never copied, and only aggregate scores leave
+(from a members-only run). Three policies race on the same twin, intruder arrivals and seeds:
+  ubr_loop  UBR's plan for the site (Sentinela X C1): rovers drive one loop just inside the fence, phased evenly
+  rule      the ground-station rule (stalest fence no other rover is heading to)
+  learned   the trained policy
+and the fleet size sweeps 2 to 4 rovers, so the answer reads as "how many rovers hold this fence, and with which plan".
+"""
+import math
+import os
+
+import numpy as np
+
+import env as E
+
+
+def load(path=None):
+    """-> (site, n_rovers, kit) or None. path: a twin folder or a plan file; default FSP_SITE."""
+    path = path or os.environ.get("FSP_SITE")
+    if not path or not os.path.exists(path):
+        return None
+    from plan_site import PlanSite, load_plan
+    if os.path.isdir(path):
+        from twin_site import plan_from_twin
+        plan = load_plan(plan_from_twin(path))
+    else:
+        plan = load_plan(path)
+    site, n, kit = PlanSite.from_plan(plan)
+    site.plan_meta = {"area_ha": plan.get("twin", {}).get("area_ha"), "perimeter_m": plan.get("twin", {}).get("perimeter_m"),
+                      "sources": plan.get("params", {}).get("sources", {})}
+    return site, n, kit
+
+
+_loop, policy_loop = E.loop_nodes, E.policy_loop   # defined in env.py so the residual prior can use the loop as its teacher
+
+
+def race(policies, site, kit, rovers=(2, 3, 4), seeds=12, cfg=None, horizon_s=None):
+    """-> {policy: {rovers: metrics}} on the twin, same seeds for every policy (paired). Metrics are means over seeds."""
+    import copy
+    c = copy.deepcopy(cfg or E.CFG)
+    if horizon_s:
+        c["horizon_s"] = horizon_s
+    out = {}
+    for name, pol in policies.items():
+        out[name] = {}
+        for n in rovers:
+            S = [E.run(E.Patrol(site, n, seed=1000 + k, sensors=kit, cfg=c), pol)[1] for k in range(seeds)]
+            det = sum(x["detected"] for x in S); arr = sum(x["intruders"] for x in S)
+            lo, hi = _wilson(det, arr)
+            ttd = [x["ttd_median_s"] for x in S if x.get("ttd_median_s") is not None]
+            out[name][str(n)] = {"detected": det, "intruders": arr, "detect_rate": round(det / arr, 3) if arr else None, "ci95": [lo, hi],
+                                 "fence_fresh_share": round(1 - float(np.mean([x["stale_share"] for x in S])), 3),
+                                 "key_watched_share": round(float(np.mean([x["key_watched_share"] or 0 for x in S])), 3),
+                                 "ttd_median_s": round(float(np.median(ttd))) if ttd else None,
+                                 "km_per_rover_h": round(float(np.mean([x["km"] / max(1e-9, x["hours"] * n) for x in S])), 2),
+                                 "stuck_per_6h": round(float(np.mean([x["stuck"] for x in S])), 2), "stranded": int(sum(x["stranded"] for x in S)),
+                                 "per_seed": [x["detect_rate"] for x in S]}
+    return out
+
+
+def _wilson(k, n, z=1.96):
+    if not n:
+        return [None, None]
+    p = k / n; d = 1 + z * z / n; c = (p + z * z / (2 * n)) / d; h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return [round(max(0, c - h), 3), round(min(1, c + h), 3)]
+
+
+def verdict(R, ref="ubr_loop"):
+    """One sentence per fleet size: who finds more intruders than UBR's own loop, and how many rovers keep most of the
+    fence fresh (watched in the last 15 min)."""
+    lines = []
+    for n in sorted(R[ref], key=int):
+        b = R[ref][n]["detect_rate"] or 0
+        best = max(R, key=lambda p: R[p][n]["detect_rate"] or 0)
+        lines.append({"rovers": int(n), "best": best, "best_rate": R[best][n]["detect_rate"], "loop_rate": b,
+                      "fresh": {p: R[p][n]["fence_fresh_share"] for p in R}})
+    return lines
