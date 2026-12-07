@@ -9,10 +9,17 @@ async function nxReplay(models) {   // the latest detector's held-out frames wit
   return (NX.replay = { id: m.id, name: m.name || m.id, man, ev: m.card.eval || {} });
 }
 const nxFound = f => f.gt.filter(g => g[6]).length;
-function nxFrame(f, cap, { big = false } = {}) {   // one frame with its boxes; the caption says what it got right and wrong
-  const n = f.gt.length, k = nxFound(f), fa = f.false_alarms || 0;
-  return `<figure class="nx-fr${big ? ' big' : ''}"><div class="nx-img"><img src="/api/blob/${v4Esc(f.key)}" alt="Simulated robot camera frame: ${k} of ${n} objects found, ${fa} false alarms" loading="lazy">${overlay(f)}</div>
-    <figcaption><b class="${k === n && !fa ? 'ok' : 'bad'}">${k} of ${n}</b> ${cap ? v4Esc(cap) : ''}${fa ? ` <span class="fa">${fa} false alarm${fa > 1 ? 's' : ''}</span>` : ''}</figcaption></figure>`;
+function nxFrame(f, cap, { focus = null, verdict = null } = {}) {   // one frame with its boxes; focus [x0,y0,x1,y1] zooms onto that object
+  const n = f.gt.length, k = nxFound(f), fa = f.false_alarms || 0, ar = (f.w || 16) / (f.h || 9);
+  let zs = '', boxAr = '';
+  if (focus) {   // a window about 5 times the object's height, at the frame's own shape, kept inside the frame
+    const bh = Math.max(.04, focus[3] - focus[1]), ch = Math.min(1, Math.max(.28, bh * 5)), cw = Math.min(1, ch);   // in fractions of the frame: same fraction both ways keeps the shape
+    const cx = (focus[0] + focus[2]) / 2, cy = (focus[1] + focus[3]) / 2, x = Math.max(0, Math.min(1 - cw, cx - cw / 2)), y = Math.max(0, Math.min(1 - ch, cy - ch / 2));
+    zs = ` style="position:absolute;width:${(100 / cw).toFixed(2)}%;left:${(-x / cw * 100).toFixed(2)}%;top:${(-y / ch * 100).toFixed(2)}%"`; boxAr = ` style="aspect-ratio:${ar.toFixed(3)}"`;
+  }
+  const head = verdict != null ? `<b class="${verdict ? 'ok' : 'bad'}">${verdict ? 'found' : 'missed'}</b>` : `<b class="${k === n && !fa ? 'ok' : 'bad'}">${k} of ${n}</b>`;
+  return `<figure class="nx-fr"><div class="nx-img${focus ? ' zoom' : ''}"${boxAr}><div class="nx-zi"${zs}><img src="/api/blob/${v4Esc(f.key)}" alt="Simulated robot camera frame: ${k} of ${n} objects found, ${fa} false alarms" loading="lazy">${overlay(f)}</div></div>
+    <figcaption>${head} ${cap ? v4Esc(cap) : ''}${fa ? ` <span class="fa">${fa} false alarm${fa > 1 ? 's' : ''}</span>` : ''}</figcaption></figure>`;
 }
 
 // ------------------------------------------------------------------ Run
@@ -20,7 +27,7 @@ async function nxRun() {
   const d = await api('/summary'); setMode(d);
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
-  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r), track = v4NightTrack(D);
+  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); D.hist = pipes; const track = v4NightTrack(D);
   const st = r.summary?.stages || {}, running = V4_LANES.find(([k]) => st[k]?.status === 'running'), live = r.status === 'running';
   const det = D.det, ep = rpSer(det, 'val/map50', 'val/ema_mAP_50').length, eps = det?.config?.epochs, it = rpSer(D.pat, 'reward').length;
   const doing = !live ? (r.status === 'done' ? 'Finished' : 'Stopped') : running?.[0] === 'train' ? (ep ? `Training the eyes, epoch ${ep}${eps ? ' of ' + eps : ''}` : `Training the eyes, first of ${eps || 'its'} epochs`) : running?.[0] === 'patrol' ? `Training the patrol, iteration ${it || 1}` : running ? running[1] : 'Between stages';
@@ -28,7 +35,7 @@ async function nxRun() {
   let smp = await epochSamples(det?.config?.samples_key), whose = 'tonight';
   if (!smp && D.pd?.config?.samples_key) { smp = await epochSamples(D.pd.config.samples_key); whose = 'last run'; }
   const fr = (smp?.frames || []).slice(-4);
-  const film = fr.length ? `<div class="nx-film">${fr.map(f => nxFrame(f, `epoch ${f.epoch + 1}`)).join('')}</div>
+  const film = fr.length ? `${typeof filmTiles === 'function' ? filmTiles(fr.map(f => ({ f: { ...f, w: f.w || smp.w, h: f.h || smp.h, key: f.key || smp.key }, cap: `epoch ${f.epoch + 1}` }))) : `<div class="nx-film">${fr.map(f => nxFrame(f, `epoch ${f.epoch + 1}`)).join('')}</div>`}
       <p class="v4-key">${whose === 'tonight' ? 'The same held-out frame, scored again every few epochs of tonight\'s training.' : 'Last run\'s detector on one held-out frame across its training; tonight\'s appears after its first epochs.'} <span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>` : '';
   // history: every full run as one row of stage dots, newest first
   const hist = pipes.slice(0, 8).map(p => { const s = p.summary?.stages || {}, [a, b] = rpSpan(p);
@@ -55,8 +62,8 @@ function nxMosaic(man) {   // held-out frames with a person in them, by light (r
   if (!cells.flat().some(Boolean)) return '';
   return `<div class="nx-mosaic"><span></span>${bands.map(b => `<span class="nx-col">${b[2]}</span>`).join('')}
     ${tods.map((t, i) => `<span class="nx-rowh">${t}</span>${cells[i].map((f, j) => { if (!f) return '<div class="nx-none">no frame</div>';
-      const p = f.gt.filter(g => g[0] === 'person' && g[5] >= bands[j][0] && g[5] < bands[j][1]), pk = p.filter(g => g[6]).length;
-      return nxFrame(f, `${pk} of ${p.length} people ${bands[j][2].replace('under', 'within')}`); }).join('')}`).join('')}</div>`;
+      const p = f.gt.filter(g => g[0] === 'person' && g[5] >= bands[j][0] && g[5] < bands[j][1]).sort((a, b) => b[5] - a[5])[0];
+      return nxFrame(f, `person at ${Math.round(p[5])} m`, { focus: p.slice(1, 5), verdict: !!p[6] }); }).join('')}`).join('')}</div>`;
 }
 
 async function nxData() {
@@ -71,7 +78,7 @@ async function nxData() {
   const mosaic = rp ? nxMosaic(rp.man) : '';
   const detail = E.map50 != null && typeof evalDetail === 'function' ? evalDetail(E, null, null) : '';
   const lead = mosaic ? `<h1>Where the detector starts to miss: the same test images, by light and distance.</h1>
-      <p class="v4-lede">${v4Esc(rp.name)} on frames it never trained on. Each cell is the middle frame of its kind, not the best one. Green found, red missed, amber a false alarm.</p>${mosaic}`
+      <p class="v4-lede">${v4Esc(rp.name)} on frames it never trained on. Each cell zooms onto one person in the middle frame of its kind, not the best one. Green box found, red dashed missed, amber a false alarm.</p>${mosaic}`
     : `<h1>The detector trains on ${img?.card?.frames ? Number(img.card.frames).toLocaleString('en-GB') : 'rendered'} images from cameras at knee height or lower.</h1>`;
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Data and scores, all simulated unless marked field</p>${lead}</section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>How far it sees a person</h2><p>${E.images ? `${E.images} held-out images; ` : ''}share found by distance and light. Darker is better.</p></div>${v4RangeHeat(E.by_range)}</div>
@@ -91,8 +98,8 @@ async function nxRobots() {
   const T = pat?.summary?.telemetry?.summary, parts = pat && typeof advancedParts === 'function' ? await advancedParts(pat, null, {}) : {};
   const sp = runs.filter(r => r.name === 'hardware and software spec sweep' && r.status === 'done').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
   let X = null; for (const r of sp.slice(0, 3)) { const f = (await api('/runs/' + r.id).catch(() => null))?.run; if (f?.summary?.specs) { X = f.summary.specs; if ((X.rows || []).some(x => x.spec === 'platform')) break; } }
-  const shift = T?.map ? `<div class="nx-shift"><div>${siteMap(T.map, T.stale_end || T.stale_min?.at(-1)?.[1], T.tracks, { w: 620 })}</div><div><h3>One six-hour shift, from above</h3>
-      <p>${v4Esc(String(pat.summary?.kit || pat.config?.kit || ['camera', 'radar', 'lidar']).replace(/,/g, ', '))} rovers on a site they never trained on${T.sites?.[0] != null ? ` (site ${v4Esc(T.sites[0])})` : ''}. The fence is coloured by how long since a rover last saw it at the end of the shift; lines are each rover's route.</p>${staleStrip(T.stale_min, { w: 460 })}<p class="v4-foot">Every row of the strip is one fence segment through the shift: green just watched, red unwatched for 15 minutes or more.</p></div></div>` : '';
+  const shift = T?.map ? `<div class="nx-shift"><div>${nxSiteMap(T.map, T.stale_end || T.stale_min?.at(-1)?.[1], T.tracks, 620)}</div><div><h3>One six-hour shift, from above</h3>
+      <p>${v4Esc(String(pat.summary?.kit || pat.config?.kit || ['camera', 'radar', 'lidar']).replace(/,/g, ', '))} rovers on a site they never trained on${T.sites?.[0] != null ? ` (site ${v4Esc(T.sites[0])})` : ''}. The fence is coloured by how long since a rover last saw it at the end of the shift; lines are each rover's route.</p><h3 class="nx-h4">The whole shift, segment by segment</h3>${nxStrip(T.stale_min, 460)}<p class="v4-foot">Each row is one fence segment from start to end of the shift. Long dark bands are stretches no rover looked at.</p></div></div>` : '';
   const sim = ['scaling', 'frontier', 'distance', 'ttd'].map(k => parts[k]).filter(Boolean).join('');
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Robots and patrols, simulated on sites they never trained on</p>
     <h1>${shift ? 'Most of the fence goes unwatched for long stretches. Where the rovers drive decides which parts.' : 'The lower the camera, the farther grass reaches into its view.'}</h1>${shift || v4SideView()}</section>
@@ -100,4 +107,24 @@ async function nxRobots() {
     <section class="v4-sec"><div class="v4-sh"><h2>Whole fleets, side by side</h2><p>Three robots of one kind on the same sites. Body figures are the makers' where published; walking power, camera reach and stuck chances are assumed.</p></div>${X && typeof platformFig === 'function' && platformFig(X) || '<div class="v4-empty">Appears when tonight\'s spec sweep posts; it runs beside the patrol stage.</div>'}</section>
     <section class="v4-sec"><div class="v4-sh"><h2>Upgrades to one rover</h2><p>Each row is one change: its worst and best option, in points of intruders found.</p></div>${X && typeof specTornado === 'function' ? specTornado(X, 1040) : '<div class="v4-empty">Appears when a spec sweep has run.</div>'}</section>
     ${sim ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>How the patrol behaves</h2><p>More rovers, energy against coverage, detection against distance per sensor, and time to detect.</p></div><div class="grid g12">${sim}</div></section>` : ''}`;
+}
+
+// the shift from above, in the hub's own palette: staleness is one sequential hue (pale = just watched, deep rust = unwatched 15 min+)
+const nxStale = v => { const t = Math.max(0, Math.min(1, v / 15)), a = [226, 236, 229], b = [178, 58, 12]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
+function nxSiteMap(m, stale, tracks, w = 620) {
+  if (!m?.obst) return ''; const G = m.grid, k = w / G; let g = '';
+  m.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#' && x > 1 && y > 1 && x < G - 2 && y < G - 2) g += `<rect x="${x * k}" y="${y * k}" width="${k + .3}" height="${k + .3}" fill="#d9ddd8"/>`; });
+  const TC = ['#2456d6', '#7c3aed', '#0f8a5f', '#111814'];
+  Object.values(tracks || {}).forEach((t, i) => { g += `<polyline points="${t.map(([x, y]) => `${(x + .5) * k},${(y + .5) * k}`).join(' ')}" fill="none" stroke="${TC[i % TC.length]}" stroke-width="1.8" stroke-opacity=".7" stroke-linejoin="round"/>`; });
+  (m.segs || []).forEach(([x, y], i) => { const v = stale?.[i] ?? 0; g += `<rect x="${(x + .1) * k}" y="${(y + .1) * k}" width="${k * .8}" height="${k * .8}" rx="${k * .2}" fill="${nxStale(v)}" data-tip="Fence segment ${i + 1}: ${Math.round(v)} min since a rover last saw it"/>`; });
+  (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.3; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="#d99a00" stroke="#fff" data-tip="Key spot ${i + 1}"/>`; });
+  (m.docks || []).forEach(([x, y]) => { g += `<rect x="${(x - .6) * k}" y="${(y - .6) * k}" width="${k * 2.2}" height="${k * 2.2}" rx="2" fill="#111814" data-tip="Dock"/>`; });
+  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:#d99a00;width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#111814;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
+  return `<svg class="v4-svg" viewBox="0 0 ${w} ${w}" style="max-width:${w}px" role="img" aria-label="Site from above: fence coloured by minutes unwatched, docks, key spots and rover routes">${g}</svg>${lg}`;
+}
+function nxStrip(stale, w = 460) {   // fence segments (rows) through the shift (columns)
+  if (!stale?.length) return ''; const nS = stale[0][1].length, cw = (w - 30) / stale.length, rh = Math.max(3, Math.min(6, 200 / nS)); let g = '';
+  stale.forEach(([h, v], j) => v.forEach((m, i) => { g += `<rect x="${30 + j * cw}" y="${i * rh}" width="${cw + .3}" height="${rh + .3}" fill="${nxStale(m)}" data-tip="${h} h, segment ${i + 1}: ${Math.round(m)} min unwatched"/>`; }));
+  g += `<text x="30" y="${nS * rh + 16}" class="v4-ax">start</text><text x="${w}" y="${nS * rh + 16}" text-anchor="end" class="v4-ax">${stale.at(-1)[0]} h</text><text x="24" y="${nS * rh / 2}" text-anchor="end" class="v4-ax" transform="rotate(-90 24 ${nS * rh / 2})">fence</text>`;
+  return `<svg class="v4-svg" viewBox="0 0 ${w} ${nS * rh + 22}" style="max-width:${w}px" role="img" aria-label="Every fence segment through the shift">${g}</svg>`;
 }
