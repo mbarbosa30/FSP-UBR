@@ -848,3 +848,13 @@ main:has(.rp){max-width:1320px;padding-top:18px}
 .rp-matrix .rp-table th:first-child,.rp-matrix .rp-table td:first-child{width:22%}
 .rp-matrix .rp-table td{padding:8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-matrix .rp-table td:first-child{white-space:normal}
+.rp-missions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--rp-hair);border:1px solid var(--rp-hair);border-radius:12px;overflow:hidden}
+.rp-mission{background:var(--rp-card);padding:14px 14px 12px}
+.rp-mission h4{margin:0 0 10px;font-size:13.5px;font-weight:600;color:var(--rp-ink);line-height:1.3}
+.rp-mission ol{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+.rp-mission li{display:grid;gap:1px;font-size:12.5px;color:var(--rp-ink3);line-height:1.3}
+.rp-mission li span{color:var(--rp-ink2)}.rp-mission li b{font-weight:500;color:var(--rp-ink3);font-variant-numeric:tabular-nums}
+.rp-mission li.first span{color:var(--rp-ink);font-weight:500}.rp-mission li.first b{color:var(--rp-cob)}
+.rp-note{font-size:13px;color:var(--rp-ink3);margin:8px 0 16px}
+@media (max-width:1100px){.rp-missions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.rp-missions{grid-template-columns:minmax(0,1fr)}}

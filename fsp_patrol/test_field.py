@@ -49,3 +49,15 @@ def test_field_check_runs_end_to_end():
         X = json.load(open(os.path.join(d, "field_check.json")))
         assert X["schema"] == "fsp.field-check/0.1" and X["rows"][0]["key"] == "assumed" and X["rows"][1]["vs_fielded"] is None
         assert X["rows"][4]["camera_reach_m"] > X["rows"][1]["camera_reach_m"]
+
+
+def test_params_with_ranges_are_drawn_and_central_by_default():
+    F = {"params": [{"key": "camera_px.f_px", "value": 400, "range": [300, 500]}, {"key": "v_cap", "value": 0.5, "range": [0.3, 1.0]}], "cfg": {"camera_px": dict(CP)}}
+    c0 = E.field_cfg(F); assert c0["camera_px"]["f_px"] == 400 and c0["v_cap"] == 0.5 and c0["camera_px"]["px50"] == CP["px50"]
+    d = [E.field_cfg(F, np.random.default_rng(k)) for k in range(50)]
+    assert all(300 <= x["camera_px"]["f_px"] <= 500 and 0.3 <= x["v_cap"] <= 1.0 for x in d) and len({x["v_cap"] for x in d}) > 40
+
+
+def test_one_basic_mic_is_weaker_than_the_array():
+    m1, m4 = E.CFG["sensors"]["mic1"], E.CFG["sensors"]["mics"]
+    assert m1["range"] < m4["range"] and m1["p"][0] < m4["p"][0] and m1["fa_h"] > m4["fa_h"]

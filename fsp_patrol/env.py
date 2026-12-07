@@ -58,6 +58,9 @@ CFG = {
     "sensors": {
         "camera": {"range": 30.0, "los": True, "p": (0.85, 0.45), "fa_h": 0.30, "w": 0.0},
         "mics":   {"range": 45.0, "los": False, "p": (0.30, 0.40), "fa_h": 1.00, "w": 0.5},
+        # one plain microphone instead of the 4-mic array (A): no beamforming gain (about 6 dB, so half the range in free
+        # field), no direction, so more false alarms get through and a cue cannot steer the camera
+        "mic1":   {"range": 22.0, "los": False, "p": (0.22, 0.30), "fa_h": 2.00, "w": 0.2},
         "radar":  {"range": 10.0, "los": True, "p": (0.70, 0.70), "fa_h": 0.50, "w": 1.0},
         "lidar":  {"range": 15.0, "los": True, "p": (0.55, 0.55), "fa_h": 0.20, "w": 0.0},
     },
@@ -120,10 +123,41 @@ def _merge(a, b):
             a[k] = v
 
 
+def _set(d, dotted, v):
+    ks = dotted.split("."); x = d
+    for k in ks[:-1]:
+        x = x.setdefault(k, {})
+    x[ks[-1]] = v
+
+
+def _get(d, dotted, default=None):
+    x = d
+    for k in dotted.split("."):
+        if not isinstance(x, dict) or k not in x:
+            return default
+        x = x[k]
+    return x
+
+
+def field_cfg(F, rng=None):
+    """The cfg overlay a field calibration file asks for. Two parts, both optional:
+      cfg     plain values, merged as they are;
+      params  [{"key": "camera_px.f_px", "value": 360, "range": [270, 450], "source": "measured" | "reported" | "extrapolated", "how": ...}]
+              one entry per uncertain number. Without rng each takes its value; with rng each is drawn uniformly from its range,
+              so a sweep over sites also sweeps what is not known for sure (field_check.py does this)."""
+    out = json.loads(json.dumps(F.get("cfg", {})))
+    for p in F.get("params", []):
+        v = p["value"]
+        if rng is not None and p.get("range"):
+            lo, hi = p["range"]; v = float(rng.uniform(lo, hi))
+        _set(out, p["key"], v)
+    return out
+
+
 def load_field(path, cfg=CFG):
-    """Merge a field calibration file into cfg (in place). Returns the file's contents."""
+    """Merge a field calibration file into cfg (in place), at its central values. Returns the file's contents."""
     global FIELD
-    F = json.load(open(path)); _merge(cfg, F.get("cfg", {})); FIELD = {k: v for k, v in F.items() if k != "cfg"}
+    F = json.load(open(path)); _merge(cfg, field_cfg(F)); FIELD = {k: v for k, v in F.items() if k not in ("cfg",)}
     return F
 
 
@@ -493,7 +527,7 @@ class Patrol:
                 p *= self.c["relief"]["shake_cam"]
         if k == "camera" and self.au and self.parked[i]:
             p *= self.A["sentinel_cam_duty"]
-        if k == "mics" and self._on("wind"):
+        if k in ("mics", "mic1") and self._on("wind"):
             p *= self.c["weather"]["wind"]["mics"]
         return p
 
@@ -505,7 +539,7 @@ class Patrol:
             f = self.c["sensors"][k]["fa_h"]
             if k == "camera" and self._on("camera_blind", i):
                 f = 0.0
-            if k == "mics" and self._on("wind"):
+            if k in ("mics", "mic1") and self._on("wind"):
                 f *= self.c["weather"]["wind"]["mics_fa"]
             tot += f
         return tot
@@ -700,7 +734,7 @@ class Patrol:
                     continue
                 if it.get("key") is not None:   # a quiet approach to a key spot: seen like the key spot, barely heard
                     sees = bool(s.vis_key[v, it["key"]]) if c["sensors"][k]["los"] else float(np.linalg.norm(s.keys[it["key"]] - s.nodes[v])) * c["cell_m"] <= c["sensors"][k]["range"]
-                    pk = self._p(k, night, i) * (c["faults"]["quiet_mics_factor"] if k == "mics" else 1.0)
+                    pk = self._p(k, night, i) * (c["faults"]["quiet_mics_factor"] if k in ("mics", "mic1") else 1.0)
                 else:
                     sees = s.cover[k][v, it["seg"]]; pk = self._p(k, night, i)
                 if sees and k == "camera" and s.cam_fall is not None:   # a far person is small in the image: less chance

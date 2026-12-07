@@ -12,6 +12,8 @@
 # Knobs: FULL_DIR=~/fsp-full/current (state; NEW=1 archives a finished one and starts again)  FP_BUDGET=5 (false positives
 #   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
+#   REPLACE=1 (stop a run that is going, then carry on)  REDO=patrol,specs (run those stages again with this code)
+#   FSP_FIELD=<path> (field calibration for the sim-against-field check; default ~/fsp-private/field.json when present)
 # Add-on: a run that finished before the audio stage existed, pasted again, gets the audio stage and a listening patrol
 #   re-run on the same run page (detector and export reused). NO_AUDIO=1 skips both.
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
@@ -31,8 +33,14 @@ OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
 OTHER="$([ -n "${PARALLEL_OK:-}" ] || ps -eo pid=,ppid=,args= | awk -v me=$$ '/gym\/fsp_full\.sh/ && !/awk/ && $1 != me && $2 != me {print $1; exit}')"
+killtree() { local k; for k in $(ps -o pid= --ppid "$1" 2>/dev/null); do killtree "$k"; done; kill -TERM "$1" 2>/dev/null; }
 if [ -n "$OTHER" ] || { [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; }; then
-  say "a full run is already going on this machine (pid ${OTHER:-$(cat "$LOCK")}). Stop it first:  pkill -f gym/fsp_full.sh; pkill -f fsp-gym-src   then paste again (finished stages are skipped)"; exit 1
+  if [ -n "${REPLACE:-}" ]; then   # REPLACE=1: stop the run that is going (it and everything it started), then carry on
+    PREV="${OTHER:-$(cat "$LOCK")}"; say "REPLACE=1: stopping the run that is going (pid $PREV) and everything it started"
+    killtree "$PREV"; sleep 5; rm -f "$LOCK"
+  else
+    say "a full run is already going on this machine (pid ${OTHER:-$(cat "$LOCK")}). Paste again with REPLACE=1 in front to stop it and carry on (finished stages are skipped)"; exit 1
+  fi
 fi
 mkdir -p "$(dirname "$FULL_DIR")"; echo $$ > "$LOCK"
 if [ -f "$FULL_DIR/pipeline.json" ] && ! P 'finished?' "$FULL_DIR" && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P recipe "$FULL_DIR")" != "$FULL_RECIPE" ]; }; then
@@ -49,6 +57,13 @@ if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
   fi
 fi
 mkdir -p "$FULL_DIR"
+# REDO=patrol,specs,field,audio: set those stages' outputs aside (renamed, never deleted) so they run again with this code
+for x in $(echo "${REDO:-}" | tr ',' ' '); do
+  for d in "$FULL_DIR/$x" "$FULL_DIR/$x-listen"; do [ -d "$d" ] && mv "$d" "$d-old-$(date +%Y%m%d-%H%M)" && say "REDO: $(basename "$d") set aside, it runs again"; done
+  case "$x" in audio|patrol) P stage "$FULL_DIR" "$x" start --note "re-run with newer code (REDO)" >/dev/null 2>&1 || true;; esac
+done
+# the field calibration: FSP_FIELD=<any path>, else ~/fsp-private/field.json when it exists
+[ -z "${FSP_FIELD:-}" ] && [ -f "$HOME/fsp-private/field.json" ] && FSP_FIELD="$HOME/fsp-private/field.json"
 exec > >(tee -a "$FULL_DIR/full.log") 2>&1   # every line also goes to full.log: a run that stops leaves its last words on disk
 say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"

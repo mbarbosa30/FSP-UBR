@@ -48,7 +48,7 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     "compute":  {"low": ("Computer in low-power mode", 0), "now": ("Computer as now", 0), "max": ("Computer at full power", 0), "bigger": ("Bigger computer module", 12)},
     "battery":  {"now": ("133 Wh, two 6 Ah packs (as now)", 0), "200": ("200 Wh, three packs", 4), "266": ("266 Wh, four packs", 8)},
     "speed":    {"slow": ("Patrol speed x0.8", -3), "now": ("Patrol speed as now", 0), "fast": ("Patrol speed x1.25 (stronger motors)", 10)},
-    "kit":      {"cam": ("Camera only", -18), "cam_radar": ("Camera + radar", -12), "cam_lidar": ("Camera + lidar", -6), "now": ("Camera + radar + lidar (as now)", 0), "mics": ("+ 4 microphones", 3)},
+    "kit":      {"cam": ("Camera only", -18), "cam_radar": ("Camera + radar", -12), "cam_lidar": ("Camera + lidar", -6), "now": ("Camera + radar + lidar (as now)", 0), "mic1": ("+ 1 basic microphone", 1), "mics": ("+ 4-mic array with direction", 3)},
     "rovers":   {"2": ("2 rovers", -100), "now": ("3 rovers (as now)", 0), "4": ("4 rovers", 100), "6": ("6 rovers", 300)},
     "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W on mains (as now)", 0), "fast": ("Fast charger 300 W", 5),
                  "station": ("Off-grid 1 kWh power station, no mains", 6), "station_solar": ("1 kWh power station + 400 W solar panel", 10)},
@@ -59,7 +59,7 @@ SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "ba
 # per-option effects not covered by CAMERAS, all A
 COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
 SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
-KITS = {"cam": ["camera"], "cam_radar": ["camera", "radar"], "cam_lidar": ["camera", "lidar"], "now": BASE_KIT, "mics": BASE_KIT + ["mics"]}
+KITS = {"cam": ["camera"], "cam_radar": ["camera", "radar"], "cam_lidar": ["camera", "lidar"], "now": BASE_KIT, "mic1": BASE_KIT + ["mic1"], "mics": BASE_KIT + ["mics"]}
 CHARGER = {"slow": 100.0, "now": None, "fast": 300.0, "station": None, "station_solar": None}
 STATION = {"station": {"wh": 1024.0, "eff": 0.9, "solar_w": 0.0}, "station_solar": {"wh": 1024.0, "eff": 0.9, "solar_w": 400.0 * 0.75}}   # R: EcoFlow DELTA 3 Plus class; panel at 75 % of rated (A)   # the radio link is not in the sweep: the sim models it for telemetry only
 TRACTION = {"none": 1.0, "now": None, "better": 0.25}
