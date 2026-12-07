@@ -127,3 +127,72 @@ J('/api/summary').then(async d => {
   if (aud && hear(aud.summary.audio.per_class)) { const p = aud.summary.audio.pooled; if (p?.recall != null) document.getElementById('hear-t').textContent = `Finds ${Math.round(p.recall * 100)}% of sound events in test audio, without crying wolf.`; }
 });
 })();
+
+// ---- B: the chapter word in the margin follows the section in view
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const w = document.querySelector('#chw span'), dots = document.querySelector('.chdots'), secs = [...document.querySelectorAll('[data-ch]')];
+  if (!w || !secs.length) return;
+  dots.innerHTML = secs.map(() => '<i></i>').join('');
+  let cur = null;
+  const show = (s) => { const name = s.dataset.ch.toUpperCase(); if (name === cur) return; cur = name;
+    secs.forEach((x, i) => dots.children[i].classList.toggle('on', x === s));
+    w.classList.add('out'); setTimeout(() => { w.textContent = name; w.classList.remove('out'); }, reduce ? 0 : 260); };
+  const pick = () => { const mid = innerHeight * .45; let best = secs[0]; for (const s of secs) if (s.getBoundingClientRect().top < mid) best = s; show(best); };
+  addEventListener('scroll', pick, { passive: true }); pick();
+})();
+
+// ---- C: tonight as a console, from the live run
+(() => {
+  const sun = window.FSP_SUN || null, now = Date.now(), DAY = 864e5;
+  const clk = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+  const nameOf = { render: 'render', train: 'eyes', eval: 'exam', export: 'export', audio: 'ears', patrol: 'patrol' };
+  const arc = (run) => {
+    const s = document.getElementById('tn-arc'); if (!s) return;
+    // tonight: from the last sunset to the next sunrise (FSP_SUN gives today's; shift by a day where needed)
+    let set = sun ? sun.set : now - 6 * 36e5, rise = sun ? sun.rise + DAY : now + 8 * 36e5;
+    if (sun && now < sun.rise) { set = sun.set - DAY; rise = sun.rise; }
+    const L = 40, R = 520, B = 210, Hh = 160, X = t => L + (R - L) * Math.max(0, Math.min(1, (t - set) / (rise - set))), Y = t => { const u = (t - set) / (rise - set); return B - Hh * Math.sin(Math.PI * Math.max(0, Math.min(1, u))); };
+    let g = `<line x1="${L - 20}" x2="${R + 20}" y1="${B}" y2="${B}" stroke="var(--fence)" stroke-opacity=".35"/>`;
+    let d = ''; for (let k = 0; k <= 60; k++) { const t = set + (rise - set) * k / 60; d += `${k ? 'L' : 'M'}${X(t).toFixed(1)} ${Y(t).toFixed(1)}`; }
+    g += `<path class="d" d="${d}" fill="none" stroke="var(--fence)" stroke-opacity=".5" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+    g += `<circle cx="${L}" cy="${B}" r="5" fill="var(--fence)"/><circle cx="${R}" cy="${B}" r="5" fill="var(--fence)"/><text x="${L}" y="${B + 26}" text-anchor="middle">sunset ${clk(set)}</text><text x="${R}" y="${B + 26}" text-anchor="middle">sunrise ${clk(rise)}</text>`;
+    if (run?.t0 && run.t0 > set - DAY / 2) g += `<line x1="${X(run.t0)}" x2="${X(run.t0)}" y1="${Y(run.t0)}" y2="${B}" stroke="var(--fence)" stroke-opacity=".4"/><text x="${X(run.t0)}" y="${B - 8}" text-anchor="middle" style="font-size:11px">start ${clk(run.t0)}</text>`;
+    if (run?.eta) g += `<circle cx="${X(run.eta)}" cy="${Y(run.eta)}" r="6" fill="var(--bg)" stroke="var(--fence)" stroke-width="1.5"/><text x="${X(run.eta)}" y="${Y(run.eta) - 14}" text-anchor="middle">done ~${clk(run.eta)}</text>`;
+    if (now > set && now < rise) g += `<circle cx="${X(now)}" cy="${Y(now)}" r="9" fill="var(--sig)"/><circle cx="${X(now)}" cy="${Y(now)}" r="16" fill="none" stroke="var(--sig)" stroke-opacity=".4"/><text x="${X(now)}" y="${Y(now) - 24}" text-anchor="middle" class="t" style="font-size:14px">now ${clk(now)}</text>`;
+    else g += `<text x="${(L + R) / 2}" y="${B - Hh / 2}" text-anchor="middle">daytime in Lisbon: the next night starts at ${clk(sun ? sun.set : set)}</text>`;
+    s.innerHTML = g;
+  };
+  const curve = (cur, prev, total) => {
+    const s = document.getElementById('tn-curve'); if (!s) return; const all = cur.concat(prev); if (!all.length) { s.innerHTML = ''; return; }
+    const W = 1160, Hh = 260, m = { l: 48, r: 60, t: 34, b: 30 }, n = Math.max(total || 0, ...all.map(p => p[0] + 1), 2);
+    let lo = Math.min(...all.map(p => p[1])), hi = Math.max(...all.map(p => p[1])); const pad = Math.max(.01, (hi - lo) * .25); lo -= pad; hi += pad;
+    const X = e => m.l + (W - m.l - m.r) * e / (n - 1), Y = v => Hh - m.b - (Hh - m.t - m.b) * (v - lo) / (hi - lo);
+    let g = `<defs><pattern id="hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--hatch)" stroke-width="1"/></pattern></defs>`;
+    for (const v of [lo + (hi - lo) * .2, (lo + hi) / 2, hi - (hi - lo) * .2]) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--fence)" stroke-opacity=".08"/><text x="${m.l - 10}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`;
+    if (prev.length > 1) { const top = prev.map(p => `${X(p[0])} ${Y(p[1]) - 4}`), bot = prev.slice().reverse().map(p => `${X(p[0])} ${Y(p[1]) + 4}`); g += `<path d="M${top.join('L')}L${bot.join('L')}Z" fill="url(#hp)" opacity=".9"/>`; }
+    if (cur.length) { g += `<path class="d" d="M${cur.map(p => `${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+      cur.forEach((p, i) => { const last = i === cur.length - 1; g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${last ? 6 : 3.5}" fill="${last ? 'var(--sig)' : 'var(--ink)'}"/><text x="${X(p[0])}" y="${Y(p[1]) - 12}" text-anchor="middle" style="font-size:11.5px;fill:var(--${last ? 'ink' : 'mut'})">${p[1].toFixed(3)}</text>`; }); }
+    g += `<text x="${m.l}" y="${Hh - 6}">epoch 1</text><text x="${W - m.r}" y="${Hh - 6}" text-anchor="end">${n}</text>`;
+    s.innerHTML = g;
+  };
+  const ser = (r, ...k) => { const s = r?.series || {}; for (const x of k) if ((s[x] || []).length) return s[x]; return []; };
+  const J = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+  arc(null);
+  J('/api/summary').then(async d => {
+    const pipes = (d?.runs || []).filter(r => r.kind === 'pipeline'); const cur = pipes.find(r => r.status === 'running') || pipes[0]; if (!cur) return;
+    const r = (await J('/api/runs/' + cur.id))?.run; if (!r) return; const st = r.summary?.stages || {}, L = r.summary?.links || {};
+    const live = r.status === 'running', running = Object.keys(nameOf).find(k => st[k]?.status === 'running');
+    document.getElementById('tn-st').innerHTML = Object.entries(nameOf).map(([k, nm]) => `<span class="${st[k]?.status || ''}"><i></i>${nm}</span>`).join('');
+    const det = L.detector_run ? (await J('/api/runs/' + L.detector_run))?.run : null, v = ser(det, 'val/map50', 'val/ema_mAP_50'), eps = det?.config?.epochs;
+    const prev = pipes.filter(p => p.id !== cur.id && Date.parse(p.started) < Date.parse(cur.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+    let pv = []; for (const p of prev.slice(0, 4)) { const pr = (await J('/api/runs/' + p.id))?.run; const pd = pr?.summary?.links?.detector_run ? (await J('/api/runs/' + pr.summary.links.detector_run))?.run : null; pv = ser(pd, 'val/map50', 'val/ema_mAP_50'); if (pv.length > 2) break; }
+    const N = document.getElementById('tn-n'), U = document.getElementById('tn-u'), Hd = document.getElementById('tn-h');
+    if (!live) { N.firstChild.textContent = '✓'; U.textContent = r.status === 'done' ? 'finished' : 'stopped'; Hd.textContent = r.name; }
+    else if (running === 'train') { N.firstChild.textContent = String(v.length || 1); U.textContent = `of up to ${eps || '?'} epochs`; Hd.textContent = `Training the eyes. Best so far ${v.length ? Math.max(...v.map(p => p[1])).toFixed(3) : '–'}; it stops once it stops improving.`; }
+    else { N.firstChild.textContent = nameOf[running] ? nameOf[running] : '·'; U.textContent = ''; Hd.textContent = running ? `Now: ${nameOf[running] || running}.` : 'Between stages.'; }
+    document.getElementById('tn-k').textContent = `${r.name}, started ${new Date(Date.parse(r.started)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })}`;
+    arc({ t0: Date.parse(r.started) });
+    curve(v, pv, eps);
+  });
+})();

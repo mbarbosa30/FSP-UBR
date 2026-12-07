@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FSP · a fence that watches itself</title>
 <meta name="description" content="FSP: full self-patrolling for critical sites. Robots that see, hear and patrol; people who decide; one loop from data to fleet.">
-<script>try{var t=localStorage.getItem('fsp-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>(function(){var t=null;try{t=localStorage.getItem('fsp-theme')}catch(e){}
+var d=new Date(),N=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5),g=2*Math.PI/365*(N-1),
+eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(2*g)-4.0849e-2*Math.sin(2*g)),
+de=6.918e-3-.399912*Math.cos(g)+.070257*Math.sin(g)-6.758e-3*Math.cos(2*g)+9.07e-4*Math.sin(2*g),r=Math.PI/180,lat=38.72,lon=-9.14,
+ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de))/r,mid=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),
+rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();window.FSP_SUN={rise:rise,set:set};
+if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
@@ -43,6 +49,24 @@
 @media (max-width:920px){.ledger{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}}
 .why .three>div{text-align:center}.why .num{font-size:clamp(52px,6vw,84px)}.why p{margin:14px auto 0;font-size:15.5px;color:var(--body);max-width:28ch}
 .why a{display:inline-block;margin-top:10px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line)}.why a:hover{color:var(--ink)}
+
+/* B: the chapter word, set vertically in the margin, changes with the section in view */
+#chw{position:fixed;left:max(0px,calc(50% - var(--w)/2 - 150px));top:50%;z-index:3;width:120px;height:72vh;transform:translateY(-50%);overflow:hidden;pointer-events:none;display:none}
+#chw span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);font-size:clamp(84px,7.4vw,128px);font-weight:200;font-stretch:125%;letter-spacing:.02em;color:var(--ink);white-space:nowrap;transition:transform .7s var(--ease),opacity .5s}
+#chw span.out{opacity:0;transform:translate(-50%,-20%) rotate(-90deg)}
+@media (min-width:1420px){#chw{display:block}.sec .vl{display:none}}
+.chdots{position:fixed;left:max(0px,calc(50% - var(--w)/2 - 24px));top:50%;transform:translateY(-50%);z-index:3;display:none;flex-direction:column;gap:10px}
+.chdots i{width:6px;height:6px;border-radius:50%;background:var(--faint);transition:background .3s,transform .3s}.chdots i.on{background:var(--sig);transform:scale(1.5)}
+@media (min-width:1420px){.chdots{display:flex}}
+/* C: tonight, as a console */
+.tn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(32px,5vw,80px);align-items:end}
+.tn .n{font-weight:180;font-size:clamp(110px,15vw,200px);letter-spacing:-.06em;line-height:.8;display:flex;align-items:baseline;gap:14px}
+.tn .n small{font-size:18px;font-weight:400;letter-spacing:0;color:var(--mut)}
+.tn h3{font-size:clamp(20px,2vw,26px);font-weight:300;font-stretch:108%;margin-top:22px;letter-spacing:-.01em}
+.stg{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}.stg span{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:7px}
+.stg i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--faint)}.stg .done i{background:var(--ink);border-color:var(--ink)}.stg .running i{background:var(--sig);border-color:var(--sig);box-shadow:0 0 0 4px var(--sig-soft)}.stg .running{color:var(--ink)}
+#tn-curve{margin-top:clamp(40px,5vw,64px)}
+@media (max-width:920px){.tn{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -54,7 +78,8 @@
 </div></header>
 
 <main id="main">
-<section class="hero" aria-label="A fence that watches itself">
+<div id="chw" aria-hidden="true"><span>FENCE</span></div><div class="chdots" aria-hidden="true"></div>
+<section class="hero" data-ch="fence" aria-label="A fence that watches itself">
   <svg id="map" class="draw" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration: a site at night seen from above. Contour lines, an irregular fence, rovers driving round it with their sightlines, and intruders that appear outside it."></svg>
   <div class="in">
     <div>
@@ -73,7 +98,21 @@
   </div>
 </section>
 
-<section class="sec"><span class="vl">Three skills</span><div class="in">
+
+<section class="sec" data-ch="tonight"><span class="vl">Tonight</span><div class="in">
+  <div class="tn">
+    <div>
+      <p class="lab" id="tn-k">Tonight on the training machine</p>
+      <div class="n" id="tn-n">–<small id="tn-u"></small></div>
+      <h3 id="tn-h">Waiting for the run to report.</h3>
+      <div class="stg" id="tn-st"></div>
+    </div>
+    <svg class="ins" id="tn-arc" viewBox="0 0 560 260" role="img" aria-label="Tonight in Lisbon from sunset to sunrise, with the run's start, now and its expected end"></svg>
+  </div>
+  <svg class="ins" id="tn-curve" viewBox="0 0 1160 260" role="img" aria-label="Tonight's detector score on held-out images, epoch by epoch, against last run"></svg>
+  <p class="foot" id="tn-f">Detector score on validation images it never trained on. Solid: tonight. Hatched band: last run.</p>
+</div></section>
+<section class="sec" data-ch="skills"><span class="vl">Three skills</span><div class="in">
   <div class="sh"><h2 class="h2">What a patrol robot has to learn.</h2><p class="lede">Each skill trains every night and is scored on data it never saw.</p></div>
   <div class="three">
     <div class="cap"><span class="lab">See</span><svg class="ins draw" id="fan" viewBox="0 0 340 200" role="img" aria-label="How far the detector finds a person, by light and distance"></svg>
@@ -89,7 +128,7 @@
   </div>
 </div></section>
 
-<section class="sec"><span class="vl">Layers</span><div class="in split rev">
+<section class="sec" data-ch="layers"><span class="vl">Layers</span><div class="in split rev">
   <div>
     <h2 class="h2">No single robot holds a fence. Layers do.</h2>
     <p class="lede">On a real site twin, six rovers keep only about half the fence seen within 15 minutes. So the plan stacks layers, and each answers to a person.</p>
@@ -104,7 +143,7 @@
   <svg class="ins draw" id="layers" viewBox="0 0 520 520" role="img" aria-label="Five rings, people at the centre, then drones, quadrupeds, rovers and fixed cameras"></svg>
 </div></section>
 
-<section class="sec"><span class="vl">How it grows</span><div class="in center">
+<section class="sec" data-ch="steps"><span class="vl">How it grows</span><div class="in center">
   <h2 class="h2">Assisted first. Autonomy one proven step at a time.</h2>
   <p class="lede">Safety stops sit outside the model at every step.</p>
   <div class="steps">
@@ -115,7 +154,7 @@
   <p class="foot" style="text-align:left;margin-top:24px">● person &nbsp; ○ robot</p>
 </div></section>
 
-<section class="sec"><span class="vl">Evidence</span><div class="in">
+<section class="sec" data-ch="proof"><span class="vl">Evidence</span><div class="in">
   <div class="sh" style="display:flex;justify-content:space-between;align-items:end;gap:32px;flex-wrap:wrap"><h2 class="h2">What is proven, and what is not yet.</h2><p class="lede" style="max-width:34ch">Every score on the hub says where it came from: simulated, measured on the training machine, or a real site.</p></div>
   <div class="ledger">
     <div><span class="num" id="l-runs">–</span><p>training runs on the hub, with curves and receipts</p></div>
@@ -125,7 +164,7 @@
   </div>
 </div></section>
 
-<section class="sec why"><span class="vl">Why now</span><div class="in">
+<section class="sec why" data-ch="now"><span class="vl">Why now</span><div class="in">
   <div class="sh center"><h2 class="h2">Why now.</h2><p class="lede">Robot brains fit on the robot, data is everywhere, and buyers want proof, not videos.</p></div>
   <div class="three">
     <div><span class="num">58,000</span><p>robot datasets on LeRobot. Data is no longer the bottleneck. Proof is.</p><a href="https://www.techtimes.com/articles/317129/20260525/lerobot-hugging-face-robot-datasets-58000.htm">Tech Times, May 2026</a></div>
