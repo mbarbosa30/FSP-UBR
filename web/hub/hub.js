@@ -502,6 +502,7 @@ async function render(top = true) {
     const R = { runs: '#/gym', results: '#/evaluate', compute: '#/machines', docs: '#/start', watch: '#/evaluate/watch' + (rest.length ? '/' + rest.join('/') : ''), bench: '#/evaluate/' + rest.join('/') };
     if (R[a]) { location.replace(R[a]); return; }
     if (!a) html = await v4Now();
+    else if (a === 'next') html = rest[0] === 'data' ? await nxData() : rest[0] === 'robots' ? await nxRobots() : await nxRun();
     else if (a === 'data') html = await v4Data();
     else if (a === 'robots') html = await v4Robots();
     else if (a === 'overview') html = await vDashboard(await vPipeline({ story: false }));
