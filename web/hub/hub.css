@@ -740,3 +740,4 @@ html:has(.imm){overflow-x:clip;background:#070d18}
 @media (max-width:1100px){.im-tgrid{grid-template-columns:1fr;gap:32px}.im-title .im-tin{min-height:0}.im-text{position:static}}
 @media (max-width:900px){.im-s{padding:56px 18px}.im-grid{grid-template-columns:1fr;gap:28px}.im-four{grid-template-columns:1fr 1fr!important;gap:20px!important}.im-title{padding:16px 18px 32px}}
 @media (max-width:900px){.im-back{margin-bottom:0!important}.im-tnav{margin-bottom:10vh}.im-tw{font-size:13px;padding:6px 12px}}
+.im-spec{display:block;margin-top:12px;font-size:14px;color:var(--amb)!important;text-decoration:underline;text-underline-offset:3px}

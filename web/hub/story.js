@@ -352,7 +352,7 @@ async function vFullRun(r) {
         <h1>Teaching patrol rovers to see, hear and share a site</h1>
         <p class="im-lead">Tonight a DGX trains every skill a patrol rover needs, in a simulated airbase, then tests it the way an attacker would. Each chapter below fills in as it happens.</p>
         ${S.superseded_by ? `<p class="supersede" role="note">Cancelled and replaced by a newer run. <a href="#/run/${esc(S.superseded_by)}">Follow the new run &rarr;</a></p>` : ''}
-        <div class="im-where"><div class="im-ring">${ring}</div><div><b data-u="where">${esc(where)}</b><span class="sl" data-u="status">${stat}</span>${nowI >= 0 ? `<button type="button" class="im-go" onclick="storyGo('${CHAPTERS[nowI].id}')">Go to what is happening now</button>` : ''}</div></div></div>
+        <div class="im-where"><div class="im-ring">${ring}</div><div><b data-u="where">${esc(where)}</b><span class="sl" data-u="status">${stat}</span>${nowI >= 0 ? `<button type="button" class="im-go" onclick="storyGo('${CHAPTERS[nowI].id}')">Go to what is happening now</button>` : ''}${specs ? `<a class="im-spec" href="#/run/${esc(specs.id)}">Hardware what-ifs are ready: what to improve on the rover</a>` : ''}</div></div></div>
         <div class="im-tr">${(() => { const tl = nightTimeline(stages, prevRef?._durs || {}, Date.parse(r.started)); return r.status === 'running' || r.status === 'done' ? `<div class="im-night" data-u="night"><p class="im-nh">${r.status === 'running' ? `The night, expected to finish about <b>${nightHM(tl.end)}</b>` : 'The night'} <span>stage times from earlier runs · hover a bar</span></p>${tl.svg}${nightPulse(pulseS)}</div>` : ''; })()}</div></div>
       <div class="hls im-four">${four}</div></div></section>
   ${rail}
