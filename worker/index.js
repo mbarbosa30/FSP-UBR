@@ -350,6 +350,10 @@ async function route(req, env, url) {
     if (ek) { const ev = (await getEvals(env, demo, r, { run: ek[1], full: true })).find(x => x.key === mt[1]); return ev ? json(ev.eval) : err(404, 'not found'); }
     const rid = (mt[1].match(/(?:^|\/)(run-[a-z0-9]+)(?:\/|$)/) || [])[1];   // a run's files follow the run's visibility
     let pub = true;
+    if (mt[1].startsWith('private/')) {   // private/...: members, the runner and admin only (field calibrations the GPU machines read)
+      if (!canSeePrivate(r)) return err(404, 'not found');
+      pub = false;
+    }
     if (rid) {
       const run = await env.DB.prepare('SELECT visibility FROM runs WHERE id = ?').bind(rid).first();
       pub = !run || run.visibility === 'public';

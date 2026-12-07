@@ -77,6 +77,19 @@ CFG = {
     "weather": {"rain": {"camera": 0.6, "lidar": 0.5, "radar": 1.0, "mics": 0.8},
                 "wind": {"mics_fa": 3.0, "mics": 0.8}},
     "faults": {"battery_drain_factor": 2.5, "quiet_mics_factor": 0.2},
+    # How a robot looks and drives between checkpoints. The defaults are the sim's original assumptions (every way at once,
+    # turns free, anywhere on site, nothing refused); a field calibration sets what a real robot does.
+    # camera_view.mode: "all" sees every way at each stop; "ahead" only within fov_deg of the way it drove in; "aimed" turns
+    # at each stop to face the stalest fence it can see (a checkpoint's heading), paying the turn; "round" turns a full circle
+    # at each stop and looks while turning. fov_deg gives way to the camera model's own when camera_px has width_px.
+    "camera_view": {"mode": "all", "fov_deg": 110.0},
+    # motion.turn_dps None: turns cost no time. wait_s: the pause after each turn and each move before the next command.
+    "motion": {"turn_dps": None, "wait_s": 0.0},
+    # geofence_m: rovers drive only within this distance (a square box) of a dock, as a robot steering on wheel odometry
+    # must stay near where it started. None: anywhere.
+    "geofence_m": None,
+    # refusal: a move the robot's own guards refuse ends its route there; it stands until an operator restarts it.
+    "refusal": {"per_km": 0.0, "operator_s": 600.0},
 }
 # Listening (fsp_patrol/listening.py): what a 4-mic array adds to patrol behaviour. Off unless a Patrol gets audio=...
 # Every value is ASSUMED and conservative; train.py --audio-eval replaces p, fa_h and doa_sigma_deg with the audio model's
@@ -255,6 +268,13 @@ class Site:
         free = [i for i in range(len(self.nodes))]
         self.chargers = list(r.choice(free, size=2, replace=False))[:n_chargers] if layout == "v1" else list(r.choice(free, size=n_chargers, replace=False))
         self.keys = self.nodes[r.choice(free, size=3, replace=False)] if layout == "v1" else self.nodes[r.choice(free, size=n_keys, replace=False)]
+        self.inside = self.seg_ok = None
+        if cfg.get("geofence_m"):   # only nodes within the box round a dock can be driven to; fence seen only from outside is out of reach
+            d = np.abs(self.nodes[:, None, :] - self.nodes[self.chargers][None, :, :]).max(2).min(1) * cfg["cell_m"]
+            self.inside = inside = d <= cfg["geofence_m"]
+            self.nbr = [[j for j in nb if inside[i] and inside[j]] for i, nb in enumerate(self.nbr)]
+            self.edge = {k: v for k, v in self.edge.items() if inside[k[0]] and inside[k[1]]}
+            self.seg_ok = self.vis_seg[inside].any(0)
         self.fence_m = len(ring) * 4 * cfg["cell_m"]   # perimeter length the segments stand for
         cp = cfg.get("camera_px"); rng = {k: v["range"] for k, v in cfg["sensors"].items()}
         if cp:   # pixels on target decide the camera's reach, not a fixed range
@@ -427,6 +447,8 @@ class Patrol:
                       "fresh_m": 0.0, "rewatch_self_m": 0.0, "rewatch_other_m": 0.0, "moving_t": 0.0, "standing_t": 0.0, "charging_t": 0.0,
                       "wh_moving": 0.0, "wh_standing": 0.0, "wh_sensors": 0.0, "spacing": []}
         self.last_by = np.full(len(site.segs), -1); self.last_watch = np.full(len(site.segs), -1e9)   # who watched each point last, and when
+        self.heading = np.zeros(n_rovers); self.rf = np.random.default_rng(seed + 99991)   # where each camera points; refusals on their own stream
+        self.stats.update({"refusals": 0, "turn_s": 0.0})
         # listening mode: audio=None takes AUDIO_DEFAULT; False forces the original episode; a dict turns on the camera field
         # of view, sentinel power and (with "listen" and mics in the kit) audio cues, slewing and investigating. All its
         # random draws use their own stream, so the two arms of an ablation share layout, intruders and arrivals.
@@ -463,6 +485,56 @@ class Patrol:
 
     def _ears(self, i):
         return self.listen and not self._on("mic_dead", i)
+
+    def _fov(self):
+        """The camera's horizontal field of view in degrees: from the camera model's focal length and image width when the
+        field calibration gives both, else camera_view.fov_deg."""
+        cp = self.c.get("camera_px") or {}
+        if cp.get("width_px") and cp.get("f_px"):
+            return 2 * math.degrees(math.atan(cp["width_px"] / 2 / cp["f_px"]))
+        return (self.c.get("camera_view") or {}).get("fov_deg", 110.0)
+
+    def _cam_masks(self, i, v):
+        """Fence points and key spots inside the camera's view from node v at the rover's heading; (None, None) when it
+        sees every way (camera_view "all" or "round", or a listening episode, which has its own field of view)."""
+        mode = (self.c.get("camera_view") or {}).get("mode", "all")
+        if mode in ("all", "round") or self.au:
+            return None, None
+        s = self.s; h = self.heading[i]; half = self._fov() / 2; y, x = s.nodes[v]
+        f = lambda P: np.abs((np.degrees(np.arctan2(P[:, 1] - x, P[:, 0] - y)) - h + 180) % 360 - 180) <= half
+        return f(s.segs), f(s.keys)
+
+    def _aim(self, i, v, b):
+        """A checkpoint's heading: the direction from node v whose view holds the most stale fence (weighted by the chance of
+        seeing it there). b, the way the rover drove in, when it sees no fence from v."""
+        s = self.s; idx = np.flatnonzero(s.cover["camera"][v])
+        if not len(idx):
+            return b
+        y, x = s.nodes[v]; brg = np.degrees(np.arctan2(s.segs[idx, 1] - x, s.segs[idx, 0] - y)); half = self._fov() / 2
+        w = (self.t - self.last_seen[idx]) * (s.cam_fall[v, idx] if s.cam_fall is not None else 1.0) + 1e-6
+        sc = [w[np.abs((brg - h + 180) % 360 - 180) <= half].sum() for h in brg]
+        return float(brg[int(np.argmax(sc))])
+
+    def _turns(self, i, u, v):
+        """Seconds spent turning and waiting on the way from u to v and at the stop there (motion, camera_view), and where the
+        camera then points. Zero with the defaults (turns free, no waits, sees every way)."""
+        c = self.c; M = c.get("motion") or {}; mode = (c.get("camera_view") or {}).get("mode", "all")
+        tdps, w = M.get("turn_dps"), float(M.get("wait_s") or 0.0)
+        b = self._bearing_nodes(u, v); sec = w   # the wait after the move
+        turn = _angdiff(self.heading[i], b)
+        if turn > 1.0:   # turn on the spot towards the next point, then wait for the vehicle to report it done
+            sec += (turn / tdps if tdps else 0.0) + w
+        h = b
+        if mode == "aimed" and not self.au:   # face the checkpoint's heading
+            h = self._aim(i, v, b); t2 = _angdiff(b, h)
+            if t2 > 1.0:
+                sec += (t2 / tdps if tdps else 0.0) + w
+        elif mode == "round":   # a full turn looking all round: four quarter turns, each waited for
+            sec += (360.0 / tdps if tdps else 0.0) + 4 * w
+        if not self.au:
+            self.heading[i] = h
+        self.stats["turn_s"] += sec
+        return sec
 
     def _fov_ok(self, i, seg):
         return _angdiff(self._bearing(i, seg), self.heading[i]) <= self.A["cam_fov_deg"] / 2
@@ -667,7 +739,7 @@ class Patrol:
                 use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain; self.bat[i] = min(c["battery_wh"], self.bat[i] - use); self.stats["wh"] += use
                 self.stats["standing_t"] += dt; self.stats["wh_standing"] += c["idle_w"] * dt / 3600 * drain; self.stats["wh_sensors"] += self._sensor_w() * dt / 3600 * drain
         else:
-            e = s.edge[(u, v)]; lk = c.get("look_s", 0.0); dt = e["t"] + lk   # look_s: the stop at the node to look (field: the checkpoint dwell)
+            e = s.edge[(u, v)]; lk = c.get("look_s", 0.0) + self._turns(i, u, v); dt = e["t"] + lk   # look_s: the stop at the node to look (field: the checkpoint dwell); turns and waits count as standing
             use = (e["wh"] + c["idle_w"] * lk / 3600 + self._sensor_w() * dt / 3600) * drain; self._wh_pred = e["wh"] + c["idle_w"] * lk / 3600 + self._sensor_w() * dt / 3600
             self.stats["moving_t"] += e["t"]; self.stats["standing_t"] += lk; self.stats["wh_moving"] += e["wh"] * drain
             self.stats["wh_standing"] += c["idle_w"] * lk / 3600 * drain; self.stats["wh_sensors"] += self._sensor_w() * dt / 3600 * drain
@@ -685,6 +757,10 @@ class Patrol:
             if self.c.get("terrain_memory", "imu") == "imu" and (self.imu or self.stuck_until[i] > self.t):   # felt it: the fleet now knows
                 self.felt.add((u, v)); self.felt.add((v, u))
             self.stats["risk_m"] = self.stats.get("risk_m", 0.0) + e["m"] * (e["p_stuck"] > 0.01)   # metres driven on risky ground
+            R = c.get("refusal") or {}
+            if R.get("per_km") and self.stuck_until[i] <= self.t and self.rf.random() < 1 - math.exp(-R["per_km"] * e["m"] / 1000):
+                self.stuck_until[i] = self.t + dt + R["operator_s"]; self.stats["refusals"] += 1; rew -= 2.0   # the route ended there: an operator restarts it
+                self._t(t=self.t + dt, r=i, ev="refused", node=v)
             self.pos[i] = v
         if self.path is not None:
             self.path.append((i, int(u), int(v)))
@@ -709,15 +785,15 @@ class Patrol:
         # gradual, not a cliff: each working sensor refreshes a fence point in proportion to its P(detect) here and now
         # (the combined miss chance shrinks the time since the point was last watched). Before, a sensor counted fully
         # above WATCH_P and not at all below it, so results jumped when night or rain pushed the camera across 0.4.
-        miss = np.ones(len(s.segs))
+        miss = np.ones(len(s.segs)); cm, km = self._cam_masks(i, v)   # cm, km: what the camera's view holds (None: every way)
         for k in self.kit:
             if k != "mics" or not self.au:
                 p_ = self._p(k, night, i)
                 if p_ > 0:
                     if k == "camera" and s.cam_fall is not None:   # far fence points get the smaller chance their pixel size allows
-                        miss *= 1 - p_ * s.cam_fall[v]
+                        miss *= 1 - p_ * (s.cam_fall[v] if cm is None else s.cam_fall[v] * cm)
                     else:
-                        miss[s.cover[k][v]] *= (1 - p_)
+                        miss[s.cover[k][v] if (k != "camera" or cm is None) else s.cover[k][v] & cm] *= (1 - p_)
         seen = (1 - miss) >= WATCH_P   # for the gap log only: a point counts as watched once its combined chance passes WATCH_P
         if self.gaps is not None:
             for g in np.flatnonzero(seen):
@@ -734,7 +810,7 @@ class Patrol:
             self.last_by[seen] = i; self.last_watch[seen] = self.t
         self.last_seen[hit] = self.t - (self.t - self.last_seen[hit]) * miss[hit]
         if "camera" in self.kit:   # key spots need eyes, refreshed the same gradual way
-            pc = self._p("camera", night, i); kv = s.vis_key[v]
+            pc = self._p("camera", night, i); kv = s.vis_key[v] if km is None else s.vis_key[v] & km
             if pc > 0 and kv.any():
                 pk_ = pc * s.cam_key_fall[v, kv] if s.cam_key_fall is not None else pc
                 self.key_seen[kv] = self.t - (self.t - self.key_seen[kv]) * (1 - pk_)
@@ -759,6 +835,8 @@ class Patrol:
                     pk = self._p(k, night, i) * (c["faults"]["quiet_mics_factor"] if k in ("mics", "mic1") else 1.0)
                 else:
                     sees = s.cover[k][v, it["seg"]]; pk = self._p(k, night, i)
+                if sees and k == "camera" and cm is not None:   # outside the camera's view this stop
+                    sees = bool(cm[it["seg"]] if it.get("key") is None else km[it["key"]])
                 if sees and k == "camera" and s.cam_fall is not None:   # a far person is small in the image: less chance
                     pk *= s.cam_key_fall[v, it["key"]] if it.get("key") is not None else s.cam_fall[v, it["seg"]]
                 if sees and k == "camera" and self.au and not self._fov_ok(i, it["seg"]):
@@ -891,6 +969,8 @@ class Patrol:
                 "terrain": int(getattr(self.s, "terrain", 0)), "detours": st["detours"], "blocks": st["blocks"], "climb_m": round(st.get("climb_m", 0.0), 1),
                 "relief_m": round(float(np.ptp(self.s.h)), 1) if getattr(self.s, "h", None) is not None else 0.0,
                 **self._usage_summary(T),
+                **({"refusals": st["refusals"], "turn_h": round(st["turn_s"] / 3600, 2)} if st["refusals"] or st["turn_s"] else {}),
+                **({"reachable_fence_share": round(float(self.s.seg_ok.mean()), 3)} if getattr(self.s, "seg_ok", None) is not None else {}),
                 **({"station_min_share": round(self.station["min"] / self.station["cap"], 3), "station_end_share": round(self.station["wh"] / self.station["cap"], 3),
                     "charge_denied_s": round(self.station["denied_s"], 0)} if self.station else {}), **(self._audio_summary(T) if self.au else {})}
 
@@ -1045,7 +1125,8 @@ def policy_target(F, env, i):
     elif isinstance(st.get(i), tuple):
         st.pop(i, None)
     stale = env.t - env.last_seen
-    order = [k for k in np.argsort(-stale) if k not in taken]
+    ok = getattr(s, "seg_ok", None)   # behind a geofence: fence seen only from outside it is out of reach
+    order = [k for k in np.argsort(-stale) if k not in taken and (ok is None or ok[k])]
     seg = st.get(i)
     if seg is None or s.vis_seg[u, seg] or seg in taken:
         seg = order[0] if order else int(np.argmax(stale)); st[i] = seg

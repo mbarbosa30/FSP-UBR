@@ -61,3 +61,24 @@ def test_params_with_ranges_are_drawn_and_central_by_default():
 def test_one_basic_mic_is_weaker_than_the_array():
     m1, m4 = E.CFG["sensors"]["mic1"], E.CFG["sensors"]["mics"]
     assert m1["range"] < m4["range"] and m1["p"][0] < m4["p"][0] and m1["fa_h"] > m4["fa_h"]
+
+
+def test_how_the_robot_looks_and_drives():
+    """Defaults leave the sim as it was; a one-way camera sees less, turns cost time, a geofence cuts the reachable fence,
+    refusals stop rovers, and the field of view follows the camera model's focal length and width."""
+    import zoo as Z
+    def ep(mod, seed=703):
+        c = copy.deepcopy(E.CFG); E._merge(c, copy.deepcopy(mod)); site = E.Site(seed, cfg=c, layout="v2")
+        return E.run(E.Patrol(site, 3, seed=seed * 10, sensors=["camera", "lidar"], cfg=c), Z.policy_for("rule"))[1]
+    base = ep({})
+    assert "refusals" not in base and "reachable_fence_share" not in base
+    ahead = ep({"camera_view": {"mode": "ahead", "fov_deg": 60.0}})
+    assert ahead["stale_share"] > base["stale_share"]
+    turns = ep({"camera_view": {"mode": "aimed", "fov_deg": 60.0}, "motion": {"turn_dps": 114, "wait_s": 1.0}})
+    assert turns["turn_h"] > 0
+    fence = ep({"geofence_m": 50})
+    assert 0 < fence["reachable_fence_share"] < 1
+    ref = ep({"refusal": {"per_km": 2.0, "operator_s": 600}})
+    assert ref["refusals"] > 0 and ref["km"] < base["km"]
+    c = copy.deepcopy(E.CFG); c["camera_px"] = dict(CP, f_px=336.0, width_px=672); site = E.Site(703, cfg=c, layout="v2")
+    assert abs(E.Patrol(site, 1, cfg=c)._fov() - 90.0) < 0.01

@@ -50,4 +50,8 @@ await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-
 await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-clear', model_id: 'm/b', run_id: 'run-sim1', trials: 5, passes: 5 } });
 let [, rs] = await call('/api/results?suite=s1');
 ok(rs.results.length === 2 && rs.results.find(x => x.model_id === 'm/a').trials === 22, 're-posted result cell counts once, latest post wins');
+// private/ blobs: the field calibration the GPU machine reads; never public, no shared cache
+await post({ kind: 'blob', blob: { key: 'private/field/ugv-001-3.json', ctype: 'application/json', b64: b64('{"params":[]}') } });
+ok((await call('/api/blob/private/field/ugv-001-3.json'))[0] === 404, 'private blob hidden from the public');
+let [ps, pb] = await call('/api/blob/private/field/ugv-001-3.json', null, 'runner-t'); ok(ps === 200 && Array.isArray(pb.params), 'runner reads the private blob');
 process.exit(bad ? 1 : 0);

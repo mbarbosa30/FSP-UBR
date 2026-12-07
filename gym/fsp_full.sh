@@ -13,7 +13,7 @@
 #   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
 #   REPLACE=1 (stop a run that is going, then carry on)  REDO=patrol,specs (run those stages again with this code)
-#   FSP_FIELD=<path> (field calibration for the sim-against-field check; default ~/fsp-private/field.json when present)
+#   FSP_FIELD=<path> (field calibration for the sim-against-field check; default: the hub's private copy FIELD_NAME=ugv-001-3)
 # Add-on: a run that finished before the audio stage existed, pasted again, gets the audio stage and a listening patrol
 #   re-run on the same run page (detector and export reused). NO_AUDIO=1 skips both.
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
@@ -50,6 +50,8 @@ fi
 if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
   if [ -n "${NEW:-}" ]; then
     ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
+  elif [ -n "${REDO:-}" ]; then
+    say "this full run is finished: running $REDO again on the same run page (everything else is reused)"
   elif [ -z "${NO_AUDIO:-}" ] && ! done_ audio; then
     say "this full run finished without hearing: adding the audio stage and a listening patrol re-run to the same run page (detector and export are reused)"
   else
@@ -62,7 +64,14 @@ for x in $(echo "${REDO:-}" | tr ',' ' '); do
   for d in "$FULL_DIR/$x" "$FULL_DIR/$x-listen"; do [ -d "$d" ] && mv "$d" "$d-old-$(date +%Y%m%d-%H%M)" && say "REDO: $(basename "$d") set aside, it runs again"; done
   case "$x" in audio|patrol) P stage "$FULL_DIR" "$x" start --note "re-run with newer code (REDO)" >/dev/null 2>&1 || true;; esac
 done
-# the field calibration: FSP_FIELD=<any path>, else ~/fsp-private/field.json when it exists
+# the field calibration: FSP_FIELD=<any path>; else the hub's private copy (FIELD_NAME, default ugv-001-3), read with the
+# runner token so nothing has to be copied to this machine; else ~/fsp-private/field.json when it exists
+if [ -z "${FSP_FIELD:-}" ] && [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
+  FN="$(echo "${FIELD_NAME:-ugv-001-3}" | tr -cd 'a-z0-9_.-')"; FF="$FULL_DIR/.field-$FN.json"; mkdir -p "$FULL_DIR"
+  if ( umask 077; curl -fsS --max-time 30 -H "authorization: Bearer $HJ_RUNNER_TOKEN" "$HJ_URL/api/blob/private/field/$FN.json" -o "$FF.tmp" ) && python3 -c 'import json,sys; json.load(open(sys.argv[1]))["params"]' "$FF.tmp" 2>/dev/null; then
+    mv "$FF.tmp" "$FF"; FSP_FIELD="$FF"; say "field calibration $FN read from the hub"
+  else rm -f "$FF.tmp"; say "field calibration $FN not on the hub"; fi
+fi
 [ -z "${FSP_FIELD:-}" ] && [ -f "$HOME/fsp-private/field.json" ] && FSP_FIELD="$HOME/fsp-private/field.json"
 exec > >(tee -a "$FULL_DIR/full.log") 2>&1   # every line also goes to full.log: a run that stops leaves its last words on disk
 say "log: $FULL_DIR/full.log"
