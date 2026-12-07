@@ -39,7 +39,7 @@ function nightTimeline(stages, durs, t0) {
 }
 
 // tonight's curve against the last finished run's, on the same steps; an optional fixed reference (the rule)
-function raceChart({ tonight, last, ref, refName = 'rule', lastWhen = 'last run', fmt = v => v.toFixed(3), xname = 'epoch', N = null, smooth = false }) {
+function raceChart({ tonight, last, ref, refName = 'rule', lastWhen = 'last run', vsName = 'the last run', nowName = 'tonight', fmt = v => v.toFixed(3), dfmt = null, xname = 'epoch', N = null, smooth = false }) {
   if (!tonight?.length && !last?.length) return '';
   const T = smooth ? smoothPts(tonight) : tonight || [], L = smooth ? smoothPts(last) : last || [];
   const mob = typeof MOB === 'function' && MOB(), W = mob ? 360 : 640, H = mob ? 230 : 260, P = { l: mob ? 40 : 52, r: mob ? 64 : 96, t: 18, b: 34 }, xs = [...T, ...L].map(q => q[0]).concat(N ? [N - 1] : []), ys = [...T, ...L].map(q => q[1]).concat(ref != null ? [ref] : []);
@@ -52,9 +52,9 @@ function raceChart({ tonight, last, ref, refName = 'rule', lastWhen = 'last run'
   if (ref != null) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#f47230" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - P.r + 8}" y="${Y(ref) + 4}" style="fill:#f47230;font-size:12px">${esc(refName)} ${fmt(ref)}</text>`;
   if (smooth && tonight?.length > 4) g += `<path d="${path(tonight)}" fill="none" stroke="#86b6ff" stroke-opacity=".25" stroke-width="1"/>`;
   if (L.length) { g += `<path d="${path(L)}" fill="none" stroke="rgba(238,242,248,.45)" stroke-width="1.8" stroke-dasharray="6 4"/>`; const e = L.at(-1); g += `<text x="${X(e[0]) + 8}" y="${Y(e[1]) + 4}" style="font-size:12px;fill:var(--dim)">${esc(lastWhen)} ${fmt(e[1])}</text>`; }
-  if (T.length) { g += `<path d="${path(T)}" fill="none" stroke="#86b6ff" stroke-width="2.6"/>`; const e = T.at(-1); g += `<circle cx="${X(e[0])}" cy="${Y(e[1])}" r="5" fill="#86b6ff" stroke="#0f1b31" stroke-width="2"/><text x="${X(e[0]) + 9}" y="${Y(e[1]) < P.t + 20 ? Y(e[1]) + 18 : Y(e[1]) - 8}" style="font-size:13px;fill:var(--ink);font-weight:500">tonight ${fmt(e[1])}</text>`;
+  if (T.length) { g += `<path d="${path(T)}" fill="none" stroke="#86b6ff" stroke-width="2.6"/>`; const e = T.at(-1); g += `<circle cx="${X(e[0])}" cy="${Y(e[1])}" r="5" fill="#86b6ff" stroke="#0f1b31" stroke-width="2"/><text x="${X(e[0]) + 9}" y="${Y(e[1]) < P.t + 20 ? Y(e[1]) + 18 : Y(e[1]) - 8}" style="font-size:13px;fill:var(--ink);font-weight:500">${esc(nowName)} ${fmt(e[1])}</text>`;
     const m = L.find(q => q[0] === e[0]) || L.filter(q => q[0] <= e[0]).at(-1);
-    if (m) { const d = e[1] - m[1]; note = `<p class="race-n ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? 'Ahead of' : 'Behind'} the last run by <b>${fmt(Math.abs(d))}</b> at the same ${xname} (${xname} ${Math.round(e[0]) + 1}).</p>`; } }
+    if (m) { const d = e[1] - m[1]; note = `<p class="race-n ${d >= 0 ? 'up' : 'dn'}">${Math.abs(d) < 1e-9 ? 'Level with' : d > 0 ? 'Ahead of' : 'Behind'} ${esc(vsName)}${Math.abs(d) < 1e-9 ? '' : ` by <b>${(dfmt || fmt)(Math.abs(d))}</b>`} at the same ${xname} (${xname} ${Math.round(e[0]) + 1}).</p>`; } }
   return note + `<svg class="ch vz race" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tonight against the last finished run">${g}</svg>`;
 }
 

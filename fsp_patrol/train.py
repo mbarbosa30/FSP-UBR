@@ -247,6 +247,17 @@ def main():
     for g_ in opt.param_groups:   # PPO fine-tunes the cloned policy: a smaller step than behaviour cloning
         g_["lr"] = a.ppo_lr
     v0 = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); v0.pop("_S", None)
+    vr = evaluate(RULE, a.rovers, a.mics, sites=VAL_SITES); vr.pop("_S", None)   # the rule on the same held-out sites and intruders: the live race posts both
+    def post_val(step, v):
+        if run is None:
+            return
+        try:
+            run.log(step, {k: x for k, x in {"val/learned": v["detect_rate"], "val/rule": vr["detect_rate"], "val/learned_ttd_s": v["ttd_median_s"], "val/rule_ttd_s": vr["ttd_median_s"],
+                                             "val/learned_key_watched": v["key_watched_share"], "val/rule_key_watched": vr["key_watched_share"]}.items() if x is not None})
+        except Exception as e:
+            print("[patrol] posting validation failed:", e, flush=True)
+    print(f"[patrol] rule on the validation sites: detect {vr['detect_rate']}", flush=True)
+    post_val(0, v0)
     best = ((v0["detect_rate"] or 0) - 0.05 * (v0["stranded_per_6h"] or 0), -1, {k: x.clone() for k, x in net.state_dict().items()})
     torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
     print(f"[patrol] validation of the clone (before PPO): detect {v0['detect_rate']} stranded {v0['stranded_per_6h']}", flush=True)
@@ -320,7 +331,8 @@ def main():
             h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
             if best is None or score > best[0]:
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
-            print(f"[patrol] validation at iter {it}: detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]})", flush=True)
+            print(f"[patrol] validation at iter {it}: detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
+            post_val(it, v)
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
         net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
