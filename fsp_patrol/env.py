@@ -51,6 +51,7 @@ CFG = {
     # an off-grid charging station (A until chosen): None = mains, unlimited. {"wh": 1024, "eff": 0.9, "solar_w": 0} is a
     # 1 kWh power station (EcoFlow DELTA 3 Plus class: 1024 Wh LFP, 500 W solar input); solar_w charges it by day only.
     "station": None,
+    "terrain_memory": "imu",   # see Patrol.risk: rough ground is learned by driving it (IMU), not known from the map
     "see_m": 30.0, "key_m": 25.0, "mic_m": 45.0,
     "p_det_day": 0.85, "p_det_night": 0.45, "p_mic": 0.35,
     # the rover's sensor kit (R: camera, radar, lidar, IMU, motor values reported; mic array being added). Per sensor:
@@ -91,6 +92,7 @@ CFG["audio"] = {
     "cam_fov_deg": 110.0,                            # camera field of view in listening episodes (both arms of an ablation)
     "sentinel_w": 6.0,                               # a parked rover: drive off, compute low, mics on (both arms)
     "sentinel_cam_duty": 0.25,                       # its camera looks a quarter of the time
+    "moving_ear": 0.6,                               # hearing range while driving, against standing: the rover's own motors (A; fsp_audio models 52-70 dB SPL at 1 m)
     "fog": {"camera": 0.5, "lidar": 0.6},
 }
 AUDIO_NF = 5          # extra per-candidate features in listening episodes
@@ -301,10 +303,10 @@ class Site:
 
     def _edge_cost(self, line, a=None):
         c = self.cfg; L = math.dist(*[min(line), max(line)]) * c["cell_m"] or c["cell_m"]
-        pts = self._ordered(line, a); per = L / max(1, len(pts) - 1) if len(pts) > 1 else L; t = e = 0.0; p_ok = 1.0
+        pts = self._ordered(line, a); per = L / max(1, len(pts) - 1) if len(pts) > 1 else L; t = e = 0.0; p_ok = p_ok0 = 1.0
         H = getattr(self, "h", None); R = c.get("relief")
         for k_, (y, x) in enumerate(pts):
-            v, w, s = c["surfaces"][SURF[self.surf[y, x]]]
+            v, w, s = c["surfaces"][SURF[self.surf[y, x]]]; s0 = s
             if c.get("v_cap"):
                 v = min(v, c["v_cap"])
             if H is not None and R and k_:   # slope from the previous point: uphill slows and costs, steep is risky, too steep is a wall
@@ -316,8 +318,9 @@ class Site:
                     e += R["mass_kg"] * 9.81 * dh / R["eta"] / 3600
                 if abs(g) > R["steep_grade"]:
                     s = s + R["steep_stuck_per_100m"] * (abs(g) - R["steep_grade"]) / (R["max_grade"] - R["steep_grade"])
-            dt = per / v; t += dt; e += (w + c["idle_w"]) * dt / 3600; p_ok *= (1 - min(0.95, s)) ** (per / 100)
-        return {"t": t, "wh": e, "p_stuck": 1 - p_ok, "m": L, "climb_m": float(max(0.0, H[pts[-1]] - H[pts[0]])) if H is not None else 0.0}
+            dt = per / v; t += dt; e += (w + c["idle_w"]) * dt / 3600; p_ok *= (1 - min(0.95, s)) ** (per / 100); p_ok0 *= (1 - min(0.95, s0)) ** (per / 100)
+        # p_stuck0: what the map alone says (surface type); slopes, ruts and ditches only show once a rover drives there (IMU)
+        return {"t": t, "wh": e, "p_stuck": 1 - p_ok, "p_stuck0": 1 - p_ok0, "m": L, "climb_m": float(max(0.0, H[pts[-1]] - H[pts[0]])) if H is not None else 0.0}
 
     def _keep_largest(self):
         n = len(self.nodes); seen = [-1] * n; comp = 0
@@ -406,6 +409,8 @@ class Patrol:
         st = cfg.get("station")   # one off-grid station shared by the site's chargers (None: mains)
         self.station = {"wh": float(st["wh"]), "cap": float(st["wh"]), "eff": float(st.get("eff", 0.9)), "solar_w": float(st.get("solar_w", 0.0)), "t": 0.0, "min": float(st["wh"]), "denied_s": 0.0} if st else None
         self.known_pos = self.pos.copy()   # where the others are as the fleet last heard (frozen during a comms loss)
+        self.still = np.ones(n_rovers, bool)   # standing (or stopped to look) at its last observation: hears without its own motors
+        self.felt = set(); site._env = self   # route planning uses what this fleet knows about the ground   # route edges whose real roughness the fleet has felt (IMU while driving, shared), see risk()
         self.rate_h = cfg["intruder_rate_per_h"] * getattr(site, "fence_m", 0) / REF_FENCE_M if getattr(site, "fence_m", 0) else cfg["intruder_rate_per_h"]
         self.gaps = None   # set to a list per segment (record_gaps) to collect revisit gaps for the attacker analysis
         self.path = None   # set to a list to collect (rover, from node, to node) decisions for the route-entropy metric
@@ -447,6 +452,15 @@ class Patrol:
                 rf *= self.A["noise_range"].get(k, 1.0); ff += self.A["noise_fa"].get(k, 1.0) - 1.0
         return rf, ff
 
+    def risk(self, u, v, e=None):
+        """The stuck risk a rover believes for the edge u-v. terrain_memory: "imu" (default) knows the surface type from the
+        map and learns slopes and rough patches once any rover has driven the edge (IMU vibration and tilt, shared with the
+        fleet); "none" never learns; "oracle" knows everything (the sim's old behaviour)."""
+        e = e or self.s.edge.get((u, v)) or {}; mode = self.c.get("terrain_memory", "imu")
+        if mode == "oracle" or (u, v) in self.felt or u == v:
+            return e.get("p_stuck", 0.0)
+        return e.get("p_stuck0", e.get("p_stuck", 0.0))
+
     def _ears(self, i):
         return self.listen and not self._on("mic_dead", i)
 
@@ -467,6 +481,8 @@ class Patrol:
             if it.get("confirmed") or it.get("decoy") or it.get("false_audio"):
                 continue
             seg = it["seg"]; d = float(s.seg_m[v, seg]); R = self.A["range_m"][it.get("loud", "normal")] * rf
+            if not self.parked[i] and not self.still[i]:   # heard on the move: its own motors mask quieter sounds
+                R *= A.get("moving_ear", 0.6)
             if d > R:
                 continue
             los = bool(s.vis_seg[v, seg]); p = A["p"] * (1 - 0.5 * (d / R) ** 2) * (1.0 if los else A["occluded_factor"])
@@ -529,6 +545,8 @@ class Patrol:
             p *= self.A["sentinel_cam_duty"]
         if k in ("mics", "mic1") and self._on("wind"):
             p *= self.c["weather"]["wind"]["mics"]
+        if k in ("mics", "mic1") and not self.au and not self.still[i]:   # heard on the move: motor noise masks quieter sounds
+            p *= self.c["audio"].get("moving_ear", 0.6)
         return p
 
     def _fa(self, i):
@@ -577,7 +595,7 @@ class Patrol:
             margin = (self.bat[i] - e["wh"] - s.dist_charger[v]) / c["battery_wh"]
             od = min([np.linalg.norm(s.nodes[v] - s.nodes[o]) for o in others], default=20) * c["cell_m"] / 100
             mv = (s.nodes[v] - s.nodes[u]).astype(float); mv /= (np.linalg.norm(mv) or 1)
-            F[k] = [stale[s.vis_seg[v]].sum() / 10, stale[s.vis_seg[v]].max(initial=0), kstale[s.vis_key[v]].sum(), e["t"] / 60, e["p_stuck"] * 10,
+            F[k] = [stale[s.vis_seg[v]].sum() / 10, stale[s.vis_seg[v]].max(initial=0), kstale[s.vis_key[v]].sum(), e["t"] / 60, self.risk(u, v, e) * 10,
                     margin, float(v == u), float(v in s.chargers), self.bat[i] / c["battery_wh"], od, night, float(sum(stale[s.cover[k][v]].sum() for k in self.kit if k != "camera")) / 20,
                     float(mv @ pull), (s.dist_charger[v] - s.dist_charger[u]) / 10, float(np.linalg.norm(s.nodes[v] - tgt)) * c["cell_m"] / 100]
         if self.au:
@@ -627,6 +645,7 @@ class Patrol:
             if self.bat[i] <= 0:
                 self.stranded[i] = True; self.stats["stranded"] += 1; rew -= 50.0
             return rew
+        self.still[i] = v == u or c.get("look_s", 0.0) > 0
         if v == u:   # stay: charge if at a charger, else wait a minute watching
             dt = 60.0
             if u in s.chargers:
@@ -663,6 +682,9 @@ class Patrol:
                 self._t(t=self.t + dt, r=i, ev="stuck", node=v)
             elif self.imu and x < e["p_stuck"]:   # the same draw: a slip the IMU caught and backed off from
                 self._t(t=self.t + dt, r=i, ev="slip_caught", node=v)
+            if self.c.get("terrain_memory", "imu") == "imu" and (self.imu or self.stuck_until[i] > self.t):   # felt it: the fleet now knows
+                self.felt.add((u, v)); self.felt.add((v, u))
+            self.stats["risk_m"] = self.stats.get("risk_m", 0.0) + e["m"] * (e["p_stuck"] > 0.01)   # metres driven on risky ground
             self.pos[i] = v
         if self.path is not None:
             self.path.append((i, int(u), int(v)))
@@ -881,7 +903,8 @@ class Patrol:
                 "overlap_share": round(st["rewatch_other_m"] / look, 3) if look else None,
                 "moving_share": round(st["moving_t"] / tt, 3), "standing_share": round(st["standing_t"] / tt, 3), "charging_share": round(st["charging_t"] / tt, 3),
                 "wh_moving_share": round(st["wh_moving"] / wh, 3), "wh_sensors_share": round(st["wh_sensors"] / wh, 3),
-                "spacing_m": round(float(np.median(st["spacing"])), 1) if st["spacing"] else None}
+                "spacing_m": round(float(np.median(st["spacing"])), 1) if st["spacing"] else None,
+                "risky_km": round(st.get("risk_m", 0.0) / 1000, 2), "edges_felt_share": round(len(self.felt) / max(1, len(self.s.edge)), 3)}
 
     def _audio_summary(self, T):
         st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None
@@ -969,7 +992,7 @@ def _path_next(site, u, goals, cost="t"):
     goals = set(goals)
     if u in goals:
         return u
-    d = {u: 0.0}; prev = {}; h = [(0.0, u)]
+    d = {u: 0.0}; prev = {}; h = [(0.0, u)]; ev = getattr(site, "_env", None)
     while h:
         du, x = heapq.heappop(h)
         if x in goals:
@@ -982,7 +1005,7 @@ def _path_next(site, u, goals, cost="t"):
         for y in site.nbr[x]:
             if bl and (x, y) in bl:
                 continue
-            e = site.edge[(x, y)]; w = e["t"] * (1 + 20 * e["p_stuck"])
+            e = site.edge[(x, y)]; w = e["t"] * (1 + 20 * (ev.risk(x, y, e) if ev is not None else e["p_stuck"]))   # the risk the fleet believes
             if du + w < d.get(y, np.inf):
                 d[y] = du + w; prev[y] = x; heapq.heappush(h, (d[y], y))
     return u

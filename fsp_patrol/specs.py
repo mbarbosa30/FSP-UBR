@@ -41,6 +41,9 @@ CAMERAS = {
     "low":     ("480p, 5 fps, depth off", 0, -8.0, 0.90, 0.85, 0.90, 22.0, "cam_480p"),
     "budget":  ("Generic 1080p camera, compressed stream, no depth", -8, -6.0, 0.95, 0.85, 1.00, 30.0, "jpeg_q30"),
     "thermal": ("ZED + small thermal camera", 25, 3.0, 1.00, 1.60, 1.00, 30.0, None),
+    # adaptive: low resolution and frame rate while driving, full resolution only at a look point or on an alert (A: the
+    # high setting's extra power for about 30 % of the time)
+    "adaptive": ("Low res while driving, high res when stopped or alerted", 0, 9.0 * 0.3, 1.02, 1.02, 1.0, 34.0, None),
 }
 SMALL_SENSOR = {"budget", "low"}   # dimmer at dusk: the night factor also takes the measured low_light condition
 OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for "rovers"))
@@ -53,9 +56,11 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W on mains (as now)", 0), "fast": ("Fast charger 300 W", 5),
                  "station": ("Off-grid 1 kWh power station, no mains", 6), "station_solar": ("1 kWh power station + 400 W solar panel", 10)},
     "traction": {"none": ("No slip guard", 0), "now": ("IMU slip guard (as now)", 0), "better": ("Better tyres and suspension", 8)},
+    "habits":   {"now": ("Looks and listens on the move", 0), "stop": ("Stops 5 s at each point to look and listen", 0)},
+    "terrain":  {"none": ("No terrain memory", 0), "now": ("Learns rough ground by driving it (IMU, shared)", 0), "survey": ("Rough ground surveyed in advance", 4)},
 }
 SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "battery": "Battery", "speed": "Speed", "kit": "Sensor kit",
-               "rovers": "Fleet size", "charger": "Charging", "traction": "Traction"}
+               "rovers": "Fleet size", "charger": "Charging", "traction": "Traction", "habits": "Look and listen habit", "terrain": "Terrain knowledge"}
 # per-option effects not covered by CAMERAS, all A
 COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
 SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
@@ -107,6 +112,9 @@ def build(choice, meas):
         c["station"] = dict(STATION[choice["charger"]])
     if TRACTION[choice.get("traction", "now")] is not None:
         c["imu_slip_guard"] = TRACTION[choice["traction"]]
+    if choice.get("habits") == "stop":
+        c["look_s"] = 5.0
+    c["terrain_memory"] = {"none": "none", "now": "imu", "survey": "oracle"}[choice.get("terrain", "now")]
     kit = KITS[choice.get("kit", "now")]
     rovers = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
     return c, kit, rovers, notes
