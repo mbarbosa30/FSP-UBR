@@ -114,7 +114,7 @@ fi
 FIELD_PID=""
 if [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && [ ! -f "$FULL_DIR/field/field_check.json" ]; then
   say "field check started in the background (log: $FULL_DIR/field.log)"
-  ( ZOO_WORKERS="${SPECS_WORKERS:-8}" "$PY" "$SRC/fsp_patrol/field_check.py" --field "$FSP_FIELD" --out "$FULL_DIR/field" > "$FULL_DIR/field.log" 2>&1 ) &
+  ( ZOO_WORKERS="${SPECS_WORKERS:-8}" "$PY" "$SRC/fsp_patrol/field_check.py" --field "$FSP_FIELD" --out "$FULL_DIR/field" --sites "${FIELD_SITES:-25}" --eps "${FIELD_EPS:-2}" --cell "${FIELD_CELL:-2.5}" --pipeline "$(P show "$FULL_DIR" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run_id") or "")')" > "$FULL_DIR/field.log" 2>&1 ) &
   FIELD_PID=$!
 fi
 
