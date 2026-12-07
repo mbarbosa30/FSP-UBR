@@ -1,190 +1,225 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FSP · assisted surveillance to full self-patrolling, powered by huggingJorge</title>
-<meta name="description" content="People and robots watching critical sites together. FSP grows assisted surveillance into full self-patrolling, with one loop from data to fleet powered by huggingJorge. Every score here is simulated.">
-<link rel="stylesheet" href="/assets/site.css">
-<link rel="preload" as="image" href="/img/sub-rgb.jpg">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%230f1218'/%3E%3Ccircle cx='16' cy='20' r='3' fill='%23f97316'/%3E%3C/svg%3E">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FSP · a fence that watches itself</title>
+<meta name="description" content="FSP: full self-patrolling for critical sites. Robots that see, hear and patrol, people who decide, and one loop from data to fleet behind it.">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/fsp.css">
 <style>
-.hero{padding:64px 0 40px}
-.hero .w{display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center}
-@media (max-width:960px){.hero .w{grid-template-columns:1fr;gap:28px}}
-.hero h1 em{font-style:normal;color:var(--blue)}
-.hero .row{margin-top:28px}
-.view{position:relative;border-radius:20px;overflow:hidden;background:#0b0f14;box-shadow:0 30px 60px -30px rgba(15,18,24,.55);aspect-ratio:16/9}
-.view img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .5s}
-.view img:not(.on){opacity:0}
-.view .tag{position:absolute;left:12px;top:12px;font:500 12px/1 var(--fm);letter-spacing:.08em;color:#fff;background:rgba(15,18,24,.7);padding:6px 8px;border-radius:6px}
-.view .box{position:absolute;border:2px solid #f97316;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
-.view .box span{position:absolute;left:-2px;top:-22px;background:#f97316;color:#111;font:500 11px/1 var(--fm);padding:4px 6px;border-radius:4px 4px 4px 0;white-space:nowrap}
-.view .scan{position:absolute;left:0;right:0;height:30%;background:linear-gradient(180deg,transparent,rgba(91,140,255,.18),transparent);animation:scan 4.5s linear infinite}
-@keyframes scan{from{top:-30%}to{top:100%}}
-.sw{display:flex;gap:6px;margin-top:12px}.sw button{border:1px solid var(--line2);background:var(--p1);border-radius:999px;padding:6px 13px;font:inherit;font-size:14px;color:var(--mut);cursor:pointer}
-.sw button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
-.cap{font-size:13px;color:var(--dim);margin-top:8px}
-/* evolution */
-.evo{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
-.evo .card{display:flex;flex-direction:column;gap:10px}
-.evo .n{font:500 12px var(--fm);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
-.evo h3{font-size:22px}.evo p{margin:0;color:var(--mut);font-size:15px}
-.evo .card.base{border-top:4px solid var(--blue)}.evo .card.fsp{border-top:4px solid var(--orange)}.evo .card.fleet{border-top:4px solid var(--ink)}
-.auto{margin-top:auto;padding-top:10px}.auto small{font:400 12px var(--fm);color:var(--dim);display:flex;justify-content:space-between}
-.auto .t{height:8px;border-radius:4px;background:var(--p3);overflow:hidden;margin-top:6px;display:flex}
-.auto .t i{display:block;height:100%}.auto .t .h{background:var(--blue)}.auto .t .r{background:var(--orange)}
-.keep{margin-top:18px;display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink)}
-.keep b{font-weight:500}.keep svg{width:20px;height:20px;flex:none}
-@media (max-width:860px){.evo{grid-template-columns:1fr}}
-/* why now */
-.shift{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px}
-.shift .card b{display:block;font-size:40px;line-height:1;font-weight:500;letter-spacing:-.03em;color:var(--ink);margin-bottom:10px}
-.shift .card p{margin:0;font-size:15px;color:var(--mut)}.shift .card a{font-size:13px;display:inline-block;margin-top:10px}
-@media (max-width:860px){.shift{grid-template-columns:1fr}}
-/* mission */
-.mission{background:var(--ink);color:#d9dee8}
-.mission h2{color:#fff}.mission .eb{color:#8fb0ff}
-.jobs{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(255,255,255,.12);border-radius:16px;overflow:hidden;margin-top:32px}
-.jobs div{background:#161a22;padding:22px}.jobs b{color:#fff;font-weight:500;display:block;font-size:18px;margin-bottom:6px}.jobs p{margin:0;font-size:15px;color:#aab3c2}
-.jobs svg{width:28px;height:28px;stroke:#f97316;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-bottom:14px}
-@media (max-width:860px){.jobs{grid-template-columns:1fr 1fr}}@media (max-width:480px){.jobs{grid-template-columns:1fr}}
-/* mini loop */
-.mini{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:28px}
-.mini span{background:var(--p1);border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:15px;color:var(--ink);box-shadow:var(--sh)}
-.mini i{font-style:normal;color:var(--blue)}
-.mini .hj{background:var(--ink);color:#fff;border-color:var(--ink)}
-/* proof */
-.proof{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:32px}
-.proof .card{display:flex;flex-direction:column;gap:8px}
-.proof b{font-size:34px;line-height:1.05;font-weight:500;letter-spacing:-.02em;color:var(--ink)}
-.proof p{margin:0;font-size:14px;color:var(--mut)}
-@media (max-width:900px){.proof{grid-template-columns:1fr 1fr}}@media (max-width:480px){.proof{grid-template-columns:1fr}}
-.gap{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.gap ul{margin:8px 0 0;padding-left:18px;color:var(--mut);font-size:15px}.gap li{margin:4px 0}
-@media (max-width:760px){.gap{grid-template-columns:1fr}}
-.next{list-style:none;padding:0;margin:28px 0 0;counter-reset:k;display:grid;gap:10px}
-.next li{counter-increment:k;display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:baseline;background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
-.next li::before{content:counter(k,decimal-leading-zero);font:500 14px var(--fm);color:var(--orange)}
-.next b{color:var(--ink);font-weight:500}
-@media (prefers-reduced-motion:reduce){.view .scan{display:none}}
+.hero{padding:clamp(40px,6vw,80px) 0 clamp(48px,6vw,88px)}
+.hero .split{align-items:center}
+.ring-wrap{position:relative;max-width:560px;margin-left:auto;width:100%}
+.ring-ctl{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:14px;color:var(--mut);flex-wrap:wrap}
+.ring-ctl button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:none;font:500 18px var(--f);color:var(--ink);cursor:pointer}
+.ring-ctl button:hover{border-color:var(--ink)}
+.ring-ctl b{font-family:var(--fn);font-weight:300;font-size:24px;color:var(--ink);min-width:16px;text-align:center}
+.cap h3{margin:18px 0 6px}.cap p{color:var(--body);font-size:15px}
+.cap .num{font-size:52px;margin-top:4px}.cap .num small{font-family:var(--f);font-size:14px;color:var(--mut);letter-spacing:0;margin-left:6px}
+.cap svg.ins{max-width:340px}
+.bars{display:grid;gap:12px;margin-top:6px}.bars div{display:grid;grid-template-columns:96px 1fr 44px;gap:10px;align-items:center;font-size:14px}
+.bars i{display:block;height:10px;border-radius:5px;background:var(--ink)}.bars i.s{background:var(--sig)}.bars em{font-style:normal;font-family:var(--fn);font-weight:300;font-size:20px;text-align:right}
+.grow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;position:relative}
+.grow>div{padding:22px 24px 0 0;border-top:1px solid var(--ink);position:relative}
+.grow>div::before{content:"";position:absolute;top:-5px;left:0;width:9px;height:9px;border-radius:50%;background:var(--ink)}
+.grow>div.now::before{background:var(--sig);box-shadow:0 0 0 5px rgba(238,75,15,.18)}
+.grow .who{display:flex;gap:4px;margin:14px 0 12px;flex-wrap:wrap}.grow .who i{width:9px;height:9px;border-radius:50%;background:var(--ink)}.grow .who i.r{background:none;border:1.5px solid var(--ink)}
+.grow p{color:var(--body);font-size:15px}
+@media (max-width:900px){.grow{grid-template-columns:1fr;gap:28px}.grow>div{padding-top:22px}}
+.ledger{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--ink)}
+.ledger>div{padding:22px 20px 0 0}.ledger .num{font-size:56px}.ledger p{font-size:14px;color:var(--body);margin-top:8px;max-width:26ch}
+.ledger .zero .num{color:var(--sig)}
+@media (max-width:900px){.ledger{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}}
+.why .num{font-size:clamp(44px,5vw,64px)}.why p{margin-top:10px;font-size:15px;color:var(--body);max-width:30ch}.why a{display:inline-block;margin-top:8px;font-size:13px;color:var(--mut);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.layers-t{display:grid;gap:0}.layers-t div{display:grid;grid-template-columns:22px 150px 1fr;gap:14px;align-items:baseline;padding:13px 0;border-top:1px solid var(--line);font-size:15px}
+.layers-t div:last-child{border-bottom:1px solid var(--line)}.layers-t i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ink);align-self:center}.layers-t i.p{background:var(--sig);border-color:var(--sig)}
+.layers-t b{font-weight:600}.layers-t span{color:var(--body)}
 </style>
 </head>
-<body class="site">
+<body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="sb"><div class="in">
-  <a class="sb-brand" href="/" aria-label="FSP home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="8" fill="#0f1218"/><path d="M8 20a8 8 0 0 1 16 0" fill="none" stroke="#5b8cff" stroke-width="2.2" stroke-linecap="round"/><path d="M11.5 20a4.5 4.5 0 0 1 9 0" fill="none" stroke="#5b8cff" stroke-width="2.2" stroke-linecap="round" opacity=".6"/><circle cx="16" cy="20" r="2.4" fill="#f97316"/></svg><span>FSP</span><small>powered by huggingJorge</small></a>
-  <nav aria-label="Site"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">huggingJorge</a><a href="/sim/">Twin</a><a href="/sim/#planner">Planner</a></nav>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="#141414" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="#ee4b0f"/><circle cx="12" cy="12" r="2.2" fill="#141414"/></svg>FSP <small>full self-patrolling</small></a>
+  <nav aria-label="Sections"><a href="/" aria-current="page">Story</a><a href="/system/">System</a><a href="/hub/">Hub</a><a href="/sim/">Twin</a></nav>
 </div></header>
 
 <main id="main">
-
-<header class="hero"><div class="w">
+<section class="sec first hero"><div class="in split">
   <div>
-    <p class="eb">Assisted surveillance, then full self-patrolling</p>
-    <h1>People and robots, <em>watching sites together.</em></h1>
-    <p class="lead">Physical AI is leaving the demo stage. FSP helps the people who protect critical sites see more, then lets robots patrol on their own, with one loop from data to fleet behind it: huggingJorge.</p>
-    <div class="row"><a class="btn p" href="/system/">See the system</a><a class="btn" href="/hub/">Watch it train</a><a class="btn" href="/sim/">Open the twin</a></div>
+    <p class="kick">For ports, energy sites, airbases and forest edges</p>
+    <h1 class="h1">A fence that watches itself.</h1>
+    <p class="lede">Robots that see, hear and patrol a perimeter day and night, and hand anything uncertain to a person. FSP trains them, tests them on twins of real sites, and shows every number with where it came from.</p>
+    <div class="acts"><a class="btn solid" href="/hub/"><span class="dot"></span>Tonight's training run</a><a class="btn" href="/system/">How it works</a></div>
   </div>
-  <figure style="margin:0">
-    <div class="view" id="view">
-      <img class="on" src="/img/sub-rgb.jpg" alt="Simulated substation at dusk from above, a rover and a drone on patrol" data-k="visible">
-      <img src="/img/sub-thermal.jpg" alt="The same simulated substation in thermal, one transformer phase running hot" data-k="thermal" loading="lazy">
-      <img src="/img/sub-lidar.jpg" alt="The same simulated substation as LiDAR returns" data-k="lidar" loading="lazy">
-      <div class="scan" aria-hidden="true"></div>
-      <div class="box" style="left:51%;top:43%;width:8%;height:13%" aria-hidden="true"><span>transformer · check</span></div>
-      <span class="tag">SIM · site twin</span>
+  <div class="ring-wrap">
+    <svg class="ins" id="ring" viewBox="0 0 520 520" role="img" aria-label="Illustration: a fence ring patrolled by rovers. Fence just seen is dark, fence unseen for long turns orange, intruders appear outside the ring and are found when a rover passes."></svg>
+    <div class="ring-ctl"><span>Rovers</span><button type="button" id="rm" aria-label="One rover fewer">−</button><b id="rn">3</b><button type="button" id="ra" aria-label="One rover more">+</button><span>An illustration, not a measurement.</span></div>
+    <div class="read"><div><b id="r-fresh">–</b><span>of the fence seen in the last 15 min</span></div><div><b id="r-found">–</b><span>intruders found</span></div></div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <div class="sh"><h2 class="h2">Three things a patrol robot has to learn.</h2><p>Each is trained every night on the hub and scored on data it never saw. Numbers are simulated until a real site confirms them.</p></div>
+  <div class="three">
+    <div class="cap" id="cap-see">
+      <svg class="ins" id="fan" viewBox="0 0 340 196" role="img" aria-label="How far the detector finds a person, by light and distance"></svg>
+      <h3 class="h3">See</h3><p id="see-t">Find a person at the fence, by day and at night, from a camera at knee height.</p>
+      <p class="foot" id="see-f"><span class="tag sim"><i></i>simulated</span></p>
     </div>
-    <div class="sw" role="group" aria-label="Sensor"><button aria-pressed="true" data-k="visible">Visible</button><button aria-pressed="false" data-k="thermal">Thermal</button><button aria-pressed="false" data-k="lidar">LiDAR</button></div>
-    <figcaption class="cap">One simulated night at a substation, seen three ways. Every pixel comes with an exact label.</figcaption>
-  </figure>
-</div></header>
-
-<section class="s" id="now" aria-labelledby="now-h"><div class="w">
-  <p class="eb o">Why now</p>
-  <h2 id="now-h" class="rv">From demos to fleets.</h2>
-  <p class="lead rv">Robot brains now fit on the robot, open robot data is everywhere, and buyers want proof, not videos.</p>
-  <div class="shift">
-    <div class="card rv"><b>Edge</b><p>New Jetson Thor computers and Cosmos edge models put serious perception on the robot itself.</p><a href="https://blogs.nvidia.com/blog/2026/07/15/jetson-thor-robotics-edge-ai-agent/" rel="noopener">NVIDIA, Jul 2026</a></div>
-    <div class="card rv"><b>58,000</b><p>robot datasets on LeRobot. Training data for physical AI is no longer the bottleneck. Proof is.</p><a href="https://www.techtimes.com/articles/317129/20260525/lerobot-hugging-face-robot-datasets-58000.htm" rel="noopener">Tech Times, May 2026</a></div>
-    <div class="card rv"><b>13 of 21</b><p>security-robot deployments counted by 404 Media had already ended. Demos do not survive real sites.</p><a href="https://404media.co/the-roboguard-revolution-is-short-circuiting" rel="noopener">404 Media, Aug 2026</a></div>
+    <div class="cap" id="cap-hear">
+      <svg class="ins" id="hear" viewBox="0 0 340 196" role="img" aria-label="Sounds the hearing model finds, and how often its alerts are real"></svg>
+      <h3 class="h3">Hear</h3><p id="hear-t">Hear cutting, rattling and footsteps beyond the camera's reach, without crying wolf.</p>
+      <p class="foot"><span class="tag sim"><i></i>simulated scenes</span></p>
+    </div>
+    <div class="cap">
+      <div style="height:196px;display:flex;flex-direction:column;justify-content:center">
+        <div class="bars" aria-label="Intruders found on held-out sites">
+          <div><span>Even loop</span><i class="s" style="width:71%"></i><em>71%</em></div>
+          <div><span>Stalest first</span><i style="width:29%"></i><em>29%</em></div>
+        </div>
+        <p class="foot">Three rovers, six simulated sites they never trained on.</p>
+      </div>
+      <h3 class="h3">Patrol</h3><p>Decide where to go next. Rovers that drive one even loop find more than twice as many intruders as rovers chasing the stalest fence. The learner now has to beat the loop.</p>
+      <p class="foot"><span class="tag sim"><i></i>simulated, 7 Dec 2026</span></p>
+    </div>
   </div>
 </div></section>
 
-<section class="s mission" id="mission" aria-labelledby="mission-h"><div class="w">
-  <p class="eb">The mission</p>
-  <h2 id="mission-h" class="rv">Self-patrolling robots for critical infrastructure.</h2>
-  <p class="lead rv" style="color:#c3cad6">Ports, energy, airbases, forest edges. Sites too large to watch by eye alone. The work is protection, prevention and safety, and people decide anything that matters.</p>
-  <div class="jobs">
-    <div class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><b>Protect</b><p>Notice a cut fence or a person where no one should be.</p></div>
-    <div class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-4 2-5 0 2 1 3 2 3 0-3 0-5 1-8z"/></svg><b>Prevent</b><p>See heat and smoke before a fire spreads.</p></div>
-    <div class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><b>Watch</b><p>Keep rounds unpredictable, day and night, in fog and rain.</p></div>
-    <div class="rv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l2-5 4 10 2-5h4"/></svg><b>Care</b><p>Robots that report their own health and cover for each other.</p></div>
+<section class="sec"><div class="in split">
+  <div>
+    <h2 class="h2">No single robot holds a fence. Layers do.</h2>
+    <p class="lede">On a real site twin, even six rovers keep only about half the fence seen within 15 minutes. So the plan stacks layers, and every layer answers to a person.</p>
+    <div class="layers-t" style="margin-top:28px">
+      <div><i></i><b>Fixed cameras</b><span>Gates and long straight stretches, always on</span></div>
+      <div><i></i><b>Rovers</b><span>Rounds just inside the fence</span></div>
+      <div><i></i><b>Quadrupeds</b><span>Behind buildings and through scrub</span></div>
+      <div><i></i><b>Drones</b><span>Short sorties over the whole ring</span></div>
+      <div><i class="p"></i><b>People</b><span>Decide anything that matters</span></div>
+    </div>
+  </div>
+  <svg class="ins" id="layers" viewBox="0 0 480 480" role="img" aria-label="Five rings: people at the centre, then drones, quadrupeds, rovers and fixed cameras outward"></svg>
+</div></section>
+
+<section class="sec"><div class="in">
+  <div class="sh"><h2 class="h2">Assisted first. Autonomy one proven step at a time.</h2><p>Safety stops sit outside the model at every step, and people make the calls that matter.</p></div>
+  <div class="grow">
+    <div><span class="kick">Today</span><h3 class="h3">Assisted surveillance</h3><div class="who"><i></i><i></i><i></i><i class="r"></i></div><p>Cameras and robots flag, verify and explain. Operators stay in charge, and each decision becomes a label.</p></div>
+    <div class="now"><span class="kick">Building now</span><h3 class="h3">Full self-patrolling</h3><div class="who"><i></i><i class="r"></i><i class="r"></i><i class="r"></i></div><p>Robots run the rounds on their own, see, hear and investigate, and hand anything uncertain to a person.</p></div>
+    <div><span class="kick">Next</span><h3 class="h3">One operator, many robots</h3><div class="who"><i></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i></div><p>Rovers, quadrupeds and drones share one picture of the site. People decide, robots do the walking.</p></div>
+  </div>
+  <p class="foot" style="margin-top:22px"><span class="tag"><i></i>person</span>&nbsp;&nbsp;<span class="tag"><i style="background:none;border:1.5px solid var(--ink)"></i>robot</span></p>
+</div></section>
+
+<section class="sec"><div class="in">
+  <div class="sh"><h2 class="h2">What is proven, and what is not yet.</h2><p>Every score on the hub says where it came from: simulated, measured on the training machine, or from a real site.</p></div>
+  <div class="ledger">
+    <div><span class="num" id="l-runs">–</span><p>training runs on the hub, with curves and receipts</p></div>
+    <div><span class="num" id="l-models">–</span><p>models with a card and a score on held-out data</p></div>
+    <div><span class="num" id="l-data">–</span><p>datasets, each with its source and hash</p></div>
+    <div class="zero"><span class="num">0</span><p>results from a real site. Nothing here is proven in the field yet.</p></div>
   </div>
 </div></section>
 
-<section class="s" id="evolution" aria-labelledby="evo-h"><div class="w">
-  <p class="eb">How it grows</p>
-  <h2 id="evo-h" class="rv">Assisted surveillance first. Then FSP.</h2>
-  <p class="lead rv">The base is people and machines watching together. Autonomy grows on top of it, one proven step at a time.</p>
-  <div class="evo">
-    <div class="card base rv"><span class="n">01 · the base</span><h3>Assisted surveillance</h3><p>Cameras and robots flag, verify and explain what they see. Operators stay in charge and every decision becomes a label.</p>
-      <div class="auto"><small><span>people</span><span>robots</span></small><div class="t"><i class="h" style="width:80%"></i><i class="r" style="width:20%"></i></div></div></div>
-    <div class="card fsp rv"><span class="n">02 · the evolution</span><h3>FSP: full self-patrolling</h3><p>Robots run the rounds on their own, see, hear and investigate, and hand anything uncertain to a person.</p>
-      <div class="auto"><small><span>people</span><span>robots</span></small><div class="t"><i class="h" style="width:40%"></i><i class="r" style="width:60%"></i></div></div></div>
-    <div class="card fleet rv"><span class="n">03 · next</span><h3>One operator, many robots</h3><p>Mixed fleets of rovers, drones and humanoids share one picture of the site. People decide, robots do the walking.</p>
-      <div class="auto"><small><span>people</span><span>robots</span></small><div class="t"><i class="h" style="width:20%"></i><i class="r" style="width:80%"></i></div></div></div>
+<section class="sec why"><div class="in">
+  <div class="sh"><h2 class="h2">Why now.</h2><p>Robot brains fit on the robot, training data is everywhere, and buyers want proof, not videos.</p></div>
+  <div class="three">
+    <div><span class="num">58,000</span><p>robot datasets on LeRobot. Data is no longer the bottleneck. Proof is.</p><a href="https://www.techtimes.com/articles/317129/20260525/lerobot-hugging-face-robot-datasets-58000.htm">Tech Times, May 2026</a></div>
+    <div><span class="num">13 of 21</span><p>security-robot deployments counted by 404 Media had already ended. Demos do not survive real sites.</p><a href="https://404media.co/the-roboguard-revolution-is-short-circuiting">404 Media, Aug 2026</a></div>
+    <div><span class="num">On board</span><p>New Jetson Thor computers and Cosmos edge models put serious perception on the robot itself.</p><a href="https://blogs.nvidia.com/blog/2026/07/15/jetson-thor-robotics-edge-ai-agent/">NVIDIA, Jul 2026</a></div>
   </div>
-  <p class="keep rv"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>What never moves:</b> safety stops sit outside the model, and people make the calls that matter.</span></p>
-</div></section>
-
-<section class="s tight" id="system" aria-labelledby="sys-h" style="background:var(--p1);border-top:1px solid var(--line);border-bottom:1px solid var(--line)"><div class="w">
-  <p class="eb">The system</p>
-  <h2 id="sys-h" class="rv">One loop, powered by huggingJorge.</h2>
-  <p class="lead rv">A lean Hugging Face for physical AI. Every dataset, twin, run and model gets a card, a hash and a score, so each number traces back to the frames it came from. Raw data never leaves its owner's machines.</p>
-  <div class="mini rv" aria-label="Intake, twins, train, registry and eval, edge export, fleet and hub, then back to intake"><span>Intake</span><i>→</i><span>Site twins</span><i>→</i><span>Train</span><i>→</i><span>Registry and eval</span><i>→</i><span>Edge export</span><i>→</i><span>Fleet and hub</span><i>↺</i><span class="hj">huggingJorge</span></div>
-  <div class="row" style="margin-top:24px"><a class="btn p" href="/system/">How the loop works</a><a class="btn" href="/sim/#planner">Plan a site</a></div>
-</div></section>
-
-<section class="s" id="proof" aria-labelledby="proof-h"><div class="w">
-  <p class="eb">Proof so far</p>
-  <h2 id="proof-h" class="rv">What is measured, and what is not.</h2>
-  <p class="mut rv">Labels: <span class="lb sim">SIM</span> simulated · <span class="lb dgx">DGX</span> measured on the training GPU · <span class="lb ass">ASSUMED</span> design value · <span class="lb field">FIELD</span> real site.</p>
-  <div class="proof">
-    <div class="card rv"><span><span class="lb sim">SIM</span></span><b id="p-map">0.907</b><p>best detector mAP50 on <span id="p-img">held-out</span> synthetic test frames. <a id="p-model" href="/hub/#/explore">model card</a></p></div>
-    <div class="card rv"><span><span class="lb sim">SIM</span></span><b>5</b><p>site twins with exact labels: port, substation, forest edge, airbase and a training lab.</p></div>
-    <div class="card rv"><span><span class="lb sim">SIM</span> <span class="lb dgx">DGX</span></span><b id="p-runs">12</b><p>training runs on the hub, with curves and receipts. <span id="p-live"></span></p></div>
-    <div class="card rv"><span><span class="lb no">FIELD</span></span><b>0</b><p>field results. Nothing here is proven on a real site yet.</p></div>
-  </div>
-  <div class="gap">
-    <div class="card rv"><h3>Working today</h3><ul><li>Twins, training, scoring and the hub, end to end, from one paste.</li><li>Hashes for data, test sets and checkpoints.</li><li>Export speed measured on the training GPU.</li></ul></div>
-    <div class="card rv"><h3>Not proven yet</h3><ul><li>Any score on real site data.</li><li>Speed on the robot's own computer.</li><li>False alarms per night on a real site.</li><li>Signed artefacts (hashed today, signed next).</li></ul></div>
-  </div>
-</div></section>
-
-<section class="s tight" id="next" aria-labelledby="next-h"><div class="w">
-  <p class="eb o">What's next</p>
-  <h2 id="next-h" class="rv">From the twin to the field.</h2>
-  <ol class="next">
-    <li class="rv"><span><b>Real frames, fine-tuned.</b> Synthetic pretrain plus real fine-tune, against real-only, with honest intervals.</span></li>
-    <li class="rv"><span><b>On the robot.</b> Latency and power measured on the robot's own computer.</span></li>
-    <li class="rv"><span><b>Signed everything.</b> Signed manifests and a transparency log for every dataset and model.</span></li>
-    <li class="rv"><span><b>The operator station.</b> One screen for the fleet, where each decision teaches the next model.</span></li>
-  </ol>
 </div></section>
 </main>
-<noscript><p>Sensor switching and live hub numbers need JavaScript. Everything else on this page works without it. Every score is simulated unless marked FIELD.</p></noscript>
-<footer class="sf"><div class="w"><span>FSP · assisted surveillance and full self-patrolling, powered by huggingJorge. An independent project. Every score is simulated unless it says FIELD.</span><span><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">huggingJorge</a><a href="/sim/">Twin</a></span></div></footer>
 
-<script src="/assets/site.js"></script>
+<footer class="ff"><div class="in">
+  <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
+  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Hub</a><a href="/sim/">Twin</a><a href="/sim/#planner">Planner</a></nav>
+</div></footer>
+
 <script>
-(()=>{const $=s=>document.querySelector(s);
-document.querySelectorAll('.sw button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;document.querySelectorAll('.sw button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));document.querySelectorAll('#view img').forEach(i=>i.classList.toggle('on',i.dataset.k===k))});
-fetch('/api/home').then(r=>r.json()).then(d=>{if(d.runs!=null)$('#p-runs').textContent=d.runs;if(d.running)$('#p-live').textContent=d.running+' running now.'}).catch(()=>{});
-fetch('/api/items?type=model').then(r=>r.json()).then(d=>{
-  const v2=e=>(e.scorer_version||(e.scorer&&e.scorer.version)||1)>=2;
-  const m=(d.items||[]).filter(i=>i.card&&i.card.eval&&i.card.eval.source==='synthetic'&&i.card.eval.map50!=null&&v2(i.card.eval)).sort((a,b)=>b.card.eval.map50-a.card.eval.map50)[0];
-  if(!m)return;$('#p-map').textContent=m.card.eval.map50.toFixed(3);if(m.card.eval.images)$('#p-img').textContent=Number(m.card.eval.images).toLocaleString('en')+' held-out';$('#p-model').href='/hub/#/item/model/'+m.id;
-}).catch(()=>{});
+(() => {
+const NS = 'http://www.w3.org/2000/svg', SIG = '#ee4b0f', INK = '#141414', reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mix = (a, b, t) => `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * Math.max(0, Math.min(1, t)))).join(',')})`;
+
+// ---- the hero: a fence ring, rovers on an even loop, intruders that come and go. Time runs 60x: one second is one minute.
+const svg = document.getElementById('ring'), C = 260, R = 196, N = 120, STALE = 15, LAP = 70;   // minutes for one lap per rover: at 3 rovers a stretch is seen every ~23 min, so gaps open
+let g = `<circle cx="${C}" cy="${C}" r="${R + 34}" fill="none" stroke="${INK}" stroke-opacity=".14" stroke-dasharray="1 5" stroke-linecap="round"/>`;
+for (let k = 0; k < N; k++) { const a0 = 2 * Math.PI * k / N - Math.PI / 2, a1 = 2 * Math.PI * (k + .82) / N - Math.PI / 2;
+  g += `<path id="s${k}" d="M${C + R * Math.cos(a0)} ${C + R * Math.sin(a0)}A${R} ${R} 0 0 1 ${C + R * Math.cos(a1)} ${C + R * Math.sin(a1)}" fill="none" stroke-width="9" stroke-linecap="butt"/>`; }
+g += `<line x1="${C}" y1="${C - R - 52}" x2="${C}" y2="${C + R + 52}" stroke="${SIG}" stroke-width="1.2" opacity=".9"/><circle cx="${C}" cy="${C - R - 52}" r="5" fill="${SIG}"/><circle cx="${C}" cy="${C + R + 52}" r="5" fill="${SIG}"/>`;
+g += `<g id="intr"></g><g id="rov"></g><text x="${C}" y="${C - 6}" text-anchor="middle" class="n" style="font-size:64px" id="clk">00:00</text><text x="${C}" y="${C + 22}" text-anchor="middle">simulated night</text>`;
+svg.innerHTML = g;
+const seg = [...Array(N)].map((_, k) => document.getElementById('s' + k)), rovG = svg.querySelector('#rov'), intG = svg.querySelector('#intr');
+let n = 3, t = 0, seen = new Array(N).fill(-99), intr = [], found = 0, arrived = 0, freshHist = [];
+const setN = v => { n = Math.max(1, Math.min(6, v)); document.getElementById('rn').textContent = n; found = arrived = 0; intr = []; freshHist = []; };
+document.getElementById('rm').onclick = () => setN(n - 1); document.getElementById('ra').onclick = () => setN(n + 1);
+const pos = i => ((t / LAP) + i / n) % 1;
+function step(dt) {   // dt in simulated minutes
+  t += dt;
+  for (let i = 0; i < n; i++) { const p = pos(i), k = Math.floor(p * N); for (let d = -3; d <= 3; d++) seen[(k + d + N) % N] = t; }
+  if (Math.random() < dt / 6) { intr.push({ k: Math.floor(Math.random() * N), t0: t, dwell: 8 + Math.random() * 10, f: false }); arrived++; }
+  intr.forEach(x => { if (!x.f && t - seen[x.k] < 0.01) { x.f = true; x.tf = t; found++; } });
+  intr = intr.filter(x => t - x.t0 < x.dwell || (x.f && t - x.tf < 3));
+  freshHist.push(seen.filter(s => t - s < STALE).length / N); if (freshHist.length > 400) freshHist.shift();
+}
+function draw() {
+  seg.forEach((s, k) => { const age = t - seen[k]; s.setAttribute('stroke', age < STALE ? mix([20, 20, 20], [196, 194, 187], age / STALE) : mix([214, 200, 188], [238, 75, 15], (age - STALE) / 25)); });
+  rovG.innerHTML = [...Array(n)].map((_, i) => { const a = 2 * Math.PI * pos(i) - Math.PI / 2; return `<circle cx="${C + R * Math.cos(a)}" cy="${C + R * Math.sin(a)}" r="8" fill="${INK}" stroke="#ecebe7" stroke-width="3"/>`; }).join('');
+  intG.innerHTML = intr.map(x => { const a = 2 * Math.PI * (x.k + .4) / N - Math.PI / 2, r = R + 22; return `<circle cx="${C + r * Math.cos(a)}" cy="${C + r * Math.sin(a)}" r="${x.f ? 9 : 5}" fill="${x.f ? 'none' : SIG}" stroke="${x.f ? SIG : 'none'}" stroke-width="2"/>`; }).join('');
+  const m = Math.floor(t) % (24 * 60); svg.querySelector('#clk').textContent = `${String(Math.floor((m / 60 + 20) % 24)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const fr = freshHist.length ? freshHist.reduce((a, b) => a + b, 0) / freshHist.length : 0;
+  document.getElementById('r-fresh').textContent = Math.round(fr * 100) + '%';
+  document.getElementById('r-found').textContent = arrived ? `${found} of ${arrived}` : '–';
+}
+for (let k = 0; k < 1200; k++) step(.1);   // warm up so the ring opens mid-shift
+found = arrived = 0; intr = [];
+if (reduce) { for (let k = 0; k < 3000; k++) step(.1); draw(); }
+else { let last = performance.now(); (function loop(now) { const dt = Math.min(1.5, 3 * (now - last) / 1000); last = now; step(dt); draw(); requestAnimationFrame(loop); })(last); }
+
+// ---- layers: five rings, people at the centre
+(() => { const s = document.getElementById('layers'), c = 240; const L = [['fixed cameras', 214], ['rovers', 172], ['quadrupeds', 130], ['drones', 88], ['people', 40]];
+  let g = ''; L.forEach(([name, r], i) => { const last = i === L.length - 1;
+    g += `<circle cx="${c}" cy="${c}" r="${r}" fill="${last ? SIG : 'none'}" fill-opacity="${last ? .12 : 0}" stroke="${last ? SIG : INK}" stroke-opacity="${last ? 1 : .32}" stroke-dasharray="${last ? '' : '1 5'}" stroke-linecap="round" stroke-width="${last ? 1.5 : 1.4}"/>`;
+    g += `<text x="${last ? c : c + 8}" y="${c - r + (last ? 44 : 17)}" text-anchor="${last ? 'middle' : 'start'}" style="fill:${last ? INK : '#6a6a64'};font-size:${last ? 14 : 12.5}px;font-weight:${last ? 600 : 400}">${name}</text>`; });
+  [[172, 30], [172, 150], [172, 270], [130, 95], [88, 200]].forEach(([r, d]) => { const a = d * Math.PI / 180; g += `<circle cx="${c + r * Math.cos(a)}" cy="${c + r * Math.sin(a)}" r="5" fill="${INK}"/>`; });
+  g += `<line x1="${c}" y1="4" x2="${c}" y2="476" stroke="${SIG}" stroke-width="1.2"/>`; s.innerHTML = g; })();
+
+// ---- live numbers from the hub
+const ramp = v => mix([222, 221, 216], [238, 75, 15], v);
+function fan(by) {   // person recall by light (slices) and distance (rings), the camera at the centre
+  const P = (by || []).filter(x => x.class === 'person' && x.band !== '?' && x.trials); if (!P.length) return false;
+  const bands = [...new Set(P.map(x => x.band))].sort((a, b) => parseFloat(a) - parseFloat(b)), tods = ['day', 'dusk', 'night'].filter(t => P.some(x => x.tod === t));
+  const cx = 170, cy = 176, r0 = 26, rw = Math.min(34, 130 / bands.length), pt = (a, r) => [cx + r * Math.cos(a), cy - r * Math.sin(a)]; let g = '';
+  tods.forEach((t, i) => { const a0 = Math.PI - Math.PI / tods.length * i, a1 = Math.PI - Math.PI / tods.length * (i + 1);
+    bands.forEach((b, j) => { const c = P.find(x => x.band === b && x.tod === t); if (!c) return; const v = c.passes / c.trials, ri = r0 + j * rw, ro = ri + rw - 2;
+      const [x0, y0] = pt(a0, ro), [x1, y1] = pt(a1, ro), [x2, y2] = pt(a1, ri), [x3, y3] = pt(a0, ri);
+      g += `<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" fill="${ramp(v)}" stroke="#ecebe7" stroke-width="1.5"><title>${t}, ${b}: ${Math.round(v * 100)}% found</title></path>`; });
+    const [lx, ly] = pt((a0 + a1) / 2, r0 + bands.length * rw + 12); g += `<text x="${lx}" y="${ly}" text-anchor="${i === 0 ? 'end' : i === tods.length - 1 ? 'start' : 'middle'}" style="fill:${INK};font-weight:600">${t}</text>`; });
+  g += `<line x1="${cx - r0 - bands.length * rw}" x2="${cx + r0 + bands.length * rw}" y1="${cy}" y2="${cy}" stroke="${INK}" stroke-opacity=".5"/><circle cx="${cx}" cy="${cy}" r="4" fill="${INK}"/><text x="${cx - r0 - bands.length * rw}" y="${cy + 16}">${bands.at(-1)}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle">camera</text>`;
+  document.getElementById('fan').innerHTML = g; return true;
+}
+function hear(pc) {   // per sound: share found (dot) and share of alerts that are real (ring)
+  const rows = Object.entries(pc || {}).filter(([, v]) => v && v.recall != null).sort((a, b) => b[1].recall - a[1].recall).slice(0, 6); if (!rows.length) return false;
+  const X = v => 96 + 226 * v; let g = `<line x1="${X(0)}" x2="${X(0)}" y1="4" y2="${rows.length * 28 + 4}" stroke="${INK}" stroke-opacity=".15"/><line x1="${X(1)}" x2="${X(1)}" y1="4" y2="${rows.length * 28 + 4}" stroke="${INK}" stroke-opacity=".15"/>`;
+  rows.forEach(([k, v], i) => { const y = 18 + i * 28, r = v.recall, p = v.precision ?? r;
+    g += `<text x="86" y="${y + 4}" text-anchor="end">${k.replace(/_/g, ' ')}</text><line x1="${X(Math.min(r, p))}" x2="${X(Math.max(r, p))}" y1="${y}" y2="${y}" stroke="${INK}" stroke-opacity=".25" stroke-width="3"/>`;
+    g += `<circle cx="${X(p)}" cy="${y}" r="5" fill="#ecebe7" stroke="${SIG}" stroke-width="2"><title>${k}: ${Math.round(p * 100)}% of alerts real</title></circle><circle cx="${X(r)}" cy="${y}" r="5" fill="${SIG}"><title>${k}: ${Math.round(r * 100)}% found</title></circle>`; });
+  g += `<text x="${X(0)}" y="${rows.length * 28 + 20}" text-anchor="middle">0%</text><text x="${X(1)}" y="${rows.length * 28 + 20}" text-anchor="middle">100%</text>`;
+  document.getElementById('hear').innerHTML = g; return true;
+}
+(() => { const cx = 170, cy = 176; let g = ''; for (let j = 0; j < 4; j++) { const r = 26 + j * 34 + 30; g += `<path d="M${cx - r} ${cy}A${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="${INK}" stroke-opacity=".2" stroke-dasharray="1 5" stroke-linecap="round"/>`; }
+  g += `<line x1="${cx - 168}" x2="${cx + 168}" y1="${cy}" y2="${cy}" stroke="${INK}" stroke-opacity=".5"/><circle cx="${cx}" cy="${cy}" r="4" fill="${INK}"/><text x="${cx}" y="${cy - 60}" text-anchor="middle">fills in after the next exam</text>`;
+  document.getElementById('fan').innerHTML = g; })();
+const J = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+J('/api/home').then(h => { if (!h) return; const c = h.counts || {}; document.getElementById('l-runs').textContent = h.runs ?? '–'; document.getElementById('l-models').textContent = c.model ?? '–'; document.getElementById('l-data').textContent = c.dataset ?? '–'; });
+J('/api/summary').then(async d => {
+  if (!d) return; const models = (d.items || []).filter(i => i.type === 'model');
+  const det = models.filter(m => m.card?.eval?.map50 != null).sort((a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0))[0];
+  if (det?.card?.eval?.run_id) { const ev = await J('/api/evals?run=' + encodeURIComponent(det.card.eval.run_id) + '&full=1'); const E = ((ev?.evals || []).filter(x => !x.eval?.superseded_by).at(-1) || {}).eval || {};
+    if (fan(E.by_range)) document.getElementById('see-f').innerHTML = `<span class="tag sim"><i></i>simulated test images</span> · darker is more found`; }
+  const runs = (await J('/api/runs'))?.runs || [], aud = runs.filter(x => x.summary?.audio?.per_class).sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+  if (aud && hear(aud.summary.audio.per_class)) { const p = aud.summary.audio.pooled; if (p?.recall != null) document.getElementById('hear-t').textContent = `Finds ${Math.round(p.recall * 100)}% of sound events in test audio. Filled dot: share found. Ring: share of its alerts that are real.`; }
+});
 })();
 </script>
 </body>

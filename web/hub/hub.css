@@ -1095,3 +1095,10 @@ header.top .full b{color:#141414}header.top .full span{color:#ee4b0f}
  main#app::before{content:"";position:absolute;left:max(18px,calc(50% - 552px - 44px));top:40px;bottom:40px;width:1px;background:linear-gradient(#ee4b0f,rgba(238,75,15,.15))}
  main#app .v4-sec::after{content:"";position:absolute;left:-34px;top:-5px;width:9px;height:9px;border-radius:50%;background:#ee4b0f;box-shadow:0 0 0 4px #ecebe7}
  main#app .v4-sec{position:relative}}
+
+/* shared FSP header: the same mark and the same links as the story pages */
+.brand svg{width:22px;height:22px}.brand b{color:#141414!important}
+.xlinks{display:flex;gap:2px;margin-left:auto}.xlinks a{font-size:14px;color:var(--mut);padding:6px 9px}.xlinks a:hover{color:var(--ink)}
+.xlinks+.btn.start{margin-left:10px}
+nav.tabs a.on{box-shadow:inset 0 -2px 0 #ee4b0f!important}
+@media (max-width:860px){.xlinks{display:none}}

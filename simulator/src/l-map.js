@@ -61,16 +61,16 @@ function mapDraw() {
   const dot = (x, z, col, r) => { c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(X(x), Z(z), r, 0, 7); c.stroke(); c.fill(); };
   const pulse = (x, z, col) => { const u = (simT * .8) % 1; c.strokeStyle = col; c.globalAlpha = 1 - u; c.lineWidth = 2.5; c.beginPath(); c.arc(X(x), Z(z), 6 + u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; };
   const lab = (t, x, z, col) => { c.font = '600 19px Inter, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
-  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ff6b5b'); dot(sc.F.x, sc.F.z, '#ff6b5b', 6); }
-  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ff6b5b'); dot(PER.g.position.x, PER.g.position.z, '#ff6b5b', 6); }
+  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ee4b0f'); dot(sc.F.x, sc.F.z, '#ee4b0f', 6); }
+  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ee4b0f'); dot(PER.g.position.x, PER.g.position.z, '#ee4b0f', 6); }
   if (TECH.g.visible) dot(TECH.g.position.x, TECH.g.position.z, '#e8d36a', 6);
-  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ff6b5b'); dot(sc.boat.position.x, sc.boat.position.z, '#ff6b5b', 7); }
+  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ee4b0f'); dot(sc.boat.position.x, sc.boat.position.z, '#ee4b0f', 7); }
   if (sc.plane) { const q = sc.plane.position; if (Math.abs(q.x - cx) < s && Math.abs(q.z - cz) < s) dot(q.x, q.z, '#b9c3c8', 5); }
-  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ff6b5b'); c.fillStyle = '#ff6b5b'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
+  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ee4b0f'); c.fillStyle = '#ee4b0f'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
   /* robots */
   const arrow = (o, col, t) => { const q = o.g.position, y = o.g.rotation.y; c.save(); c.translate(X(q.x), Z(q.z)); c.rotate(Math.atan2(-Math.sin(y), Math.cos(y))); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(13, 0); c.lineTo(-8, 8); c.lineTo(-3, 0); c.lineTo(-8, -8); c.closePath(); c.stroke(); c.fill(); c.restore(); lab(t, q.x, q.z, col); };
   if (R2.g.visible) arrow(R2, '#86aef0', 'UGV-2');
-  arrow(R1, '#f2c23a', 'UGV-1');
+  arrow(R1, '#e9b48d', 'UGV-1');
   { const q = D1.g.position; c.fillStyle = '#eef3f4'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eef3f4'); }
   /* scale bar and north */
   const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eef3f4'; c.fillRect(20, 452, L, 4); c.font = '500 17px Inter, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);

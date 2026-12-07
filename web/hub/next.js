@@ -35,7 +35,7 @@ function nxDial(D, big, sub) {
   const arc = (a, b, r) => { if (b - a < 60e3) b = a + 60e3; const [x0, y0] = P(a, r), [x1, y1] = P(b, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${A(b) - A(a) > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
   let g = '';
   { const days = []; for (let d = t0 - 864e5; d <= end + 864e5; d += 864e5) days.push(v4Sun(d)); const kind = t => { for (const q of days) { if (t >= q.rise && t <= q.set) return 'day'; if ((t >= q.dawn && t < q.rise) || (t > q.set && t <= q.dusk)) return 'tw'; } return 'night'; };
-    const col = { day: '#f3efe2', tw: '#e9b48d', night: '#141414' }, n = 90; let a = t0, k0 = kind(t0);
+    const col = { day: '#f3efe2', tw: '#e9b48d', night: '#8d8c86' }, n = 90; let a = t0, k0 = kind(t0);
     for (let i = 1; i <= n; i++) { const t = t0 + (end - t0) * i / n, k = i === n ? null : kind(t); if (k !== k0) { g += `<path d="${arc(a, t, R0 + 26)}" fill="none" stroke="${col[k0]}" stroke-width="3" data-tip="${k0 === 'day' ? 'Daylight' : k0 === 'tw' ? 'Twilight' : 'Night'} in Lisbon, ${v4Clock(a)} to ${v4Clock(t)}"/>`; a = t; k0 = k; } } }
   rows.forEach((x, i) => {
     const r = R0 - i * dR, a = x.a ?? x.ea, b = x.b ?? x.eb ?? (x.s.status === 'running' ? now : null), run = x.s.status === 'running', done = x.s.status === 'done', exp = x.a == null;

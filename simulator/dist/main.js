@@ -2484,16 +2484,16 @@ function mapDraw() {
   const dot = (x, z, col, r) => { c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(X(x), Z(z), r, 0, 7); c.stroke(); c.fill(); };
   const pulse = (x, z, col) => { const u = (simT * .8) % 1; c.strokeStyle = col; c.globalAlpha = 1 - u; c.lineWidth = 2.5; c.beginPath(); c.arc(X(x), Z(z), 6 + u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; };
   const lab = (t, x, z, col) => { c.font = '600 19px Inter, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
-  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ff6b5b'); dot(sc.F.x, sc.F.z, '#ff6b5b', 6); }
-  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ff6b5b'); dot(PER.g.position.x, PER.g.position.z, '#ff6b5b', 6); }
+  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ee4b0f'); dot(sc.F.x, sc.F.z, '#ee4b0f', 6); }
+  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ee4b0f'); dot(PER.g.position.x, PER.g.position.z, '#ee4b0f', 6); }
   if (TECH.g.visible) dot(TECH.g.position.x, TECH.g.position.z, '#e8d36a', 6);
-  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ff6b5b'); dot(sc.boat.position.x, sc.boat.position.z, '#ff6b5b', 7); }
+  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ee4b0f'); dot(sc.boat.position.x, sc.boat.position.z, '#ee4b0f', 7); }
   if (sc.plane) { const q = sc.plane.position; if (Math.abs(q.x - cx) < s && Math.abs(q.z - cz) < s) dot(q.x, q.z, '#b9c3c8', 5); }
-  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ff6b5b'); c.fillStyle = '#ff6b5b'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
+  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ee4b0f'); c.fillStyle = '#ee4b0f'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
   /* robots */
   const arrow = (o, col, t) => { const q = o.g.position, y = o.g.rotation.y; c.save(); c.translate(X(q.x), Z(q.z)); c.rotate(Math.atan2(-Math.sin(y), Math.cos(y))); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(13, 0); c.lineTo(-8, 8); c.lineTo(-3, 0); c.lineTo(-8, -8); c.closePath(); c.stroke(); c.fill(); c.restore(); lab(t, q.x, q.z, col); };
   if (R2.g.visible) arrow(R2, '#86aef0', 'UGV-2');
-  arrow(R1, '#f2c23a', 'UGV-1');
+  arrow(R1, '#e9b48d', 'UGV-1');
   { const q = D1.g.position; c.fillStyle = '#eef3f4'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eef3f4'); }
   /* scale bar and north */
   const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eef3f4'; c.fillRect(20, 452, L, 4); c.font = '500 17px Inter, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
@@ -4317,9 +4317,9 @@ const FPP = (() => {
 const PLN = (() => {
   const Lx = (en, pt) => ({ en, pt });
   const SITES = ['port', 'energy', 'forest', 'airbase', 'lab'];
-  const PCOL = { protect: '#ff8f7f', watch: '#f2c23a', prevent: '#86aef0', care: '#8fe3cf' };
+  const PCOL = { protect: '#ff8f7f', watch: '#e9b48d', prevent: '#86aef0', care: '#ecebe7' };
   const PT = { protect: 'Proteger', watch: 'Vigiar', prevent: 'Prevenir', care: 'Cuidar' };
-  const RCOL = ['#8fe3cf', '#f2c23a', '#86aef0', '#e59cf0', '#ffb36b', '#b8e986', '#7fd6ff', '#ff8f7f'];
+  const RCOL = ['#ecebe7', '#e9b48d', '#86aef0', '#e59cf0', '#ffb36b', '#b8e986', '#7fd6ff', '#ff8f7f'];
   const FAM_PT = { unseen_layout: 'O teu traçado', weather: 'Degradação por tempo', sensor_fault: 'Falha de sensor', comms_loss: 'Perda de comunicações', distraction: 'Distração', low_battery: 'Troca com bateria baixa' };
   const st = {
     open: false, base: 'grid', mode: 'quick', tool: 'perimeter', preset: 'protect', importance: 4, closed: false,
@@ -4718,31 +4718,31 @@ ${pr ? `<div class="pl-prompt" role="alertdialog" aria-labelledby="pl-q"><p id="
     const poly = S ? S.poly : p.perimeter;
     if (poly.length) {
       c.lineWidth = 3 * dpr2; c.strokeStyle = 'rgba(143,227,207,.85)'; c.setLineDash(st.closed || S ? [] : [8 * dpr2, 6 * dpr2]); c.beginPath(); poly.forEach(([x, y], i) => i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y))); if (st.closed || S) c.closePath(); c.stroke(); c.setLineDash([]);
-      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eef3f4' : '#f2c23a'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
+      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eef3f4' : '#e9b48d'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
     }
-    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#8fe3cf' : a < 1 ? '#f2c23a' : '#ff6b5b'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
+    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#ecebe7' : a < 1 ? '#e9b48d' : '#ee4b0f'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
     if (S && !P) { c.fillStyle = 'rgba(238,243,244,.25)'; S.nodeM.forEach(([x, y]) => { c.fillRect(X(x) - 1, X(y) - 1, 2, 2); }); }
     /* suggested routes */
     if (st.rec && (!P || chosen() === st.rec.recommended)) Object.entries(st.rec.routes).forEach(([id, wps]) => { const ci = (+id.split('-')[1] - 1) % RCOL.length; c.strokeStyle = RCOL[ci]; c.globalAlpha = st.routesOk[id] === false ? .2 : .65; c.lineWidth = 2 * dpr2; c.setLineDash([6 * dpr2, 6 * dpr2]); c.beginPath(); FPP.routePath(st.rec.site, wps).forEach((u, i) => { const [x, y] = st.rec.site.nodeM[u]; i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y)); }); c.closePath(); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; });
     /* docks and key spots */
     const docks = S ? S.docks.map(d => S.nodeM[d]) : p.docks.map(d => [d.x_m, d.y_m]);
-    docks.forEach(([x, y]) => { c.fillStyle = '#0c1418'; c.strokeStyle = '#f2c23a'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#f2c23a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
+    docks.forEach(([x, y]) => { c.fillStyle = '#0c1418'; c.strokeStyle = '#e9b48d'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#e9b48d'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
     const keys = S ? S.keys.map(q => ({ ...q, x_m: q.x, y_m: q.y })) : p.key_spots;
     keys.forEach((q, j) => { const col = PCOL[q.preset], x = X(q.x_m), y = X(q.y_m), r = (7 + q.importance * 2) * dpr2;
-      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ff6b5b' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
+      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ee4b0f' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
       c.fillStyle = col; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
       c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(q.importance), x, y + 1);
       c.fillStyle = '#eef3f4'; c.textAlign = 'left'; c.fillText(`${q.id} · ${presetT(q.preset)}`, x + r + 4 * dpr2, y - r); });
     /* alerts and robots */
     if (P) {
-      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ff6b5b'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
-      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ff6b5b'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
+      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ee4b0f'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
+      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ee4b0f'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
       P.robots.forEach((R, i) => { const [x, y] = robotXY(R), col = RCOL[i % RCOL.length], rr = 9 * dpr2;
         if (R.type !== 'drone') { const rg = (R.T.kit.includes('camera') ? FPP.CFG.sensors.camera.range : 15) * k; c.fillStyle = col + '14'; c.beginPath(); c.arc(x * k, y * k, rg, 0, 7); c.fill(); }
         c.fillStyle = R.stranded ? '#5d6562' : col; c.strokeStyle = i === st.sel ? '#ffffff' : '#0a1014'; c.lineWidth = (i === st.sel ? 3 : 2) * dpr2; c.beginPath();
         if (R.type === 'drone') { c.moveTo(x * k, y * k - rr * 1.2); c.lineTo(x * k + rr, y * k + rr * .8); c.lineTo(x * k - rr, y * k + rr * .8); c.closePath(); } else if (R.type === 'overwatch') c.rect(x * k - rr, y * k - rr, rr * 2, rr * 2); else c.arc(x * k, y * k, rr, 0, 7);
         c.fill(); c.stroke(); c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x * k, y * k + 1);
-        c.strokeStyle = R.bat / R.cap < .3 ? '#ff6b5b' : '#8fe3cf'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
+        c.strokeStyle = R.bat / R.cap < .3 ? '#ee4b0f' : '#ecebe7'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
         if (st.takeover && st.takeover.i === i) { c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.fillText(tr(Lx('operator', 'operador')), x * k + rr + 8 * dpr2, y * k); const g = P.override[R.id]; if (g && g.goal != null) { const [gx, gy] = S.nodeM[g.goal]; c.strokeStyle = '#ffffff'; c.setLineDash([3 * dpr2, 4 * dpr2]); c.beginPath(); c.moveTo(x * k, y * k); c.lineTo(X(gx), X(gy)); c.stroke(); c.setLineDash([]); } }
       });
       const active = P.events.filter(e => P.on(e.kind, e.rover)).map(e => e.kind).filter((v, i, a) => a.indexOf(v) === i);
