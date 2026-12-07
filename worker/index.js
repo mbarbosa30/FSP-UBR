@@ -361,6 +361,7 @@ async function route(req, env, url) {
   return err(404, 'not found');
 }
 
+const API_CACHE = new Map();   // anonymous GET /api/* responses, per isolate, 15-60 s
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -373,6 +374,21 @@ export default {
       return new Response(res.body, { status: res.status, headers: h });
     }
     if (url.pathname.startsWith('/api/')) {
+      // anonymous reads are served from a short in-memory cache per isolate: every open run page polls every 20 s, and
+      // each poll would otherwise read every run and metric row again (7 Dec: the free daily D1 read quota ran out)
+      const anon = req.method === 'GET' && !req.headers.get('authorization') && !req.headers.get('cf-access-jwt-assertion') && !(req.headers.get('cookie') || '').includes('CF_Authorization');
+      if (anon) {
+        const k = url.pathname + url.search, hit = API_CACHE.get(k), now = Date.now();
+        if (hit && hit.exp > now) return new Response(hit.body, { status: 200, headers: hit.headers });
+        let res; try { res = await route(req, env, url); } catch (e) { return err(500, 'internal error'); }
+        if (res.status === 200 && (res.headers.get('content-type') || '').includes('json')) {
+          const body = await res.text(), headers = Object.fromEntries(res.headers);
+          if (API_CACHE.size > 400) API_CACHE.clear();
+          API_CACHE.set(k, { body, headers, exp: now + (url.pathname === '/api/runs' || url.pathname.startsWith('/api/evals') ? 60e3 : 15e3) });
+          return new Response(body, { status: 200, headers });
+        }
+        return res;
+      }
       try { return await route(req, env, url); } catch (e) { return err(500, 'internal error'); }
     }
     return env.ASSETS.fetch(req);

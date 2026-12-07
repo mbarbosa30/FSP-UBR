@@ -1,3 +1,4 @@
+const PREV_MEMO = {};
 'use strict';
 // huggingJorge, full-run page told as a story: six chapters, one per stage, a progress spine and three headline numbers that grow.
 // Everything on it comes from the same /api/runs data as before; nothing here changes what the gym posts. Every number keeps its label
@@ -93,7 +94,7 @@ async function vFullRun(r) {
   const study = studies[0] || null, pat = pat0;
   let patT = pat0?.summary?.zoo || !study ? pat0 : { ...(pat0 || {}), summary: { ...(pat0?.summary || {}), zoo: study.summary.zoo, certificate: study.summary.certificate, _study: study.id } };
   if (patT && specs) patT = { ...patT, summary: { ...(patT.summary || {}), _specs: { id: specs.id, X: specs.summary.specs } } };
-  const prevRefP = (async () => {   // the most recent earlier full run that finished each stage: tonight's reference while a chapter waits
+  const prevRefP = PREV_MEMO[r.id] ? Promise.resolve(PREV_MEMO[r.id]) : (async () => {   // the most recent earlier full run that finished each stage: tonight's reference while a chapter waits
     const all = await api('/runs').then(x => x.runs || []).catch(() => []);
     const pipes = all.filter(x => x.kind === 'pipeline' && x.id !== r.id && Date.parse(x.started) < Date.parse(r.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
     const pick = (key, ok) => { for (const pp of pipes) { const id = pp.summary?.links?.[key], x = id && all.find(y => y.id === id); if (x && x.status === 'done' && ok(x)) return { id, from: pp }; } return null; };
@@ -101,7 +102,7 @@ async function vFullRun(r) {
     const got = {}; await Promise.all(want.map(async ([k, ok]) => { const f = pick(k, ok); if (f) got[k] = { run: await get(f.id), from: f.from }; }));
     const durs = {}; for (const [k] of NIGHT_STAGES) { const d = pipes.map(pp => pp.summary?.stages?.[k]).filter(x => x?.status === 'done' && x.started && x.ended).map(x => Date.parse(x.ended) - Date.parse(x.started)).filter(x => x > 0).slice(0, 3).sort((a, b) => a - b); if (d.length) durs[k] = d[Math.floor(d.length / 2)]; }
     Object.defineProperty(got, '_durs', { value: durs, enumerable: false });
-    return got; })();
+    PREV_MEMO[r.id] = got; return got; })();   // earlier runs do not change while this page is open: fetched once
   const pulseP = api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => []);
   const [prevRef, pulseS] = await Promise.all([prevRefP.catch(() => ({})), pulseP]);
   const smp = await epochSamples(det?.config?.samples_key);
