@@ -54,4 +54,7 @@ ok(rs.results.length === 2 && rs.results.find(x => x.model_id === 'm/a').trials 
 await post({ kind: 'blob', blob: { key: 'private/field/ugv-001-3.json', ctype: 'application/json', b64: b64('{"params":[]}') } });
 ok((await call('/api/blob/private/field/ugv-001-3.json'))[0] === 404, 'private blob hidden from the public');
 let [ps, pb] = await call('/api/blob/private/field/ugv-001-3.json', null, 'runner-t'); ok(ps === 200 && Array.isArray(pb.params), 'runner reads the private blob');
+await post({ kind: 'run_start', run: { id: 'run-fc1', name: 'sim against the field', visibility: 'private', config: { recipe: 'field-check', pipeline_run_ref: 'run-pipe1' } } });
+let [, side] = await call('/api/runs?pipeline=run-pipe1'); ok(side.runs.length === 0 && side.members_only === 1, 'public sees that a members-only result exists beside the run, not the result');
+[, side] = await call('/api/runs?pipeline=run-pipe1', null, 'runner-t'); ok(side.runs.length === 1, 'members see it');
 process.exit(bad ? 1 : 0);

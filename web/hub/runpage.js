@@ -3,7 +3,7 @@
 // (spec sweep, strategy study, sim-against-field check), the previous full run (ghost curves, stage times) and telemetry.
 // Charts are plain SVG drawn here; hover any mark for its numbers (the hub's [data-tip] tooltip).
 
-const RP = { memo: {} };
+const RP = { memo: {}, membersOnly: {} };
 const rpEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rpPct = (v, d = 0) => v == null ? '–' : (100 * v).toFixed(d) + '%';
 const rpNum = (v, d = 0) => v == null ? '–' : (+v).toFixed(d);
@@ -23,7 +23,7 @@ async function rpData(r) {
   const S = r.summary || {}, links = S.links || {};
   const get = id => id ? api('/runs/' + id).then(x => x.run).catch(() => null) : Promise.resolve(null);
   const [det, aud, pat, side, tel] = await Promise.all([get(links.detector_run), get(links.audio_run), get(links.patrol_run),
-    api('/runs?pipeline=' + encodeURIComponent(r.id)).then(x => x.runs || []).catch(() => []),
+    api('/runs?pipeline=' + encodeURIComponent(r.id)).then(x => { RP.membersOnly[r.id] = x.members_only || 0; return x.runs || []; }).catch(() => []),
     api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => [])]);
   const full = async x => x && !x.summary ? await get(x.id) : x;
   const specs = await full(side.find(y => y.summary?.kind === 'specs' && y.summary?.specs) || null);
@@ -164,11 +164,11 @@ function rpInstruments(D) {
   const hearV = AU.pooled?.macro_f1 ?? f1.at(-1)?.[1], hb = pa?.summary?.audio?.pooled?.macro_f1;
   const hear = hearV != null ? tile('Hears', rpNum(hearV, 2), '', hb != null ? `${hearV - hb >= 0 ? '+' : '−'}${Math.abs(hearV - hb).toFixed(2)} on the last run` : '', hearV >= (hb ?? 0), `Sound-event score (F1)${AU.doa?.median_deg != null ? `; direction off by ${AU.doa.median_deg.toFixed(0)}° (median)` : ''}`, rpSpark(f1, pf1), rpTag('SIM')) : tile('Hears', '–', '', '', true, 'Trains after the detector', '', rpTag('SIM'));
   const L = prow?.value ?? vl.at(-1)?.[1], R = prow?.before ?? vr.at(-1)?.[1];
-  const patrol = L != null ? tile('Patrols', rpNum(100 * L, 0), '%', R != null ? `${rpPts(L - R, 1)} vs the simple rule` : '', L >= (R ?? 0), 'Intruders found on sites it never trained on', rpSpark(vl, pvl), rpTag('SIM') + rpTag('ASSUMED')) : tile('Patrols', '–', '', '', true, 'Trains last', '', rpTag('SIM') + rpTag('ASSUMED'));
+  const patrol = L != null ? tile('Patrols', rpNum(100 * L, 0), '%', R != null ? `${rpPts(L - R, 1)} vs the simple rule${!prow && pat?.status === 'running' ? ', so far' : ''}` : '', L >= (R ?? 0), !prow && pat?.status === 'running' ? `Still training (${vl.length} checks so far): intruders found on sites it never trained on` : 'Intruders found on sites it never trained on', rpSpark(vl, pvl), rpTag('SIM') + rpTag('ASSUMED')) : tile('Patrols', '–', '', '', true, 'Trains last', '', rpTag('SIM') + rpTag('ASSUMED'));
   const A = fr('assumed'), F = fr('fielded');
   const gap = A && F ? tile('Reality gap', rpNum(100 * F.found, 0), '%', `${rpPts(F.found - A.found, 0)} once the sim behaves like the real robot`, false, `Found by the robot as fielded today, against ${rpPct(A.found, 0)} under the old assumptions`,
       `<div class="rp-gapbar" aria-hidden="true"><i style="width:${100 * A.found / Math.max(A.found, .01)}%"></i><b style="width:${100 * F.found / Math.max(A.found, .01)}%"></b></div>`, rpTag('SIM') + rpTag('FIELD'))
-    : tile('Reality gap', '–', '', '', true, 'Appears when a field calibration file is given to the run', '', rpTag('FIELD'));
+    : tile('Reality gap', '–', '', '', true, RP.membersOnly[D.r.id] ? 'Measured against a real robot\'s logs: shown to members only' : D.r.status === 'running' ? 'Appears once the run checks the simulator against a robot\'s logs' : 'This run had no robot calibration to check against', '', rpTag('FIELD'));
   return `<section class="rp-insts" data-k="insts">${see}${hear}${patrol}${gap}</section>`;
 }
 
@@ -189,7 +189,7 @@ function rpLearning(D) {
 function rpField(D) {
   const FC = D.field?.summary?.field_check;
   if (!FC) return rpSection('field', 'Sim against the real robot', 'How far the simulator\'s assumptions are from a real robot\'s logs.',
-    `<div class="rp-card rp-empty">No field calibration in this run. Give the run a calibration file made from a robot's logs (FSP_FIELD) and this section compares the simulator with what the robot actually does.</div>`);
+    `<div class="rp-card rp-empty">${RP.membersOnly[D.r.id] ? 'This run was checked against a real robot\'s logs. The comparison uses calibration numbers that are shown to members only.' : D.r.status === 'running' ? 'The comparison with a real robot\'s logs runs beside the patrol training and appears here when it is done.' : 'This run had no robot calibration to check against.'}</div>`);
   const P = FC.params || [], W = 485, rowH = 38, m = { l: 214, r: 66, t: 22 }, H = m.t + P.length * rowH + 4;
   const lg = v => Math.log10(Math.max(1e-3, v)), span = Math.max(1, ...P.map(p => p.assumed > 0 && p.field > 0 ? Math.abs(lg(p.field / p.assumed)) : 0)) * 1.15;
   const X = rpScale(-span, span, m.l, W - m.r); let g = '';

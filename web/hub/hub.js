@@ -116,8 +116,21 @@ function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility ==
   if ((type === 'suite' && x.id === 'fsp/patrol-sim') || (type === 'model' && c.eval?.suite === 'fsp/patrol-sim')) o.push(ASSUMED_TAG.replace('class="lab warn"', 'class="chip lab warn"'));
   return o; }
 const statusEl = s => `<span class="st ${esc(s)}">${esc(s)}</span>`;
+function runResult(r) {   // the one number that says how a run went, by kind
+  const S = r.summary || {};
+  if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), done = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return st.length ? `${done} of ${(r.config?.stages || st).length} stages` : '–'; }
+  if (S.test_map50 != null) return `mAP50 ${m50(S.test_map50)}` + (S.delta_vs_parent_map50 != null ? ` <span style="color:${S.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${S.delta_vs_parent_map50 >= 0 ? '+' : '−'}${Math.abs(S.delta_vs_parent_map50 * 100).toFixed(1)} pts</span>` : '');
+  if (S.audio?.pooled?.macro_f1 != null) return `F1 ${S.audio.pooled.macro_f1.toFixed(2)}`;
+  if (S.detect_rate != null) return `${pct(S.detect_rate, 0)} found` + (S.baseline_detect_rate != null ? ` <span class="dim">(rule ${pct(S.baseline_detect_rate, 0)})</span>` : '');
+  if (S.kind === 'specs') return 'hardware sweep';
+  if (S.kind === 'field_check') return 'robot comparison';
+  if (S.zoo) return 'strategy study';
+  if (S.best_map50 != null && S.epochs_done !== 0) return `val mAP50 ${m50(S.best_map50)}`;
+  return '–';
+}
 function runsTable(runs, d) {
-  return `<div class="tw"><table><tr><th>Run</th><th>Status</th><th>Kind</th><th>Model</th><th>Node</th><th>Started</th><th>Time</th><th title="Best validation mAP50 during training, synthetic">Best val</th><th title="mAP50 on the held-out test split after training, synthetic. The change is against the parent on the same test images, in mAP50 points.">Test (SIM)</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><b style="font-weight:500">${esc(r.name)}</b><div class="dim mono" style="font-size:11.5px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mut">${esc(r.kind)}</td><td class="mut">${esc(r.model_id || '–')}</td><td class="mono mut">${esc(r.node || '–')}</td><td class="mut">${ago(r.started)}</td><td class="mono">${dur(r.started, r.ended)}</td><td class="mono">${r.summary?.best_map50 != null && r.summary?.epochs_done !== 0 ? 'val ' + m50(r.summary.best_map50) : r.summary?.trials ? r.summary.trials + ' trials' : '–'}</td><td class="mono">${r.summary?.test_map50 != null ? m50(r.summary.test_map50) + (r.summary.delta_vs_parent_map50 != null ? ` <span style="color:${r.summary.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${r.summary.delta_vs_parent_map50 >= 0 ? '+' : ''}${(r.summary.delta_vs_parent_map50 * 100).toFixed(1)} pts</span>` : '') + ((r.summary.scorer_version || 1) < 2 ? ' <span class="lab warn" title="' + esc(PENDING_WHY) + '">pending rescore</span>' : '') : '–'}</td></tr>`).join('')}</table></div>`;
+  const took = r => { const ms = (r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started); return r.ended && ms < 60e3 ? '–' : dur(r.started, r.ended); };
+  return `<div class="tw"><table class="runs"><tr><th>Run</th><th>Status</th><th>Result</th><th>Started</th><th>Took</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><a href="#/run/${r.id}" class="rn">${esc(r.name)}</a><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mono">${runResult(r)}</td><td class="mut">${ago(r.started)}</td><td class="mono mut">${took(r)}</td></tr>`).join('')}</table></div>`;
 }
 function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
   if (!tel.length) return `<div class="empty">No machine is reporting right now.</div>`;
@@ -165,7 +178,8 @@ async function vDashboard(pipe = '') {
   const d = await api('/summary'); setMode(d);
   const byNew = (a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0);
   const models = d.items.filter(i => i.type === 'model').sort(byNew);
-  const evm = d.runs.map(r => models.find(m => m.card?.eval?.run_id === r.id)).find(Boolean) || models.find(m => m.card?.eval); const ev = evm?.card?.eval;
+  const dets = models.filter(m => m.card?.eval?.map50 != null);   // detectors only: the audio model has its own scores
+  const evm = d.runs.map(r => dets.find(m => m.card.eval.run_id === r.id)).find(Boolean) || dets[0]; const ev = evm?.card?.eval;
   const recall = ev?.recall ? Object.entries(ev.recall).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.replace('_', ' '), v, v >= .9 ? 'var(--ok)' : v >= .6 ? C[0] : 'var(--bad)']) : [];
   const rc = ev?.range_check ? Object.entries(ev.range_check) : [];
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
@@ -277,13 +291,13 @@ async function vCompute() {
   const HOW = { gpu_util: ['GPU busy', 'Share of time the GPU was computing. Near 100 % during training is good; low means it waited on data.'],
     mem_gb: ['Memory in use', 'Memory the machine is using, in GB. The machine shares its memory between CPU and GPU.'],
     power_w: ['Power draw', 'Electrical power in watts. Multiply by hours for energy.'], temp_c: ['Temperature', 'GPU temperature in °C. Sustained readings above about 85 °C would slow it down.'] };
-  const hrs = runs.filter(r => r.started).map((r, i) => [r.name + (runs.filter(q => q.name === r.name).length > 1 ? ' ' + r.id.slice(4, 8) : ''), +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), C[i % C.length]]);
+  const hrs = runs.filter(r => r.started && r.kind !== 'pipeline').map(r => [r.name + (runs.filter(q => q.name === r.name).length > 1 ? ' ' + r.id.slice(4, 8) : ''), +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), r.status === 'failed' ? 'var(--bad)' : C[0]]).filter(x => x[1] >= 0.05).slice(0, 16);   // the parts of a full run, not the full run itself; posted-at-end runs (no real duration) left out
   const kwh = n => { const xs = d.samples.filter(x => x.node === n.id && Date.parse(x.t) > Date.now() - 864e5).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); let e = 0;
     for (let i = 1; i < xs.length; i++) { const dt = Math.min(300, (Date.parse(xs[i].t) - Date.parse(xs[i - 1].t)) / 1000); e += (xs[i].power_w || 0) * dt; } return e / 3.6e6; };
   return `<div class="eb">Compute</div><h1>Machines and load</h1><p class="sub">Each GPU machine reports how busy it is while it trains (about every 40 s during a run). Shaded bands show which run was using it. A gap in a line means nothing was reporting then, not that the machine was idle. Times are your local clock.</p>
   <div class="grid g12">${d.nodes.length ? d.nodes.map(n => { const l = last(n); return panel('s6', esc(n.name || n.id), `Last report ${l.t ? ago(l.t) : '–'}.`, `<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:0"><div class="kpi"><b>${r0(l.gpu_util)}%</b><span>GPU busy</span></div><div class="kpi"><b>${r0(l.mem_gb)}</b><span>GB of ${n.mem_total_gb || '?'}</span></div><div class="kpi"><b>${r0(l.power_w)} W</b><span>power</span></div><div class="kpi"><b>${r0(l.temp_c)}°</b><span>temperature</span></div></div><div class="note" style="margin-top:12px">Energy in the last 24 h while reporting: <b>${kwh(n).toFixed(2)} kWh</b> (GPU board only) · status: ${l.t && Date.now() - Date.parse(l.t) < 15 * 60e3 ? '<span style="color:var(--ok)">working</span>' : 'idle or offline'}</div>`, esc(n.hw || '')); }).join('') : panel('s12', 'No machine reporting', 'Machines report while a run is going. Start one with the one-line command on the Connect page.', '')}
   ${Object.entries(HOW).map(([k, [t, how]]) => panel('s6', t, how, computeTimeline(d.samples, d.nodes, runs, k, 180), '72 h')).join('')}
-  ${panel('s12', 'Time per run', 'Wall-clock hours each run held a machine, from start to end (a failed run shows how long it lasted).', hrs.length ? barsH(hrs, { w: 1000, fmt: v => v + ' h' }) : '<div class="empty">No runs yet</div>')}</div>`;
+  ${panel('s12', 'Time per run', 'Hours each training or test run held a machine, newest first (red: it failed). Runs that post only their result are left out.', hrs.length ? barsH(hrs, { w: 1000, fmt: v => v + ' h' }) : '<div class="empty">No runs yet</div>')}</div>`;
 }
 function vDocs() {
   return `<div class="eb">Start</div><h1>Start training, connect a machine, publish a card</h1><p class="sub">A runner on your own hardware posts cards, run curves, results and machine load. Raw data, confidential twins and weights never leave it.</p>
@@ -411,21 +425,21 @@ async function vPipeline({ story = true } = {}) {   // the strip on the overview
   const onRobot = ms.filter(m => m.card?.jetson).length;
   const scored = ms.filter(m => m.card?.eval?.map50 != null), sets = new Set(scored.map(m => m.card.eval.test_set_sha256).filter(Boolean)).size;
   const st = [['Data', fmtN(frames), 'SIM frames rendered', '#/explore/dataset', frames > 0], ['Train', running.length ? running.length + ' live' : d.runs.length, running.length ? 'running now' : 'runs', '#/gym', d.runs.length > 0], ['Evaluate', scored.length, `models scored on ${sets || '?'} SIM test set${sets === 1 ? '' : 's'}`, '#/evaluate', scored.length > 0], ['Machines', live, 'reporting now', '#/machines', live > 0], ['On the robot', onRobot, 'builds measured', '#/explore/model', onRobot > 0]];
-  const next = !frames ? 'Render training images: Start → one line on a GPU machine.' : running.length ? `Training “${running[0].name}”: watch it in the Gym.` : !tested ? 'Score the latest model: Evaluate.' : !onRobot ? 'Next: export the best model to the robot computer and measure latency and watts.' : 'Next: field trials.';
+  const next = !frames ? 'Render training images: Start → one line on a GPU machine.' : running.length ? `Training “${running[0].name}”: follow it under Runs.` : !tested ? 'Score the latest model: Evaluate.' : !onRobot ? 'Next: export the best model to the robot computer and measure latency and watts.' : 'Next: field trials.';
   return (story ? storyEntry(d.runs) : '') + `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
 }
 
 async function vTrain() {
-  const d = await api('/runs'); setMode(d); const running = d.runs.filter(r => r.status === 'running' && r.kind !== 'pipeline'); const r0 = running[0] || d.runs.find(r => r.kind !== 'pipeline');
-  const full = d.runs.find(r => r.kind === 'pipeline');
-  const det = r0 ? (await api('/runs/' + r0.id)).run : null;
-  return `<div class="eb">huggingJorge gym · recipes</div><h1>Where the detectors train.</h1><p class="sub">A recipe is a model architecture plus its data, its compute budget and the tests it must pass. Pick one, run its line on a GPU machine, and the run appears here with its curves.</p>
-  ${storyEntry(d.runs)}
-  <div class="grid g12">
-  ${det ? panel('s12', (running.length ? 'Training now: ' : 'Latest run: ') + esc(det.name), 'Left: training loss, how wrong the model still is (should fall). Right: validation score on images it never trained on (should rise).',
-    `<div class="grid g12" style="gap:12px"><div class="s6">${lineChart({ series: [{ name: 'training loss', pts: det.series['train/loss'] || [] }], h: 170, xlab: 'epoch', area: true })}</div><div class="s6">${lineChart({ series: [{ name: 'validation score', color: C[2], pts: det.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) })}</div></div><a class="btn" href="#/run/${det.id}" style="margin-top:10px">Open run →</a>`, statusEl(det.status)) : ''}
-  ${panel('s12', 'Recipes', 'Ready recipes run today with one line. Planned ones show where the stack goes next: changes, heat, reports and patrol decisions.', `<div class="cards">${RECIPES.map(recipeCard).join('')}</div>`)}
-  ${panel('s12', 'All runs', 'Every training run, newest first. Click one for its curves, settings and machine load.', runsTable(d.runs))}</div>`;
+  const d = await api('/runs'); setMode(d);
+  const ok = r => !['cancelled', 'failed'].includes(r.status), full = d.runs.filter(r => r.kind === 'pipeline' && ok(r)).slice(0, 4);
+  const rest = d.runs.filter(r => r.kind !== 'pipeline'), live = rest.filter(ok), off = rest.filter(r => !ok(r));
+  const fullCard = r => { const st = Object.values(r.summary?.stages || {}), done = st.filter(x => ['done', 'skipped'].includes(x.status)).length, n = (r.config?.stages || st).length || 8;
+    return `<a class="fr" href="#/run/${r.id}"><span>${statusEl(r.status)}</span><b>${esc(r.name)}</b><span class="mut">${done} of ${n} stages · started ${ago(r.started)}</span><i style="--p:${Math.round(100 * done / n)}%"></i></a>`; };
+  return `<header class="ph"><h1>Runs</h1><p class="lead">Every training and test run on the GPU machines, newest first. A full run is one night: it trains the robot to see, hear and patrol, then checks the results. <a href="#/start">Start a run</a></p></header>
+  ${full.length ? `<section class="sec first"><div class="sec-h"><h2>Full runs</h2><p>Open one for its stages, scores and what changed since the run before.</p></div><div class="frs">${full.map(fullCard).join('')}</div></section>` : ''}
+  <section class="sec"><div class="sec-h"><h2>Training and test runs</h2><p>The parts of each full run and any run started on its own. Open one for its curves, settings and machine load.</p></div>${runsTable(live)}
+  ${off.length ? fold(`${off.length} cancelled or failed`, 'restarted runs and runs that stopped early', runsTable(off)) : ''}</section>
+  <section class="sec"><div class="sec-h"><h2>Recipes</h2><p>A recipe is a model, its data, its compute budget and the tests it must pass. Ready ones run with one line on a GPU machine; planned ones show where the stack goes next.</p></div><div class="cards">${RECIPES.map(recipeCard).join('')}</div></section>`;
 }
 async function vRecipe(id) {
   const r = RECIPES.find(x => x.id === id); if (!r) return '<div class="empty">No such recipe</div>';

@@ -935,3 +935,18 @@ footer nav a:hover{color:var(--ink)}
 th{text-transform:none;letter-spacing:0;font:500 12.5px var(--f);color:var(--dim)}
 .sec .panel{overflow:hidden}
 @media (max-width:860px){.top .brand{order:0}.btn.start{order:1;margin-left:auto}.badge{order:2;margin-left:8px}}
+/* review pass: no shouted labels; full-run cards; one runs table */
+main *,header.top *{text-transform:none !important}
+.st,.lab,.tag,.badge{letter-spacing:0 !important}
+.sec.first{margin-top:0}
+.frs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--s2)}
+.fr{position:relative;display:flex;flex-direction:column;gap:6px;background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:20px 20px 24px;overflow:hidden}
+.fr:hover{border-color:var(--line2)}
+.fr b{font-size:16px;font-weight:500;color:var(--ink)}
+.fr .mut{font-size:13px}
+.fr i{position:absolute;left:0;bottom:0;height:3px;width:var(--p);background:var(--amb)}
+table.runs td{vertical-align:top;padding:12px 10px}
+table.runs .rn{color:var(--ink);font-weight:500}
+table.runs tr.row:hover td{background:var(--p2)}
+details.fold{margin-top:var(--s2)}
+.panel{overflow:hidden}
