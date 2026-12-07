@@ -65,7 +65,10 @@ function v4NightTrack(D) {
   const rows = V4_LANES.filter(([k]) => st[k] || pst[k]).map(([k, name]) => { const s = st[k] || {}, a = s.started ? Date.parse(s.started) : null, b = s.ended ? Date.parse(s.ended) : s.status === 'running' ? now : null;
     const ps = pst[k], dur = q => q?.started && q?.ended && q.status === 'done' ? Date.parse(q.ended) - Date.parse(q.started) : null;
     let pd = dur(ps);   // the last run's time for this stage; else the median over earlier full runs that finished it
-    if (pd == null) { const ds = (D.hist || []).filter(h => h.id !== r.id).map(h => dur(h.summary?.stages?.[k])).filter(v => v != null).sort((a, b) => a - b); pd = ds.length ? ds[Math.floor(ds.length / 2)] : null; }
+    const med = ds => { ds = ds.filter(v => v != null && v > 0).sort((a, b) => a - b); return ds.length ? ds[Math.floor(ds.length / 2)] : null; };
+    if (pd == null) pd = med((D.hist || []).filter(h => h.id !== r.id && h.kind === 'pipeline').map(h => dur(h.summary?.stages?.[k])));
+    const RX = { train: /^det-/, audio: /^audio/, patrol: /^patrol policy/ };   // else: how long that kind of training run took when it finished
+    if (pd == null && RX[k]) pd = med((D.hist || []).filter(h => RX[k].test(h.name || '') && h.status === 'done' && h.ended).map(h => Date.parse(h.ended) - Date.parse(h.started)));
     return { k, name, s, a, b, pd }; });
   let cur = now; for (const x of rows) { if (x.s.status === 'running' && x.pd) { x.eb = Math.max(now + 60e3, x.a + x.pd); cur = x.eb; } else if (!x.a && live && x.pd && !['skipped'].includes(x.s.status)) { x.ea = cur; x.eb = cur + x.pd; cur = x.eb; } }
   D.eta = live && cur > now ? cur : null;

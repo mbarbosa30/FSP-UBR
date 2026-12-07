@@ -27,7 +27,7 @@ async function nxRun() {
   const d = await api('/summary'); setMode(d);
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
-  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); D.hist = pipes; const track = v4NightTrack(D);
+  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
   const st = r.summary?.stages || {}, running = V4_LANES.find(([k]) => st[k]?.status === 'running'), live = r.status === 'running';
   const det = D.det, ep = rpSer(det, 'val/map50', 'val/ema_mAP_50').length, eps = det?.config?.epochs, it = rpSer(D.pat, 'reward').length;
   const doing = !live ? (r.status === 'done' ? 'Finished' : 'Stopped') : running?.[0] === 'train' ? (ep ? `Training the eyes, epoch ${ep}${eps ? ' of ' + eps : ''}` : `Training the eyes, first of ${eps || 'its'} epochs`) : running?.[0] === 'patrol' ? `Training the patrol, iteration ${it || 1}` : running ? running[1] : 'Between stages';
@@ -35,8 +35,11 @@ async function nxRun() {
   let smp = await epochSamples(det?.config?.samples_key), whose = 'tonight';
   if (!smp && D.pd?.config?.samples_key) { smp = await epochSamples(D.pd.config.samples_key); whose = 'last run'; }
   const fr = (smp?.frames || []).slice(-4);
-  const film = fr.length ? `${typeof filmTiles === 'function' ? filmTiles(fr.map(f => ({ f: { ...f, w: f.w || smp.w, h: f.h || smp.h, key: f.key || smp.key }, cap: `epoch ${f.epoch + 1}` }))) : `<div class="nx-film">${fr.map(f => nxFrame(f, `epoch ${f.epoch + 1}`)).join('')}</div>`}
-      <p class="v4-key">${whose === 'tonight' ? 'The same held-out frame, scored again every few epochs of tonight\'s training.' : 'Last run\'s detector on one held-out frame across its training; tonight\'s appears after its first epochs.'} <span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>` : '';
+  const last = fr.at(-1), series = fr.map(f => [f.epoch + 1, nxFound(f)]);
+  const film = last ? `<div class="nx-lead"><div>${typeof filmTiles === 'function' ? filmTiles([{ f: { ...last, w: last.w || smp.w, h: last.h || smp.h, key: last.key || smp.key }, cap: `epoch ${last.epoch + 1}` }]).replace(/<p class="flegend">[\s\S]*?<\/p>/, '') : nxFrame(last, `epoch ${last.epoch + 1}`)}</div>
+      <div class="nx-lead-t"><p class="nx-big">${nxFound(last)}<small> of ${last.gt.length}</small></p><p>objects found in this held-out frame by ${whose === 'tonight' ? 'tonight\'s' : 'last run\'s'} detector at epoch ${last.epoch + 1}${last.false_alarms ? `, with ${last.false_alarms} false alarm${last.false_alarms > 1 ? 's' : ''}` : ''}.</p>
+      ${v4Lines([{ name: 'found', pts: series, color: V4.cob, w: 2.2 }], { w: 320, h: 140, r: 60, xname: 'epoch', yfmt: v => String(Math.round(v)), y0: 0, y1: last.gt.length, aria: 'objects found in this frame per epoch' })}
+      <p class="v4-key"><span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>${whose === 'tonight' ? '' : '<p class="v4-foot">Tonight\'s detector replaces this after its first epochs.</p>'}</div></div>` : '';
   // history: every full run as one row of stage dots, newest first
   const hist = pipes.slice(0, 8).map(p => { const s = p.summary?.stages || {}, [a, b] = rpSpan(p);
     const dots = V4_LANES.slice(0, 6).map(([k, n]) => `<i class="nx-dot ${s[k]?.status || 'none'}" title="${v4Esc(n)}: ${v4Esc(s[k]?.status || 'not run')}"></i>`).join('');
@@ -85,7 +88,7 @@ async function nxData() {
       <div><div class="v4-sh"><h2>How tall a person must be</h2><p>In pixels at the detector's input; camera reach on any robot follows from this and the lens.</p></div>${v4PxCurve(E.person_px)}</div></section>
     <section class="v4-sec"><div class="v4-sh"><h2>The cameras it trains on</h2><p>Each box is a camera family the renderer draws from, by height above ground and width of view. Dashed ones join in the next runs.</p></div>${v4CamSpace()}</section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>What it hears, and how often it is wrong</h2><p>${A.pooled?.recall != null ? `Finds ${pct(A.pooled.recall, 0)} of sound events overall. ` : ''}A wide gap means many false alarms for that sound.</p></div>${v4Dumbbell(A.per_class)}</div>
-      <div><div class="v4-sh"><h2>More data, better scores?</h2><p>Each dot is a scored model: test score against training images. Where dots flatten, new kinds of data matter more than more of the same.</p></div>${typeof scaling === 'function' ? scaling(models) : ''}</div></section>
+      ${(() => { const sc = typeof scaling === 'function' ? scaling(models) : ''; return sc.includes('<svg') ? `<div><div class="v4-sh"><h2>More data, better scores?</h2><p>Each dot is a scored model: test score against training images. Where dots flatten, new kinds of data matter more than more of the same.</p></div>${sc}</div>` : `<div><div class="v4-sh"><h2>What the sounds are</h2><p>${A.clips ? v4Esc(A.clips) + ' clips. ' : ''}Simulated scenes from a 4-microphone array; direction off by ${A.doa?.median_deg != null ? Math.round(A.doa.median_deg) + '°' : '–'} (median) when it hears something.</p></div></div>`; })()}</section>
     ${detail ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>The latest detector in detail</h2><p>Per class, per camera, by condition, and whether its confidence can be trusted. <a href="#/compare">Compare models</a> · <a href="#/evaluate/watch">Watch every frame</a></p></div>${detail}</section>` : ''}`;
 }
 
