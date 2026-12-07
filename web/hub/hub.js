@@ -495,13 +495,16 @@ function fitCharts(root) {
 // ---------- router
 async function render(top = true) {
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', run: 'gym', runs: 'gym', train: 'gym', gym: 'gym', compute: 'machines', machines: 'machines', start: 'start', docs: 'start' }[a] ?? '';
+  const tab = { data: 'data', robots: 'robots', item: 'data', explore: 'data', evaluate: 'data', compare: 'data', results: 'data', bench: 'data', watch: 'data', run: '', runs: '', train: '', gym: '', compute: 'machines', machines: 'machines', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;
     const R = { runs: '#/gym', results: '#/evaluate', compute: '#/machines', docs: '#/start', watch: '#/evaluate/watch' + (rest.length ? '/' + rest.join('/') : ''), bench: '#/evaluate/' + rest.join('/') };
     if (R[a]) { location.replace(R[a]); return; }
-    if (!a) html = await vDashboard(await vPipeline({ story: false }));
+    if (!a) html = await v4Now();
+    else if (a === 'data') html = await v4Data();
+    else if (a === 'robots') html = await v4Robots();
+    else if (a === 'overview') html = await vDashboard(await vPipeline({ story: false }));
     else if (a === 'explore') html = resShell('explore', await vExplore(rest[0]));
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : await vTrain();
