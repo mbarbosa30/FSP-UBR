@@ -148,7 +148,8 @@ function rpTimeline(D) {
 function rpInstruments(D) {
   const { S, det, aud, pat, pd, pa, pp, field } = D;
   const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), pv50 = rpSer(pd, 'val/map50', 'val/ema_mAP_50');
-  const per = rpRow(S, 'perception', /^mAP50 \(all/), testV = per?.value ?? det?.summary?.test_map50, before = per?.before ?? D.pd?.summary?.test_map50;
+  const per = rpRow(S, 'perception', /^mAP50 \(all/), testV = per?.value ?? det?.summary?.test_map50, pb = det?.config?.previous_best;
+  const before = per?.before ?? (pb?.test_map50 != null && pb.test_set_sha256 && pb.test_set_sha256 === det?.summary?.test_set_sha256 ? pb.test_map50 : null);   // only on the same test frames
   const f1 = rpSer(aud, 'val/macro_f1'), pf1 = rpSer(pa, 'val/macro_f1'), AU = aud?.summary?.audio || {};
   const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), pvl = rpSer(pp, 'val/learned');
   const prow = rpRow(S, 'patrol', /^intruders detected/);
