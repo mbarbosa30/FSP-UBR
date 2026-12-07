@@ -15,14 +15,16 @@
     <svg viewBox="0 0 32 32" aria-hidden="true"><line x1="16" y1="3" x2="16" y2="8" stroke="#ffb000" stroke-width="1.6"/><circle cx="16" cy="3" r="1.6" fill="#ffb000"/><rect x="7" y="8" width="18" height="14" rx="5.5" fill="none" stroke="#ffb000" stroke-width="1.8"/><circle cx="12.6" cy="14.6" r="1.7" fill="#f1ede5"/><circle cx="19.4" cy="14.6" r="1.7" fill="#f1ede5"/><path d="M12.5 18.4q3.5 2.2 7 0" stroke="#f1ede5" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M7 19c-4 2-4 6-1 8.5M25 19c4 2 4 6 1 8.5" stroke="#ffb000" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
     <span class="full"><b>hugging</b><span>Jorge</span> <small style="font-weight:400;color:var(--mut);font-size:12.5px">gym</small></span>
   </a>
-  <nav class="tabs" id="tabs">
-    <a href="#/" data-r="">Overview</a><a href="#/explore" data-r="explore">Explore</a><a href="#/gym" data-r="gym">Runs</a><a href="#/evaluate" data-r="evaluate">Evaluate</a><a href="#/compare" data-r="compare">Compare</a><a href="#/machines" data-r="machines">Machines</a><a href="#/start" data-r="start">Start</a><span class="sep"></span><a href="/">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/sim/#planner">Planner</a>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <a href="#/" data-r="">Overview</a><a href="#/gym" data-r="gym">Runs</a><a href="#/evaluate" data-r="results">Results</a><a href="#/machines" data-r="machines">Machines</a>
   </nav>
+  <a class="btn start" href="#/start" data-r="start">Start a run</a>
   <span class="badge" id="mode">…</span>
 </div></header>
 <main id="app"><div class="empty">Loading…</div></main>
 <noscript><p style="padding:24px;max-width:60ch">huggingJorge needs JavaScript to draw its dashboards. The same data is available as JSON: <a href="/api/summary">/api/summary</a>, runs at <a href="/api/runs">/api/runs</a>, test scores at <a href="/api/evals">/api/evals</a>. Every score is SIM (simulated) unless marked FIELD.</p></noscript>
-<footer>huggingJorge is the lean hub behind FSP: cards, runs and scores for robots, twins, datasets and models. Raw data never leaves its owner's machines; only cards, fingerprints and metrics are published here. Every score is simulated unless it says FIELD. FSP is an independent project. <a href="/" style="color:var(--amb)">Story</a> · <a href="/system/" style="color:var(--amb)">System</a> · <a href="/sim/" style="color:var(--amb)">Twin</a></footer>
+<footer><div class="in"><p>huggingJorge is the hub behind FSP: runs, models, test sets and scores for patrol robots. Raw data never leaves its owner's machines; only cards, fingerprints and metrics are published here. Every score is simulated unless it says field.</p>
+  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/sim/#planner">Planner</a></nav></div></footer>
 <div class="tip" id="tip"></div>
 <script src="stats.js"></script>
 <script src="analytics.js"></script>

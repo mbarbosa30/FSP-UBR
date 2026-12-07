@@ -858,3 +858,80 @@ main:has(.rp){max-width:1320px;padding-top:18px}
 .rp-note{font-size:12px;color:var(--rp-ink3);margin:8px 0 16px}
 @media (max-width:1100px){.rp-missions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.rp-missions{grid-template-columns:minmax(0,1fr)}}
+
+/* ===== Layout system v6 (authoritative: last in the file). One container, one type scale, one spacing rhythm.
+   Type: 13 small · 14 body · 16 lead · 20 section · 30 page · 36 hero.  Space: 8 · 16 · 24 · 40 · 64.  ===== */
+:root{--wrap:1200px;--gut:clamp(20px,4vw,48px);--s1:8px;--s2:16px;--s3:24px;--s4:40px;--s5:64px}
+html,body{font-size:14px;line-height:1.55}
+.top .in{max-width:var(--wrap);padding:0 var(--gut);height:60px;gap:28px;flex-wrap:nowrap}
+.tabs{flex:0 1 auto;gap:2px;overflow:visible}
+.tabs a{font-size:14px;padding:8px 14px;border-radius:8px;color:var(--mut)}
+.tabs a:hover{color:var(--ink)}
+.tabs a.on{color:var(--ink);background:var(--p3)}
+.btn.start{margin-left:auto;background:var(--ink);color:#fff;border-color:var(--ink);font-size:13px;font-weight:500;padding:8px 14px;border-radius:9px}
+.btn.start:hover{opacity:.9}
+.badge{margin-left:0;text-transform:none;letter-spacing:0;font:500 12px/1 var(--f)}
+main{max-width:var(--wrap);margin:0 auto;padding:var(--s4) var(--gut) var(--s5)}
+main h1,.ph h1,.rp-head h1{font-size:30px;line-height:1.2;font-weight:500;letter-spacing:-.02em;margin:0 0 var(--s1);color:var(--ink)}
+main .sub,.lead{font-size:16px;line-height:1.55;color:var(--mut);max-width:64ch;margin:0 0 var(--s4)}
+.eb,.k3,.pipe .k3{text-transform:none;letter-spacing:0;font:500 13px var(--f);color:var(--dim)}
+/* page header and the sub-page switch */
+.ph{margin:0 0 var(--s4)}
+.ph .lead{margin:0}
+.ph .lead a,.sec-h p a{color:var(--amb)}
+.seg{display:inline-flex;gap:2px;margin-top:var(--s3);padding:3px;background:var(--p2);border:1px solid var(--line);border-radius:10px}
+.seg a{padding:7px 14px;border-radius:7px;font-size:14px;color:var(--mut)}
+.seg a:hover{color:var(--ink)}
+.seg a.on{background:var(--p1);color:var(--ink);box-shadow:0 1px 2px rgba(20,23,31,.08)}
+.sub-body>.eb,.sub-body>h1{display:none}
+.sub-body>.sub{margin-bottom:var(--s3);font-size:14px}
+/* sections */
+.sec{margin-top:var(--s5)}
+.sec-h{margin:0 0 var(--s3)}
+.sec-h h2{font-size:20px;font-weight:500;letter-spacing:-.01em;margin:0 0 4px;color:var(--ink)}
+.sec-h p{margin:0;color:var(--mut);font-size:14px;max-width:72ch}
+.grid{gap:var(--s2)}
+.panel{padding:var(--s3);border-radius:14px}
+.panel .hd h2{font-size:16px;font-weight:500}
+.panel .how{font-size:13px;line-height:1.5;max-width:68ch}
+.pipe{margin:0}
+.pipe a{padding:var(--s2) 20px}
+.pipe b{font-size:24px}
+/* the overview's hero: the full run, its stage, and its four numbers */
+.hero{background:var(--p1);border:1px solid var(--line);border-radius:16px;padding:var(--s4);box-shadow:var(--sh)}
+.hero-top{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--s3);margin:0 0 var(--s4)}
+.hero h1{font-size:36px;line-height:1.15;margin:var(--s1) 0 var(--s1)}
+.hero-k{margin:0}
+.hero-meta{margin:0;color:var(--mut);font-size:15px}
+.hero .rp-insts{margin:0}
+.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink);padding:10px 18px;border-radius:10px;font-size:14px;font-weight:500;white-space:nowrap}
+.btn.pri:hover{opacity:.9}
+/* charts keep their drawn size (fitCharts): left-aligned, never stretched */
+svg.ch,svg.vz,svg.rp-svg{margin:0}
+.rp-card svg[viewBox]{width:100%;height:auto}
+/* run page inside the same container */
+.rp-head{padding:0 0 var(--s3)}
+.rp-sec{margin-top:var(--s5)}
+.rp-sh h2{font-size:20px;font-weight:500}
+footer{max-width:none;padding:0;border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
+footer .in{max-width:var(--wrap);margin:0 auto;padding:var(--s4) var(--gut);display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s4)}
+footer p{margin:0;max-width:72ch}
+footer nav{display:flex;gap:20px;flex:none}
+footer nav a{color:var(--mut)}
+footer nav a:hover{color:var(--ink)}
+@media (max-width:860px){
+  .top .in{height:auto;flex-wrap:wrap;padding:10px var(--gut);row-gap:6px}
+  .tabs{order:3;flex:1 1 100%;margin:0 -10px}
+  .tabs a{padding:6px 10px}
+  main{padding:var(--s3) var(--gut) var(--s4)}
+  main h1,.ph h1{font-size:24px}
+  .hero{padding:var(--s3)}
+  .hero-top{flex-direction:column;align-items:flex-start;margin-bottom:var(--s3)}
+  .hero h1{font-size:26px}
+  .sec{margin-top:var(--s4)}
+  .panel{padding:var(--s2)}
+  footer .in{flex-direction:column;gap:var(--s2)}
+}
+th{text-transform:none;letter-spacing:0;font:500 12.5px var(--f);color:var(--dim)}
+.sec .panel{overflow:hidden}
+@media (max-width:860px){.top .brand{order:0}.btn.start{order:1;margin-left:auto}.badge{order:2;margin-left:8px}}

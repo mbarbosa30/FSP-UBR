@@ -164,41 +164,31 @@ async function latestReplay(models) {
 async function vDashboard(pipe = '') {
   const d = await api('/summary'); setMode(d);
   const byNew = (a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0);
-  const models = d.items.filter(i => i.type === 'model').sort(byNew), datasets = d.items.filter(i => i.type === 'dataset');
-  const running = d.runs.filter(r => r.status === 'running' && r.kind !== 'pipeline'), latest = running[0] || d.runs.find(r => r.kind === 'train') || d.runs.find(r => r.kind !== 'pipeline');
-  const gpuH = d.runs.reduce((a, r) => a + (r.ended ? (Date.parse(r.ended) - Date.parse(r.started)) / 3600e3 : 0), 0);
-  const frames = datasets.reduce((a, x) => a + (x.card?.frames || 0), 0);
-  const results = d.results; const evm = d.runs.map(r => models.find(m => m.card?.eval?.run_id === r.id)).find(Boolean) || models.find(m => m.card?.eval); const ev = evm?.card?.eval;   // the model of the newest scored run, not the card edited last
-  const suiteModels = [...new Set(results.map(r => r.model_id))]; const evModel = evm?.id && suiteModels.includes(evm.id) ? evm.id : suiteModels.at(-1);
-  const runDetail = latest ? (await api('/runs/' + latest.id)).run : null; const rp = await latestReplay(models);
-  const ds = datasets.find(x => x.card?.coverage) || datasets[0]; const shipModels = models.filter(m => m.card?.jetson && m.card.family === 'detector');
-  const best = runDetail?.summary?.best_map50 ?? (runDetail?.series?.['val/map50'] || []).reduce((a, p) => Math.max(a, p[1]), 0);
-  const kpi = (v, label, how) => `<div class="kpi" title="${esc(how)}"><b>${v}</b><span>${label}</span></div>`;
+  const models = d.items.filter(i => i.type === 'model').sort(byNew);
+  const evm = d.runs.map(r => models.find(m => m.card?.eval?.run_id === r.id)).find(Boolean) || models.find(m => m.card?.eval); const ev = evm?.card?.eval;
   const recall = ev?.recall ? Object.entries(ev.recall).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.replace('_', ' '), v, v >= .9 ? 'var(--ok)' : v >= .6 ? C[0] : 'var(--bad)']) : [];
   const rc = ev?.range_check ? Object.entries(ev.range_check) : [];
-  const f0 = rp?.man?.frames?.[0];
-  return `<div class="eb">huggingJorge gym · overview</div><h1>Where everything stands.</h1><p class="sub">The path every model takes, from simulator images to a robot in the field, and the latest of each step. The GPU machines report only numbers here: how training went, what each model finds, and how sure we can be.</p>
-  ${pipe}
+  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
+  let hero = `<section class="hero"><div class="hero-top"><div><p class="hero-k">No full run yet</p><h1>Where everything stands</h1><p class="hero-meta">Start one from a GPU machine with one line.</p></div><a class="btn pri" href="#/start">Start a run</a></div></section>`;
+  if (cur && typeof rpData === 'function') {
+    const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); rpTimeline(D);   // the timeline works out the expected finish
+    const live = r.status === 'running', [t0, t1] = rpSpan(r), st = r.summary?.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
+    const now = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
+    hero = `<section class="hero"><div class="hero-top"><div>
+        <p class="hero-k"><span class="rp-state ${live ? 'live' : r.status}">${live ? 'Training now' : r.status === 'done' ? 'Finished' : esc(r.status)}</span></p>
+        <h1>${esc(r.name)}</h1>
+        <p class="hero-meta">${done} of ${order.length} stages${now ? ` · now ${esc((RP_STAGES[now] || now).toLowerCase())}` : ''} · ${rpDur(t1 - t0)} so far${D.eta ? ` · done around ${rpTime(D.eta)} UTC` : ''}</p></div>
+      <a class="btn pri" href="#/run/${r.id}">Open the run</a></div>${rpInstruments(D)}</section>`;
+  }
+  return `${hero}
+  <section class="sec"><div class="sec-h"><h2>The path every model takes</h2><p>From simulator images to a robot in the field. Each step links to its detail.</p></div>${pipe}</section>
+  <section class="sec"><div class="sec-h"><h2>The latest detector</h2><p>${ev ? `${esc(evm.id)}, scored on ${ev.images} simulated test images (mAP50 ${m50(ev.map50)}).` : 'Appears once a model is scored.'} <a href="#/evaluate">All results</a></p></div>
   <div class="grid g12">
-    ${panel('s7', runDetail ? (running.length ? 'Training now: ' : 'Latest run: ') + esc(runDetail.name) : 'Latest run', 'Top: the training loss, how wrong the model still is (should fall). Bottom: the validation score on images it never trained on (should rise). One step on the x-axis is one pass over the training images.',
-      runDetail ? lineChart({ series: [{ name: 'training loss', pts: runDetail.series['train/loss'] || [] }], w: 640, h: 150, xlab: 'epoch', area: true }) + lineChart({ series: [{ name: 'validation score', color: C[2], pts: runDetail.series['val/map50'] || [] }], w: 640, h: 130, yfmt: v => v.toFixed(2), xlab: 'epoch' }) + `<a class="btn" href="#/run/${runDetail.id}" style="margin-top:10px">Open run →</a>` : '<div class="empty">No runs yet</div>', runDetail ? statusEl(runDetail.status) : '')}
-    ${panel('s5', 'What the latest model finds', `Share of objects it found in the test images, by kind of object. Green ≥ 90 %, amber ≥ 60 %, red below. ${ev ? `Measured on ${ev.images} test images.` : ''}`,
-      recall.length ? barsH(recall, { w: 460, fmt: v => pct(v, 0) }) + `<div class="note">${esc(evm.id)} · synthetic test mAP50 ${m50(ev.map50)} · ${ev.ms_per_image} ms per image (HOST: the training machine, not a robot computer) · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 8))}</span> ${pendingTag(ev)}</div>` : '<div class="empty">Appears after a run is scored</div>')}
-    ${panel('s5', 'Watch the model', 'Sample test images from the robot camera with the model\'s boxes on top: green = found, red dashed = missed, amber = false alarm.',
-      f0 ? `<a href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" class="thumb"><img src="/api/blob/${esc(f0.key)}" alt="Simulated test frame with the detector's boxes">${overlay(f0)}</a><a class="btn a" href="#/evaluate/watch/${encodeURIComponent(rp.model.id)}" style="margin-top:10px">Play ${rp.man.frames.length} frames →</a>` : '<div class="empty">Appears after a run is scored with sample frames</div>')}
-    ${panel('s7', 'How far it sees', 'Found / tried for the robot\'s claimed detection ranges (30 m by day, 15 m at night: assumed until measured on the robot). Bars show the 95 % range of the true rate.',
-      rc.length ? ciRows(rc.map(([k, v]) => ({ label: k, k: v.passes, n: v.trials }))) : '<div class="empty">Appears after a run is scored</div>')}
-    ${panel('s7', 'Evidence toward ≥ 95 % detection ' + SIMB, 'Each cell is one kind of object in one light, weather or distance band, from the model\'s own test set. "Proven" only when even the cautious one-sided 95% estimate clears 95%. A re-scored cell counts once (the latest post).',
-      evidenceSummary(results, evModel) + fold('All cells', 'one bar each', evidenceRows(results, evModel)), esc(evModel || ''))}
-    ${panel('s5', 'Training data', 'What the models learn from. All synthetic: rendered by the simulator with exact labels.',
-      ds ? (ds.card?.coverage ? heatmap(ds.card.coverage.weather, ds.card.coverage.tod, ds.card.coverage.weather.map((_, wi) => ds.card.coverage.tod.map((__, ti) => ds.card.coverage.grid[ti][wi])), { title: 'frames' }) : `<dl class="kv"><dt>images</dt><dd>${ds.card?.splits?.images ? fmtN(sum3(ds.card.splits.images)) + ' (train, valid and test splits)' : fmtN(ds.card?.frames) + ' frames rendered'}</dd><dt>scenes</dt><dd>${fmtN(ds.card?.captures)}</dd><dt>sites</dt><dd>${esc((ds.card?.sites || []).join(', '))}</dd><dt>camera</dt><dd>${esc(ds.card?.camera || '')}</dd><dt>conditions</dt><dd style="white-space:normal">${esc(ds.card?.conditions || '')}</dd></dl>`) +
-        (ds.card?.classes && !Array.isArray(ds.card.classes) ? `<div style="margin-top:14px">${barsH(Object.entries(ds.card.classes).sort((a, b) => b[1] - a[1]), { w: 420 })}</div>` : '') : '<div class="empty">No dataset yet</div>', esc(ds?.id || ''))}
-    ${panel('s12', 'Machine load', 'How busy each GPU machine is (0–100 %). Shaded bands mark when a run was using it; hover them for the run name.', computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 220, 1300), 'last 72 h')}
-    ${shipModels.length ? panel('s6', 'Accuracy vs on-robot cost', 'Right = slower on the robot, up = better at night, bigger bubble = more power.', scatter(shipModels.map((m, i) => ({ x: m.card.jetson.latency_ms, y: m.card.map50_night ?? m.card.map50, r: 4 + m.card.jetson.power_w * 0.7, label: m.name.replace('Patrol detector ', 'det-'), tip: `${m.name}<br>night mAP50 ${m.card.map50_night} · ${m.card.jetson.latency_ms} ms · ${m.card.jetson.power_w} W`, color: C[i] })), { xlab: 'latency ms', ylab: 'night mAP50', yfmt: v => v.toFixed(2), h: 230 })) : ''}
-    ${models.some(m => m.card?.parent) ? panel('s6', 'Model family tree', 'Which model was trained from which.', lineage(models) + legend([['detector', C[0]], ['quantised build', C[2]], ['vision-language', C[3]]])) : ''}
-    ${panel('s12', 'Recent runs', 'Every training or test run, newest first. Click one for its curves.', runsTable(d.runs.slice(0, 8)), '<a href="#/gym">all runs →</a>')}
-    ${d.jobs.length ? panel('s12', 'Job queue', 'Work waiting for a GPU machine to pick up. Machines only take job types they have approved.', `<div class="tw"><table><tr><th>Job</th><th>Type</th><th>Status</th><th>Node</th><th>Params</th><th>Created</th></tr>${d.jobs.map(j => `<tr><td class="mono">${esc(j.id)}</td><td>${esc(j.type)}</td><td>${statusEl(j.status)}</td><td class="mono mut">${esc(j.node || 'any')}</td><td class="mono mut" style="white-space:normal;max-width:360px">${esc(JSON.stringify(j.params))}</td><td class="mut">${ago(j.created)}</td></tr>`).join('')}</table></div>`) : ''}
-  </div>`;
+    ${panel('s6', 'What it finds', 'Share of objects found in the test images, by kind. Green from 90 %, amber from 60 %.', recall.length ? barsH(recall, { w: 520, fmt: v => pct(v, 0) }) : '<div class="empty">Appears after a run is scored</div>')}
+    ${panel('s6', 'How far it sees', 'Found against tried at the robot\'s claimed ranges (30 m by day, 15 m at night, assumed until measured). Bars: the 95 % range of the true rate.', rc.length ? ciRows(rc.map(([k, v]) => ({ label: k, k: v.passes, n: v.trials }))) : '<div class="empty">Appears after a run is scored</div>')}
+  </div></section>
+  <section class="sec"><div class="sec-h"><h2>Recent runs</h2><p>Every training or test run, newest first. <a href="#/gym">All runs</a></p></div>${runsTable(d.runs.slice(0, 6))}</section>
+  <section class="sec"><div class="sec-h"><h2>Machine load</h2><p>How busy each GPU machine was over the last 72 hours; shaded bands are runs. <a href="#/machines">Machines</a></p></div><div class="panel">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 200, 1150)}</div></section>`;
 }
 function ciRows(rows, target = .95) {   // [{label, k, n}] → bar per row: dot = measured rate, band = 95 % range
   const w = MOB() ? MW() : 640, lw = MOB() ? 150 : 210, rowh = 34, X = scale(0, 1, lw, w - 110); let g = '';
@@ -414,7 +404,7 @@ function archFlow(r) {   // the model as a pipeline, input to sighting
 const recStatus = s => `<span class="mono" style="font-size:11.5px;color:${s === 'ready' ? 'var(--ok)' : s === 'planned' ? 'var(--dim)' : 'var(--amb)'}">● ${s}</span>`;
 function recipeCard(r) { return `<a class="card" href="#/gym/recipe/${r.id}" style="border-top:2px solid ${FAM[r.family]}"><div class="t"><b>${esc(r.name)}</b>${recStatus(r.status)}</div><div class="mut" style="font-size:12px;margin:4px 0 8px">${esc(r.arch)}</div><div class="mono" style="font-size:11.5px;color:var(--dim)">${esc(r.data)} · ${esc(r.time)}</div></a>`; }
 
-async function vPipeline() {   // the strip at the top of the overview: where each stage stands, and what to do next
+async function vPipeline({ story = true } = {}) {   // the strip on the overview: where each stage stands, and what to do next
   const d = await api('/summary'); const ds = d.items.filter(i => i.type === 'dataset'), ms = d.items.filter(i => i.type === 'model');
   const frames = ds.reduce((a, x) => a + (x.card?.frames || 0), 0), running = d.runs.filter(r => r.status === 'running'), tested = d.results.length;
   const live = d.nodes.filter(n => d.telemetry.some(x => x.node === n.id && Date.now() - Date.parse(x.t) < 15 * 60e3)).length || (running.length ? 1 : 0);
@@ -422,7 +412,7 @@ async function vPipeline() {   // the strip at the top of the overview: where ea
   const scored = ms.filter(m => m.card?.eval?.map50 != null), sets = new Set(scored.map(m => m.card.eval.test_set_sha256).filter(Boolean)).size;
   const st = [['Data', fmtN(frames), 'SIM frames rendered', '#/explore/dataset', frames > 0], ['Train', running.length ? running.length + ' live' : d.runs.length, running.length ? 'running now' : 'runs', '#/gym', d.runs.length > 0], ['Evaluate', scored.length, `models scored on ${sets || '?'} SIM test set${sets === 1 ? '' : 's'}`, '#/evaluate', scored.length > 0], ['Machines', live, 'reporting now', '#/machines', live > 0], ['On the robot', onRobot, 'builds measured', '#/explore/model', onRobot > 0]];
   const next = !frames ? 'Render training images: Start → one line on a GPU machine.' : running.length ? `Training “${running[0].name}”: watch it in the Gym.` : !tested ? 'Score the latest model: Evaluate.' : !onRobot ? 'Next: export the best model to the robot computer and measure latency and watts.' : 'Next: field trials.';
-  return storyEntry(d.runs) + `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
+  return (story ? storyEntry(d.runs) : '') + `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
 }
 
 async function vTrain() {
@@ -469,29 +459,48 @@ async function vEvaluate() {
   ${panel('s5', 'Watch a model', 'Test frames with the model\'s boxes: green found, red missed, amber false alarm.', rp.length ? rp.map(m => `<a class="btn" href="#/evaluate/watch/${encodeURIComponent(m.id)}" style="margin:0 6px 6px 0">${esc(m.name)}</a>`).join('') : '<div class="empty">Appears after a run is scored</div>')}</div>`;
 }
 
+// ---------- one page for results, one for machines
+const RES_TABS = [['evaluate', 'Scores'], ['compare', 'Compare models'], ['explore', 'Models and data']];
+function resShell(cur, inner) {
+  return `<header class="ph"><h1>Results</h1><p class="lead">What each model and patrol policy achieves, on which test set, and how sure we can be. Every number is simulated unless it says field.</p>
+    <nav class="seg" aria-label="Results">${RES_TABS.map(([k, t]) => `<a href="#/${k}"${k === cur ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav></header><div class="sub-body">${inner}</div>`;
+}
+async function vMachines() {
+  const [body, J] = await Promise.all([vCompute(), api('/jobs').catch(() => ({ jobs: [] }))]); const jobs = J.jobs || [];
+  return `<header class="ph"><h1>Machines</h1><p class="lead">The GPU machines that train and test, how busy they are, and the work waiting for them. <a href="#/start">Start a run or connect a machine</a></p></header><div class="sub-body">${body}</div>` +
+    (jobs.length ? `<section class="sec"><div class="sec-h"><h2>Job queue</h2><p>Work waiting for a GPU machine. Machines only take job types they have approved.</p></div><div class="tw"><table><tr><th>Job</th><th>Type</th><th>Status</th><th>Node</th><th>Created</th></tr>${jobs.map(j => `<tr><td class="mono">${esc(j.id)}</td><td>${esc(j.type)}</td><td>${statusEl(j.status)}</td><td class="mono mut">${esc(j.node || 'any')}</td><td class="mut">${ago(j.created)}</td></tr>`).join('')}</table></div></section>` : '');
+}
+// charts are drawn for a width (their viewBox); never blow one up past it, so chart text stays the size of the page's text
+function fitCharts(root) {
+  root.querySelectorAll('svg.ch, svg.vz, svg.rp-svg, .rp-card svg[viewBox], .panel svg[viewBox]').forEach(s => {
+    if (s.classList.contains('ov') || s.classList.contains('ill') || s.closest('.thumb')) return;
+    const w = s.viewBox?.baseVal?.width; if (w > 0) s.style.maxWidth = w + 'px';
+  });
+}
+
 // ---------- router
 async function render(top = true) {
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { item: 'explore', run: 'gym', runs: 'gym', train: 'gym', bench: 'evaluate', watch: 'evaluate', compute: 'machines', docs: 'start' }[a] || a || '';
+  const tab = { item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', run: 'gym', runs: 'gym', train: 'gym', gym: 'gym', compute: 'machines', machines: 'machines', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;
-    const R = { runs: '#/gym', compute: '#/machines', docs: '#/start', watch: '#/evaluate/watch' + (rest.length ? '/' + rest.join('/') : ''), bench: '#/evaluate/' + rest.join('/') };
+    const R = { runs: '#/gym', results: '#/evaluate', compute: '#/machines', docs: '#/start', watch: '#/evaluate/watch' + (rest.length ? '/' + rest.join('/') : ''), bench: '#/evaluate/' + rest.join('/') };
     if (R[a]) { location.replace(R[a]); return; }
-    if (!a) html = await vDashboard(await vPipeline());
-    else if (a === 'explore') html = await vExplore(rest[0]);
+    if (!a) html = await vDashboard(await vPipeline({ story: false }));
+    else if (a === 'explore') html = resShell('explore', await vExplore(rest[0]));
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : await vTrain();
     else if (a === 'run') html = await vRun(rest[0]);
-    else if (a === 'compare') html = await vCompare(rest[0]);
-    else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : rest.length ? await vBench(rest.join('/')) : await vEvaluate();
-    else if (a === 'machines') html = await vCompute();
+    else if (a === 'compare') html = resShell('compare', await vCompare(rest[0]));
+    else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : rest.length ? await vBench(rest.join('/')) : resShell('evaluate', await vEvaluate());
+    else if (a === 'machines') html = await vMachines();
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
     const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
     const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
-    if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
+    if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
 }
