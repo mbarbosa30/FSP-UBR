@@ -142,22 +142,55 @@ def _w_init():
     torch.set_num_threads(1)
 
 
+# Field mix (FSP_FIELD_MIX=<calibration file>, FIELD_MIX_P=0.5): a share of training episodes runs as the calibrated robot,
+# every uncertain number drawn from its range per episode, so the policy learns for the real robot as well as the assumed
+# one. The file is read on this machine only; its numbers are never posted. Validation scores both and counts their mean.
+FIELD_MIX = None
+if os.environ.get("FSP_FIELD_MIX") and os.path.exists(os.environ["FSP_FIELD_MIX"]):
+    FIELD_MIX = json.load(open(os.environ["FSP_FIELD_MIX"]))
+FIELD_MIX_P = float(os.environ.get("FIELD_MIX_P", "0.5"))
+_CFG0 = None
+
+
+def _as(field_seed):
+    """Set the process-wide CFG (in place, so every default cfg= sees it) to the assumed robot, or to the calibrated one drawn
+    with this seed. Each worker runs one episode at a time, so this is safe there."""
+    global _CFG0
+    import copy
+    if _CFG0 is None:
+        _CFG0 = copy.deepcopy(E.CFG)
+    E.CFG.clear(); E.CFG.update(copy.deepcopy(_CFG0))
+    if field_seed is not None and FIELD_MIX:
+        E._merge(E.CFG, E.field_cfg(FIELD_MIX, np.random.default_rng(int(field_seed))))
+
+
+def _field_draw(seed):
+    return seed if FIELD_MIX and (np.random.default_rng(int(seed) + 4242).random() < FIELD_MIX_P) else None
+
+
 def _w_episode(args):
     sd, seed, rovers, mics, scen, policy = args
+    _as(_field_draw(seed))
     if policy == "rule":
         tr, summ = episode(None, seed, rovers, mics, policy=RULE, scen=scen)
     else:
         net = Net(); net.load_state_dict(sd); net.eval(); tr, summ = episode(net, seed, rovers, mics, scen=scen)
+    if FIELD_MIX:
+        _as(None)   # back to the assumed robot (matters when this runs in the main process)
     return [(np.asarray(F), int(a_), int(rv), float(r)) for F, a_, rv, r in tr], summ
 
 
 def _w_eval(args):
-    sd, sd_seed, greedy, rule, site, rovers, mics, layout = args
+    sd, sd_seed, greedy, rule, site, rovers, mics, layout, field = args
+    _as(site if field else None)
     if rule:
         pol = RULE
     else:
         net = Net(); net.load_state_dict(sd); net.eval(); pol = act(net, greedy=greedy, seed=sd_seed)
-    env = E.Patrol(E.Site(site, layout=layout), rovers, seed=site, mics=mics, sensors=KIT); return E.run(env, pol)[1]
+    env = E.Patrol(E.Site(site, layout=layout), rovers, seed=site, mics=mics, sensors=KIT); out = E.run(env, pol)[1]
+    if field:
+        _as(None)
+    return out
 
 
 def pool():
@@ -188,17 +221,18 @@ def wilson(k, n):
 HEAD_SITES, HEAD_LAYOUT = range(100, 140), "v2"   # headline: 40 held-out sites on the layout the curriculum trains on
 
 
-def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False):
+def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False, field=False):
     """Held-out sites, same intruder arrivals for every policy (paired by site). Keeps the per-site summaries in "_S".
     With net= (or the rule) the sites run in parallel; a plain policy function runs here."""
     S = []; sites = HEAD_SITES if sites is None else sites; layout = layout or HEAD_LAYOUT
     P = pool() if (net is not None or policy_fn is RULE) else None
-    if P is not None:
+    if net is not None or policy_fn is RULE:   # in the worker pool when there is one, else here, one site after another
         sd = {k: v.detach().cpu() for k, v in net.state_dict().items()} if net is not None else None
-        S = list(P.map(_w_eval, [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout) for x in sites]))
+        args = [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout, field) for x in sites]
+        S = list(P.map(_w_eval, args)) if P is not None else [_w_eval(x) for x in args]
     else:
-        if policy_fn is None:
-            policy_fn = act(net, greedy=greedy, seed=seed)
+        if field:
+            raise SystemExit("field evaluation takes the trained net or the rule")
         for sd in sites:
             env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
@@ -251,9 +285,9 @@ def main():
     run = None
     if hub:
         try:
-            rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="public", model_id=model_id, suite_id="fsp/patrol-sim",
+            rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="private" if FIELD_MIX else "public", model_id=model_id, suite_id="fsp/patrol-sim",
                                 config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
-                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen}, **({"parent_id": a.parent_run} if a.parent_run else {}))
+                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
             if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
                 try:
@@ -307,19 +341,28 @@ def main():
     del trs, VR
     for g_ in opt.param_groups:   # PPO fine-tunes the cloned policy: a smaller step than behaviour cloning
         g_["lr"] = a.ppo_lr
-    v0 = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); v0.pop("_S", None)
+    def val_both():   # sampled (seeded) and greedy (top candidate) on the validation sites; the better one counts
+        vs_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); vs_.pop("_S", None)
+        vg_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, greedy=True); vg_.pop("_S", None)
+        if FIELD_MIX:   # the calibrated robot too: the score is the mean of the two (its own number is kept off the hub)
+            for v_, g_ in ((vs_, False), (vg_, True)):
+                f_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7, greedy=g_, field=True); f_.pop("_S", None)
+                v_["_field"] = f_["detect_rate"]; v_["_field_stranded"] = f_["stranded_per_6h"]
+        sc = lambda v: (((v["detect_rate"] or 0) + (v["_field"] or 0)) / 2 if "_field" in v else (v["detect_rate"] or 0)) - 0.05 * (v["stranded_per_6h"] or 0)
+        return (vg_, "greedy", vs_) if sc(vg_) >= sc(vs_) else (vs_, "sampled", vg_)
+    v0, mode0, _ = val_both(); SC_ = lambda v: (((v["detect_rate"] or 0) + (v["_field"] or 0)) / 2 if "_field" in v else (v["detect_rate"] or 0)) - 0.05 * (v["stranded_per_6h"] or 0)
     vr = evaluate(RULE, a.rovers, a.mics, sites=VAL_SITES); vr.pop("_S", None)   # the rule on the same held-out sites and intruders: the live race posts both
     def post_val(step, v):
         if run is None:
             return
         try:
-            run.log(step, {k: x for k, x in {"val/learned": v["detect_rate"], "val/rule": vr["detect_rate"], "val/learned_ttd_s": v["ttd_median_s"], "val/rule_ttd_s": vr["ttd_median_s"],
+            run.log(step, {k: x for k, x in {"val/learned": v["detect_rate"], "val/learned_greedy": v.get("_greedy"), "val/rule": vr["detect_rate"], "val/learned_ttd_s": v["ttd_median_s"], "val/rule_ttd_s": vr["ttd_median_s"],
                                              "val/learned_key_watched": v["key_watched_share"], "val/rule_key_watched": vr["key_watched_share"]}.items() if x is not None})
         except Exception as e:
             print("[patrol] posting validation failed:", e, flush=True)
     print(f"[patrol] rule on the validation sites: detect {vr['detect_rate']}", flush=True)
     post_val(0, v0)
-    best = ((v0["detect_rate"] or 0) - 0.05 * (v0["stranded_per_6h"] or 0), -1, {k: x.clone() for k, x in net.state_dict().items()})
+    best = (SC_(v0), -1, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = mode0
     torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
     print(f"[patrol] validation of the clone (before PPO): detect {v0['detect_rate']} stranded {v0['stranded_per_6h']}", flush=True)
     last_post = 0.0
@@ -330,7 +373,7 @@ def main():
     if os.path.exists(ckpt) and not os.environ.get("NO_RESUME"):
         try:
             C = torch.load(ckpt, weights_only=False); net.load_state_dict(C["net"]); opt.load_state_dict(C["opt"]); v_scale = C["v_scale"]
-            best = (C["best_score"], C["best_it"], C["best_sd"]); hist = C["hist"]; start = C["it"] + 1
+            best = (C["best_score"], C["best_it"], C["best_sd"]); hist = C["hist"]; start = C["it"] + 1; best_mode = C.get("best_mode", "sampled")
             print(f"[patrol] resuming at iteration {start} from {os.path.basename(ckpt)} (best so far: iteration {best[1]})", flush=True)
         except Exception as e:
             print(f"[patrol] could not resume ({e}); starting PPO from the clone", flush=True)
@@ -399,11 +442,12 @@ def main():
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
         if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
-            v = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); v.pop("_S", None); score = (v["detect_rate"] or 0) - 0.05 * (v["stranded_per_6h"] or 0)
+            v, vmode, vother = val_both(); score = SC_(v)
+            v["_greedy"] = (v if vmode == "greedy" else vother)["detect_rate"]
             h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
             if best is None or score > best[0]:
-                best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
-            print(f"[patrol] validation at iter {it}: detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
+                best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = vmode; torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
+            print(f"[patrol] validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
             post_val(it, v)
             if score >= sig[0] + MIN_GAIN:
                 sig = (score, it)
@@ -413,7 +457,7 @@ def main():
                 print(f"[patrol] no gain of {MIN_GAIN:.3f} on validation since iteration {sig[1]}: stopping at {it}, "
                       f"{stopped['saved_iters']} iterations left for the stages after", flush=True)
         if (it + 1) % 5 == 0 or it == a.iters - 1:   # a checkpoint to resume from, written atomically
-            torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "hist": hist}, ckpt + ".tmp")
+            torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "best_mode": best_mode, "hist": hist}, ckpt + ".tmp")
             os.replace(ckpt + ".tmp", ckpt)
         if stopped:
             break
@@ -425,16 +469,28 @@ def main():
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
-          "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11), "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
+          "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
     import zoo as Z
     SL, SR = ev["learned"].pop("_S"), ev["ground_station_baseline"].pop("_S"); ev["learned_greedy"].pop("_S", None); ev["random"].pop("_S", None)
     ev["paired"] = {"learned_minus_rule": Z.paired_diff(SL, SR), "how": "same sites and intruder arrivals; difference in detected share per site, bootstrap over sites"}
     print(f"[patrol] learned vs rule, paired by site: {ev['paired']['learned_minus_rule']}", flush=True)
+    pd_ = ev["paired"]["learned_minus_rule"] or {}
+    ok_field = True
+    if FIELD_MIX:   # the calibrated robot on the same held-out sites (this run is members-only)
+        LF = evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy", field=True); RF = evaluate(RULE, a.rovers, a.mics, field=True)
+        ev["as_fielded"] = {"learned": {k: v for k, v in LF.items() if k != "_S"}, "rule": {k: v for k, v in RF.items() if k != "_S"},
+                            "learned_minus_rule": Z.paired_diff(LF["_S"], RF["_S"]), "share_of_training": FIELD_MIX_P}
+        pf_ = ev["as_fielded"]["learned_minus_rule"] or {}; ok_field = ((pf_.get("ci95") or [-1])[0] > -0.01)
+        print(f"[patrol] as fielded, learned vs rule: {pf_}", flush=True)
+    ev["ships"] = "learned" if (pd_.get("mean") or 0) > 0 and ((pd_.get("ci95") or [-1])[0] > -0.01) and ok_field else "rule"   # never ship a policy that loses to the rule
+    ev["ships_why"] = ("the learned policy finds more intruders than the rule on the held-out sites" if ev["ships"] == "learned"
+                       else "the learned policy does not clearly beat the rule on the held-out sites: the rule ships, the learned policy is kept for the record")
+    print(f"[patrol] ships: {ev['ships']} ({ev['ships_why']})", flush=True)
     if int(os.environ.get("ZOO", "1")):
         try:   # strategy zoo, learning attacker, site size and fleet scaling, proof-of-patrol certificate
             t0z = time.time()
-            ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT),
+            ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT, greedy=best_mode == "greedy"),
                                   sites=range(300, 300 + int(os.environ.get("ZOO_SITES", "40"))), attack_sites=range(400, 400 + int(os.environ.get("ATTACK_SITES", "12"))),
                                   size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))),
                                   sizes=tuple(tuple(int(v) for v in x.split("x")) for x in os.environ.get("ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if x.strip()),
@@ -447,7 +503,7 @@ def main():
         except Exception as e:
             import traceback; traceback.print_exc(); print("[patrol] zoo skipped:", e)
     try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
-        pol = act(net, seed=13); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
+        pol = act(net, greedy=best_mode == "greedy", seed=13); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
         ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": {**SC.FAMILIES, **(SC.AUDIO_FAMILIES if a.listen else {})}, "episodes_per_family": a.suite_eps,
                            "seeds": f"{SC.EVAL_BASE}+1000*family+episode (layout v2, never trained on)",
                            "learned": L, "ground_station": B, "pass": {f: SC.passes(f, L[f], B[f]) for f in L},
@@ -462,7 +518,7 @@ def main():
     if a.listen:
         try:   # what listening unlocks: audio on vs off on the same seeds, learned policy and the rule
             import listening as LI
-            ev["listening"] = LI.unlocks(act(net, seed=17), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
+            ev["listening"] = LI.unlocks(act(net, greedy=best_mode == "greedy", seed=17), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
                                          fleet_sites=range(100, 100 + int(os.environ.get("LISTEN_FLEET_SITES", "6"))))
             print("[patrol] listening (SIM, audio on vs off, same seeds): " + json.dumps({b["key"]: b["headline"] for b in ev["listening"]["benefits"]}), flush=True)
         except Exception as e:
@@ -471,7 +527,7 @@ def main():
     try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
         import telemetry as TM
         tsites = [int(x) for x in os.environ.get("TELEMETRY_SITES", "100,101,102,103").split(",") if x.strip()]
-        tsha, per = TM.record(act(net, seed=19), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES, layout=HEAD_LAYOUT, strategy="learned")
+        tsha, per = TM.record(act(net, greedy=best_mode == "greedy", seed=19), tsites, a.rovers, a.kit, tel_path, PARAM_SOURCES, layout=HEAD_LAYOUT, strategy="learned")
         rsha, _ = TM.record(RULE, tsites, a.rovers, a.kit, os.path.join(a.out, "telemetry_rule.jsonl"), PARAM_SOURCES, layout=HEAD_LAYOUT, strategy="rule")
         offline = TM.score_stream(tel_path)
         ev["telemetry"] = {"schema": TM.SCHEMA, "file": "telemetry.jsonl", "sha256": tsha, "sites": tsites, "events": sum(len(v) for v in per.values()),

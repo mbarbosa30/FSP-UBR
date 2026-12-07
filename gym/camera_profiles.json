@@ -170,6 +170,58 @@
     "hfov": "assumed",
     "pitch": "assumed"
    }
+  },
+  "quad-035": {
+   "label": "quadruped head camera: a fixed wide-angle camera in the head of a 15 kg legged robot standing about 40 cm tall; the gait shakes it more than wheels do",
+   "size": "1280x720",
+   "h": [
+    0.3,
+    0.4
+   ],
+   "hfov": [
+    110,
+    125
+   ],
+   "pitch_deg": [
+    -8,
+    4
+   ],
+   "jit": 3.5,
+   "jit_tail": {
+    "p": 0.08,
+    "deg": 7.0
+   },
+   "status": {
+    "h": "estimated from the vendor's standing height (40 cm)",
+    "size": "assumed (720p class, third-party listing)",
+    "hfov": "assumed",
+    "pitch": "assumed",
+    "jit": "assumed (walking gait)"
+   }
+  },
+  "track-025-wide": {
+   "label": "small tracked robot with a 160 deg 5 MP camera on a pan-tilt, about 25 cm up, streamed at 1280x720",
+   "size": "1280x720",
+   "h": [
+    0.22,
+    0.27
+   ],
+   "hfov": [
+    140,
+    160
+   ],
+   "pitch_deg": [
+    -10,
+    10
+   ],
+   "jit": 2.0,
+   "status": {
+    "h": "estimated from the vendor's height with pan-tilt (252 mm)",
+    "size": "assumed (stream resolution)",
+    "hfov": "vendor spec (160 deg; the renderer's pinhole tops out below that, so 140-160)",
+    "pitch": "assumed (pan-tilt aims it)",
+    "jit": "assumed"
+   }
   }
  },
  "height_bins_m": [

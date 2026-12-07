@@ -64,9 +64,52 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     "habits":   {"now": ("Looks and listens on the move", 0), "stop": ("Stops 5 s at each point to look and listen", 0)},
     "terrain":  {"none": ("No terrain memory", 0), "now": ("Learns rough ground by driving it (IMU, shared)", 0), "survey": ("Rough ground surveyed in advance", 4)},
 }
+# Other robots on the same sites, the same intruders and the same patrol rule (a fleet of 3 unless said). R = the maker's
+# published figure, A = assumed until someone measures it. Cost stays 0 units here: list prices are shown beside, in USD.
+# Each preset replaces the rover's drive table (speed m/s, W above standing, stuck chance per 100 m per surface), standing
+# power, battery, charger, mass, eye height, steepest grade, camera, how it looks round, and its sensor kit.
+PLATFORMS = {
+    # Unitree Go2 (Pro class): 15 kg (R), stands 40 cm (R) so its head camera sits about 0.35 m up (A), 0-3.5 m/s (R) walked at
+    # about 1 m/s on patrol (A), 8 Ah at 28.8 V = 230 Wh (R), 1-2 h a charge (R) so about 115-230 W walking (A: 70 W standing),
+    # charger 33.6 V x 3.5 A = 117 W (R), climbs 30-40 deg and 15-16 cm steps (R), 4D lidar L2 360 x 96 deg under the chin (R, shop page; older units L1 360 x 90), one HD wide-angle
+    # camera (R; 720p class and about 120 deg, A), fixed in the head: the body turns to look (A 90 deg/s). No official IP rating.
+    "go2": {"label": "Unitree Go2 (Pro class, 230 Wh)", "price_usd": "1,600-2,800 (shop, Air-Pro)", "mass_kg": 15.0, "eye_m": 0.35, "max_grade": 0.58,
+            "idle_w": 70.0, "battery_wh": 230.0, "charge_w": 117.0,
+            "surfaces": {"asphalt": (1.0, 60.0, 0.001), "paving": (1.0, 62.0, 0.001), "grass": (0.9, 75.0, 0.003), "tall_grass": (0.6, 95.0, 0.02),
+                         "bank": (0.6, 100.0, 0.02), "kerb": (0.6, 100.0, 0.02), "rubble": (0.5, 110.0, 0.04)},
+            "camera": {"p": (0.9, 0.8), "range": 26.0}, "view": {"mode": "aimed", "fov_deg": 120.0}, "turn_dps": 90.0, "kit": ["camera", "lidar"],
+            "notes": "camera in the head, lidar under the chin (maker photos); walking draw, camera resolution and turn rate assumed; IP54 is a reseller claim, not Unitree's"},
+    "go2_long": {"base": "go2", "label": "Unitree Go2, 15 Ah battery (432 Wh)", "price_usd": "Edu: on request", "battery_wh": 432.0, "mass_kg": 16.0,
+                 "notes": "15 Ah at 28.8 V (R), 2-4 h (R); the extra 1 kg assumed"},
+    # Waveshare UGV Beast PT (Raspberry Pi 5 AI kit): tracked, 2.35 kg (R), 232 x 197 x 252 mm (R) so the camera sits about
+    # 0.25 m up, 26 mm under the chassis (R), 0.35 m/s top (R), three 18650 cells in a 3S pack (R; not included) taken as
+    # 11.1 V x 3 Ah = 33 Wh (A), 5 MP 160 deg camera on a 2-axis pan-tilt (R) with a spotlight (R), stereo microphone (R),
+    # no lidar in this kit (the ROS 2 kit adds a D500 360 deg lidar under the pan-tilt and an OAK-D Lite depth camera in the
+    # chassis front, R). Not waterproof (R). The camera sits on top, on the pan-tilt. A Pi 5 runs a small detector on a
+    # 1280-wide stream: a 160 deg lens spreads a person over few pixels, so the camera reaches about 10 m (A, the least sure number here;
+    # tiles of the full 5 MP frame would reach further).
+    "beast": {"label": "Waveshare UGV Beast PT (Pi 5)", "price_usd": "368 (PT Pi 5 AI kit)", "mass_kg": 2.35, "eye_m": 0.25, "max_grade": 0.40,
+              "idle_w": 7.0, "battery_wh": 33.0, "charge_w": 15.0,
+              "surfaces": {"asphalt": (0.35, 4.0, 0.002), "paving": (0.33, 4.5, 0.005), "grass": (0.22, 7.0, 0.04), "tall_grass": (0.08, 9.0, 0.35),
+                           "bank": (0.10, 9.0, 0.30), "kerb": (0.05, 9.0, 0.80), "rubble": (0.10, 9.0, 0.45)},
+              "camera": {"p": (0.75, 0.6), "range": 10.0}, "view": {"mode": "aimed", "fov_deg": 160.0}, "turn_dps": 180.0, "kit": ["camera", "mic1"],
+              "notes": "camera on the pan-tilt on top (maker); battery size, draw, stuck chances, camera reach and pan speed assumed; not waterproof (maker)"},
+    "beast_ros2": {"base": "beast", "label": "UGV Beast PT + D500 lidar (Jetson Orin Nano)", "price_usd": "555-937 (ROS 2 kit)", "idle_w": 14.0, "mass_kg": 2.9,
+                   "camera": {"p": (0.85, 0.65), "range": 14.0}, "kit": ["camera", "lidar", "mic1"],
+                   "notes": "Orin Nano runs a larger detector (A: reach 14 m); D500 lidar 360 deg and OAK-D Lite depth camera (R), lidar range here 8 m (A)", "lidar_range": 8.0},
+    "beast_x10": {"base": "beast", "label": "10 UGV Beasts (about the cost of one Go2)", "price_usd": "about 3,700 for ten", "rovers": 10,
+                  "notes": "ten of the Pi 5 kit; one charger each assumed"},
+}
+for _k, _v in list(PLATFORMS.items()):
+    if "base" in _v:
+        PLATFORMS[_k] = {**PLATFORMS[_v["base"]], **{k: v for k, v in _v.items() if k != "base"}}
+OPTIONS["platform"] = {"now": ("This rover (as calibrated)", 0), **{k: (v["label"], 0) for k, v in PLATFORMS.items()}}
+NOT_UPGRADES = {"rovers", "platform"}   # whole-fleet changes: never picked into a stack of upgrades
+
+
 SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "battery": "Battery", "speed": "Speed", "kit": "Sensor kit",
                "rovers": "Fleet size", "charger": "Charging", "traction": "Traction", "habits": "Look and listen habit", "terrain": "Terrain knowledge",
-               "night": "Night vision", "hearing": "Hearing"}
+               "night": "Night vision", "hearing": "Hearing", "platform": "Other robots"}
 NIGHT = {"filter": (1.0, 1.15, 1.0), "ir": (1.0, 1.45, 4.0), "thermal": (1.0, 1.6, 3.0), "ir_filter": (1.0, 1.55, 5.0)}   # day factor, night factor, extra W (A)
 HEARING = {"mic1": ("mic1", 1.0, 1.0), "array": ("mics", 1.0, 1.0), "dsp": ("mics", 1.3, 0.5)}   # sensor, range factor, false-alarm factor (A)
 # per-option effects not covered by CAMERAS, all A
@@ -95,6 +138,18 @@ def measured_camera(detector_eval):
 def build(choice, meas):
     """choice: spec -> option. Returns (cfg, kit, rovers, notes)."""
     c = copy.deepcopy(E.CFG); notes = []
+    pf = PLATFORMS.get(choice.get("platform", "now"))
+    if pf:   # another robot: its own body, drive, power, camera and way of looking; a field calibration of this rover does not carry over
+        for k in ("camera_px", "v_cap", "look_s"):
+            c.pop(k, None)
+        c["surfaces"] = dict(pf["surfaces"]); c["idle_w"] = pf["idle_w"]; c["battery_wh"] = pf["battery_wh"]; c["charge_w"] = pf["charge_w"]
+        c["relief"] = dict(c["relief"], mass_kg=pf["mass_kg"], eye_m=pf["eye_m"], max_grade=pf["max_grade"])
+        c["sensors"]["camera"] = dict(c["sensors"]["camera"], p=pf["camera"]["p"], range=pf["camera"]["range"])
+        if "lidar_range" in pf:
+            c["sensors"]["lidar"] = dict(c["sensors"]["lidar"], range=pf["lidar_range"])
+        c["camera_view"] = dict(pf["view"]); c["motion"] = {"turn_dps": pf["turn_dps"], "wait_s": 0.0}
+        c["geofence_m"] = None; c["refusal"] = {"per_km": 0.0, "operator_s": 600.0}
+        notes.append(pf["notes"])
     co = choice.get("camera", "now"); cam = CAMERAS[co]; fd, fn, fps, rng, key = cam[3], cam[4], cam[5], cam[6], cam[7]
     if key and key in meas:   # measured image quality: the same factor day and night (the test set mixes both)
         fd = fn = meas[key]; notes.append(f"image factor measured ({key})")
@@ -119,7 +174,7 @@ def build(choice, meas):
         c["surfaces"] = {k: (v, W * (1 + extra), s) for k, (v, W, s) in c["surfaces"].items()}
     c["idle_w"] = max(5.0, c["idle_w"] + extra_w)
     p = c["sensors"]["camera"]["p"]
-    c["sensors"]["camera"] = dict(c["sensors"]["camera"], p=(min(0.99, p[0] * fd), min(0.99, p[1] * fn)), range=rng)
+    c["sensors"]["camera"] = dict(c["sensors"]["camera"], p=(min(0.99, p[0] * fd), min(0.99, p[1] * fn)), range=c["sensors"]["camera"]["range"] if pf else rng)
     if CHARGER[choice.get("charger", "now")] is not None:
         c["charge_w"] = CHARGER[choice["charger"]]
     if choice.get("charger") in STATION:
@@ -129,12 +184,14 @@ def build(choice, meas):
     if choice.get("habits") == "stop":
         c["look_s"] = 5.0
     c["terrain_memory"] = {"none": "none", "now": "imu", "survey": "oracle"}[choice.get("terrain", "now")]
-    kit = list(KITS[choice.get("kit", "now")])
+    kit = list(pf["kit"]) if pf else list(KITS[choice.get("kit", "now")])
     hr = choice.get("hearing", "now")
     if hr in HEARING:
         sens, rf, ff = HEARING[hr]; kit.append(sens)
         c["sensors"][sens] = dict(c["sensors"][sens], range=c["sensors"][sens]["range"] * rf, fa_h=c["sensors"][sens]["fa_h"] * ff)
     rovers = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
+    if pf and pf.get("rovers"):
+        rovers = int(pf["rovers"])
     return c, kit, rovers, notes
 
 
@@ -168,6 +225,8 @@ def cost_of(choice, costs):
     base = costs.get("base_rover", 100); opt = costs.get("options", {})
     per = sum(opt.get(f"{s}:{o}", OPTIONS[s][o][1]) for s, o in choice.items() if s != "rovers")
     n = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
+    if PLATFORMS.get(choice.get("platform", "now"), {}).get("rovers"):
+        n = PLATFORMS[choice["platform"]]["rovers"]
     return round(n * (base + per), 1)
 
 
@@ -178,7 +237,7 @@ def metrics(S, choice, costs):
     return {"detect_rate": sc["detect_rate"], "detect_ci95": sc["detect_ci95"], "coverage": sc["coverage"], "wh_per_detection": sc["wh_per_detection"],
             "mean_w_per_rover": round(mean_w, 1), "hours_per_charge": round(usable / mean_w, 2) if mean_w else None,
             "stranded_per_6h": sc["stranded_per_6h"], "stuck_per_6h": sc["stuck_per_6h"], "false_alerts_per_h": sc["fleet_false_alerts_per_h"],
-            "ttd_median_s": sc["ttd_median_s"], "cost_units": cost_of(choice, costs),
+            "ttd_median_s": sc["ttd_median_s"], "cost_units": None if choice.get("platform", "now") != "now" else cost_of(choice, costs),
             **({"station_min_share": round(float(np.mean([s["station_min_share"] for s in S if "station_min_share" in s])), 3),
                 "charge_denied_min_per_6h": round(float(np.mean([s["charge_denied_s"] / 60 * 6 / max(s["hours"], 1e-9) for s in S if "charge_denied_s" in s])), 1)}
                if any("station_min_share" in s for s in S) else {})}
@@ -207,9 +266,12 @@ def main():
         m = metrics(by[name], ch, costs)
         if name != "base":
             s, o = name.split(":")
-            m.update(spec=s, option=o, label=OPTIONS[s][o][0], vs_base=Z.paired_diff(per_site(by[name], a.eps_per_site), per_site(by["base"], a.eps_per_site)), d_cost=round(m["cost_units"] - base_m["cost_units"], 1),
+            m.update(spec=s, option=o, label=OPTIONS[s][o][0], vs_base=Z.paired_diff(per_site(by[name], a.eps_per_site), per_site(by["base"], a.eps_per_site)), d_cost=round(m["cost_units"] - base_m["cost_units"], 1) if m["cost_units"] is not None else None,
                      d_wh_per_detection=round(m["wh_per_detection"] - base_m["wh_per_detection"], 1) if m["wh_per_detection"] and base_m["wh_per_detection"] else None,
-                     measured="image measured, frame rate and power assumed" if s == "camera" and CAMERAS[o][7] in meas else "filter measured, the rest assumed" if s == "night" and o in ("filter", "ir_filter") and "low_light_enh" in meas else "assumed")
+                     **({"platform": {"price_usd": PLATFORMS[o]["price_usd"], "battery_wh": PLATFORMS[o]["battery_wh"], "mass_kg": PLATFORMS[o]["mass_kg"], "eye_m": PLATFORMS[o]["eye_m"],
+                                      "camera_range_m": PLATFORMS[o].get("camera", {}).get("range"), "fov_deg": PLATFORMS[o]["view"]["fov_deg"], "kit": PLATFORMS[o]["kit"],
+                                      "rovers": PLATFORMS[o].get("rovers", BASE_ROVERS), "notes": PLATFORMS[o]["notes"]}} if s == "platform" else {}),
+                     measured="image measured, frame rate and power assumed" if s == "camera" and CAMERAS[o][7] in meas else "filter measured, the rest assumed" if s == "night" and o in ("filter", "ir_filter") and "low_light_enh" in meas else "maker's figures where published, the rest assumed" if s == "platform" else "assumed")
             rows.append(m)
         print(f"[specs] {name:18s} detect {m['detect_rate']} Wh/det {m['wh_per_detection']} h/charge {m['hours_per_charge']} cost {m['cost_units']}", flush=True)
     # 2. sensitivity: per spec, the spread of the detection change across its options
@@ -225,7 +287,7 @@ def main():
     def pick(rule):
         ch = {}
         for s in OPTIONS:
-            if s == "rovers":
+            if s in NOT_UPGRADES:
                 continue
             cands = [r for r in rows if r["spec"] == s and r["vs_base"] and rule(r)]
             if cands:
@@ -251,7 +313,7 @@ def main():
                        "base": dict(metrics(b0, ch, costs), vs_now=Z.paired_diff(per_site(b0, a.eps_per_site), per_site(r0, a.eps_per_site)) if nm != "now" else None),
                        "hard": dict(metrics(b1, ch, costs), vs_now=Z.paired_diff(per_site(b1, a.eps_per_site), per_site(r1, a.eps_per_site)) if nm != "now" else None)})
         print(f"[specs] stack {nm:6s} {ch} detect {st_out[-1]['base']['detect_rate']} / hard {st_out[-1]['hard']['detect_rate']} cost {st_out[-1]['base']['cost_units']}", flush=True)
-    pts = [{"name": r["spec"] + ":" + r["option"], "label": r["label"], "spec": r["spec"], "cost_units": r["cost_units"], "detect_rate": r["detect_rate"], "wh_per_detection": r["wh_per_detection"]} for r in rows] \
+    pts = [{"name": r["spec"] + ":" + r["option"], "label": r["label"], "spec": r["spec"], "cost_units": r["cost_units"], "detect_rate": r["detect_rate"], "wh_per_detection": r["wh_per_detection"]} for r in rows if r["spec"] != "platform"] \
         + [{"name": "base", "label": "As now", "spec": "base", "cost_units": base_m["cost_units"], "detect_rate": base_m["detect_rate"], "wh_per_detection": base_m["wh_per_detection"]}] \
         + [{"name": "stack:" + s["stack"], "label": s["title"].split(":")[0], "spec": "stack", "cost_units": s["base"]["cost_units"], "detect_rate": s["base"]["detect_rate"], "wh_per_detection": s["base"]["wh_per_detection"]} for s in st_out if s["stack"] != "now"]
     front = [p["name"] for p in pts if p["detect_rate"] is not None and not any(

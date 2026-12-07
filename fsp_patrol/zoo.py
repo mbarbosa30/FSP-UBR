@@ -216,8 +216,8 @@ POLICIES.update({"mix_sentinel_rule": combo("sentinel", "rule", "rule"), "mix_ru
 
 class Learned:
     """Picklable handle on the trained policy, rebuilt in each worker process (sampled, seeded)."""
-    def __init__(self, state_dict, seed=11, audio=None):
-        self.sd = {k: v.cpu() for k, v in state_dict.items()}; self.seed = seed; self.audio = audio; self.pol = None
+    def __init__(self, state_dict, seed=11, audio=None, greedy=False):
+        self.sd = {k: v.cpu() for k, v in state_dict.items()}; self.seed = seed; self.audio = audio; self.pol = None; self.greedy = greedy
 
     def __call__(self, F, env, i):
         if self.pol is None:
@@ -226,7 +226,7 @@ class Learned:
             torch.set_num_threads(1)
             if self.audio is not None:
                 E.AUDIO_DEFAULT = self.audio
-            net = T.Net(); net.load_state_dict(self.sd); net.eval(); self.pol = T.act(net, seed=self.seed)
+            net = T.Net(); net.load_state_dict(self.sd); net.eval(); self.pol = T.act(net, greedy=getattr(self, "greedy", False), seed=self.seed)
         return self.pol(F, env, i)
 
 

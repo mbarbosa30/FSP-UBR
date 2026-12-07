@@ -96,6 +96,24 @@ def publish_replay(hub, a, d, frames, names):
 from rfdetr_load import find_ckpt   # same checkpoint choice as compare.py (best_total, then best_ema, then best_regular)
 
 
+def px_curve(tr, pa, sm):
+    """Recall of people by their pixel height at the detector's input, and the Hill curve through it, pf = 1 / (1 + (px50 / px)^hill),
+    fitted by weighted least squares on a grid. The sim's camera model (fsp_patrol/env.py camera_px) takes exactly these two
+    numbers: this measures them on the test set instead of assuming them (SIM frames: the field may differ)."""
+    import numpy as np
+    bins = [{"px": round(sm[k] / tr[k], 1), "trials": tr[k], "found": pa[k], "recall": round(pa[k] / tr[k], 3)} for k in sorted(tr) if tr[k]]
+    if sum(b["trials"] for b in bins) < 50 or len(bins) < 3:
+        return None
+    best = None
+    for p50 in np.arange(8.0, 300.0, 1.0):
+        for h in np.arange(0.6, 6.01, 0.1):
+            e = sum(b["trials"] * (b["recall"] - 1.0 / (1.0 + (p50 / b["px"]) ** h)) ** 2 for b in bins)
+            if best is None or e < best[0]:
+                best = (e, p50, h)
+    return {"bins": bins, "px50": float(best[1]), "hill": round(float(best[2]), 2), "people": sum(b["trials"] for b in bins),
+            "how": "person recall at the working threshold by height in input pixels; Hill curve fitted, weighted by people per bin", "label": "SIM"}
+
+
 def main():
     ap_ = argparse.ArgumentParser()
     ap_.add_argument("--data", required=True, help="COCO folder from fsp_to_coco.py")
@@ -199,6 +217,7 @@ def main():
 
     trials, passes, fa, n_img, tps, n_gt = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(list), defaultdict(int)
     rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
+    PX_EDGES = [16, 20, 25, 32, 40, 50, 64, 80, 100, 128, 160, 200, 260, 10 ** 6]; px_tr, px_pa, px_sum = defaultdict(int), defaultdict(int), defaultdict(float)
     cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
     neg_scores, n_neg = defaultdict(list), defaultdict(int)   # operating points: predictions on frames without that class
     tps_tod, ngt_tod = defaultdict(list), defaultdict(int)       # the same threshold, recall split by time of day (feeds the patrol sim)
@@ -233,6 +252,9 @@ def main():
             trials[(names.get(c, str(c)), ck)] += 1; passes[(names.get(c, str(c)), ck)] += used[i]
             rb = (names.get(c, str(c)), band(dist_of.get((im["id"], big_idx[i]))), cd.get("tod") or "any")
             rtrials[rb] += 1; rpasses[rb] += used[i]
+            if names.get(c) == "person" and res:   # the person's height in pixels at the detector's input (square resize)
+                hpx = by_img[im["id"]][big_idx[i]][2] * float(res) / float(im["height"] or res)
+                pxb = next((e for e in PX_EDGES if hpx < e), PX_EDGES[-1]); px_tr[pxb] += 1; px_pa[pxb] += used[i]; px_sum[pxb] += hpx
             for ck_ in cam_keys(cd):
                 cam_tr[(ck_, names.get(c, str(c)))] += 1; cam_pa[(ck_, names.get(c, str(c)))] += used[i]
         fa[ck] += r["fa"]
@@ -292,6 +314,9 @@ def main():
     tot = lambda cls: (sum(r["passes"] for r in rows if r["class"] == cls), sum(r["trials"] for r in rows if r["class"] == cls))
     recall = {cls: (p / t if t else None) for cls in names.values() for p, t in [tot(cls)]}
     by_range = [{"class": c, "band": b, "tod": t, "trials": rtrials[(c, b, t)], "passes": rpasses[(c, b, t)]} for (c, b, t) in sorted(rtrials)]
+    person_px = px_curve(px_tr, px_pa, px_sum)
+    if person_px:
+        print(f"[eval] person found at the working threshold by pixel height: half at {person_px['px50']} px (Hill slope {person_px['hill']}), {person_px['people']} people", flush=True)
     def within(cls, tods, max_m):   # recall inside a claimed detection range, e.g. people within 15 m at night
         rows_ = [r for r in by_range if r["class"] == cls and r["tod"] in tods and r["band"] != "?" and int(r["band"].split("-")[0].rstrip("m+")) < max_m]
         t = sum(r["trials"] for r in rows_); return {"trials": t, "passes": sum(r["passes"] for r in rows_), "recall": round(sum(r["passes"] for r in rows_) / t, 3) if t else None}
@@ -370,7 +395,7 @@ def main():
            "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"},
            "inference": {"resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not the robot computer)",
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
-           "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "test_set_fingerprint": test_fp, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
+           "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "test_set_fingerprint": test_fp, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "person_px": person_px, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows,
            "pr_curve": {"label": label, "iou": 0.5, "columns": ["recall", "precision", "score"], "note": "raw precision/recall over every prediction that feeds AP, highest score first; at most 41 rows per class",
