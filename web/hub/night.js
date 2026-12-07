@@ -19,10 +19,10 @@ function nightTimeline(stages, durs, t0) {
     if (st) { const proj = Math.max(now + 60e3, st + d); rows.push({ k, name, a: st, b: now, p: proj, kind: 'now' }); cur = proj; continue; }
     const a = Math.max(cur, now); rows.push({ k, name, a, b: a + d, kind: 'next' }); cur = a + d;
   }
-  const mob = typeof MOB === 'function' && MOB(), T0 = t0, T1 = Math.max(cur, now + 30 * 60e3), W = mob ? 380 : 1100, lw = mob ? 96 : 128, rh = mob ? 30 : 34, P = { t: 30, b: 34 }, H = P.t + P.b + rh * rows.length;
+  const mob = typeof MOB === 'function' && MOB(), T0 = t0, T1 = Math.max(cur, now + 30 * 60e3), W = mob ? 380 : 720, lw = mob ? 96 : 112, rh = mob ? 30 : 32, P = { t: 30, b: 34 }, H = P.t + P.b + rh * rows.length;
   const X = t => lw + (W - lw - (mob ? 24 : 70)) * (t - T0) / Math.max(1, T1 - T0);
   let g = '';
-  const step = (T1 - T0) > (mob ? 4 : 8) * 3600e3 ? (mob ? 3 : 2) * 3600e3 : 3600e3, first = Math.ceil(T0 / step) * step;
+  const step = (T1 - T0) > (mob ? 4 : 6) * 3600e3 ? (mob ? 3 : 2) * 3600e3 : 3600e3, first = Math.ceil(T0 / step) * step;
   for (let t = first; t <= T1; t += step) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${P.t - 8}" y2="${H - P.b + 6}" stroke="var(--line)"/><text x="${X(t)}" y="${H - 10}" text-anchor="middle">${nightHM(t)}</text>`;
   rows.forEach((r, i) => {
     const y = P.t + i * rh + rh / 2;
@@ -42,13 +42,13 @@ function nightTimeline(stages, durs, t0) {
 function raceChart({ tonight, last, ref, refName = 'rule', lastWhen = 'last run', fmt = v => v.toFixed(3), xname = 'epoch', N = null, smooth = false }) {
   if (!tonight?.length && !last?.length) return '';
   const T = smooth ? smoothPts(tonight) : tonight || [], L = smooth ? smoothPts(last) : last || [];
-  const W = 640, H = 260, P = { l: 52, r: 96, t: 18, b: 34 }, xs = [...T, ...L].map(q => q[0]).concat(N ? [N - 1] : []), ys = [...T, ...L].map(q => q[1]).concat(ref != null ? [ref] : []);
+  const mob = typeof MOB === 'function' && MOB(), W = mob ? 360 : 640, H = mob ? 230 : 260, P = { l: mob ? 40 : 52, r: mob ? 64 : 96, t: 18, b: 34 }, xs = [...T, ...L].map(q => q[0]).concat(N ? [N - 1] : []), ys = [...T, ...L].map(q => q[1]).concat(ref != null ? [ref] : []);
   const x0 = Math.min(0, ...xs), x1 = Math.max(1, ...xs); let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = Math.max(0.01, (y1 - y0) * 0.15); y0 -= pad; y1 += pad;
   const X = v => P.l + (W - P.l - P.r) * (v - x0) / (x1 - x0), Y = v => H - P.b - (H - P.t - P.b) * (v - y0) / (y1 - y0);
   const path = pts => pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('');
   let g = '', note = '';
   for (const t of ticks(y0, y1, 4)) g += `<line class="gd" x1="${P.l}" x2="${W - P.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${fmt(t)}</text>`;
-  for (const t of ticks(x0, x1, 5)) g += `<text x="${X(t)}" y="${H - 10}" text-anchor="middle">${xname} ${Math.round(t) + 1}</text>`;
+  for (const t of ticks(x0, x1, mob ? 3 : 5)) g += `<text x="${X(t)}" y="${H - 10}" text-anchor="middle">${mob ? '' : xname + ' '}${Math.round(t) + 1}</text>`;
   if (ref != null) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#f47230" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - P.r + 8}" y="${Y(ref) + 4}" style="fill:#f47230;font-size:12px">${esc(refName)} ${fmt(ref)}</text>`;
   if (smooth && tonight?.length > 4) g += `<path d="${path(tonight)}" fill="none" stroke="#86b6ff" stroke-opacity=".25" stroke-width="1"/>`;
   if (L.length) { g += `<path d="${path(L)}" fill="none" stroke="rgba(238,242,248,.45)" stroke-width="1.8" stroke-dasharray="6 4"/>`; const e = L.at(-1); g += `<text x="${X(e[0]) + 8}" y="${Y(e[1]) + 4}" style="font-size:12px;fill:var(--dim)">${esc(lastWhen)} ${fmt(e[1])}</text>`; }

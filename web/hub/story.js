@@ -93,7 +93,7 @@ async function vFullRun(r) {
   const study = studies[0] || null, pat = pat0;
   let patT = pat0?.summary?.zoo || !study ? pat0 : { ...(pat0 || {}), summary: { ...(pat0?.summary || {}), zoo: study.summary.zoo, certificate: study.summary.certificate, _study: study.id } };
   if (patT && specs) patT = { ...patT, summary: { ...(patT.summary || {}), _specs: { id: specs.id, X: specs.summary.specs } } };
-  const prevRef = await (async () => {   // the most recent earlier full run that finished each stage: tonight's reference while a chapter waits
+  const prevRefP = (async () => {   // the most recent earlier full run that finished each stage: tonight's reference while a chapter waits
     const all = await api('/runs').then(x => x.runs || []).catch(() => []);
     const pipes = all.filter(x => x.kind === 'pipeline' && x.id !== r.id && Date.parse(x.started) < Date.parse(r.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
     const pick = (key, ok) => { for (const pp of pipes) { const id = pp.summary?.links?.[key], x = id && all.find(y => y.id === id); if (x && x.status === 'done' && ok(x)) return { id, from: pp }; } return null; };
@@ -102,7 +102,8 @@ async function vFullRun(r) {
     const durs = {}; for (const [k] of NIGHT_STAGES) { const d = pipes.map(pp => pp.summary?.stages?.[k]).filter(x => x?.status === 'done' && x.started && x.ended).map(x => Date.parse(x.ended) - Date.parse(x.started)).filter(x => x > 0).slice(0, 3).sort((a, b) => a - b); if (d.length) durs[k] = d[Math.floor(d.length / 2)]; }
     Object.defineProperty(got, '_durs', { value: durs, enumerable: false });
     return got; })();
-  const pulseS = await api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => []);
+  const pulseP = api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => []);
+  const [prevRef, pulseS] = await Promise.all([prevRefP.catch(() => ({})), pulseP]);
   const smp = await epochSamples(det?.config?.samples_key);
   const AU = aud?.summary?.audio || null, as = aud?.series || {}, af1 = as['val/macro_f1'] || [];
   const ds = det?.series || {}, ps = pat?.series || {}, v50 = ds['val/map50'] || ds['val/ema_mAP_50'] || [], loss = ds['train/loss'] || [];
@@ -338,15 +339,15 @@ async function vFullRun(r) {
   const four = HN.map(([id, name, h, w]) => hl(id, name, h, r.status === 'running' ? (night ? 'later tonight' : 'still to come') : 'not in this run')).join('');
   return `<div class="story imm">
   <section class="im-s im-title" id="story-top" data-k="hero"><div class="im-photo" aria-hidden="true">${TWIN_STILL}</div>
-    <div class="im-tin"><a class="im-back" href="#/gym">&larr; All runs</a>
-      <p class="im-kick">One night of training · ${esc(r.id)} ${tagsOf('SIM')} ${sig}</p>
-      <h1>Teaching patrol rovers to see, hear and share a site</h1>
-      <p class="im-lead">Tonight a DGX trains every skill a patrol rover needs, in a simulated airbase, then tests it the way an attacker would. Each chapter below fills in as it happens.</p>
-      ${S.superseded_by ? `<p class="supersede" role="note">Cancelled and replaced by a newer run. <a href="#/run/${esc(S.superseded_by)}">Follow the new run &rarr;</a></p>` : ''}
-      <div class="im-where"><div class="im-ring">${ring}</div><div><b data-u="where">${esc(where)}</b><span class="sl" data-u="status">${stat}</span>${nowI >= 0 ? `<button type="button" class="im-go" onclick="storyGo('${CHAPTERS[nowI].id}')">Go to what is happening now</button>` : ''}</div></div>
-      <div class="hls im-four">${four}</div>
-      ${(() => { const tl = nightTimeline(stages, prevRef?._durs || {}, Date.parse(r.started)); return r.status === 'running' || r.status === 'done' ? `<div class="im-night" data-u="night"><p class="im-nh">The night${r.status === 'running' ? `, expected to finish about <b>${nightHM(tl.end)}</b>` : ''} <span>stage times from earlier runs; hover a bar</span></p>${tl.svg}${nightPulse(pulseS)}</div>` : ''; })()}
-      <button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></div></section>
+    <div class="im-tin"><nav class="im-tnav"><a class="im-back" href="#/gym">&larr; All runs</a><button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></nav>
+      <div class="im-tgrid"><div class="im-tl">
+        <p class="im-kick">One night of training · ${esc(r.id)} ${tagsOf('SIM')} ${sig}</p>
+        <h1>Teaching patrol rovers to see, hear and share a site</h1>
+        <p class="im-lead">Tonight a DGX trains every skill a patrol rover needs, in a simulated airbase, then tests it the way an attacker would. Each chapter below fills in as it happens.</p>
+        ${S.superseded_by ? `<p class="supersede" role="note">Cancelled and replaced by a newer run. <a href="#/run/${esc(S.superseded_by)}">Follow the new run &rarr;</a></p>` : ''}
+        <div class="im-where"><div class="im-ring">${ring}</div><div><b data-u="where">${esc(where)}</b><span class="sl" data-u="status">${stat}</span>${nowI >= 0 ? `<button type="button" class="im-go" onclick="storyGo('${CHAPTERS[nowI].id}')">Go to what is happening now</button>` : ''}</div></div></div>
+        <div class="im-tr">${(() => { const tl = nightTimeline(stages, prevRef?._durs || {}, Date.parse(r.started)); return r.status === 'running' || r.status === 'done' ? `<div class="im-night" data-u="night"><p class="im-nh">${r.status === 'running' ? `The night, expected to finish about <b>${nightHM(tl.end)}</b>` : 'The night'} <span>stage times from earlier runs · hover a bar</span></p>${tl.svg}${nightPulse(pulseS)}</div>` : ''; })()}</div></div>
+      <div class="hls im-four">${four}</div></div></section>
   ${rail}
   <div class="im-chs">${scenes.join('')}${comingHtml}
   <section class="im-s im-end" id="story-coming" data-k="two" aria-label="What this proves and what it does not"><div class="im-end-in"><p class="im-kick">After tonight</p><h2>What this run shows, and what it does not</h2>${twoHtml || `<div class="two2"><div><h3>Shown tonight</h3><ul class="pills ok">${SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h3>Not shown yet</h3><ul class="pills no">${NOT_SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`}</div></section></div></div>`;
