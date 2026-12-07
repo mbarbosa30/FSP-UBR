@@ -227,7 +227,7 @@ def main():
            "hard_sites": f"{hard[0]}-{hard[-1]} (96x96 cells, very rough ground), {a.eps_per_site} shifts each", "base": base_m, "rows": rows, "sensitivity": sens, "stacks": st_out, "points": pts, "pareto": front,
            "camera_measured": meas, "camera_measured_from": meas_src, "costs": "your cost file (members-only)" if private else "generic relative units: one rover = 100",
            "spec_titles": SPEC_TITLES, "minutes": round((time.time() - t0) / 60, 1),
-           "watch_threshold": E.WATCH_P, "caveat": f"A sensor whose detection probability falls below {E.WATCH_P:.0%} no longer counts as watching (the patrol rule then keeps returning to fence it cannot clear), so a camera whose night detection drops below that line loses far more than its detection factor alone: results near that line jump.",
+           "caveat": "Coverage refreshes in proportion to each sensor's detection chance at that moment, so a weaker camera at night costs gradually; there is no threshold where results jump.",
            "note": "Every variant runs on the same sites and intruder arrivals as the rover as now; vs_base is a site-paired bootstrap. Spec effects marked assumed are guesses to be replaced by measurements."}
     json.dump(out, open(os.path.join(a.out, "specs.json"), "w"), indent=1)
     print(f"[specs] done in {out['minutes']} min; written {os.path.join(a.out, 'specs.json')}", flush=True)

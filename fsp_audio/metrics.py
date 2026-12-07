@@ -62,10 +62,29 @@ def segments(active, gap=1):
     return out
 
 
+# An alarm, as a rover would raise it: activity must last at least ALARM_MIN_FRAMES label frames, and blips closer than
+# ALARM_GAP frames merge into one. Applied to every decoded prediction, so recall and false alarms count the same events.
+# 1 / 0 reproduces the old frame-by-frame decoding (full runs before 7 Dec).
+ALARM_MIN_FRAMES = int(os.environ.get("ALARM_MIN_FRAMES", "3"))
+ALARM_GAP = int(os.environ.get("ALARM_GAP", "3"))
+
+
+def _alarm_filter(col):
+    if ALARM_MIN_FRAMES <= 1 and ALARM_GAP <= 0:
+        return col
+    out = np.zeros_like(col)
+    for s0, e0 in segments(col, gap=max(1, ALARM_GAP)):
+        if e0 - s0 + 1 >= ALARM_MIN_FRAMES:
+            out[s0:e0 + 1] = True
+    return out
+
+
 def decode(acc, thr):
-    """ACCDOA (T, C, 2) -> active (T, C) bool, azimuth (T, C) degrees."""
-    norm = np.linalg.norm(acc, axis=-1)
-    return norm > thr, np.degrees(np.arctan2(acc[..., 1], acc[..., 0])) % 360.0
+    """ACCDOA (T, C, 2) -> active (T, C) bool (alarm-filtered), azimuth (T, C) degrees."""
+    norm = np.linalg.norm(acc, axis=-1); act = norm > thr
+    if ALARM_MIN_FRAMES > 1 or ALARM_GAP > 0:
+        act = np.stack([_alarm_filter(act[:, c]) for c in range(act.shape[1])], 1) if act.ndim == 2 else _alarm_filter(act)
+    return act, np.degrees(np.arctan2(acc[..., 1], acc[..., 0])) % 360.0
 
 
 def match_clip(pred_act, pred_az, true_act, true_az, slack=1):

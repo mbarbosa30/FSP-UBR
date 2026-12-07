@@ -24,7 +24,7 @@ except Exception:
 
 class Net(nn.Module):
     def __init__(self, nf=None, h=64):
-        nf = nf or (E.Patrol.NF + (E.AUDIO_NF if E.AUDIO_DEFAULT else 0))
+        nf = nf or (E.Patrol.NF + (E.AUDIO_NF if E.AUDIO_DEFAULT else 0) + (1 if E.PRIOR else 0))
         super().__init__()
         self.pi = nn.Sequential(nn.Linear(nf, h), nn.Tanh(), nn.Linear(h, h), nn.Tanh(), nn.Linear(h, 1))
         self.v = nn.Sequential(nn.Linear(2 * nf, h), nn.Tanh(), nn.Linear(h, h), nn.Tanh(), nn.Linear(h, 1))
@@ -240,6 +240,8 @@ def main():
         PARAM_SOURCES.update({f"listening.{k}": v for k, v in E.SOURCES_AUDIO.items()})
         print("[patrol] listening on: audio cues, camera field of view, slewing, investigating, sentinels (parameters: " + json.dumps(E.SOURCES_AUDIO) + ")", flush=True)
     a.kit = KIT or (["camera", "radar", "lidar"] + (["mics"] if a.mics else [])); os.makedirs(a.out, exist_ok=True); torch.manual_seed(a.seed)
+    if os.environ.get("RESIDUAL", "1") != "0":   # residual policy: the rule's own pick is an input, so the policy learns when to deviate from it
+        E.PRIOR = True; RULE = E.rule_actor
     net = Net(); opt = torch.optim.Adam(net.parameters(), lr=3e-4); hist = []; t0 = time.time()
     setup = f"patrol-r{a.rovers}-{'-'.join(a.kit)}" + ("-listen" if a.listen else ""); model_id = f"hj/patrol-policy-{setup[7:]}"
     hub = hj.Hub() if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN") else None
@@ -265,7 +267,9 @@ def main():
     for ep in range(4):
         np.random.shuffle(data); L = 0
         for F, y in data:
-            lg = masked_logits(net, F); loss = nn.functional.cross_entropy(lg[None], torch.tensor([y]))
+            lg = masked_logits(net, F); lp = torch.log_softmax(lg, -1); ok = lg > -1e8
+            loss = -lp[y] if not E.PRIOR else -(0.9 * lp[y] + 0.1 * lp[ok].mean())   # residual: the rule's pick is an input, so a plain clone would copy it
+            # with certainty and PPO could never explore; smoothing over the safe candidates keeps a little probability on the alternatives
             opt.zero_grad(); loss.backward(); opt.step(); L += float(loss)
         print(f"[bc] epoch {ep} loss {L / len(data):.3f}", flush=True)
     # 2. PPO, anchored to the cloned rule. Full runs v2 and v3 drifted from the clone towards a random walk (detection fell from

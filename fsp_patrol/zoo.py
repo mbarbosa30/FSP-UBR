@@ -174,7 +174,7 @@ def p_info_gain(F, env, i):
 
 
 POLICIES = {"random": E.policy_random, "fixed": p_fixed, "reactive": p_reactive, "sectors": p_sectors,
-            "randomized": p_randomized, "info_gain": p_info_gain, "rule": E.policy_target}
+            "randomized": p_randomized, "info_gain": p_info_gain, "rule": E.rule_actor}   # the rule: its cached pick when envs carry it (no double planning)
 
 
 class Learned:

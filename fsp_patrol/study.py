@@ -49,6 +49,8 @@ def main():
     if pth:
         import torch
         sd = torch.load(pth, map_location="cpu"); nf = sd["pi.0.weight"].shape[1]
+        if nf in (E.Patrol.NF + 1, E.Patrol.NF + E.AUDIO_NF + 1):   # trained as a residual policy: the rule's pick is its last input
+            E.PRIOR = True; nf -= 1
         if nf == E.Patrol.NF + E.AUDIO_NF:   # trained listening: the same ears in the study
             E.AUDIO_DEFAULT = {"listen": True}; kit = kit + ["mics"]
         elif nf != E.Patrol.NF:

@@ -81,8 +81,9 @@ CFG["audio"] = {
     "fog": {"camera": 0.5, "lidar": 0.6},
 }
 AUDIO_NF = 5          # extra per-candidate features in listening episodes
-WATCH_P = 0.4         # a sensor refreshes coverage only if its P(detect) here and now is at least this
+WATCH_P = 0.4         # coverage refresh is gradual in P(detect); this only marks when a point counts as watched in the gap log
 REF_FENCE_M = 11 * 4 * 4 * 5.0   # fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence
+PRIOR = False         # train.py sets True: every Patrol adds the rule's pick as a last input column (residual policy)
 AUDIO_DEFAULT = None  # train.py sets {"listen": True} so every Patrol it builds (suite, scaling, telemetry) listens
 SOURCES_AUDIO = {k: "assumed" for k in CFG["audio"]}
 SURF = list(CFG["surfaces"])
@@ -312,6 +313,7 @@ class Patrol:
         # random draws use their own stream, so the two arms of an ablation share layout, intruders and arrivals.
         audio = AUDIO_DEFAULT if audio is None else (audio or None)
         self.au = audio is not None; self.listen = bool(self.au and audio.get("listen") and "mics" in self.kit)
+        self.prior = bool(PRIOR); self._nf_base = Patrol.NF + (AUDIO_NF if self.au else 0)
         self.NF = Patrol.NF + (AUDIO_NF if self.au else 0)
         if self.au:
             self.A = cfg["audio"]; self.ra = np.random.default_rng(seed + 65537); self.heading = np.zeros(n_rovers); self.parked = np.zeros(n_rovers, bool)
@@ -466,7 +468,19 @@ class Patrol:
                     float(mv @ pull), (s.dist_charger[v] - s.dist_charger[u]) / 10, float(np.linalg.norm(s.nodes[v] - tgt)) * c["cell_m"] / 100]
         if self.au:
             F = np.concatenate([F, self._audio_obs(i, cand)], 1)
+        if self.prior:   # residual learning: the ground-station rule's own pick as one more input (1 on that candidate)
+            col = np.zeros((len(cand), 1), np.float32); col[self.rule_choice(i, F), 0] = 1.0; F = np.concatenate([F, col], 1)
         return F
+
+    def rule_choice(self, i, F):
+        """The rule's pick for rover i now (shielded, listening variant when the rovers listen), computed once per decision:
+        the rule keeps its own plans on the env, so asking it twice must not change them twice."""
+        key = (round(float(self.t), 3), i, len(F)); cache = self.__dict__.setdefault("_rule_cache", {})
+        if key not in cache:
+            if len(cache) > 64:
+                cache.clear()
+            cache[key] = shielded(policy_target_audio if self.listen else policy_target)(np.asarray(F)[:, :self._nf_base], self, i)
+        return cache[key]
 
     def _t(self, **kw):
         if self.tel is not None:
@@ -542,17 +556,26 @@ class Patrol:
         night = self.t >= c["night_from_s"]
         # a fence point counts as watched only through a sensor that works here and now (P(detect) >= WATCH_P): a blind
         # camera, night rain or a dead sensor no longer refreshes coverage just because the rover stands in range
-        seen = np.zeros(len(s.segs), bool)
+        # gradual, not a cliff: each working sensor refreshes a fence point in proportion to its P(detect) here and now
+        # (the combined miss chance shrinks the time since the point was last watched). Before, a sensor counted fully
+        # above WATCH_P and not at all below it, so results jumped when night or rain pushed the camera across 0.4.
+        miss = np.ones(len(s.segs))
         for k in self.kit:
-            if (k != "mics" or not self.au) and self._p(k, night, i) >= WATCH_P:
-                seen |= s.cover[k][v]
+            if k != "mics" or not self.au:
+                p_ = self._p(k, night, i)
+                if p_ > 0:
+                    miss[s.cover[k][v]] *= (1 - p_)
+        seen = (1 - miss) >= WATCH_P   # for the gap log only: a point counts as watched once its combined chance passes WATCH_P
         if self.gaps is not None:
             for g in np.flatnonzero(seen):
                 if self.t - self.last_seen[g] > 60:
                     self.gaps[g].append((float(self.last_seen[g]), float(self.t)))
-        self.last_seen[seen] = self.t
-        if "camera" in self.kit and self._p("camera", night, i) >= WATCH_P:   # key spots need eyes
-            self.key_seen[s.vis_key[v]] = self.t
+        hit = miss < 1
+        self.last_seen[hit] = self.t - (self.t - self.last_seen[hit]) * miss[hit]
+        if "camera" in self.kit:   # key spots need eyes, refreshed the same gradual way
+            pc = self._p("camera", night, i); kv = s.vis_key[v]
+            if pc > 0 and kv.any():
+                self.key_seen[kv] = self.t - (self.t - self.key_seen[kv]) * (1 - pc)
         if self.au and self._ears(i):
             self._listen(i, night)
         for it in self.intr:
@@ -865,3 +888,8 @@ def policy_target_audio(F, env, i):
         if low and u not in s.chargers and env.bat[i] > need and s.dist_charger[u] > 0.03 * c["battery_wh"]:
             return len(cand) - 1
     return policy_target(F, env, i)
+
+
+def rule_actor(F, env, i):
+    """The ground-station rule as a policy that reuses the pick already made for the observation (env.prior)."""
+    return env.rule_choice(i, F) if getattr(env, "prior", False) else shielded(policy_target_audio if getattr(env, "listen", False) else policy_target)(F, env, i)

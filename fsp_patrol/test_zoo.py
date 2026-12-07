@@ -17,7 +17,9 @@ def test_coverage_needs_a_working_sensor():
     env.last_seen[:] = -5000.0; env.t = 100.0; env._observe(0)
     assert (env.last_seen == -5000.0).all(), "a blind camera must not refresh coverage"
     env2 = E.Patrol(site, 1, seed=1, sensors=["camera"]); env2.pos[0] = v; env2.last_seen[:] = -5000.0; env2.t = 100.0; env2._observe(0)
-    assert (env2.last_seen == 100.0).any(), "a working camera refreshes what it sees"
+    seen = env2.last_seen > -5000.0; assert seen.any(), "a working camera refreshes what it sees"
+    p = env2._p("camera", False, 0); gap = 100.0 - env2.last_seen[seen]   # gradual: the time since last watched shrinks by the miss chance
+    assert np.allclose(gap.min(), 5100.0 * (1 - p), rtol=1e-3), (gap.min(), p)
 
 
 def test_comms_loss_freezes_what_rovers_know():

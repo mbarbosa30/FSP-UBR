@@ -80,7 +80,8 @@ function specTable(X) {
     ${rows.map(r => `<tr><td>${esc((X.spec_titles || {})[r.spec] || r.spec)}</td><td>${esc(r.label)}</td><td class="mono">${p0(r.detect_rate)}</td><td class="mono">${ptsOf(r.vs_base?.mean)} <span class="dim">(${ptsOf(r.vs_base?.ci95?.[0])} to ${ptsOf(r.vs_base?.ci95?.[1])})</span></td><td class="mono">${r.cost_units}</td><td class="mono">${r.wh_per_detection ?? '–'}</td><td class="mono">${r.hours_per_charge ?? '–'}</td><td class="mono">${r.stuck_per_6h ?? '–'}</td><td class="dim">${esc(r.measured || 'assumed')}</td></tr>`).join('')}</table></div>`;
 }
 
-async function vSpecs(r) {
+async function vSpecs(r) { return `<div class="story imm spec-page"><section class="im-s"><div class="im-tin">${await vSpecsBody(r)}</div></section></div>`; }
+async function vSpecsBody(r) {
   LIVE = r.status === 'running';
   const X = r.summary?.specs;
   const head = `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">spec sweep · ${esc(r.id)}</div><h1>What to improve on the rover ${SIMB} ${tagsOf('ASSUMED')}</h1>
