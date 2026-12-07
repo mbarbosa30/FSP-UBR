@@ -603,7 +603,8 @@ def post(hub, run, setup, model_id, ev):
                             "telemetry": {k: v for k, v in (ev.get("telemetry") or {}).items() if k not in ("file",)},
                             "scenarios": ev.get("scenarios"), "scaling": ev.get("scaling"), "range_curves": ev.get("range_curves"),
                             "listen": ev.get("listen"), "listening": ev.get("listening"),
-                            "paired": ev.get("paired"), "zoo": ev.get("zoo"), "certificate": ev.get("certificate")})
+                            "paired": ev.get("paired"), "zoo": ev.get("zoo"), "certificate": ev.get("certificate"),
+                            "twin": ev.get("twin"), "reference": ev.get("reference"), "teacher": ev.get("teacher"), "ships": ev.get("ships"), "ships_why": ev.get("ships_why")})
 
 
 if __name__ == "__main__":
