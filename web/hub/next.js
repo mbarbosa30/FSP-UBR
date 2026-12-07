@@ -23,6 +23,38 @@ function nxFrame(f, cap, { focus = null, verdict = null } = {}) {   // one frame
 }
 
 // ------------------------------------------------------------------ Run
+
+// the night as an instrument: one dotted ring per stage, an arc along it from its start to its end, a hand at "now"
+const NX_SHORT = { render: 'render', train: 'eyes', eval: 'exam', export: 'export', audio: 'ears', patrol: 'patrol', field_fa: 'field', posted: 'post' };
+function nxDial(D, big, sub) {
+  const rows = (D.rows || []).filter(x => NX_SHORT[x.k]), live = D.r.status === 'running', now = Date.now(), t0 = D.t0;
+  if (!rows.length) return '';
+  const end = Math.max(D.eta || 0, ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), live ? now : 0, t0 + 6 * 3600e3), span = 330;
+  const C = 250, R0 = 190, dR = Math.min(30, 150 / rows.length), A = t => (-90 + span * Math.max(0, Math.min(1, (t - t0) / (end - t0)))) * Math.PI / 180;
+  const P = (t, r) => [C + r * Math.cos(A(t)), C + r * Math.sin(A(t))];
+  const arc = (a, b, r) => { if (b - a < 60e3) b = a + 60e3; const [x0, y0] = P(a, r), [x1, y1] = P(b, r); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${A(b) - A(a) > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+  let g = '';
+  { const days = []; for (let d = t0 - 864e5; d <= end + 864e5; d += 864e5) days.push(v4Sun(d)); const kind = t => { for (const q of days) { if (t >= q.rise && t <= q.set) return 'day'; if ((t >= q.dawn && t < q.rise) || (t > q.set && t <= q.dusk)) return 'tw'; } return 'night'; };
+    const col = { day: '#f3efe2', tw: '#e9b48d', night: '#141414' }, n = 90; let a = t0, k0 = kind(t0);
+    for (let i = 1; i <= n; i++) { const t = t0 + (end - t0) * i / n, k = i === n ? null : kind(t); if (k !== k0) { g += `<path d="${arc(a, t, R0 + 26)}" fill="none" stroke="${col[k0]}" stroke-width="3" data-tip="${k0 === 'day' ? 'Daylight' : k0 === 'tw' ? 'Twilight' : 'Night'} in Lisbon, ${v4Clock(a)} to ${v4Clock(t)}"/>`; a = t; k0 = k; } } }
+  rows.forEach((x, i) => {
+    const r = R0 - i * dR, a = x.a ?? x.ea, b = x.b ?? x.eb ?? (x.s.status === 'running' ? now : null), run = x.s.status === 'running', done = x.s.status === 'done', exp = x.a == null;
+    g += `<circle cx="${C}" cy="${C}" r="${r}" fill="none" stroke="#141414" stroke-opacity=".22" stroke-dasharray="1 4.5" stroke-linecap="round"/>`;
+    g += `<text x="${C - 9}" y="${C - r + 4}" text-anchor="end" class="nx-dl${run ? ' on' : ''}">${NX_SHORT[x.k]}</text>`;
+    if (a && b) g += `<path d="${arc(a, b, r)}" fill="none" stroke="${exp ? '#141414' : run ? '#ee4b0f' : '#141414'}" stroke-width="${exp ? 2 : 7}" stroke-linecap="round" ${exp ? 'stroke-opacity=".45" stroke-dasharray="0.1 6"' : ''} data-tip="${v4Esc(x.name)}: ${v4Clock(a)} to ${v4Clock(b)}${exp ? ' (expected)' : ''}"/>`;
+    if (run && x.eb && x.eb > now) g += `<path d="${arc(now, x.eb, r)}" fill="none" stroke="#ee4b0f" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 6" data-tip="Expected until ${v4Clock(x.eb)}"/>`;
+  });
+  const h0 = Math.ceil(t0 / 3600e3) * 3600e3, step = (end - t0) > 9 * 3600e3 ? 3 : 2;
+  for (let t = h0; t <= end; t += 3600e3) { const hr = +v4Clock(t).slice(0, 2); if (hr % step) continue; const [x0, y0] = P(t, R0 + 26), [x1, y1] = P(t, R0 + 33), [tx, ty] = P(t, R0 + 58); g += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#141414" stroke-opacity=".5"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-dh">${String(hr).padStart(2, '0')}</text>`; }
+  g += `<line x1="${C}" y1="${C - R0 - 44}" x2="${C}" y2="${C + R0 + 44}" stroke="#ee4b0f" stroke-width="1.4"/><circle cx="${C}" cy="${C - R0 - 44}" r="6" fill="#ee4b0f"/><circle cx="${C}" cy="${C + R0 + 44}" r="6" fill="#ee4b0f"/>`;
+  if (live) { const [nx, ny] = P(now, R0 + 26); g += `<line x1="${C}" y1="${C}" x2="${nx}" y2="${ny}" stroke="#141414" stroke-width="1.2"/><circle cx="${nx}" cy="${ny}" r="7" fill="#141414" stroke="#ecebe7" stroke-width="2.5" class="v4-pulse" data-tip="Now, ${v4Clock(now)}"/>`; }
+  if (D.eta) { const [ex, ey] = P(D.eta, R0 + 26); g += `<circle cx="${ex}" cy="${ey}" r="5" fill="#ecebe7" stroke="#141414" stroke-width="1.5" data-tip="Done around ${v4Clock(D.eta)}"/>`; }
+  g += `<text x="${C}" y="${C + 22}" text-anchor="middle" class="nx-dn">${v4Esc(big)}</text><text x="${C}" y="${C + 46}" text-anchor="middle" class="nx-ds">${v4Esc(sub)}</text>`;
+  return `<svg class="v4-svg nx-dial" viewBox="0 0 500 500" role="img" aria-label="The night as rings: one per stage, with an arc from its start to its end and a hand at the current time">${g}</svg>`;
+}
+// a 5 x 5 grid of dots filled orange by how far through the run's main stage it is
+const nxDots = f => { let g = ''; const on = Math.round(25 * Math.max(0, Math.min(1, f || 0))); for (let i = 0; i < 25; i++) g += `<circle cx="${(i % 5) * 14 + 5}" cy="${Math.floor(i / 5) * 14 + 5}" r="4" fill="${i < on ? '#ee4b0f' : '#141414'}" fill-opacity="${i < on ? 1 : .16}"/>`; return `<svg class="nx-dots5" viewBox="0 0 66 66" aria-hidden="true">${g}</svg>`; };
+
 async function nxRun() {
   const d = await api('/summary'); setMode(d);
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
@@ -48,11 +80,18 @@ async function nxRun() {
     const dots = V4_LANES.slice(0, 6).map(([k, n]) => `<i class="nx-dot ${s[k]?.status || 'none'}" title="${v4Esc(n)}: ${v4Esc(s[k]?.status || 'not run')}"></i>`).join('');
     return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc(p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
-  return `<section class="v4-hero nx-hero">
-    <p class="v4-runline"><span class="v4-state ${live ? 'live' : r.status}">${live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}, started ${v4Day(rpSpan(r)[0])} ${v4Clock(rpSpan(r)[0])}</p>
-    <h1>${v4Esc(doing)}.${D.eta ? ` <span>Done around ${v4Clock(D.eta)}.</span>` : ''}</h1>
-    ${film}</section>
-    <section class="v4-sec"><div class="v4-sh"><h2>Tonight on the clock</h2><p>Lisbon time. Dashed: what each stage took last run.</p></div>${track}</section>
+  const prog = eps ? Math.min(1, ep / eps) : 0, onTrain = running?.[0] === 'train', onPat = running?.[0] === 'patrol';
+  const big = !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? 'iterations' : (running ? running[1].toLowerCase() : 'between stages');
+  const dial = nxDial(D, big, sub);
+  return `<section class="v4-hero nx-hero nx-top">
+    <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${live ? 'live' : r.status}">${live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}</p>
+      <div class="nx-numrow">${nxDots(onTrain ? prog : live ? 0 : 1)}<div class="nx-num">${v4Esc(big)}<small>${v4Esc(sub)}</small></div></div>
+      <h1>${v4Esc(doing)}.</h1>
+      ${D.eta ? `<p class="nx-eta"><b>${v4Clock(D.eta)}</b> expected finish, Lisbon time</p>` : ''}
+      <p class="v4-key nx-rk"><span><i class="k-done"></i>done</span><span><i class="k-run"></i>running</span><span><i class="k-exp"></i>expected</span><span><i class="nx-kn"></i>now</span></p></div>
+    <div class="nx-topr">${dial}</div></section>
+    ${film ? `<section class="v4-sec"><div class="v4-sh"><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
+    <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
     ${v4Races(D)}${v4Slope(D)}
     <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/gym">Every run, including single trainings</a></p></div>
       ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}</section>
@@ -72,6 +111,35 @@ function nxMosaic(man) {   // held-out frames with a person in them, by light (r
       return nxFrame(f, `person at ${Math.round(p[5])} m`, { focus: p.slice(1, 5), verdict: !!p[6] }); }).join('')}`).join('')}</div>`;
 }
 
+
+// how far it sees a person, drawn as reach: a half-disc, light in three slices, distance outward, each cell shaded by the share found
+function nxSightFan(by) {
+  const P = (by || []).filter(x => x.class === 'person' && x.band !== '?' && x.trials);
+  if (!P.length) return '<div class="v4-empty">Appears once a detector is scored with distances.</div>';
+  const bands = [...new Set(P.map(x => x.band))].sort((a, b) => parseFloat(a) - parseFloat(b)), tods = ['day', 'dusk', 'night'].filter(t => P.some(x => x.tod === t));
+  const W = 640, H = 392, cx = W / 2, cy = H - 34, r0 = 56, rw = Math.min(62, (cy - r0 - 26) / bands.length), mids = { '0-10m': 5, '10-20m': 15, '20-35m': 27.5, '35m+': 42 };
+  const ang = (i, k) => Math.PI - (Math.PI / tods.length) * (i + k), pt = (a, r) => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+  const ramp = v => { const a = [226, 224, 219], b = [238, 75, 15], t = Math.max(0, Math.min(1, v)); return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
+  let g = '';
+  tods.forEach((t, i) => {
+    const a0 = ang(i, 0), a1 = ang(i, 1), curve = [];
+    bands.forEach((b, j) => {
+      const c = P.find(x => x.band === b && x.tod === t), ri = r0 + j * rw, ro = ri + rw - 2; if (!c) return;
+      const v = c.passes / c.trials, [x0, y0] = pt(a0, ro), [x1, y1] = pt(a1, ro), [x2, y2] = pt(a1, ri), [x3, y3] = pt(a0, ri), [tx, ty] = pt((a0 + a1) / 2, (ri + ro) / 2);
+      g += `<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" fill="${ramp(v)}" stroke="#ecebe7" stroke-width="2" data-tip="People ${v4Esc(b)} away at ${t}: ${c.passes} of ${c.trials} found"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-fc" style="fill:${v > .6 ? '#fff' : '#141414'}">${Math.round(v * 100)}</text>`;
+      if (mids[b] != null) curve.push([mids[b], v]);
+    });
+    const [lx, ly] = pt((a0 + a1) / 2, r0 + bands.length * rw + 16), an = tods.length > 1 && i === 0 ? 'end' : tods.length > 1 && i === tods.length - 1 ? 'start' : 'middle'; g += `<text x="${lx}" y="${ly}" text-anchor="${an}" class="nx-fl">${t}</text>`;
+    let half = null; for (let k = 1; k < curve.length; k++) if (curve[k - 1][1] >= .5 && curve[k][1] < .5) { const f = (curve[k - 1][1] - .5) / (curve[k - 1][1] - curve[k][1]); half = curve[k - 1][0] + f * (curve[k][0] - curve[k - 1][0]); break; }
+    const note = half != null ? `half found at about ${Math.round(half)} m` : curve.length && curve.at(-1)[1] >= .5 ? 'still above half at the far band' : curve.length ? 'under half already close in' : '';
+    if (note) { g += `<text x="${lx}" y="${ly + 16}" text-anchor="${an}" class="nx-fn">${note}</text>`; }
+  });
+  g += `<circle cx="${cx}" cy="${cy}" r="${r0 - 6}" fill="none" stroke="#141414" stroke-opacity=".25" stroke-dasharray="1 4"/><circle cx="${cx}" cy="${cy}" r="5" fill="#141414"/>`;
+  bands.forEach((b, j) => { const [x, y] = pt(Math.PI, r0 + j * rw + rw / 2); g += `<text x="${x}" y="${cy + 20}" text-anchor="middle" class="nx-fb">${v4Esc(b)}</text>`; });
+  g += `<line x1="${cx - r0 - bands.length * rw - 6}" x2="${cx + r0 + bands.length * rw + 6}" y1="${cy}" y2="${cy}" stroke="#141414" stroke-opacity=".5"/>`;
+  return `<svg class="v4-svg nx-fan" viewBox="0 0 ${W} ${H}" style="max-width:${W}px" role="img" aria-label="Share of people found by distance and light, drawn as a half-disc centred on the camera">${g}</svg><p class="v4-foot">The camera is the dot. Each cell is the share of people found at that distance in that light.</p>`;
+}
+
 async function nxData() {
   const d = await api('/summary'); setMode(d);
   const models = d.items.filter(i => i.type === 'model'), rp = await nxReplay(models);
@@ -87,7 +155,7 @@ async function nxData() {
       <p class="v4-lede">${v4Esc(rp.name)} on frames it never trained on. Each cell zooms onto one person in the middle frame of its kind, not the best one. Green box found, red dashed missed, amber a false alarm.</p>${mosaic}`
     : `<h1>The detector trains on ${img?.card?.frames ? Number(img.card.frames).toLocaleString('en-GB') : 'rendered'} images from cameras at knee height or lower.</h1>`;
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Data and scores, all simulated unless marked field</p>${lead}</section>
-    <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>How far it sees a person</h2><p>${E.images ? `${E.images} held-out images; ` : ''}share found by distance and light. Darker is better.</p></div>${v4RangeHeat(E.by_range)}</div>
+    <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>How far it sees a person</h2><p>${E.images ? `${E.images} held-out images; ` : ''}share found by distance and light. Darker is better.</p></div>${nxSightFan(E.by_range)}</div>
       <div><div class="v4-sh"><h2>How tall a person must be</h2><p>In pixels at the detector's input; camera reach on any robot follows from this and the lens.</p></div>${v4PxCurve(E.person_px)}</div></section>
     <section class="v4-sec"><div class="v4-sh"><h2>The cameras it trains on</h2><p>Each box is a camera family the renderer draws from, by height above ground and width of view. Dashed ones join in the next runs.</p></div>${v4CamSpace()}</section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>What it hears, and how often it is wrong</h2><p>${A.pooled?.recall != null ? `Finds ${pct(A.pooled.recall, 0)} of sound events overall. ` : ''}A wide gap means many false alarms for that sound.</p></div>${v4Dumbbell(A.per_class)}</div>
@@ -110,9 +178,10 @@ async function nxRobots() {
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Robots and patrols, simulated on sites they never trained on</p>
     <h1>${shift ? 'Most of the fence goes unwatched for long stretches. Where the rovers drive decides which parts.' : 'The lower the camera, the farther grass reaches into its view.'}</h1>${shift || v4SideView()}</section>
     ${shift ? `<section class="v4-sec"><div class="v4-sh"><h2>The lower the camera, the farther grass reaches into its view</h2><p>Each strip follows one robot's line of sight to the head of a person 20 m away. Red is where 50 cm grass, standing anywhere in it, hides that person.</p></div>${v4SideView()}</section>` : ''}
-    <section class="v4-sec"><div class="v4-sh"><h2>Whole fleets, side by side</h2><p>Three robots of one kind on the same sites. Body figures are the makers' where published; walking power, camera reach and stuck chances are assumed.</p></div>${X && typeof platformFig === 'function' && platformFig(X) || '<div class="v4-empty">Appears when tonight\'s spec sweep posts; it runs beside the patrol stage.</div>'}</section>
-    <section class="v4-sec"><div class="v4-sh"><h2>Upgrades to one rover</h2><p>Each row is one change: its worst and best option, in points of intruders found.</p></div>${X && typeof specTornado === 'function' ? specTornado(X, 1040) : '<div class="v4-empty">Appears when a spec sweep has run.</div>'}</section>
-    <section class="v4-sec nx-detail"><div class="v4-sh"><h2>How the patrol behaves</h2><p>More rovers, energy against coverage, detection against distance per sensor, and time to detect.</p></div>${sim ? `<div class="grid g12">${sim}</div>` : '<div class="v4-empty">These charts appear once a patrol run has logged its simulated shift. The next full run produces them.</div>'}</section>
+    ${X && typeof platformFig === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>Whole fleets, side by side</h2><p>Three robots of one kind on the same sites. Body figures are the makers' where published; walking power, camera reach and stuck chances are assumed.</p></div>${platformFig(X) || ''}</section>
+    <section class="v4-sec"><div class="v4-sh"><h2>Upgrades to one rover</h2><p>Each row is one change: its worst and best option, in points of intruders found.</p></div>${typeof specTornado === 'function' ? specTornado(X, 1040) : ''}</section>` : ''}
+    ${sim ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>How the patrol behaves</h2><p>More rovers, energy against coverage, detection against distance per sensor, and time to detect.</p></div><div class="grid g12">${sim}</div></section>` : ''}
+    ${!X || !sim ? `<section class="v4-sec"><div class="v4-empty nx-wait">${[!X && 'fleet comparison and upgrades', !sim && 'patrol charts'].filter(Boolean).join(' and ')} appear once the spec sweep and the patrol stage of a full run have posted.</div></section>` : ''}
     <section class="v4-sec nx-next"><div class="v4-sh"><h2>What the next runs have to prove</h2><p>The simulator is only as good as its assumptions. These are the open questions, in the order a field trial would answer them.</p></div>
       <ol class="nx-steps">
         <li><b>A real fence at dusk and at night.</b><span>Measure the pixel height at which a person is found half the time, and compare it with the simulated 60 px.</span></li>
@@ -123,16 +192,16 @@ async function nxRobots() {
 }
 
 // the shift from above, in the hub's own palette: staleness is one sequential hue (pale = just watched, deep rust = unwatched 15 min+)
-const nxStale = v => { const t = Math.max(0, Math.min(1, v / 15)), a = [226, 236, 229], b = [178, 58, 12]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
+const nxStale = v => { const t = Math.max(0, Math.min(1, v / 15)), a = [222, 221, 216], b = [238, 75, 15]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
 function nxSiteMap(m, stale, tracks, w = 620) {
   if (!m?.obst) return ''; const G = m.grid, k = w / G; let g = '';
   m.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#' && x > 1 && y > 1 && x < G - 2 && y < G - 2) g += `<rect x="${x * k}" y="${y * k}" width="${k + .3}" height="${k + .3}" fill="#d9ddd8"/>`; });
-  const TC = ['#2456d6', '#7c3aed', '#0f8a5f', '#111814'];
+  const TC = ['#141414', '#ee4b0f', '#7a7a74', '#b3b1aa'];
   Object.values(tracks || {}).forEach((t, i) => { g += `<polyline points="${t.map(([x, y]) => `${(x + .5) * k},${(y + .5) * k}`).join(' ')}" fill="none" stroke="${TC[i % TC.length]}" stroke-width="1.8" stroke-opacity=".7" stroke-linejoin="round"/>`; });
   (m.segs || []).forEach(([x, y], i) => { const v = stale?.[i] ?? 0; g += `<rect x="${(x + .1) * k}" y="${(y + .1) * k}" width="${k * .8}" height="${k * .8}" rx="${k * .2}" fill="${nxStale(v)}" data-tip="Fence segment ${i + 1}: ${Math.round(v)} min since a rover last saw it"/>`; });
-  (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.3; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="#d99a00" stroke="#fff" data-tip="Key spot ${i + 1}"/>`; });
+  (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.3; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="#141414" stroke="#ecebe7" data-tip="Key spot ${i + 1}"/>`; });
   (m.docks || []).forEach(([x, y]) => { g += `<rect x="${(x - .6) * k}" y="${(y - .6) * k}" width="${k * 2.2}" height="${k * 2.2}" rx="2" fill="#111814" data-tip="Dock"/>`; });
-  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:#d99a00;width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#111814;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
+  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:#141414;width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#111814;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
   return `<svg class="v4-svg" viewBox="0 0 ${w} ${w}" style="max-width:${w}px" role="img" aria-label="Site from above: fence coloured by minutes unwatched, docks, key spots and rover routes">${g}</svg>${lg}`;
 }
 function nxStrip(stale, w = 460) {   // fence segments (rows) through the shift (columns)

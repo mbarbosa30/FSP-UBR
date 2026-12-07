@@ -495,7 +495,7 @@ function fitCharts(root) {
 // ---------- router
 async function render(top = true) {
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { data: 'data', robots: 'robots', item: 'data', explore: 'data', evaluate: 'data', compare: 'data', results: 'data', bench: 'data', watch: 'data', run: '', runs: '', train: '', gym: '', compute: 'machines', machines: 'machines', start: 'start', docs: 'start' }[a] ?? '';
+  const tab = a === 'next' ? (rest[0] || '') : { data: 'data', robots: 'robots', item: 'data', explore: 'data', evaluate: 'data', compare: 'data', results: 'data', bench: 'data', watch: 'data', run: '', runs: '', train: '', gym: '', compute: 'machines', machines: 'machines', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;

@@ -4,7 +4,7 @@
 //   Robots  (#/robots)  other robots and upgrades on the same simulated sites
 // Older pages stay reachable (runs, results, machines) from the footer and from links on these views.
 
-const V4 = { cob: '#2456d6', rust: '#c2410c', grn: '#0f8a5f', vio: '#7c3aed', ref: '#8a928d', ref2: '#c9cfcb', now: '#d99a00', ink: '#111814', mut: '#5c6660', line: '#dde1dd', paper: '#f3f4f1' };
+const V4 = { cob: '#ee4b0f', rust: '#8a8a82', grn: '#7d8575', vio: '#141414', ref: '#8a928d', ref2: '#c9cfcb', now: '#141414', ink: '#141414', mut: '#5c6660', line: '#dde1dd', paper: '#ecebe7' };
 const V4_TZ = 'Europe/Lisbon';
 const v4Clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: V4_TZ });
 const v4Day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: V4_TZ });
@@ -72,6 +72,7 @@ function v4NightTrack(D) {
     return { k, name, s, a, b, pd }; });
   let cur = now; for (const x of rows) { if (x.s.status === 'running' && x.pd) { x.eb = Math.max(now + 60e3, x.a + x.pd); cur = x.eb; } else if (!x.a && live && x.pd && !['skipped'].includes(x.s.status)) { x.ea = cur; x.eb = cur + x.pd; cur = x.eb; } }
   D.eta = live && cur > now ? cur : null;
+  D.rows = rows; D.t0 = t0;
   const end = Math.max(live ? now : 0, ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), t0 + 8 * 3600e3);
   const lo = t0 - 20 * 60e3, hi = end + 30 * 60e3;
   const w = 1160, lw = 150, rowH = 26, top = 46, H = top + rows.length * rowH + 30, X = t => lw + (w - lw - 16) * (t - lo) / (hi - lo);
