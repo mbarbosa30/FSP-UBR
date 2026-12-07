@@ -1,7 +1,7 @@
-"""Turn a site twin (the Santa Margarida twin's layout) into an fsp.plan/v1 plan, in memory, for the patrol trainer.
+"""Turn a site twin (a real site's layout) into an fsp.plan/v1 plan, in memory, for the patrol trainer.
 
     from twin_site import plan_from_twin
-    plan = plan_from_twin("/data/shared/twins/smargarida-twin")      # never written anywhere by this module
+    plan = plan_from_twin("/data/shared/twins/<site>")      # never written anywhere by this module
     site, rovers, kit = PlanSite.from_plan(plan)
 
 The twin is CONFIDENTIAL and stays on the machines that hold it. This module reads it in place and returns a dict;

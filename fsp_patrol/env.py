@@ -1151,8 +1151,8 @@ def policy_target_audio(F, env, i):
     return policy_target(F, env, i)
 
 
-# ---- UBR's own plan: one loop just inside the fence, rovers evenly phased (Sentinela X C1). On held-out generated sites it
-# finds 71 % of intruders against 29 % for policy_target, and on the Santa Margarida twin about twice as many at 2 to 6 rovers.
+# ---- UBR's own plan: one loop just inside the fence, rovers evenly phased (the site plan's reference round). On held-out generated sites it
+# finds 71 % of intruders against 29 % for policy_target, and on the real-site twin about twice as many at 2 to 6 rovers.
 def loop_nodes(site):
     """The loop UBR drives: for each fence point in perimeter order, the nearest node that sees it; consecutive repeats
     dropped. Distances from every loop node are cached on the site (Dijkstra on the trainer's own edge costs)."""

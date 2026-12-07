@@ -64,7 +64,7 @@ KIT = None   # set from --sensors
 # share) for PATIENCE validations in a row, after at least MIN_ITERS; the time saved goes to the stages after it
 PATIENCE, MIN_GAIN, MIN_ITERS = int(os.environ.get("PATIENCE", "4")), float(os.environ.get("MIN_GAIN", "0.005")), int(os.environ.get("MIN_ITERS", "100"))
 VAL_SITES, VAL_EVERY = range(200, 200 + int(os.environ.get("VAL_SITES", "16"))), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
-# The teacher and the reference: UBR's own loop (Sentinela X C1: rovers drive one loop inside the fence, evenly phased). Until
+# The teacher and the reference: UBR's own loop (the reference round: rovers drive one loop inside the fence, evenly phased). Until
 # 7 Dec the learner cloned policy_target and was scored against it; on held-out sites the loop finds 71 % of intruders to its 29 %,
 # so every earlier "learned vs rule" race was against the weaker plan. TEACHER=target restores the old behaviour.
 TEACHER_NAME = os.environ.get("TEACHER", "loop")

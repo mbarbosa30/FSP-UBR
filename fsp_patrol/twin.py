@@ -1,10 +1,10 @@
 """The patrol on a real site twin: load it, drive UBR's own plan on it, and score policies there.
 
-    FSP_SITE=/data/shared/twins/smargarida-twin   (a twin folder, read in place)   or   FSP_SITE=<fsp.plan/v1 json>
+    FSP_SITE=/data/shared/twins/<site>        (a twin folder, read in place)   or   FSP_SITE=<fsp.plan/v1 json>
 
 The twin is confidential: it is read on the machine that holds it, never copied, and only aggregate scores leave
 (from a members-only run). Three policies race on the same twin, intruder arrivals and seeds:
-  ubr_loop  UBR's plan for the site (Sentinela X C1): rovers drive one loop just inside the fence, phased evenly
+  ubr_loop  UBR's plan for the site (its reference round): rovers drive one loop just inside the fence, phased evenly
   rule      the ground-station rule (stalest fence no other rover is heading to)
   learned   the trained policy
 and the fleet size sweeps 2 to 4 rovers, so the answer reads as "how many rovers hold this fence, and with which plan".
