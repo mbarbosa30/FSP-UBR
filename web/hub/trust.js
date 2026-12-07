@@ -66,7 +66,7 @@ function strategyMap(zoo, { w = 700, h = 380 } = {}) {
   const gx = w - P.r + 14;
   for (const L of lab) g += `<path d="M${L.x + R(H[L.k].wh_per_detection) + 2} ${L.y}C${gx - 18} ${L.y} ${gx - 18} ${L.ly} ${gx - 4} ${L.ly}" fill="none" stroke="${ST_COL[L.k]}" stroke-opacity=".55" stroke-width="1.2"/><circle cx="${gx}" cy="${L.ly}" r="3" fill="${ST_COL[L.k]}"/><text x="${gx + 7}" y="${L.ly + 4}" style="fill:var(--ink)">${esc(stName(zoo, L.k))}</text>`;
   return `<svg class="ch vz" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Strategy map: detection against attack windows found, one dot per strategy">${g}</svg>`
-    + `<p class="dim" style="font-size:13px;margin:6px 0 0">Dot size: energy per detection (bigger costs more). Ring and dashed line: the ${gl('Pareto front')}, strategies no other beats on detection, attack windows and energy at once. Lines through dots: 95% ranges.</p>`;
+    + `<p class="dim" style="font-size:12px;margin:6px 0 0">Dot size: energy per detection (bigger costs more). Ring and dashed line: the ${gl('Pareto front')}, strategies no other beats on detection, attack windows and energy at once. Lines through dots: 95% ranges.</p>`;
 }
 
 // ---- 3. paired against the rule: the difference in detection, site by site, with its bootstrap 95% range
@@ -81,7 +81,7 @@ function vsRuleChart(zoo, { w = 640 } = {}) {
     if (r.ci95) g += `<line x1="${X(r.ci95[0])}" x2="${X(r.ci95[1])}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="6" stroke-linecap="round" opacity=".4"/>`;
     g += `<circle cx="${X(r.mean)}" cy="${y}" r="5.5" fill="${col}" stroke="var(--p1)" stroke-width="2" data-tip="${esc(stName(zoo, r.k))} minus rule: ${(r.mean * 100).toFixed(1)} pts (95% ${(r.ci95?.[0] * 100).toFixed(1)} to ${(r.ci95?.[1] * 100).toFixed(1)}), ${r.sites} sites"/>`;
     g += `<text x="${w - 104}" y="${y + 4}" style="fill:var(--mut)">${/better/.test(v) ? '▲ better' : /worse/.test(v) ? '▼ worse' : '● no clear difference'}</text>`; });
-  return `<svg class="ch vz" viewBox="0 0 ${w} ${rows.length * rowh + 22}" style="max-width:${w}px" role="img" aria-label="Detection minus the ground-station rule, site-paired, per strategy">${g}</svg><p class="dim" style="font-size:13px;margin:4px 0 0">Points of detection against the rule on the same sites and intruders. Right of the line: better.</p>`;
+  return `<svg class="ch vz" viewBox="0 0 ${w} ${rows.length * rowh + 22}" style="max-width:${w}px" role="img" aria-label="Detection minus the ground-station rule, site-paired, per strategy">${g}</svg><p class="dim" style="font-size:12px;margin:4px 0 0">Points of detection against the rule on the same sites and intruders. Right of the line: better.</p>`;
 }
 
 // ---- 4. the attacker: how often a watching attacker finds a free window, against a naive one, and how predictable each route is
@@ -98,7 +98,7 @@ function attackerChart(zoo, { w = 640 } = {}) {
     const ex = w - 172, bw = 86 * (a.route_entropy_bits || 0) / mxH;
     g += `<rect x="${ex}" y="${y - 4}" width="${Math.max(1.5, bw)}" height="8" rx="3" fill="var(--p3)"/><text x="${ex + bw + 6}" y="${y + 4}" style="fill:var(--mut)">${a.route_entropy_bits != null ? (+a.route_entropy_bits).toFixed(2) : '–'}</text>`; });
   g += `<text x="${w - 172}" y="-4" style="fill:var(--mut)">route bits per decision</text>`;
-  return `<svg class="ch vz" viewBox="0 -16 ${w} ${ks.length * rowh + 36}" style="max-width:${w}px" role="img" aria-label="Attack windows found per strategy, and route unpredictability">${g}</svg><p class="dim" style="font-size:13px;margin:4px 0 0">Bar: share of attacks a watching attacker got through unseen for ${Math.round(zoo.attack_s / 60)} min after picking its spot from ${zoo.k_obs} observed shifts, on ${zoo.k_test} fresh shifts. Dotted tick: a naive attacker. Grey: bits of choice per decision (0 = a fixed loop anyone can learn).</p>`;
+  return `<svg class="ch vz" viewBox="0 -16 ${w} ${ks.length * rowh + 36}" style="max-width:${w}px" role="img" aria-label="Attack windows found per strategy, and route unpredictability">${g}</svg><p class="dim" style="font-size:12px;margin:4px 0 0">Bar: share of attacks a watching attacker got through unseen for ${Math.round(zoo.attack_s / 60)} min after picking its spot from ${zoo.k_obs} observed shifts, on ${zoo.k_test} fresh shifts. Dotted tick: a naive attacker. Grey: bits of choice per decision (0 = a fixed loop anyone can learn).</p>`;
 }
 
 // ---- 5. site size and fleet: detection and fence watched as sites grow, per strategy

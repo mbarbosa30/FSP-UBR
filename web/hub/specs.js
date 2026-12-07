@@ -17,7 +17,7 @@ function specTornado(X, W0) {   // per spec: its worst and best option, in detec
     const y = P.t + rh * i + (mob ? 40 : rh / 2), col = SPEC_COL[s.spec] || '#888';
     if (mob) g += `<text x="${x0}" y="${y - 22}" style="fill:var(--ink);font-weight:600">${esc(s.title)}</text><text x="${x0}" y="${y - 9}" style="font-size:11px">${esc(shortOpt(s.low.label))} → ${esc(shortOpt(s.high.label))}</text>`;
     else { const nar = w < 800, so = l => { const t = shortOpt(l); return nar && t.length > 22 ? t.slice(0, 21) + '…' : t; };
-      g += `<text x="0" y="${y + 4}" style="fill:var(--ink);font-weight:600">${esc(nar && s.title.length > 14 ? s.title.split(' ')[0] : s.title)}</text><text x="${cT + cL - 14}" y="${y + 4}" text-anchor="end" style="font-size:12px"><title>${esc(s.low.label)}</title>${esc(so(s.low.label))}</text><text x="${w - cR + 14}" y="${y + 4}" style="font-size:12px"><title>${esc(s.high.label)}</title>${esc(so(s.high.label))}</text>`; }
+      g += `<text x="0" y="${y + 4}" style="fill:var(--ink);font-weight:600">${esc(nar && s.title.length > 14 ? s.title.split(' ')[0] : s.title)}</text><text x="${cT + cL - 14}" y="${y + 4}" text-anchor="end" style="font-size:11.5px"><title>${esc(s.low.label)}</title>${esc(so(s.low.label))}</text><text x="${w - cR + 14}" y="${y + 4}" style="font-size:11.5px"><title>${esc(s.high.label)}</title>${esc(so(s.high.label))}</text>`; }
     const a = Xd(Math.min(s.low.d, 0)), b = Xd(Math.max(s.high.d, 0));
     g += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><rect x="${a}" y="${y - 5}" width="${Math.max(2, b - a)}" height="10" rx="5" fill="${col}" fill-opacity=".22"/>`;
     for (const e of [s.low, s.high]) {
@@ -51,7 +51,7 @@ function specMap(D) {   // cost against detection: every option, the rover as no
     else g += `<circle cx="${x}" cy="${y}" r="${front.has(p.name) ? 6.5 : 5}" fill="${SPEC_COL[p.spec] || '#888'}" stroke="var(--p1)" stroke-width="1.5" data-tip="${tip}"/>`;
   }
   const bx = X(D.base?.cost_units ?? 0), by = Y(D.base?.detect_rate ?? 0); labs.sort((a, b) => a.y - b.y); let prev = -1e9;
-  for (const l of labs) { let ly = Math.max(l.y + 4, prev + 15); if (Math.abs(ly - by - 4) < 12 && Math.abs(l.x - bx) < 90) ly = by + 20; prev = ly; g += `<text x="${l.x + 14}" y="${ly}" style="fill:var(--ink);font-size:12px">${esc(l.t)}</text>`; }
+  for (const l of labs) { let ly = Math.max(l.y + 4, prev + 15); if (Math.abs(ly - by - 4) < 12 && Math.abs(l.x - bx) < 90) ly = by + 20; prev = ly; g += `<text x="${l.x + 14}" y="${ly}" style="fill:var(--ink);font-size:11.5px">${esc(l.t)}</text>`; }
   const leg = SPEC_ORDER.filter(k => pts.some(p => p.spec === k)).map(k => `<span class=""><i style="background:${SPEC_COL[k]}"></i>${esc((D.spec_titles || {})[k] || k)}</span>`).join('');
   return `<div class="legend">${leg}<span class=""><i style="background:none;border:2px solid var(--ink)"></i>as now</span><span class=""><i style="background:var(--ink);transform:rotate(45deg);border-radius:1px"></i>stacks</span></div><svg class="ch vz" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Fleet cost against intruders found, every option">${g}</svg>`;
 }
