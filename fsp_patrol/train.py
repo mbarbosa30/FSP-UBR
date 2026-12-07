@@ -129,6 +129,52 @@ def episode(net, seed, rovers, mics, policy=None, scen=None):
     return tr, summ
 
 
+# ---- parallel rollouts: episodes are independent given the policy weights, so they run in worker processes (forked after
+# the sensor and audio values are set, so every worker sees the same CFG). PPO updates stay in the main process.
+ROLL_WORKERS = int(os.environ.get("ROLL_WORKERS", str(max(1, min(24, (os.cpu_count() or 2) - 2)))))
+_POOL = None
+
+
+def _w_init():
+    torch.set_num_threads(1)
+
+
+def _w_episode(args):
+    sd, seed, rovers, mics, scen, policy = args
+    if policy == "rule":
+        tr, summ = episode(None, seed, rovers, mics, policy=RULE, scen=scen)
+    else:
+        net = Net(); net.load_state_dict(sd); net.eval(); tr, summ = episode(net, seed, rovers, mics, scen=scen)
+    return [(np.asarray(F), int(a_), int(rv), float(r)) for F, a_, rv, r in tr], summ
+
+
+def _w_eval(args):
+    sd, sd_seed, greedy, rule, site, rovers, mics, layout = args
+    if rule:
+        pol = RULE
+    else:
+        net = Net(); net.load_state_dict(sd); net.eval(); pol = act(net, greedy=greedy, seed=sd_seed)
+    env = E.Patrol(E.Site(site, layout=layout), rovers, seed=site, mics=mics, sensors=KIT); return E.run(env, pol)[1]
+
+
+def pool():
+    global _POOL
+    if _POOL is None and ROLL_WORKERS > 1:
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        _POOL = ProcessPoolExecutor(ROLL_WORKERS, mp_context=mp.get_context("fork"), initializer=_w_init)
+    return _POOL
+
+
+def rollouts(net, jobs, rovers, mics, policy=None):
+    """jobs: [(seed, scen)] -> [(trace, summary)] in order; in parallel when a pool is up."""
+    P = pool(); sd = {k: v.detach().cpu() for k, v in net.state_dict().items()} if net is not None else None
+    args = [(sd, seed, rovers, mics, scen, "rule" if policy is RULE else None) for seed, scen in jobs]
+    if P is None:
+        return [_w_episode(x) for x in args]
+    return list(P.map(_w_episode, args))
+
+
 def wilson(k, n):
     if not n:
         return None
@@ -139,11 +185,19 @@ def wilson(k, n):
 HEAD_SITES, HEAD_LAYOUT = range(100, 140), "v2"   # headline: 40 held-out sites on the layout the curriculum trains on
 
 
-def evaluate(policy_fn, rovers, mics, sites=None, layout=None):
-    """Held-out sites, same intruder arrivals for every policy (paired by site). Keeps the per-site summaries in "_S"."""
+def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False):
+    """Held-out sites, same intruder arrivals for every policy (paired by site). Keeps the per-site summaries in "_S".
+    With net= (or the rule) the sites run in parallel; a plain policy function runs here."""
     S = []; sites = HEAD_SITES if sites is None else sites; layout = layout or HEAD_LAYOUT
-    for sd in sites:
-        env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
+    P = pool() if (net is not None or policy_fn is RULE) else None
+    if P is not None:
+        sd = {k: v.detach().cpu() for k, v in net.state_dict().items()} if net is not None else None
+        S = list(P.map(_w_eval, [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout) for x in sites]))
+    else:
+        if policy_fn is None:
+            policy_fn = act(net, greedy=greedy, seed=seed)
+        for sd in sites:
+            env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
     m = lambda key: round(float(np.mean([s[key] for s in S if s[key] is not None])), 3)
     return {"detect_rate": round(k / n, 3) if n else None, "detect_ci95": wilson(k, n), "intruders": n, "ttd_median_s": m("ttd_median_s"),
@@ -206,8 +260,8 @@ def main():
             print("[hub] not reporting:", e); hub = None
     # 1. behaviour cloning from the ground-station baseline
     data = []; trs = []
-    for k in range(a.bc_eps):
-        tr, _ = episode(None, a.seed * 100000 + k, a.rovers, a.mics, policy=RULE); data += [(F, act_) for F, act_, _, _ in tr]; trs.append(tr)
+    for tr, _ in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
+        data += [(F, act_) for F, act_, _, _ in tr]; trs.append(tr)
     for ep in range(4):
         np.random.shuffle(data); L = 0
         for F, y in data:
@@ -246,7 +300,7 @@ def main():
     del trs, VR
     for g_ in opt.param_groups:   # PPO fine-tunes the cloned policy: a smaller step than behaviour cloning
         g_["lr"] = a.ppo_lr
-    v0 = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); v0.pop("_S", None)
+    v0 = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); v0.pop("_S", None)
     vr = evaluate(RULE, a.rovers, a.mics, sites=VAL_SITES); vr.pop("_S", None)   # the rule on the same held-out sites and intruders: the live race posts both
     def post_val(step, v):
         if run is None:
@@ -264,14 +318,23 @@ def main():
     last_post = 0.0
     import scenarios as SC
     cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
-    for it in range(a.iters):
+    # resume: a patrol stage that was stopped (closed terminal, shared machine) continues from its last checkpoint
+    ckpt = os.path.join(a.out, "resume.pt"); start = 0
+    if os.path.exists(ckpt) and not os.environ.get("NO_RESUME"):
+        try:
+            C = torch.load(ckpt, weights_only=False); net.load_state_dict(C["net"]); opt.load_state_dict(C["opt"]); v_scale = C["v_scale"]
+            best = (C["best_score"], C["best_it"], C["best_sd"]); hist = C["hist"]; start = C["it"] + 1
+            print(f"[patrol] resuming at iteration {start} from {os.path.basename(ckpt)} (best so far: iteration {best[1]})", flush=True)
+        except Exception as e:
+            print(f"[patrol] could not resume ({e}); starting PPO from the clone", flush=True)
+    for it in range(start, a.iters):
         batch = []; S = []; EP_R = []; outcomes = []
-        for k in range(a.eps):
+        draws = [cur.draw() for _ in range(a.eps)] if cur else []
+        jobs = [(sd, (f, sd, g)) for f, sd, g, _ in draws] if cur else [(a.seed * 100000 + 10000 + it * a.eps + k, None) for k in range(a.eps)]
+        res = rollouts(net, jobs, a.rovers, a.mics)
+        for k, (tr, summ) in enumerate(res):
             if cur:
-                f, sd, g, replay = cur.draw()
-                tr, summ = episode(net, sd, a.rovers, a.mics, scen=(f, sd, g)); outcomes.append((f, cur.report(f, sd, g, summ)))
-            else:
-                tr, summ = episode(net, a.seed * 100000 + 10000 + it * a.eps + k, a.rovers, a.mics)
+                f, sd, g, replay = draws[k]; outcomes.append((f, cur.report(f, sd, g, summ)))
             S.append(summ)
             EP_R.append(sum(r for _, _, _, r in tr))
             Fs = [torch.as_tensor(F) for F, _, _, _ in tr]
@@ -327,12 +390,15 @@ def main():
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
         if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
-            v = evaluate(act(net, seed=7), a.rovers, a.mics, sites=VAL_SITES); v.pop("_S", None); score = (v["detect_rate"] or 0) - 0.05 * (v["stranded_per_6h"] or 0)
+            v = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); v.pop("_S", None); score = (v["detect_rate"] or 0) - 0.05 * (v["stranded_per_6h"] or 0)
             h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
             if best is None or score > best[0]:
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
             print(f"[patrol] validation at iter {it}: detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
             post_val(it, v)
+        if (it + 1) % 5 == 0 or it == a.iters - 1:   # a checkpoint to resume from, written atomically
+            torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "hist": hist}, ckpt + ".tmp")
+            os.replace(ckpt + ".tmp", ckpt)
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
         net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
@@ -341,7 +407,7 @@ def main():
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "best_validation_iter": best[1] if best else None, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
-          "learned": evaluate(act(net, seed=11), a.rovers, a.mics), "learned_greedy": evaluate(act(net, greedy=True), a.rovers, a.mics), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
+          "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11), "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
     import zoo as Z
     SL, SR = ev["learned"].pop("_S"), ev["ground_station_baseline"].pop("_S"); ev["learned_greedy"].pop("_S", None); ev["random"].pop("_S", None)
