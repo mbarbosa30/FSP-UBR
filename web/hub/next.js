@@ -54,7 +54,7 @@ async function nxRun() {
     ${film}</section>
     <section class="v4-sec"><div class="v4-sh"><h2>Tonight on the clock</h2><p>Lisbon time. Dashed: what each stage took last run.</p></div>${track}</section>
     ${v4Races(D)}${v4Slope(D)}
-    <section class="v4-sec nx-two"><div><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/gym">Every run, including single trainings</a></p></div>
+    <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/gym">Every run, including single trainings</a></p></div>
       ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}</section>
     ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}`;
 }
@@ -112,7 +112,14 @@ async function nxRobots() {
     ${shift ? `<section class="v4-sec"><div class="v4-sh"><h2>The lower the camera, the farther grass reaches into its view</h2><p>Each strip follows one robot's line of sight to the head of a person 20 m away. Red is where 50 cm grass, standing anywhere in it, hides that person.</p></div>${v4SideView()}</section>` : ''}
     <section class="v4-sec"><div class="v4-sh"><h2>Whole fleets, side by side</h2><p>Three robots of one kind on the same sites. Body figures are the makers' where published; walking power, camera reach and stuck chances are assumed.</p></div>${X && typeof platformFig === 'function' && platformFig(X) || '<div class="v4-empty">Appears when tonight\'s spec sweep posts; it runs beside the patrol stage.</div>'}</section>
     <section class="v4-sec"><div class="v4-sh"><h2>Upgrades to one rover</h2><p>Each row is one change: its worst and best option, in points of intruders found.</p></div>${X && typeof specTornado === 'function' ? specTornado(X, 1040) : '<div class="v4-empty">Appears when a spec sweep has run.</div>'}</section>
-    ${sim ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>How the patrol behaves</h2><p>More rovers, energy against coverage, detection against distance per sensor, and time to detect.</p></div><div class="grid g12">${sim}</div></section>` : ''}`;
+    <section class="v4-sec nx-detail"><div class="v4-sh"><h2>How the patrol behaves</h2><p>More rovers, energy against coverage, detection against distance per sensor, and time to detect.</p></div>${sim ? `<div class="grid g12">${sim}</div>` : '<div class="v4-empty">These charts appear once a patrol run has logged its simulated shift. The next full run produces them.</div>'}</section>
+    <section class="v4-sec nx-next"><div class="v4-sh"><h2>What the next runs have to prove</h2><p>The simulator is only as good as its assumptions. These are the open questions, in the order a field trial would answer them.</p></div>
+      <ol class="nx-steps">
+        <li><b>A real fence at dusk and at night.</b><span>Measure the pixel height at which a person is found half the time, and compare it with the simulated 60 px.</span></li>
+        <li><b>The top camera on the rover.</b><span>You noted that the rover has a camera on top. The simulator does not model it yet, so its reach is unmeasured.</span></li>
+        <li><b>Rovers and quadrupeds on one shift.</b><span>A mixed fleet, one ground rover and one Go2, on the same route plan. Nothing in the simulator models that yet.</span></li>
+        <li><b>Hearing without false alarms.</b><span>Fence rattle is the weakest sound: in the last hearing model, only 38% of its detections were right.</span></li>
+      </ol></section>`;
 }
 
 // the shift from above, in the hub's own palette: staleness is one sequential hue (pale = just watched, deep rust = unwatched 15 min+)

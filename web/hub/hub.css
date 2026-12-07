@@ -1035,3 +1035,16 @@ footer nav{flex-wrap:wrap}
 .nx-big{font-size:56px;font-weight:600;letter-spacing:-.03em;line-height:1;margin:0 0 6px}.nx-big small{font-size:20px;color:var(--mut);font-weight:500}
 .nx-lead-t>p{margin:0 0 14px;color:var(--body)}
 .nx-lead .film figcaption{display:none}
+
+/* merged pages: machine chart stays inside its column; full runs stack above what is new; detail folds read as rows; next-steps list */
+.nx-mach{overflow:hidden;border-radius:10px;max-width:100%}.nx-mach svg{width:100%;height:auto;display:block;max-width:100%}
+.nx-two{grid-template-columns:1fr}.nx-histwrap{max-width:880px}
+.nx-detail details.fold{background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;margin:0}
+.nx-detail details.fold>summary{padding:14px 0;min-height:0}.nx-detail details.fold>summary:hover{background:none}
+.nx-detail details.fold>.fb{padding:0 0 18px}
+.nx-next .nx-steps{list-style:none;margin:0;padding:0;counter-reset:none;display:grid;gap:0;max-width:860px}
+.nx-steps li{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:24px;padding:16px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.5}
+.nx-steps li b{font-weight:600;color:var(--ink)}.nx-steps li span{color:var(--body)}
+@media (max-width:720px){.nx-steps li{grid-template-columns:1fr;gap:6px}}
+/* phones: wide figures scroll sideways instead of shrinking their labels below reading size */
+@media (max-width:720px){.v4-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.v4-scroll>svg{min-width:640px}.nx-mach{overflow-x:auto}.nx-mach svg{min-width:560px}}
