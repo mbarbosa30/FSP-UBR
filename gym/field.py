@@ -1,3 +1,4 @@
+import os
 """FIELD vs SIM: one place that decides whether a dataset is real robot data, and what that forbids.
 
 A dataset is FIELD when its dataset_card.json (in the COCO folder or the folder above a split) says source FIELD, or when
@@ -23,6 +24,15 @@ def find_card(data_dir):
             except ValueError:
                 return None, p
     return None, None
+
+
+def confidential(data_dir=None):
+    """True when the dataset holds images of a confidential site (a CONFIDENTIAL file in it or its parent, or
+    FSP_CONFIDENTIAL=1): its runs stay private, no frame or replay is ever posted, and no public card is updated."""
+    if os.environ.get("FSP_CONFIDENTIAL") == "1":
+        return True
+    d = os.path.abspath(data_dir or ".")
+    return any(os.path.exists(os.path.join(x, "CONFIDENTIAL")) for x in (d, os.path.dirname(d)))
 
 
 def is_field_card(card):

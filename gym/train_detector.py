@@ -67,6 +67,9 @@ def main():
         if a.public:
             print("[gym] FIELD dataset: the run stays private on the hub (--public ignored)")
         a.public = False
+    SECRET = field.confidential(a.data)
+    if SECRET:   # a confidential site: private run, and no sample frames on the hub
+        a.public = False; print("[gym] confidential dataset: the run stays private and no frames are posted")
     slug = re.sub(r"[^a-z0-9]+", "-", a.name.lower()).strip("-")
     out = a.out or os.path.join("runs", slug)
     os.makedirs(out, exist_ok=True)
@@ -126,6 +129,8 @@ def main():
         smp = None   # one fixed SIM validation frame, re-scored every SAMPLE_EVERY epochs for the hub filmstrip (gym/epoch_sample.py)
         if label == "SIM" and os.environ.get("SAMPLES", "1") != "0":
             try:
+                if SECRET:
+                    raise RuntimeError('confidential dataset: no sample frames')
                 import epoch_sample
                 f_, jpg, w_, h_ = epoch_sample.pick(a.data)
                 smp = {"file": f_, "jpg": jpg, "w": w_, "h": h_, "key": f"samples/{run_id}/f.jpg", "index": f"samples/{run_id}/index.json", "frames": [], "every": max(1, int(os.environ.get("SAMPLE_EVERY", "2")))}

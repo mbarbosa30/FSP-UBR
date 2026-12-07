@@ -137,6 +137,9 @@ def main():
     a = ap_.parse_args()
     import field
     label, source = field.label_of(a.data), field.source_of(a.data)
+    if field.confidential(a.data):   # a confidential site: scores stay local unless posted privately, never frames
+        a.replay = 0; a.no_publish = True if not a.post_field else a.no_publish
+        print("[eval] confidential dataset: no frames, no replay, no public card")
     if label == "FIELD":
         a.replay = 0   # real frames never leave the machine
         if not a.post_field:

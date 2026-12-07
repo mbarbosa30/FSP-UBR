@@ -108,6 +108,11 @@ if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: de
   "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" || echo "[quickstart] wild augmentation failed; training on clean frames"
 fi
 
+if [ -n "${ISAAC_COCO:-}" ] && [ -f "$ISAAC_COCO/train/_annotations.coco.json" ]; then   # photoreal frames of a real-site twin (gym/isaac_capture.py), kept private
+  say "adding Isaac real-site frames from $ISAAC_COCO (the run becomes private; no frames are posted)"
+  "$PY" "$GYM/merge_coco.py" "$COCO" "$ISAAC_COCO" --prefix isaac_ || echo "[quickstart] Isaac merge failed; training on the browser renders only"
+fi
+
 if [ "$EPOCHS" = "auto" ]; then   # as many epochs as fit the time cap, from how many train images there are (repeats included)
   EPOCHS=$("$PY" - "$COCO" "${MAX_MIN:-70}" "${SEC_PER_IMG:-0.044}" <<'PYEOF'
 import json, sys
