@@ -52,6 +52,9 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--resolution", type=int, default=0, help="square input size, e.g. 640 (0 = the model's default)")
     ap.add_argument("--max-minutes", type=float, default=0, help="stop training after this many minutes (0 = no cap)")
+    ap.add_argument("--patience", type=int, default=int(os.environ.get("PATIENCE", 5)), help="stop when validation mAP50 has not beaten its best by --min-delta for this many epochs (0 = never)")
+    ap.add_argument("--min-delta", type=float, default=float(os.environ.get("MIN_DELTA", 0.005)))
+    ap.add_argument("--min-epochs", type=int, default=int(os.environ.get("MIN_EPOCHS", 6)))
     ap.add_argument("--out", default=None)
     ap.add_argument("--model-id", default="hj/patrol-det")
     ap.add_argument("--dataset-id", default="fsp/patrol-synth-v1")
@@ -224,19 +227,57 @@ def main():
     if smp:
         smp_thread = threading.Thread(target=sampler, daemon=True); smp_thread.start()
 
+    capped = {"hit": False, "why": None}
+
+    def plateau():
+        """Finished epochs' validation mAP50 from metrics.csv; returns a reason to stop, or None."""
+        path = os.path.join(out, "metrics.csv")
+        if not os.path.exists(path):
+            return None
+        ep = {}
+        with open(path, newline="") as f:
+            for r in csv.DictReader(f):
+                e = r.get("epoch")
+                for k in ("val/ema_mAP_50", "val/mAP_50", "val/map50"):
+                    v = r.get(k)
+                    if e not in (None, "") and v not in (None, ""):
+                        ep[int(float(e))] = float(v); break
+        vals = [ep[k] for k in sorted(ep)]
+        if a.patience <= 0 or len(vals) < max(a.min_epochs, a.patience + 1):
+            return None
+        best_i = max(range(len(vals)), key=lambda i: vals[i])
+        early_best = max(vals[: len(vals) - a.patience])
+        if max(vals[-a.patience:]) < early_best + a.min_delta:
+            return (f"validation mAP50 has not beaten {early_best:.3f} by {a.min_delta} in the last {a.patience} epochs "
+                    f"(best {vals[best_i]:.3f} at epoch {best_i + 1} of {len(vals)})")
+        return None
+
+    def halt(why):
+        if capped["hit"]:
+            return
+        capped["hit"], capped["why"] = True, why
+        print(f"[gym] stopping early: {why}; keeping the best checkpoint", flush=True)
+        os.kill(os.getpid(), signal.SIGINT)
+
     def watch():
         while not stop.wait(30):
             try:
                 forward()
+                if os.path.exists(os.path.join(out, "STOP")):
+                    halt("STOP file found in the run folder")
+                why = plateau()
+                if why:
+                    halt(why)
             except Exception as e:
                 print(f"[gym] metrics watcher: {e}")
 
     threading.Thread(target=watch, daemon=True).start()
-    capped = {"hit": False}
     if a.max_minutes:
         def cap():
             if not stop.wait(a.max_minutes * 60):
-                capped["hit"] = True
+                if capped["hit"]:
+                    return
+                capped["hit"], capped["why"] = True, f"time cap of {a.max_minutes:.0f} min"
                 print(f"[gym] time cap of {a.max_minutes:.0f} min reached: stopping training, keeping the checkpoints so far", flush=True)
                 os.kill(os.getpid(), signal.SIGINT)
         threading.Thread(target=cap, daemon=True).start()
@@ -260,7 +301,7 @@ def main():
                 smp_q.put(max(sent))
             smp_q.put(None); smp_thread.join(timeout=300)
         hours = (time.time() - t0) / 3600
-        summary = {"ok": ok, "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": source, "label": label, "gpu_hours": round(hours, 2),
+        summary = {"ok": ok, "stopped_by": capped["why"], "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": source, "label": label, "gpu_hours": round(hours, 2),
                    "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"]}   # best_map50 kept for old readers
         try:   # content hashes, hash chain and (with ~/.fsp/signing.key) a signature; never stops a run
             import glob as _glob, provenance
