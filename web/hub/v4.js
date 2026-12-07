@@ -116,10 +116,11 @@ function v4Races(D) {
   const { det, aud, pat, pd, pa, pp } = D;
   const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), p50 = rpSer(pd, 'val/map50', 'val/ema_mAP_50');
   const eyesNow = v50.at(-1)?.[1], eyesPrev = p50.length ? (p50.find(p => p[0] === v50.at(-1)?.[0]) || p50.at(-1))[1] : null;
+  const iv = det?.config?.images, ip = pd?.config?.images, sameVal = !iv || !ip || (iv.valid === ip.valid && iv.train === ip.train);   // different images: the curves are not comparable
   const eyes = v4Race('Seeing', 'Does the detector find more on images it never trained on than last run did?',
-    eyesNow != null ? eyesNow.toFixed(3) : '–', 'validation mAP50', eyesNow != null && eyesPrev != null ? `${eyesNow - eyesPrev >= 0 ? '+' : '−'}${Math.abs(eyesNow - eyesPrev).toFixed(3)} vs last run at this epoch` : '', eyesNow >= (eyesPrev ?? 0),
+    eyesNow != null ? eyesNow.toFixed(3) : '–', 'validation mAP50', eyesNow != null && eyesPrev != null && sameVal ? `${eyesNow - eyesPrev >= 0 ? '+' : '−'}${Math.abs(eyesNow - eyesPrev).toFixed(3)} vs last run at this epoch` : '', eyesNow >= (eyesPrev ?? 0),
     v4Lines([{ name: 'tonight', pts: v50, color: V4.cob, w: 2.4 }, { name: 'last run', pts: p50, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'epoch', aria: 'detector validation score per epoch, tonight and last run', empty: det ? 'First epoch not finished yet' : 'Starts after the worlds are rendered' }),
-    det?.summary?.test_map50 != null ? `Final exam on held-out test images: ${det.summary.test_map50.toFixed(3)}.` : 'The exam on held-out test images comes when training ends.');
+    (!sameVal && eyesNow != null ? `Tonight trains and validates on new images (${iv.train} training, was ${ip.train}), so the two curves are not on the same footing; the exam compares both models on the same test images. ` : '') + (det?.summary?.test_map50 != null ? `Final exam on held-out test images: ${det.summary.test_map50.toFixed(3)}.` : 'The exam on held-out test images comes when training ends.'));
   const f1 = rpSer(aud, 'val/macro_f1'), pf1 = rpSer(pa, 'val/macro_f1'), rec = rpSer(aud, 'val/recall');
   const AU = aud?.summary?.audio, earN = AU?.pooled?.macro_f1 ?? f1.at(-1)?.[1], earP = pa?.summary?.audio?.pooled?.macro_f1 ?? pf1.at(-1)?.[1];
   const ears = v4Race('Hearing', 'Does it hear cutting, rattling and footsteps without crying wolf?',
@@ -138,7 +139,7 @@ function v4Races(D) {
 }
 
 function v4Recipe(r) {
-  const k = r.config?.recipe || r.summary?.recipe || (/(v\d)/.exec(r.name || '') || [])[1] && 'fsp-full-' + /(v\d)/.exec(r.name)[1];
+  const vm = /\bv(\d+)\b/.exec(r.name || ''), k = vm ? 'fsp-full-v' + vm[1] : r.config?.recipe;
   const L = V4_RECIPES[k]; if (!L) return '';
   return `<section class="v4-sec v4-two"><div class="v4-sh"><h2>What is new in this run</h2><p>Changes since the last full run, in the order they act.</p></div><ol class="v4-steps">${L.map(x => `<li>${v4Esc(x)}</li>`).join('')}</ol></section>`;
 }
