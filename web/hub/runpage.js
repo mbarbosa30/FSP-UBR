@@ -284,8 +284,21 @@ function rpStrategies(D) {
   const ter = want.map((n, i) => ({ name: String(T[n] || n).split(':')[0], color: pal[i], dots: true, pts: lv.map(l => { const x = TR.find(y => y.strategy === n && y.terrain === l); return x?.detect_rate != null ? [+l, x.detect_rate] : null; }).filter(Boolean) }));
   const lvName = { 0: 'smooth', 1: 'rough', 2: 'very rough' };
   const c3 = rpLines(ter, { w: 337, h: 240, r: 124, xticks: lv.map(Number), yfmt: v => (100 * v).toFixed(0) + '%', xfmt: v => lvName[v] ?? v, xname: 'ground', aria: 'detection by ground roughness' });
+  // the strategy matrix: every strategy on every measure, each column shaded best (dark) to worst (light) for its own direction
+  const ZH = Z.headline, ZA = Z.attacker || {};
+  const cols = [['detect_rate', 'Intruders found', 1, v => rpPct(v, 0)], ['fresh_m_per_rover_h', 'Fence watched per rover-hour', 1, v => Math.round(v) + ' m'],
+    ['fresh_m_per_wh', 'Fence watched per Wh', 1, v => v.toFixed(1) + ' m'], ['overlap_share', 'Looks a teammate just made', -1, v => rpPct(v, 0)],
+    ['exploit', 'Attacker success', -1, v => rpPct(v, 0)], ['wh_per_detection', 'Energy per detection', -1, v => Math.round(v) + ' Wh'],
+    ['moving_share', 'Time driving', 0, v => rpPct(v, 0)], ['spacing_m', 'Distance to nearest teammate', 0, v => Math.round(v) + ' m']];
+  const val = (n, k) => k === 'exploit' ? ZA[n]?.exploitability : ZH[n]?.[k];
+  const order = names.slice().sort((a, b) => (val(b, 'detect_rate') ?? -1) - (val(a, 'detect_rate') ?? -1));
+  const shade = (k, dir, v) => { if (v == null || !dir) return ''; const vs = names.map(n => val(n, k)).filter(x => x != null); const lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1e-9) return '';
+    const q = dir > 0 ? (v - lo) / (hi - lo) : (hi - v) / (hi - lo); return `background:rgba(36,87,214,${(0.05 + 0.4 * q).toFixed(2)})`; };
+  const usable = cols.filter(([k]) => names.some(n => val(n, k) != null));
+  const matrix = `<div class="rp-card rp-tablecard rp-matrix"><table class="rp-table"><thead><tr><th>Strategy</th>${usable.map(([, t, d]) => `<th class="num">${rpEsc(t)}${d ? `<span class="rp-dir">${d > 0 ? 'higher is better' : 'lower is better'}</span>` : '<span class="rp-dir">context</span>'}</th>`).join('')}</tr></thead><tbody>${order.map(n => `<tr${/^mix_|sentinel/.test(n) ? ' class="rp-combo"' : ''}><td>${rpEsc(T[n] || n)}${front.has(n) ? ' <span class="rp-chip good">on the front</span>' : ''}</td>${usable.map(([k, , d, f]) => { const v = val(n, k); return `<td class="num" style="${shade(k, d, v)}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
+    <p class="rp-foot" style="margin:0 16px 14px">Darker is better within each column. Fence watched counts only points nobody had looked at in the last 2 minutes; a look at a point a teammate just covered is wasted coordination. Mixed fleets give each rover a role.</p></div>`;
   return rpSection('strat', 'Patrol strategies, ground and scale', `${names.length} ways to patrol on the same sites, then bigger sites${rov.length > 1 ? ' with more rovers' : ''} and rougher ground. An attacker watches ${Z.k_obs || 'a few'} shifts before striking.`,
-    `<div class="rp-g3 first-wide"><div class="rp-card"><div class="rp-ch"><h3>Finds more, or is harder to game?</h3><span class="rp-tags">${rpTag('SIM')}${rpTag('ASSUMED')}</span></div><p class="rp-cs">Up is better, left is safer. Green: no strategy beats it on detection, safety and energy at once. Blue: the learned policy.</p>${sc}</div>
+    matrix + `<div class="rp-g3 first-wide" style="margin-top:16px"><div class="rp-card"><div class="rp-ch"><h3>Finds more, or is harder to game?</h3><span class="rp-tags">${rpTag('SIM')}${rpTag('ASSUMED')}</span></div><p class="rp-cs">Up is better, left is safer. Green: no strategy beats it on detection, safety and energy at once. Blue: the learned policy.</p>${sc}</div>
      <div class="rp-card"><div class="rp-ch"><h3>Bigger sites</h3><span class="rp-tags">${rpTag('SIM')}</span></div><p class="rp-cs">Intruders found as the site grows.</p>${c2}</div>
      <div class="rp-card"><div class="rp-ch"><h3>Rougher ground</h3><span class="rp-tags">${rpTag('SIM')}</span></div><p class="rp-cs">Hills, ditches, rubble and routes blocked without warning.</p>${c3}</div></div>`);
 }

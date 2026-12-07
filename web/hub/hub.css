@@ -837,3 +837,14 @@ main:has(.rp){max-width:1320px;padding-top:18px}
 .rp-g2.wide-left>.rp-card:last-child{align-self:start}
 .rp-svg .rp-bar.exp{fill:none;stroke:var(--rp-cob);stroke-width:1.2;stroke-dasharray:4 3;opacity:.7}
 .rp-nav{overflow-x:auto;scrollbar-width:none}.rp-nav::-webkit-scrollbar{display:none}.rp-nav a{white-space:nowrap}
+.rp-matrix .rp-table td.num,.rp-matrix .rp-table th.num{text-align:right}
+.rp-matrix .rp-table td{font-variant-numeric:tabular-nums}
+.rp-matrix .rp-table td.num{font-family:var(--f);font-weight:500;color:var(--rp-ink)}
+.rp-dir{display:block;font-weight:400;font-size:11.5px;color:var(--rp-ink3)}
+.rp-matrix tr.rp-combo td:first-child{color:var(--rp-ink)}
+.rp-matrix tr.rp-combo td:first-child::before{content:"";display:inline-block;width:6px;height:6px;border-radius:2px;background:var(--rp-amb);margin-right:8px;vertical-align:middle}
+.rp-matrix .rp-table{table-layout:fixed}
+.rp-matrix .rp-table th{white-space:normal;vertical-align:bottom;line-height:1.3;padding:10px 10px}
+.rp-matrix .rp-table th:first-child,.rp-matrix .rp-table td:first-child{width:22%}
+.rp-matrix .rp-table td{padding:8px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-matrix .rp-table td:first-child{white-space:normal}

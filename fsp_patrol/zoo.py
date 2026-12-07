@@ -15,7 +15,14 @@ Strategies (all under the same battery safety layer, all decide at route-graph n
   randomized   the next fence point is drawn with probability rising with its staleness (unpredictable on purpose)
   info_gain    go where the expected number of unseen intruders per second of driving is highest (Bayesian search)
   rule         the ground-station rule: stalest fence first, key spots when overdue, alerts confirmed (env.policy_target)
+  sentinel     park where the camera sees the most fence (spread apart) and watch; confirm alerts nearby
+  mix_*        mixed fleets with roles: one sentinel and two on the rule; rule and randomized alternating; one on sectors
+               and two on information gain (approaches combined, rover by rover)
   learned      the trained policy, sampled (train.py)
+
+Besides detection, every strategy reports how it spends the fleet: fresh fence metres watched per rover-hour and per Wh,
+re-watch share (looks at points still fresh; overlap = a teammate's), time moving / standing / charging, energy split,
+and the median distance to the nearest teammate (env.Patrol._usage_summary).
 
 The attacker: watches K_OBS shifts on a site, records how long each fence point goes unwatched after a rover leaves it,
 picks the point where a window of ATTACK_S seconds was most often free, then strikes right after a rover leaves it on
@@ -34,9 +41,11 @@ import env as E
 
 ATTACK_S = 600.0          # an intrusion needs 10 min unseen at one fence point (cut, pass, leave): assumed
 K_OBS, K_TEST = 4, 4      # shifts the attacker watches, shifts it then attacks
-STRATS = ["random", "fixed", "reactive", "sectors", "randomized", "info_gain", "rule"]
+STRATS = ["random", "fixed", "reactive", "sectors", "randomized", "info_gain", "rule", "sentinel", "mix_sentinel_rule", "mix_rule_random", "mix_sectors_info"]
 TITLES = {"random": "Random moves", "fixed": "Fixed loop", "reactive": "Loop + alerts", "sectors": "Sectors",
-          "randomized": "Randomized coverage", "info_gain": "Information gain", "rule": "Ground-station rule", "learned": "Learned policy"}
+          "randomized": "Randomized coverage", "info_gain": "Information gain", "rule": "Ground-station rule", "learned": "Learned policy",
+          "sentinel": "Sentinels: park and watch", "mix_sentinel_rule": "1 sentinel + 2 on the rule", "mix_rule_random": "Rule + randomized, alternating",
+          "mix_sectors_info": "1 on sectors + 2 on information gain"}
 
 
 # ---------------------------------------------------------------- shared habits
@@ -173,8 +182,36 @@ def p_info_gain(F, env, i):
     return a
 
 
+def p_sentinel(F, env, i):
+    """Park where the camera sees the most fence (each sentinel its own spot) and watch from there; confirm alerts nearby."""
+    h = _home(env, i)
+    if h is not None:
+        return h
+    a = _cue(env, i)
+    if a is not None:
+        return a
+    s = env.s; spots = env.__dict__.setdefault("_spots", {})
+    if i not in spots:
+        taken = set(spots.values()); cov = s.cover["camera"].sum(1).astype(float)
+        for t in taken:   # spread the sentinels: discount spots that see what another one already sees
+            cov -= (s.cover["camera"] & s.cover["camera"][t]).sum(1) * 0.9
+        cov[list(s.chargers)] -= 0.5; spots[i] = int(np.argmax(cov))
+    a = _go(env, i, [spots[i]])
+    return a if a is not None else len(F) - 1
+
+
+def combo(*names):
+    """A mixed fleet: rover i follows names[i % len(names)] (roles, e.g. one sentinel and two patrollers)."""
+    def f(F, env, i):
+        return POLICIES[names[i % len(names)]](F, env, i)
+    f.__name__ = "combo_" + "_".join(names)
+    return f
+
+
 POLICIES = {"random": E.policy_random, "fixed": p_fixed, "reactive": p_reactive, "sectors": p_sectors,
-            "randomized": p_randomized, "info_gain": p_info_gain, "rule": E.rule_actor}   # the rule: its cached pick when envs carry it (no double planning)
+            "randomized": p_randomized, "info_gain": p_info_gain, "rule": E.rule_actor, "sentinel": p_sentinel}
+POLICIES.update({"mix_sentinel_rule": combo("sentinel", "rule", "rule"), "mix_rule_random": combo("rule", "randomized"),
+                 "mix_sectors_info": combo("sectors", "info_gain", "info_gain")})   # the rule: its cached pick when envs carry it (no double planning)
 
 
 class Learned:
@@ -266,7 +303,14 @@ def score(S):
             "detections_per_rover_h": round(k / max(1e-9, sum(s["hours"] * s.get("rovers", 1) for s in S)), 3),
             "km_per_h": round(sum(s["km"] for s in S) / max(hrs, 1e-9), 2),
             "fleet_false_alerts_per_h": round(float(np.mean(m("fleet_false_alerts_per_h"))), 2),
-            "stranded_per_6h": round(float(np.mean([s["stranded"] for s in S])), 3), "stuck_per_6h": round(float(np.mean([s["stuck"] for s in S])), 3)}
+            "stranded_per_6h": round(float(np.mean([s["stranded"] for s in S])), 3), "stuck_per_6h": round(float(np.mean([s["stuck"] for s in S])), 3),
+            **{k: (round(float(np.mean(m(k))), 3 if "share" in k else 1) if m(k) else None) for k in USAGE}}
+
+
+# how a strategy spends the fleet (env.Patrol._usage_summary): watching delivered per rover-hour and per Wh, re-watching
+# (by itself or a teammate: wasted looks), and where time and energy go
+USAGE = ("fresh_m_per_rover_h", "fresh_m_per_wh", "rewatch_share", "overlap_share", "moving_share", "standing_share", "charging_share",
+         "wh_moving_share", "wh_sensors_share", "spacing_m")
 
 
 def route_entropy(paths):

@@ -91,6 +91,7 @@ CFG["audio"] = {
     "fog": {"camera": 0.5, "lidar": 0.6},
 }
 AUDIO_NF = 5          # extra per-candidate features in listening episodes
+REFRESH_S = 120.0     # a fence point watched less than this long ago is still fresh: looking again is a re-watch, not new watching
 WATCH_P = 0.4         # coverage refresh is gradual in P(detect); this only marks when a point counts as watched in the gap log
 REF_FENCE_M = 11 * 4 * 4 * 5.0   # fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence
 PRIOR = False         # train.py sets True: every Patrol adds the rule's pick as a last input column (residual policy)
@@ -381,7 +382,12 @@ class Patrol:
         self.intr = []; self._next_intr = self.ri.exponential(3600 / self.rate_h)
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
                       "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
-                      "wh": 0.0, "key_gap_max": 0.0, "key_stale_area": 0.0, "detours": 0, "blocks": 0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0}
+                      "wh": 0.0, "key_gap_max": 0.0, "key_stale_area": 0.0, "detours": 0, "blocks": 0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0,
+                      # how the fleet spends itself: fence metres freshly watched, re-watched while still fresh (by itself or
+                      # by another rover), time moving / standing / charging, energy moving / standing / sensors, spacing
+                      "fresh_m": 0.0, "rewatch_self_m": 0.0, "rewatch_other_m": 0.0, "moving_t": 0.0, "standing_t": 0.0, "charging_t": 0.0,
+                      "wh_moving": 0.0, "wh_standing": 0.0, "wh_sensors": 0.0, "spacing": []}
+        self.last_by = np.full(len(site.segs), -1); self.last_watch = np.full(len(site.segs), -1e9)   # who watched each point last, and when
         # listening mode: audio=None takes AUDIO_DEFAULT; False forces the original episode; a dict turns on the camera field
         # of view, sentinel power and (with "listen" and mics in the kit) audio cues, slewing and investigating. All its
         # random draws use their own stream, so the two arms of an ablation share layout, intruders and arrivals.
@@ -598,17 +604,22 @@ class Patrol:
                     if got < want * 0.5:
                         S_["denied_s"] += dt
                     want = got
-                self.bat[i] = self.bat[i] + want
+                self.bat[i] = self.bat[i] + want; self.stats["charging_t"] += dt
                 if self.au:
                     self.parked[i] = True
             elif self.au:   # a parked sentinel: low power, mics on, camera duty-cycled
                 use = self.A["sentinel_w"] * dt / 3600 * drain; self.bat[i] -= use; self.stats["wh"] += use
-                self.parked[i] = True; self.stats["parked_s"] += dt; self.stats["parked_wh"] += use
+                self.parked[i] = True; self.stats["parked_s"] += dt; self.stats["parked_wh"] += use; self.stats["standing_t"] += dt; self.stats["wh_standing"] += use
             else:
                 use = (c["idle_w"] + self._sensor_w()) * dt / 3600 * drain; self.bat[i] = min(c["battery_wh"], self.bat[i] - use); self.stats["wh"] += use
+                self.stats["standing_t"] += dt; self.stats["wh_standing"] += c["idle_w"] * dt / 3600 * drain; self.stats["wh_sensors"] += self._sensor_w() * dt / 3600 * drain
         else:
             e = s.edge[(u, v)]; lk = c.get("look_s", 0.0); dt = e["t"] + lk   # look_s: the stop at the node to look (field: the checkpoint dwell)
             use = (e["wh"] + c["idle_w"] * lk / 3600 + self._sensor_w() * dt / 3600) * drain; self._wh_pred = e["wh"] + c["idle_w"] * lk / 3600 + self._sensor_w() * dt / 3600
+            self.stats["moving_t"] += e["t"]; self.stats["standing_t"] += lk; self.stats["wh_moving"] += e["wh"] * drain
+            self.stats["wh_standing"] += c["idle_w"] * lk / 3600 * drain; self.stats["wh_sensors"] += self._sensor_w() * dt / 3600 * drain
+            if self.n > 1:   # how far this rover is from its nearest teammate when it decides: spread or bunched
+                self.stats["spacing"].append(float(min(np.linalg.norm(s.nodes[v] - s.nodes[self.pos[j]]) for j in range(self.n) if j != i)) * c["cell_m"])
             self.bat[i] -= use; self.stats["wh"] += use; self.stats["m"] += e["m"]; self.stats["climb_m"] = self.stats.get("climb_m", 0.0) + e.get("climb_m", 0.0); self.odom[i] += e["m"]
             if self.au:
                 self.parked[i] = False; self.stats["moving_s"] += dt; self.stats["moving_wh"] += use; self.heading[i] = self._bearing_nodes(u, v)
@@ -657,6 +668,14 @@ class Patrol:
                 if self.t - self.last_seen[g] > 60:
                     self.gaps[g].append((float(self.last_seen[g]), float(self.t)))
         hit = miss < 1
+        seg_m = getattr(s, "fence_m", 0.0) / max(1, len(s.segs))
+        if seen.any():   # each fence point this look counts as watched: new watching, or a look at a point still fresh
+            age = self.t - self.last_watch[seen]; who = self.last_by[seen]
+            fresh = age > REFRESH_S
+            self.stats["fresh_m"] += seg_m * float(fresh.sum())
+            self.stats["rewatch_self_m"] += seg_m * float((~fresh & (who == i)).sum())
+            self.stats["rewatch_other_m"] += seg_m * float((~fresh & (who != i) & (who >= 0)).sum())
+            self.last_by[seen] = i; self.last_watch[seen] = self.t
         self.last_seen[hit] = self.t - (self.t - self.last_seen[hit]) * miss[hit]
         if "camera" in self.kit:   # key spots need eyes, refreshed the same gradual way
             pc = self._p("camera", night, i); kv = s.vis_key[v]
@@ -815,8 +834,20 @@ class Patrol:
                 "fence_m": round(float(getattr(self.s, "fence_m", 0)), 0), "rovers": self.n,
                 "terrain": int(getattr(self.s, "terrain", 0)), "detours": st["detours"], "blocks": st["blocks"], "climb_m": round(st.get("climb_m", 0.0), 1),
                 "relief_m": round(float(np.ptp(self.s.h)), 1) if getattr(self.s, "h", None) is not None else 0.0,
+                **self._usage_summary(T),
                 **({"station_min_share": round(self.station["min"] / self.station["cap"], 3), "station_end_share": round(self.station["wh"] / self.station["cap"], 3),
                     "charge_denied_s": round(self.station["denied_s"], 0)} if self.station else {}), **(self._audio_summary(T) if self.au else {})}
+
+    def _usage_summary(self, T):
+        """How the fleet spent itself: watching delivered per rover-hour and per Wh, re-watching (own and teammates'), time and energy split."""
+        st = self.stats; rh = max(1e-9, T / 3600 * self.n); look = st["fresh_m"] + st["rewatch_self_m"] + st["rewatch_other_m"]
+        tt = max(1e-9, st["moving_t"] + st["standing_t"] + st["charging_t"]); wh = max(1e-9, st["wh_moving"] + st["wh_standing"] + st["wh_sensors"])
+        return {"fresh_m_per_rover_h": round(float(st["fresh_m"] / rh), 1), "fresh_m_per_wh": round(st["fresh_m"] / max(1e-9, st["wh"]), 2),
+                "rewatch_share": round((st["rewatch_self_m"] + st["rewatch_other_m"]) / look, 3) if look else None,
+                "overlap_share": round(st["rewatch_other_m"] / look, 3) if look else None,
+                "moving_share": round(st["moving_t"] / tt, 3), "standing_share": round(st["standing_t"] / tt, 3), "charging_share": round(st["charging_t"] / tt, 3),
+                "wh_moving_share": round(st["wh_moving"] / wh, 3), "wh_sensors_share": round(st["wh_sensors"] / wh, 3),
+                "spacing_m": round(float(np.median(st["spacing"])), 1) if st["spacing"] else None}
 
     def _audio_summary(self, T):
         st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None
