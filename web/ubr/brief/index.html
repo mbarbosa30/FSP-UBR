@@ -69,6 +69,17 @@ td.num{font-family:var(--m);font-size:13px;white-space:nowrap}
 .gate{max-width:560px;margin:120px auto;text-align:center;color:var(--mut)}
 footer{border-top:1px solid var(--hair);color:var(--mut);font-size:13px}
 footer .in{max-width:1040px;margin:0 auto;padding:32px}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:32px}
+.trio figure{margin:0;background:var(--card);border:1px solid var(--hair);border-radius:16px;padding:20px}
+.trio h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 12px}.trio h3 span{font:300 28px/1 var(--f);color:var(--ink)}
+.trio .now h3 span{color:var(--now)}.trio .up h3 span{color:var(--up)}
+.trio svg{display:block;width:100%;height:auto}
+.key{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:var(--mut);margin-top:16px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:32px}
+.cards3>div{background:var(--card);border:1px solid var(--hair);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:10px}
+.cards3 .d{font:300 40px/1 var(--f);letter-spacing:-.02em;color:var(--up)}.cards3 .d.neg{color:var(--now)}
+.cards3 dl{margin:6px 0 0;font-size:13.5px}.cards3 dt{color:var(--mut);margin-top:8px}.cards3 dd{margin:2px 0 0;color:var(--body)}
+@media (max-width:760px){.trio,.cards3{grid-template-columns:1fr}}
 @media (max-width:760px){main{padding:40px 20px 64px}.bar .in{padding:10px 20px}.bar nav{display:none}h1{font-size:32px}
   .answer{grid-template-columns:1fr}.answer>div{padding:24px}.big{font-size:72px}.why{grid-template-columns:1fr 1fr}.qa{grid-template-columns:1fr}
   .ch{grid-template-columns:1fr}.ch .g{grid-template-columns:1fr}.fig{padding:16px;overflow-x:auto}.fig svg{min-width:680px}section{margin-top:64px}
@@ -78,7 +89,7 @@ footer .in{max-width:1040px;margin:0 auto;padding:32px}
 </head>
 <body>
 <header class="bar"><div class="in"><b>FSP × UBR</b><span id="who">Patrol brief</span>
-  <nav><a href="#answer">Answer</a><a href="#levers">What moves it</a><a href="#changes">Changes</a><a href="#questions">Questions</a><a href="#ledger">Numbers</a></nav></div></header>
+  <nav><a href="#answer">Answer</a><a href="#shift">One shift</a><a href="#levers">What moves it</a><a href="#changes">Changes</a><a href="#questions">Questions</a><a href="#ledger">Numbers</a></nav></div></header>
 <main id="main"><p class="k">Loading…</p></main>
 <footer><div class="in">Private brief for the UBR team. Every number comes from the FSP simulator unless marked measured; ranges are drawn on every simulated shift. Not affiliated with or endorsed by UB Robotics. <a href="/ubr/">Back</a></div></footer>
 <script>
@@ -118,6 +129,59 @@ footer .in{max-width:1040px;margin:0 auto;padding:32px}
     return `<figure class="fig"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${E(title)}">${g}</svg><figcaption>${E(cap)}</figcaption></figure>`;
   };
 
+  let SH = null;   // one simulated shift on one site, three ways (members-only, optional)
+  try { const r = await fetch('/api/blob/private/brief/' + encodeURIComponent(name) + '-shift.json', { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) SH = await r.json(); } catch { }
+
+  // what the detector sees: a person drawn at its true pixel height in each frame, against the height where the detector
+  // finds a person half the time
+  const pixels = (() => {
+    const P = B.pixels; if (!P) return '';
+    const fr = (f, x0, w, title, thr, thrLab, col) => {
+      const s = 300 / f.h, H = 300, W = f.w * s; let g = `<rect x="${x0}" y="0" width="${W}" height="${H}" fill="#eef0f2" stroke="var(--hair2)"/><text x="${x0}" y="-10" class="ink">${E(title)}</text><text x="${x0 + W}" y="-10" text-anchor="end" class="t">${f.w}×${f.h} px</text>`;
+      const ty = H - thr * s; g += `<line x1="${x0}" x2="${x0 + W}" y1="${ty}" y2="${ty}" stroke="${col}" stroke-dasharray="5 4"/><text x="${x0 + W - 8}" y="${ty - 7}" text-anchor="end" style="fill:${col}">${E(thrLab)}</text>`;
+      P.dist.forEach((d, i) => { const hp = P.person_m * f.f / d, hh = hp * s, ww = hh * 0.32, cx = x0 + W * (0.14 + i * 0.24), on = hp >= thr;
+        g += `<rect x="${cx - ww / 2}" y="${H - hh}" width="${ww}" height="${hh}" rx="${Math.min(ww / 2, 6)}" fill="${on ? 'var(--ink)' : 'var(--na)'}" opacity="${on ? .9 : .55}"/>`;
+        g += `<text x="${cx}" y="${H + 18}" text-anchor="middle" class="t" style="fill:${on ? 'var(--ink)' : 'var(--mut)'}">${d} m</text><text x="${cx}" y="${H + 34}" text-anchor="middle" class="t" style="fill:var(--mut)">${Math.round(hp)} px</text>`; });
+      return [g, W]; };
+    const [g1, w1] = fr(P.now, 0, 0, 'Today: the left eye, 672 px wide', P.px50, 'half chance: ' + P.px50 + ' px', 'var(--now)');
+    const [g2] = fr(P.up, w1 + 48, 0, 'Change 1: 1080p, tiled, small-object model', P.px50_small, 'half chance: ' + Math.round(P.px50_small) + ' px', 'var(--up)');
+    return `<figure class="fig"><svg viewBox="-4 -30 ${w1 + 48 + P.up.w * 300 / P.up.h + 8} 380" role="img" aria-label="A standing person at 5, 10, 20 and 30 m, at true pixel height in each frame">${g1}${g2}</svg>
+      <figcaption>${E(P.caption)}</figcaption></figure>`;
+  })();
+
+  // one shift, three ways: the site from above (fence coloured by how much of the shift it was watched, every stop's view,
+  // the docks and the 50 m box), then the fence over time
+  const shift = (() => {
+    if (!SH) return '';
+    const L = SH.size_m, M = 300 / L, ramp = ['#0b3d91', '#1d4ed8', '#4f7be8', '#86a5f0', '#b8cbf6', '#dbe4fa', '#eceff6', '#f3f4f7', '#f6f6f3', '#fbfbf9'];
+    const map = (k, c) => {
+      let g = `<rect x="0" y="0" width="300" height="300" fill="#fbfbf9" stroke="var(--hair2)"/>`;
+      SH.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '1') g += `<rect x="${x * 5 * M}" y="${y * 5 * M}" width="${5 * M + .3}" height="${5 * M + .3}" fill="#dfe2e6"/>`; });
+      if (k !== 'assumed' && SH.fence_m) SH.docks.forEach(([x, y]) => { const b = SH.fence_m; g += `<rect x="${(x - b) * M}" y="${(y - b) * M}" width="${2 * b * M}" height="${2 * b * M}" fill="none" stroke="var(--ink)" stroke-dasharray="3 3" opacity=".5"/>`; });
+      const r = c.reach * M, half = c.fov / 2, mx = Math.max(...c.stops.map(s => s[3]));
+      c.stops.forEach(([x, y, h, n]) => { const op = Math.min(.5, .05 + .45 * n / mx), cx = x * M, cy = y * M;
+        if (c.fov >= 360) g += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--up)" opacity="${op * .25}"/>`;
+        else { const a0 = (h - half - 90) * Math.PI / 180, a1 = (h + half - 90) * Math.PI / 180, big = c.fov > 180 ? 1 : 0;
+          g += `<path d="M${cx},${cy} L${cx + r * Math.cos(a0)},${cy + r * Math.sin(a0)} A${r},${r} 0 ${big} 1 ${cx + r * Math.cos(a1)},${cy + r * Math.sin(a1)} Z" fill="var(--up)" opacity="${op * .5}"/>`; } });
+      g += `<polygon points="${SH.segs.map(([x, y]) => x * M + ',' + y * M).join(' ')}" fill="none" stroke="var(--hair2)" stroke-width="1.5"/>`;
+      const T = c.strip.length, watched = SH.segs.map((_, j) => c.strip.reduce((a, row) => a + (+row[j] <= 2 ? 1 : 0), 0) / T);
+      SH.segs.forEach(([x, y], j) => { const w = watched[j], col = ramp[Math.max(0, Math.min(9, Math.round((1 - w) * 9)))]; g += `<rect x="${x * M - 4}" y="${y * M - 4}" width="8" height="8" rx="2" fill="${col}"/>`; });
+      SH.docks.forEach(([x, y]) => { g += `<rect x="${x * M - 5}" y="${y * M - 5}" width="10" height="10" fill="var(--ink)"/>`; });
+      c.intr.forEach(([j, t0, f]) => { const [x, y] = SH.segs[j]; g += f != null ? `<circle cx="${x * M}" cy="${y * M}" r="7" fill="none" stroke="var(--ok)" stroke-width="2.5"/>` : `<path d="M${x * M - 5},${y * M - 5} l10,10 M${x * M + 5},${y * M - 5} l-10,10" stroke="var(--now)" stroke-width="2.5"/>`; });
+      return `<svg viewBox="-8 -8 316 316" role="img" aria-label="Site from above">${g}</svg>`;
+    };
+    const strip = c => {   // fence position across, time down: dark = watched in the last few minutes
+      const n = SH.segs.length, T = c.strip.length, cw = 300 / n, ch = 150 / T; let g = '';
+      c.strip.forEach((row, b) => { for (let j = 0; j < n; j++) g += `<rect x="${j * cw}" y="${b * ch}" width="${cw + .2}" height="${ch + .2}" fill="${ramp[+row[j]]}"/>`; });
+      c.intr.forEach(([j, t0, f]) => { const x = (j + .5) * cw, y0 = t0 / 360 * 150; g += f != null ? `<line x1="${x}" x2="${x}" y1="${y0}" y2="${f / 360 * 150}" stroke="var(--ok)" stroke-width="2"/><circle cx="${x}" cy="${y0}" r="3.5" fill="var(--ok)"/>` : `<circle cx="${x}" cy="${y0}" r="3.5" fill="none" stroke="var(--now)" stroke-width="2"/>`; });
+      return `<svg viewBox="-34 -4 338 176" role="img" aria-label="The fence over the shift"><text x="-6" y="8" text-anchor="end" class="t">0 h</text><text x="-6" y="152" text-anchor="end" class="t">6 h</text><rect x="0" y="0" width="300" height="150" fill="none" stroke="var(--hair2)"/>${g}<text x="0" y="168" class="t">fence, all the way round →</text></svg>`;
+    };
+    const col = (k, cls, title) => { const c = SH[k]; return `<figure class="${cls}"><h3>${E(title)}<span>${c.found} of ${c.n}</span></h3>${map(k, c)}<div style="height:14px"></div>${strip(c)}</figure>`; };
+    return `<div class="trio">${col('assumed', '', 'Old assumptions')}${col('fielded', 'now', 'UGV-001-3 as fielded')}${col('seefar', 'up', 'With change 1')}</div>
+      <div class="key"><span><i style="background:#0b3d91"></i>fence watched in the last 10 min</span><span><i style="background:#eceff6;border:1px solid var(--hair2)"></i>not watched for 45 min or more</span><span><i style="background:var(--up);opacity:.35"></i>where the camera looked at each stop</span><span><i style="background:var(--ink)"></i>dock</span><span><i style="border:1px dashed var(--ink)"></i>50 m odometry box</span><span style="color:var(--ok)">○ intruder found</span><span style="color:var(--now)">✕ intruder missed</span></div>
+      <p class="cap">${E(B.shift_caption || '')}</p>`;
+  })();
+
   $('#main').innerHTML = `
   <div class="read rise"><p class="k">${E(B.robot)} · patrol brief · ${E(B.date)}</p>
     <h1>${E(B.title)}</h1><p class="lede">${E(B.lede)}</p></div>
@@ -126,29 +190,31 @@ footer .in{max-width:1040px;margin:0 auto;padding:32px}
     <div><div class="big">${(100 * H.assumed).toFixed(0)}<small>%</small></div><p>${E(H.assumed_note)}</p></div>
     <div class="now"><div class="big">${(100 * H.fielded).toFixed(1)}<small>%</small></div><p>${E(H.fielded_note)}</p></div></div>
     <p class="cap">${E(H.method)}</p>
-    ${reach}
-    <div class="why">${B.why.map(w => `<div><b>${E(w.value)}</b><span>${E(w.what)} ${lab(w.label)}</span></div>`).join('')}</div>
   </section>
+
+  ${pixels ? `<section id="pixels"><div class="read"><h2>Why: a person is too few pixels tall</h2></div>${pixels}</section>` : `<section>${reach}</section>`}
+
+  ${shift ? `<section id="shift"><div class="read"><h2>One shift on one site, three ways</h2></div>${shift}</section>` : ''}
 
   <section id="levers"><div class="read"><h2>What moves the number</h2><p>${E(B.levers.intro)}</p></div>
     ${levers(B.levers.first, 'vs as fielded, points', B.levers.first_caption)}
-    ${B.levers.second ? `<div class="read" style="margin-top:48px"><h3>Once it sees further</h3><p>${E(B.levers.second_intro)}</p></div>${levers(B.levers.second, 'vs seeing further alone, points', B.levers.second_caption)}` : ''}
+    ${B.levers.second ? `<div class="read" style="margin-top:48px"><h3>Once it sees further</h3></div>${levers(B.levers.second, 'vs seeing further alone, points', B.levers.second_caption)}` : ''}
   </section>
 
-  <section id="changes"><div class="read"><h2>Three changes, in order</h2><p>${E(B.changes_intro)}</p></div>
-    ${B.changes.map((c, i) => `<div class="ch"><div class="n">${i + 1}</div><div><h3>${E(c.title)}</h3><p style="margin:0">${E(c.what)}</p>
-      <dl class="g"><div><dt>In your stack today</dt><dd>${E(c.today)}</dd><dt>What it would take</dt><dd>${E(c.take)}</dd></div><div><dt>In the simulator</dt><dd>${E(c.sim)}</dd><dt>Caveat</dt><dd>${E(c.caveat)}</dd></div></dl></div></div>`).join('')}
+  <section id="changes"><div class="read"><h2>Three changes, in order</h2></div>
+    <div class="cards3">${B.changes.map((c, i) => `<div><p class="k">${i + 1}</p><h3 style="font-size:17px">${E(c.title)}</h3><div class="d${/^[−-]/.test(c.big || '') ? ' neg' : ''}">${E(c.big || '')}</div><p class="k" style="margin-top:-4px">${E(c.big_note || '')}</p>
+      <dl><dt>In your stack today</dt><dd>${E(c.today)}</dd><dt>What it takes</dt><dd>${E(c.take)}</dd><dt>Caveat</dt><dd>${E(c.caveat)}</dd></dl></div>`).join('')}</div>
   </section>
 
-  <section id="questions"><div class="read"><h2>Your questions</h2><p>${E(B.questions_intro)}</p></div>
+  <section id="questions"><div class="read"><h2>Your questions</h2></div>
     <div class="qa">${B.questions.map(q => `<div><div class="who">${E(q.who)}</div><q>${E(q.q)}</q><p>${E(q.a)}</p></div>`).join('')}</div>
   </section>
 
-  <section id="needs"><div class="read"><h2>What would turn assumptions into measurements</h2><p>${E(B.needs_intro)}</p></div>
+  <section id="needs"><div class="read"><h2>What would turn assumptions into measurements</h2></div>
     <ol class="needs">${B.needs.map(n => `<li><b style="color:var(--ink);font-weight:500">${E(n.what)}.</b> ${E(n.why)}</li>`).join('')}</ol>
   </section>
 
-  <section id="ledger"><div class="read"><h2>Every number the simulator now uses for this robot</h2><p>${E(B.ledger_intro)}</p></div>
+  <section id="ledger"><div class="read"><h2>Every number the simulator uses for this robot</h2><p>${E(B.ledger_intro)}</p></div>
     <table><tr><th>What</th><th>Simulator assumed</th><th>This robot</th><th>Range drawn per shift</th><th>How known</th></tr>
     ${B.ledger.map(l => `<tr><td>${E(l.name)}</td><td class="num">${E(l.assumed)}</td><td class="num" style="color:var(--ink)">${E(l.field)}</td><td class="num">${E(l.range || '–')}</td><td>${lab(l.label)}</td></tr>`).join('')}</table>
   </section>`;
