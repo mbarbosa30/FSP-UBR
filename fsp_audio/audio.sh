@@ -9,7 +9,7 @@
 #   eval        per-class F1, direction error by SNR and range, false alarms per hour, recall at 0.5 / 1 / 2 / 5 alarms
 #               per hour, the energy + SRP-PHAT baseline, size, MACs and DGX latency; signed attestation; posted
 # Knobs: AUDIO_OUT=~/fsp-audio/current  AUDIO_DATA=~/fsp-data-audio-v1  AUDIO_BANK=~/fsp-data-audio-bank
-#        NO_OPEN_CLIPS=1 (procedural sounds only)  AUDIO_PRESET=full|tiny|smoke  AUDIO_EPOCHS  AUDIO_ENGINE=auto|pra|freefield  AUDIO_GEOMETRY=v2-circle|square-35mm|<file.json>
+#        NO_OPEN_CLIPS=1 (procedural sounds only)  AUDIO_PRESET=full|tiny|smoke  AUDIO_EPOCHS  AUDIO_ENGINE=auto|pra|freefield  AUDIO_GEOMETRY=xvf3800|xvf3800-44mm|v2-circle|square-35mm|<file.json>
 set -uo pipefail
 AUD="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$AUD/.." && pwd)"
 say() { printf '\n\033[1m[audio] %s\033[0m\n' "$*"; }

@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-from fsp_audio import features as Fe, fsd50k, scenarios as SC, scenes as Z
+from fsp_audio import array as A, features as Fe, fsd50k, scenarios as SC, scenes as Z
 
 SPLIT_SEED = {"train": 1_000_000, "val": 2_000_000, "test": 3_000_000, "train_bg": 4_000_000, "val_bg": 5_000_000, "test_bg": 6_000_000}
 _BANK = {}
@@ -29,7 +29,7 @@ def _one(args):
     return f, lab["active"], lab["azimuth_deg"].astype(np.float16), man, (np.clip(x * 32767, -32768, 32767).astype(np.int16) if keep_audio else None)
 
 
-def render_split(root, split, n, dur, kind_mix, bank_dir=None, engine="auto", geometry="v2-circle", p_real=0.7, workers=None, keep_audio=False, log=print):
+def render_split(root, split, n, dur, kind_mix, bank_dir=None, engine="auto", geometry=A.DEFAULT_GEOMETRY, p_real=0.7, workers=None, keep_audio=False, log=print):
     """kind_mix: share of background-only clips (traps) in this split. Returns the split's done.json."""
     d = os.path.join(root, split); os.makedirs(d, exist_ok=True)
     cfg = {"n": n, "duration_s": dur, "background_share": kind_mix, "bank": bool(bank_dir and os.path.exists(os.path.join(bank_dir, "bank.json"))),

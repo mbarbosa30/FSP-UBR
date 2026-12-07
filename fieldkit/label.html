@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Label people: field test set</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14171a; --panel:#1c2024; --line:#2c3238; --ink:#e8eaec; --dim:#9aa3ab; --person:#4fd18b; --sugg:#f2c14e; --face:#ff7a6b; --off:#6b737b; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:14px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  body { display:grid; grid-template-columns: 1fr 300px; grid-template-rows: auto 1fr; height:100vh; }
+  header { grid-column:1 / 3; display:flex; align-items:center; gap:18px; padding:10px 18px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; font-weight:600; margin:0; }
+  .bar { flex:1; height:6px; background:var(--line); border-radius:3px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--person); width:0; }
+  #count { color:var(--dim); font-variant-numeric:tabular-nums; }
+  main { position:relative; display:flex; align-items:center; justify-content:center; padding:16px; overflow:hidden; }
+  canvas { cursor:crosshair; border-radius:4px; }
+  aside { border-left:1px solid var(--line); background:var(--panel); padding:16px 18px; overflow:auto; }
+  aside h2 { font-size:13px; font-weight:600; margin:18px 0 8px; color:var(--dim); }
+  aside h2:first-child { margin-top:0; }
+  .meta div { display:flex; justify-content:space-between; padding:2px 0; }
+  .meta span:last-child { font-variant-numeric:tabular-nums; }
+  kbd { display:inline-block; min-width:22px; padding:1px 6px; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; font:12px ui-monospace, monospace; text-align:center; color:var(--ink); }
+  .keys div { display:grid; grid-template-columns: 74px 1fr; gap:8px; padding:3px 0; color:var(--dim); }
+  .keys div b { color:var(--ink); font-weight:400; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; margin-right:12px; color:var(--dim); }
+  .legend i { width:14px; height:3px; display:inline-block; }
+  button { background:var(--ink); color:var(--bg); border:0; border-radius:6px; padding:8px 12px; font:inherit; font-weight:600; cursor:pointer; width:100%; margin-top:8px; }
+  button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); font-weight:400; }
+  button:focus-visible, canvas:focus-visible { outline:2px solid var(--sugg); outline-offset:2px; }
+  #state { margin-top:10px; padding:8px 10px; border-radius:6px; background:var(--bg); color:var(--dim); min-height:38px; }
+  #flag { color:var(--sugg); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Label people</h1>
+  <div class="bar"><i id="prog"></i></div>
+  <div id="count"></div>
+</header>
+<main><canvas id="cv" tabindex="0" aria-label="Frame to label"></canvas></main>
+<aside>
+  <button id="export" style="margin:0 0 4px">Save labels file</button>
+  <h2>This frame</h2>
+  <div class="meta" id="meta"></div>
+  <div id="state"></div>
+  <h2>Boxes</h2>
+  <div class="legend"><span><i style="background:var(--person)"></i>person</span><span><i style="background:var(--sugg)"></i>robot's guess</span><span><i style="background:var(--face)"></i>face to blur</span></div>
+  <h2>Keys</h2>
+  <div class="keys">
+    <div><span>drag</span><b>draw a person box</b></div>
+    <div><span>click</span><b>accept or drop a robot guess</b></div>
+    <div><span><kbd>A</kbd></span><b>accept every robot guess (not the tyre)</b></div>
+    <div><span><kbd>F</kbd> + drag</span><b>a face the blur missed</b></div>
+    <div><span><kbd>Z</kbd></span><b>undo the last box</b></div>
+    <div><span><kbd>0</kbd></span><b>no person: clear the frame</b></div>
+    <div><span><kbd>U</kbd></span><b>unsure: leave this frame out</b></div>
+    <div><span><kbd>Space</kbd></span><b>done, next frame</b></div>
+    <div><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span><b>previous / next</b></div>
+    <div><span><kbd>N</kbd></span><b>next frame not yet done</b></div>
+  </div>
+  <h2>Rules</h2>
+  <p style="color:var(--dim);margin:0">Box every person you can see, however small or hidden, tightly around the visible part. The robot's own tyre (bottom-left corner) is not a person. Mark any face that is still sharp with <kbd>F</kbd>.</p>
+  <button class="ghost" id="importBtn">Load a labels file</button>
+  <input type="file" id="importFile" accept=".json" hidden>
+</aside>
+<script>
+const ITEMS = /*ITEMS*/null;
+const KEY = "fsp-field-labels:" + (ITEMS.length ? ITEMS[0].segment + ITEMS.length : "none");
+const cv = document.getElementById("cv"), cx = cv.getContext("2d");
+let L = {}; try { L = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { L = {}; }
+let i = 0, img = new Image(), drag = null, faceMode = false;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) {} };
+const rec = it => (L[it.id] = L[it.id] || { people: [], faces: [], accepted: [], done: false, unsure: false });
+
+function load(k) {
+  i = Math.max(0, Math.min(ITEMS.length - 1, k)); const it = ITEMS[i];
+  img = new Image(); img.onload = () => { cv.width = img.width; cv.height = img.height; fit(); draw(); }; img.src = "images/" + it.id;
+  side();
+}
+function draw() {
+  const it = ITEMS[i], r = rec(it); cx.drawImage(img, 0, 0); cx.lineWidth = 2;
+  it.robot_boxes.forEach((b, k) => {
+    const on = r.accepted.includes(k), tyre = b[5] === 1;
+    cx.setLineDash(on ? [] : [5, 4]); cx.strokeStyle = on ? getVar("--person") : tyre ? getVar("--off") : getVar("--sugg");
+    cx.strokeRect(b[0] + .5, b[1] + .5, b[2], b[3]);
+    cx.setLineDash([]); cx.fillStyle = cx.strokeStyle; cx.font = "12px ui-monospace, monospace";
+    cx.fillText((tyre ? "tyre " : "") + b[4].toFixed(2), b[0] + 3, Math.max(12, b[1] - 4));
+  });
+  cx.setLineDash([]);
+  r.people.forEach(b => { cx.strokeStyle = getVar("--person"); cx.strokeRect(b[0] + .5, b[1] + .5, b[2], b[3]); });
+  r.faces.forEach(b => { cx.fillStyle = "rgba(255,122,107,.35)"; cx.fillRect(b[0], b[1], b[2], b[3]); cx.strokeStyle = getVar("--face"); cx.strokeRect(b[0] + .5, b[1] + .5, b[2], b[3]); });
+  if (drag && drag.w) { cx.strokeStyle = drag.face ? getVar("--face") : getVar("--person"); cx.setLineDash([3, 3]); cx.strokeRect(drag.x, drag.y, drag.w, drag.h); cx.setLineDash([]); }
+}
+function fit() {   // as large as the space allows, same aspect: small people need pixels to be seen
+  const m = document.querySelector("main"), W = m.clientWidth - 32, H = m.clientHeight - 32, k = Math.min(W / cv.width, H / cv.height);
+  cv.style.width = Math.floor(cv.width * k) + "px"; cv.style.height = Math.floor(cv.height * k) + "px";
+}
+window.addEventListener("resize", fit);
+function getVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function side() {
+  const it = ITEMS[i], r = rec(it), done = ITEMS.filter(x => (L[x.id] || {}).done).length;
+  document.getElementById("prog").style.width = (100 * done / ITEMS.length) + "%";
+  document.getElementById("count").textContent = `${done} of ${ITEMS.length} done · frame ${i + 1}`;
+  const time = new Date(it.t * 1000).toISOString().slice(11, 21);
+  document.getElementById("meta").innerHTML = [["Time (UTC)", time], ["Robot's best score", it.robot_boxes.filter(b => !b[5]).reduce((m, b) => Math.max(m, b[4]), 0).toFixed(2)], ["Scene", it.scene]]
+    .map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join("");
+  const n = r.people.length + r.accepted.length;
+  document.getElementById("state").innerHTML = r.unsure ? `<span id="flag">Unsure: left out of the test set</span>` :
+    r.done ? `Done: ${n} ${n === 1 ? "person" : "people"}${r.faces.length ? `, ${r.faces.length} face${r.faces.length > 1 ? "s" : ""} to blur` : ""}` : `Not done yet: ${n} box${n === 1 ? "" : "es"} so far`;
+}
+function pos(e) { const R = cv.getBoundingClientRect(); return [(e.clientX - R.left) * cv.width / R.width, (e.clientY - R.top) * cv.height / R.height]; }
+cv.addEventListener("mousedown", e => { const [x, y] = pos(e); drag = { x0: x, y0: y, x, y, w: 0, h: 0, face: faceMode || e.shiftKey }; });
+window.addEventListener("mousemove", e => { if (!drag) return; const [x, y] = pos(e);
+  drag.x = Math.min(drag.x0, x); drag.y = Math.min(drag.y0, y); drag.w = Math.abs(x - drag.x0); drag.h = Math.abs(y - drag.y0); draw(); });
+window.addEventListener("mouseup", e => {
+  if (!drag) return; const it = ITEMS[i], r = rec(it), d = drag; drag = null;
+  if (d.w < 4 && d.h < 4) {   // a click: toggle the robot guess under it (smallest first)
+    const hit = it.robot_boxes.map((b, k) => [b, k]).filter(([b]) => d.x0 >= b[0] && d.x0 <= b[0] + b[2] && d.y0 >= b[1] && d.y0 <= b[1] + b[3]).sort((a, b) => a[0][2] * a[0][3] - b[0][2] * b[0][3])[0];
+    if (hit) { const k = hit[1]; r.accepted = r.accepted.includes(k) ? r.accepted.filter(v => v !== k) : r.accepted.concat([k]); }
+  } else (d.face ? r.faces : r.people).push([Math.round(d.x), Math.round(d.y), Math.round(d.w), Math.round(d.h)]);
+  save(); draw(); side();
+});
+window.addEventListener("keydown", e => {
+  const it = ITEMS[i], r = rec(it), k = e.key.toLowerCase();
+  if (k === "f") { faceMode = true; return; }
+  if (k === " " || k === "enter") { r.done = true; save(); e.preventDefault(); load(i + 1); return; }
+  if (k === "arrowright") { load(i + 1); return; }
+  if (k === "arrowleft" || k === "backspace") { e.preventDefault(); load(i - 1); return; }
+  if (k === "n") { const j = ITEMS.findIndex((x, n) => n > i && !(L[x.id] || {}).done); load(j < 0 ? ITEMS.findIndex(x => !(L[x.id] || {}).done) : j); return; }
+  if (k === "a") { r.accepted = it.robot_boxes.map((b, n) => [b, n]).filter(([b]) => !b[5]).map(([, n]) => n); }
+  else if (k === "z") { if (r.faces.length && (faceMode || e.shiftKey)) r.faces.pop(); else if (r.people.length) r.people.pop(); else r.accepted.pop(); }
+  else if (k === "0") { r.people = []; r.accepted = []; }
+  else if (k === "u") { r.unsure = !r.unsure; r.done = true; }
+  else return;
+  save(); draw(); side();
+});
+window.addEventListener("keyup", e => { if (e.key.toLowerCase() === "f") faceMode = false; });
+document.getElementById("export").onclick = () => {
+  const out = { schema: "fsp.field-testset-labels/0.1", saved: new Date().toISOString(), labels: L };
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })); a.download = "labels.json"; a.click();
+};
+document.getElementById("importBtn").onclick = () => document.getElementById("importFile").click();
+document.getElementById("importFile").onchange = e => { const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { const d = JSON.parse(t); L = Object.assign(L, d.labels || {}); save(); load(i); }); };
+load(Math.max(0, ITEMS.findIndex(x => !(L[x.id] || {}).done)));
+cv.focus();
+</script>
+</body>
+</html>

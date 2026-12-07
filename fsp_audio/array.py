@@ -6,13 +6,20 @@ Facts and their sources. Everything not listed as 'vendor spec' or 'repo' is a p
                reSpeaker XVF3800 USB 4-Mic Array, XMOS XVF3800 chip, four PDM MEMS microphones in a circular pattern,
                on-board AEC, beamforming, noise suppression, DoA and VAD; USB firmware images labelled 16 kHz 6-channel
                (v2.1.0_16k6ch) and 48 kHz 2-channel (v2.1.0_48k2ch); host tool reads the on-board direction
-               (DOA_VALUE, AEC_AZIMUTH_VALUES). The wiki does not publish the microphone coordinates.
+               (DOA_VALUE, AEC_AZIMUTH_VALUES). Read again 7 Dec 2026: the wiki's example output of AEC_MIC_ARRAY_GEO is
+               (+-0.033, +-0.033, 0) for mics 0-3 (a 66 mm square, read as metres), and the 6-channel firmware carries
+               channel 0 processed (conference), 1 processed (ASR), 2-5 raw mics 0-3.
+  product page https://www.seeed.cc/product/respeaker-mic-array-v2-0 (read 7 Dec 2026, now the XVF3800 board): mics
+               -26 dBFS sensitivity, 64 dBA SNR, 120 dB SPL overload; 16 kHz max; AEC, beamforming, de-reverberation,
+               DoA, noise suppression, 60 dB AGC, VAD; voice pickup to 5 m, 360 deg; USB (UAC 2.0) or I2S; 5 V.
+               A 44 mm-pitch variant of the same board exists (same chip).
   repo         fieldkit/audio_record.py records at 16 kHz by default; fieldkit/audio_analyze.py assumes the 6-channel
                firmware carries raw microphones on channels 1-4 and keeps two geometry presets, both 'assumed until the
                board is measured'. docs/field-calibrated-training-env.md section 2.5 (the board and what Monday measures).
 
-So: 16 kHz and 4 raw channels follow the vendor's 16k6ch firmware; the microphone positions, gains, self-noise, the
-rover's motor noise, wind and the mount are assumed until the Monday recording (fieldkit) replaces them, through
+So: 16 kHz, 4 raw channels, the channel map, the microphone positions (board-reported, preset "xvf3800"), the
+sensitivity and the self-noise (from the 64 dBA SNR) follow the vendor; gain and timing mismatch, the rover's motor
+noise, wind and the mount are assumed until the Monday recording (fieldkit) replaces them, through
 ChannelModel.from_measured(<session>/measured.json).
 
 Frames: x towards the rover's front, y to its left, z up; azimuth counter-clockwise from the front, in degrees.
@@ -27,26 +34,35 @@ N_MICS = 4         # vendor spec: four microphones in a circular pattern
 
 # Geometry presets (metres, array frame, array centre at the origin). Same names and positions as fieldkit/audio_analyze.py.
 GEOMETRIES = {
+    # XVF3800 board: the positions its own AEC_MIC_ARRAY_GEO reports, in mic order 0-3 (= raw channels 2-5 of the 6-ch firmware)
+    "xvf3800": [(0.033, -0.033, 0.0), (0.033, 0.033, 0.0), (-0.033, 0.033, 0.0), (-0.033, -0.033, 0.0)],
+    "xvf3800-44mm": [(0.022, -0.022, 0.0), (0.022, 0.022, 0.0), (-0.022, 0.022, 0.0), (-0.022, -0.022, 0.0)],   # the compact variant, scaled (assumed)
+    # the older XVF3000 Mic Array v2.0 and a small square, kept for older recordings
     "v2-circle": [(0.032 * math.cos(math.radians(a)), 0.032 * math.sin(math.radians(a)), 0.0) for a in (45, 135, 225, 315)],
     "square-35mm": [(0.0175, 0.0175, 0.0), (-0.0175, 0.0175, 0.0), (-0.0175, -0.0175, 0.0), (0.0175, -0.0175, 0.0)],
 }
-DEFAULT_GEOMETRY = "v2-circle"
+DEFAULT_GEOMETRY = "xvf3800"
 
 SOURCES = {
     "sample_rate_hz": "vendor spec (16k6ch USB firmware)",
     "n_mics": "vendor spec (4 PDM MEMS, circular)",
-    "geometry": "assumed (vendor does not publish coordinates; preset shared with fieldkit/audio_analyze.py)",
-    "raw_channel_map": "repo assumption (fieldkit: channels 1-4 raw on the 6-channel firmware); check on the board",
+    "geometry": "board-reported (xvf3800: AEC_MIC_ARRAY_GEO example in the vendor wiki, units read as metres); preset shared with fieldkit/audio_analyze.py",
+    "raw_channel_map": "vendor wiki (XVF3800 6-channel firmware: 0 conference, 1 ASR, 2-5 raw mics 0-3); the XVF3000 v2.0 board used 1-4",
+    "dbfs_at_94_db_spl": "vendor spec (-26 dBFS)",
+    "self_noise_dbfs": "vendor spec (64 dBA SNR at 94 dB SPL: -26 - 64 = -90 dBFS, A-weighted)",
+    "overload_db_spl": "vendor spec (120 dB SPL)",
 }
 
-# Channel model defaults. All assumed: they are what the Monday session measures (fieldkit/audio_analyze.py).
+# Channel model defaults. Sensitivity, self-noise and overload are vendor spec (SOURCES); the rest is assumed until a
+# field session measures it (fieldkit/audio_analyze.py).
 DEFAULTS = {
-    "mount_height_m": 0.35,            # array centre above ground on the rover
+    "mount_height_m": 0.30,            # array centre above ground: the top deck of a small rover (camera 0.15 m, lidar 0.19 m)
     "mount_yaw_deg": 0.0,              # array x axis vs rover front (fieldkit fits this from tagged claps)
     "dbfs_at_94_db_spl": -26.0,        # digital MEMS sensitivity class; sets SPL -> dBFS
     "gain_mismatch_db_sd": 1.0,        # per-microphone sensitivity spread
     "phase_mismatch_us_sd": 5.0,       # per-microphone timing spread (PDM clocking, ports), microseconds
-    "self_noise_dbfs": -78.0,          # microphone + ADC noise floor, white, per channel
+    "self_noise_dbfs": -90.0,          # microphone + ADC noise floor, white, per channel (vendor: 64 dBA SNR)
+    "overload_db_spl": 120.0,          # acoustic overload point: louder clips
     "motor": {                         # the rover's own drive: a near-field source below and behind the array
         "pos_m": (-0.12, 0.0, -0.22), # relative to the array centre
         "level_db_spl_at_1m": {"off": None, "idle": 52.0, "slow": 60.0, "fast": 68.0, "turn": 70.0},

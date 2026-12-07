@@ -1,7 +1,7 @@
 """Score the audio model on a real recording from the field kit (fieldkit/audio_record.py), on this machine only.
 
     python -m fsp_audio.field_eval --session monday-01 --labels monday-01/labels.csv --run ~/fsp-audio/current
-        [--mics 1,2,3,4] [--geometry v2-circle] [--rotation-deg <deg> | uses monday-01/measured.json]
+        [--mics 2,3,4,5] [--geometry xvf3800] [--rotation-deg <deg> | uses monday-01/measured.json]
         [--onboard-doa monday-01/onboard_doa.csv] [--out monday-01/audio_field_eval.json]
 
 labels.csv, one row per event, times in seconds from the start of the recording (or unix seconds, like tags.jsonl):
@@ -135,7 +135,7 @@ def main():
     import torch
     from fsp_audio.model import SELDNet
     meta, x, t0, _ = AA.load(a.session); fs = meta["rate"]
-    mics = [int(v) for v in a.mics.split(",")] if a.mics else AA.default_mics(x.shape[1])
+    mics = [int(v) for v in a.mics.split(",")] if a.mics else AA.default_mics(x.shape[1], meta.get("device", ""))
     if len(mics) != 4:
         raise SystemExit(f"need 4 raw microphone channels, the recording has {x.shape[1]} channels (switch the board to its raw multi-channel firmware)")
     x = to16k(x[:, mics].astype(np.float64), fs)

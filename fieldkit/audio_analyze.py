@@ -1,6 +1,6 @@
 """Turn a recorded field session (audio_record.py) into the numbers the simulator's sound model uses.
 
-    python3 audio_analyze.py session-01 [--mics 1,2,3,4] [--geometry v2-circle|square-35mm|file.json]
+    python3 audio_analyze.py session-01 [--mics 2,3,4,5] [--geometry xvf3800|xvf3800-44mm|v2-circle|square-35mm|file.json]
 
 Measures, per tag:
 - noise floor per segment (seg tags): level in dBFS overall and per octave band, with the segment's surface and speed;
@@ -9,7 +9,9 @@ Measures, per tag:
 - the array's mounting rotation, fitted from the tagged bearings, and the bearing error after that fit;
 - the sync clap times, to line the audio up with the robot's own logs.
 
-Geometry presets are ASSUMED until the board is measured: check the microphone positions on the actual board.
+Board defaults follow the device name in session.json: an XVF3800 board (reSpeaker 3800) uses its own reported mic
+positions ("xvf3800") and raw channels 2-5 of the 6-channel firmware; the older XVF3000 Mic Array v2.0 uses "v2-circle"
+and channels 1-4. Check the positions on the actual board (xvf_host AEC_MIC_ARRAY_GEO) and pass --geometry if they differ.
 Numbers only leave this machine; the audio does not. Needs numpy.
 """
 import argparse, glob, json, math, os, wave
@@ -18,6 +20,8 @@ import numpy as np
 
 C = 343.0
 GEOM = {   # metres, array frame: x towards the robot's front (once the rotation is fitted), y to its left
+    "xvf3800": [(0.033, -0.033), (0.033, 0.033), (-0.033, 0.033), (-0.033, -0.033)],   # the board's AEC_MIC_ARRAY_GEO, mics 0-3
+    "xvf3800-44mm": [(0.022, -0.022), (0.022, 0.022), (-0.022, 0.022), (-0.022, -0.022)],
     "v2-circle": [(0.032 * math.cos(math.radians(a)), 0.032 * math.sin(math.radians(a))) for a in (45, 135, 225, 315)],
     "square-35mm": [(0.0175, 0.0175), (-0.0175, 0.0175), (-0.0175, -0.0175), (0.0175, -0.0175)],
 }
@@ -34,9 +38,20 @@ def load(d):
     return meta, np.concatenate(parts), t0, tags
 
 
-def default_mics(ch):
+def is_xvf3800(device):
+    d = (device or "").lower()
+    return "3800" in d or "xvf38" in d
+
+
+def default_geometry(device):
+    return "xvf3800" if is_xvf3800(device) or not device else "v2-circle"
+
+
+def default_mics(ch, device=""):
+    if ch == 6 and (is_xvf3800(device) or not device):
+        return [2, 3, 4, 5]       # XVF3800 6-channel firmware: 0 conference, 1 ASR, 2-5 raw microphones 0-3 (vendor wiki)
     if ch == 6:
-        return [1, 2, 3, 4]       # 6-channel firmware: 0 processed, 1-4 raw microphones, 5 playback
+        return [1, 2, 3, 4]       # XVF3000 Mic Array v2.0 6-channel firmware: 0 processed, 1-4 raw microphones, 5 playback
     if ch >= 4:
         return [0, 1, 2, 3]
     return []
@@ -87,14 +102,15 @@ def wrap(a):
     return (a + 180) % 360 - 180
 
 
-def analyze(d, mics=None, geometry="v2-circle"):
+def analyze(d, mics=None, geometry=None):
     meta, x, t0, tags = load(d); fs = meta["rate"]; ch = x.shape[1]
-    mics = default_mics(ch) if mics is None else mics
+    mics = default_mics(ch, meta.get("device", "")) if mics is None else mics
+    geometry = geometry or default_geometry(meta.get("device", ""))
     geom = json.load(open(geometry)) if os.path.exists(str(geometry)) else GEOM[geometry]
     mono = x[:, mics].mean(1) if mics else x[:, 0]
     idx = lambda t: int((t - t0) * fs)
     out = {"schema": "fsp.audio-measured/0.1", "device": meta["device"], "rate": fs, "channels": ch, "mics": mics,
-           "geometry": geometry if not os.path.exists(str(geometry)) else "file", "geometry_status": "assumed until the board is measured",
+           "geometry": geometry if not os.path.exists(str(geometry)) else "file", "geometry_status": "board-reported (xvf3800)" if geometry == "xvf3800" else "assumed until the board is measured",
            "segments": [], "events": [], "sync_unix": []}
     segs = [t for t in tags if t["kind"] == "seg"]
     for k, s in enumerate(segs):
@@ -134,7 +150,7 @@ def analyze(d, mics=None, geometry="v2-circle"):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("session"); ap.add_argument("--mics", default=None, help="raw microphone channel indices, e.g. 1,2,3,4")
-    ap.add_argument("--geometry", default="v2-circle"); ap.add_argument("--out", default=None)
+    ap.add_argument("--geometry", default=None, help="default: from the device name (xvf3800 or v2-circle)"); ap.add_argument("--out", default=None)
     a = ap.parse_args()
     r = analyze(a.session, [int(v) for v in a.mics.split(",")] if a.mics else None, a.geometry)
     p = a.out or os.path.join(a.session, "measured.json"); json.dump(r, open(p, "w"), indent=1)

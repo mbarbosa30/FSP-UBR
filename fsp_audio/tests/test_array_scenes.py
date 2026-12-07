@@ -14,7 +14,10 @@ def test_geometry_matches_fieldkit_presets():
     for name, pts in aa.GEOM.items():
         assert np.allclose(A.geometry(name)[:, :2], np.array(pts))
     assert A.FS == 16000 and A.N_MICS == 4
-    assert "assumed" in A.SOURCES["geometry"] and "vendor spec" in A.SOURCES["sample_rate_hz"]
+    assert "board-reported" in A.SOURCES["geometry"] and "vendor spec" in A.SOURCES["sample_rate_hz"] and A.DEFAULT_GEOMETRY == "xvf3800"
+    P = A.geometry("xvf3800"); assert abs(np.linalg.norm(P[0] - P[1]) - 0.066) < 1e-9   # the board's 66 mm square
+    assert aa.default_mics(6, "reSpeaker XVF3800 4-Mic Array") == [2, 3, 4, 5] and aa.default_mics(6, "ReSpeaker 4 Mic Array (UAC1.0)") == [1, 2, 3, 4]
+    assert aa.default_geometry("ReSpeaker 4 Mic Array (UAC1.0)") == "v2-circle" and aa.default_geometry("reSpeaker 3800") == "xvf3800"
 
 
 def test_channel_model_noise_properties():

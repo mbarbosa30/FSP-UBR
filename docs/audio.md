@@ -14,17 +14,17 @@ https://wiki.seeedstudio.com/respeaker_xvf3800_introduction/, read 5 Dec 2026):
 
 | item | value | source |
 |---|---|---|
-| microphones | 4 PDM MEMS, circular layout | vendor spec |
+| microphones | 4 PDM MEMS on a 66 mm square (a 44 mm variant exists); -26 dBFS sensitivity, 64 dBA SNR, 120 dB SPL overload | vendor spec (product page, read 7 Dec 2026) |
 | on-board DSP | echo cancelling, beamforming, noise suppression, direction of arrival, voice activity | vendor spec |
 | USB firmware | `16k6ch` (16 kHz, 6 channels) and `48k2ch` | vendor spec |
 | on-board bearing | readable over USB control (`DOA_VALUE`, `AEC_AZIMUTH_VALUES` via `xvf_host`) | vendor spec |
-| mic coordinates | not published | unknown |
-| geometry used | `v2-circle` (radius 32 mm, mics at 45/135/225/315 deg) or `square-35mm`, same presets as `fieldkit/audio_analyze.py` | assumed |
-| channel map on 6 ch | channel 0 processed, 1 to 4 raw mics, 5 reference | assumed (fieldkit default) |
-| sensitivity | -26 dBFS at 94 dB SPL | assumed |
+| mic coordinates | (±0.033, ±0.033, 0) m for mics 0-3, as the board reports them (`AEC_MIC_ARRAY_GEO` example in the wiki) | vendor wiki; check on the board |
+| geometry used | `xvf3800` (the board's own positions; default), `xvf3800-44mm`, and `v2-circle` / `square-35mm` for older boards, same presets as `fieldkit/audio_analyze.py` | board-reported |
+| channel map on 6 ch | XVF3800: 0 conference (processed), 1 ASR (processed), 2 to 5 raw mics 0-3. The old XVF3000 v2.0 board: 0 processed, 1 to 4 raw, 5 playback. `fieldkit` picks by device name | vendor wiki |
+| sensitivity | -26 dBFS at 94 dB SPL | vendor spec |
 | gain / timing mismatch between mics | 1 dB sd, 5 us sd | assumed |
-| self noise | -78 dBFS | assumed |
-| mount | 0.35 m above ground, facing the rover's front, motor 0.12 m behind and 0.22 m below | assumed |
+| self noise | -90 dBFS (from the 64 dBA SNR) | vendor spec |
+| mount | 0.30 m above ground on the top deck (the rover's camera sits at 0.15 m, its lidar at 0.19 m), facing the front, motor 0.12 m behind and 0.22 m below | assumed |
 | rover motor and track noise | 52 (idle) to 70 (turning) dB SPL at 1 m | assumed until Monday |
 
 Every assumed value lives in `fsp_audio/array.py` (`DEFAULTS`, `SOURCES`) and is written into each clip manifest with
