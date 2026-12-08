@@ -124,13 +124,24 @@ class MjpegSource(Source):
         self._resp = None
 
     def frames(self):
-        req = urllib.request.Request(self.url, headers={"User-Agent": "fsp-edge-shadow/0.1"})
-        self._resp = urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx)
-        try:
-            for i, jpg in enumerate(split_jpegs(iter(lambda: self._resp.read(16384), b""))):
-                yield Frame(i, self.clock(), jpg, dict(self.context))
-        finally:
-            self.close()
+        """Reconnect on transient disconnects; frame timestamps are receive times, not camera capture times."""
+        sequence, failures = 0, 0
+        while failures < 5:
+            req = urllib.request.Request(self.url, headers={"User-Agent": "fsp-edge-shadow/0.1"})
+            try:
+                self._resp = urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx)
+                for jpg in split_jpegs(iter(lambda: self._resp.read(16384), b"")):
+                    received = self.clock()
+                    yield Frame(sequence, received, jpg, {**self.context, "timestamp_source": "arrival",
+                                "received_at": received, "source_sequence": sequence, "reconnect_count": failures})
+                    sequence += 1
+                failures += 1
+            except (OSError, TimeoutError, urllib.error.URLError):
+                failures += 1
+            finally:
+                self.close()
+            if failures < 5:
+                time.sleep(min(8.0, 0.5 * (2 ** (failures - 1))))
 
     def close(self):
         if self._resp:

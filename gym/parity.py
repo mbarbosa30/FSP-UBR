@@ -1,50 +1,148 @@
 #!/usr/bin/env python3
-"""Accuracy parity of an exported detector: the PyTorch checkpoint, its ONNX export and its TensorRT FP16 engine scored
-by compare.py on the SAME test frames with the shared scorer. An export that is fast but scores lower is caught here,
-before anyone builds an engine for the robot. INT8 must pass the same check on real frames before it is used.
+"""Gate exported model runtimes against the PyTorch checkpoint on the identical frozen test set.
 
-    python3 gym/parity.py --run <detector run> --data <coco folder> [--res 640] [--limit 400]
+Default release gate: ONNX must exist, run, share the test-set fingerprint, and remain within
+PARITY_TOL mAP50 of PyTorch. TensorRT is evaluated when present but is optional unless requested.
+A missing required backend is a failure, never a successful no-op.
 
-Writes <run>/export/parity.json: mAP50, recall and false alarms per backend, and the difference to PyTorch with a verdict
-(within PARITY_TOL mAP50 = pass). Label DGX: the engine is the DGX's; the robot's own engine needs the same check there.
+    python3 gym/parity.py --run <run> --data <coco> --res 512
+    python3 gym/parity.py --run <run> --data <coco> --res 640 --require-backend onnx --require-backend trt_fp16
 """
-import argparse, json, os, subprocess, sys
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOL = float(os.environ.get("PARITY_TOL", "0.01"))
 
 
+def write_json(path, payload):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".parity-", suffix=".json", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def fail(path, reason, required, run=None, data=None, res=None):
+    report = {"schema": "fsp.parity/0.2", "label": "DGX", "verdict": "FAIL",
+              "complete": False, "reason": reason, "required_backends": required,
+              "input": res, "backends": {}}
+    if run:
+        report["run"] = os.path.basename(run)
+    if data:
+        report["data"] = os.path.basename(data)
+    write_json(path, report)
+    print(f"[parity] FAIL: {reason}", file=sys.stderr)
+    return 2
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--run", required=True); ap.add_argument("--data", required=True); ap.add_argument("--res", type=int, default=640)
-    ap.add_argument("--limit", type=int, default=400); ap.add_argument("--split", default="test")
+    ap.add_argument("--run", required=True)
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--res", type=int, default=512)
+    ap.add_argument("--limit", type=int, default=400)
+    ap.add_argument("--split", default="test")
+    ap.add_argument("--require-backend", action="append", default=None,
+                    choices=["onnx", "trt_fp16"], help="backend that must pass (default: onnx; repeatable)")
     a = ap.parse_args()
-    run = os.path.abspath(os.path.expanduser(a.run)); ex = os.path.join(run, "export"); cmap = os.path.join(HERE, "classmaps", "ours-7.yaml")
-    models = [f"pytorch={run}:{cmap}"]
-    for name, f in (("onnx", f"model-{a.res}.onnx"), ("trt_fp16", f"model-{a.res}.fp16.engine")):
-        if os.path.exists(os.path.join(ex, f)):
-            models.append(f"{name}={os.path.join(ex, f)}:{cmap}")
-    if len(models) < 2:
-        print("[parity] nothing exported to check"); return
+    required = list(dict.fromkeys(a.require_backend or ["onnx"]))
+    run = os.path.abspath(os.path.expanduser(a.run))
+    data = os.path.abspath(os.path.expanduser(a.data))
+    ex = os.path.join(run, "export")
     out = os.path.join(ex, "parity")
-    cmd = [sys.executable, os.path.join(HERE, "compare.py"), "--data", a.data, "--split", a.split, "--limit", str(a.limit), "--out", out]
-    for m in models:
-        cmd += ["--model", m]
-    r = subprocess.run(cmd)
-    cj = os.path.join(out, "compare.json")
-    if r.returncode or not os.path.exists(cj):
-        json.dump({"label": "DGX", "error": "compare.py failed; see the log"}, open(os.path.join(ex, "parity.json"), "w")); sys.exit(1)
-    c = json.load(open(cj)); rows = {m["name"]: m for m in c.get("models", [])}
+    report_path = os.path.join(ex, "parity.json")
+    cmap = os.path.join(HERE, "classmaps", "ours-7.yaml")
+
+    try:
+        from detscore import test_set_fingerprint, SCORER_VERSION
+        expected_sha, fingerprint_kind = test_set_fingerprint(os.path.join(data, a.split))
+    except Exception as e:
+        return fail(report_path, f"cannot fingerprint {a.split} dataset: {type(e).__name__}: {e}", required, run, data, a.res)
+
+    if not os.path.isfile(os.path.join(run, "eval.json")):
+        return fail(report_path, "run has no eval.json; score the checkpoint before export parity", required, run, data, a.res)
+    with open(os.path.join(run, "eval.json"), encoding="utf-8") as f:
+        ev = json.load(f)
+    ev_scorer = (ev.get("scorer") or {}).get("version")
+    if ev_scorer != SCORER_VERSION:
+        return fail(report_path, f"eval scorer version {ev_scorer!r} does not match current scorer v{SCORER_VERSION}", required, run, data, a.res)
+    if ev.get("test_set_sha256") != expected_sha:
+        return fail(report_path, "eval.json and requested dataset do not have the same test-set fingerprint", required, run, data, a.res)
+
+    pytorch_path = f"{run}:{cmap}"
+    models = [f"pytorch={pytorch_path}"]
+    missing = []
+    for name, filename in (("onnx", f"model-{a.res}.onnx"), ("trt_fp16", f"model-{a.res}.fp16.engine")):
+        path = os.path.join(ex, filename)
+        if os.path.isfile(path) and os.path.getsize(path) > 0:
+            models.append(f"{name}={path}:{cmap}")
+        elif name in required:
+            missing.append(f"{name}: {filename} is missing or empty")
+    if missing:
+        fail(report_path, "; ".join(missing), required, run, data, a.res)
+        return 2
+
+    cmd = [sys.executable, os.path.join(HERE, "compare.py"), "--data", data, "--split", a.split,
+           "--limit", str(a.limit), "--out", out]
+    for model in models:
+        cmd += ["--model", model]
+    proc = subprocess.run(cmd, check=False)
+    compare_path = os.path.join(out, "compare.json")
+    if proc.returncode or not os.path.isfile(compare_path):
+        return fail(report_path, f"compare.py failed (exit {proc.returncode}); see {out}", required, run, data, a.res)
+
+    with open(compare_path, encoding="utf-8") as f:
+        comparison = json.load(f)
+    compare_sha = comparison.get("test_set_sha256")
+    if compare_sha != expected_sha:
+        return fail(report_path, "compare.py evaluated a different test-set fingerprint", required, run, data, a.res)
+
+    rows = {m.get("name"): m for m in comparison.get("models", [])}
     base = ((rows.get("pytorch") or {}).get("common") or {}).get("map50")
-    res = {"label": "DGX", "test_set_sha256": c.get("test_set_sha256"), "images": c.get("images"), "input": a.res, "tolerance_map50": TOL, "backends": {}}
-    for name, m in rows.items():
-        s = m.get("common") or {}
-        d = None if base is None or s.get("map50") is None else round(s["map50"] - base, 4)
-        res["backends"][name] = {"map50": s.get("map50"), "recall": s.get("recall"), "recall_ci95": s.get("ci95"), "false_alarms_per_image": s.get("false_alarms_per_image"),
-                                 "delta_map50_vs_pytorch": d, "verdict": None if name == "pytorch" or d is None else ("pass" if d >= -TOL else "FAIL: the export loses accuracy")}
-    json.dump(res, open(os.path.join(ex, "parity.json"), "w"), indent=1)
-    print("[parity] " + " · ".join(f"{k} mAP50 {v['map50']} ({v['verdict'] or 'reference'})" for k, v in res["backends"].items()))
+    if base is None:
+        return fail(report_path, "PyTorch reference mAP50 is missing; parity cannot be calculated", required, run, data, a.res)
+
+    backends = {}
+    for name, model in rows.items():
+        score = model.get("common") or {}
+        delta = None if score.get("map50") is None else round(score["map50"] - base, 4)
+        verdict = "reference" if name == "pytorch" else (
+            "pass" if delta is not None and delta >= -TOL else "fail"
+        )
+        backends[name] = {
+            "map50": score.get("map50"), "recall": score.get("recall"),
+            "recall_ci95": score.get("ci95"),
+            "false_alarms_per_image": score.get("false_alarms_per_image"),
+            "delta_map50_vs_pytorch": delta, "verdict": verdict
+        }
+
+    absent = [name for name in required if name not in backends]
+    failing = [name for name in required if name in backends and backends[name]["verdict"] != "pass"]
+    complete = not absent and not failing
+    report = {
+        "schema": "fsp.parity/0.2", "label": "DGX", "verdict": "PASS" if complete else "FAIL",
+        "complete": complete, "required_backends": required, "missing_backends": absent,
+        "failing_backends": failing, "test_set_sha256": expected_sha,
+        "test_fingerprint": fingerprint_kind, "scorer_version": SCORER_VERSION,
+        "images_compared": comparison.get("images"), "test_split": a.split,
+        "input": a.res, "tolerance_map50": TOL, "backends": backends,
+        "note": "DGX runtime parity only. This does not establish Jetson compatibility or on-robot latency."
+    }
+    write_json(report_path, report)
+    for name, row in backends.items():
+        print(f"[parity] {name}: mAP50 {row['map50']} · Δ {row['delta_map50_vs_pytorch']} · {row['verdict']}")
+    print(f"[parity] {report['verdict']} · test {expected_sha[:16]} · {report_path}")
+    return 0 if complete else 2
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

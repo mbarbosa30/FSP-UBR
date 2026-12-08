@@ -78,3 +78,18 @@ A lean hub for physical AI at `/hub/`: cards for robots, twins, scenarios, datas
 Research findings and open questions for UBR are in `docs/research-report.md` and the integration spec. Facts about UBR in this repo should be confirmed with UBR before any public use.
 
 Pilot handover and next full-run priorities: [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md) and [docs/next-full-run.md](docs/next-full-run.md).
+
+
+## Reliability and deployment boundaries
+
+The detector benchmark is synthetic until a frozen, labelled FIELD test set exists. Dataset splits are scene-disjoint across camera variants; FIELD label QA blocks scoring on failure. The hub inherits privacy from referenced datasets and hides telemetry linked to private runs.
+
+The edge sidecar remains a laptop-tested skeleton, not a Jetson deployment. OTA is intentionally disabled from the CLI until a trusted live docked-and-idle interlock and a verified activation service exist. Do not install or start anything on a UBR robot without explicit coordination and approval.
+
+
+## Current engineering controls (December 2026)
+
+- The next full training recipe is v7: strict scene/provenance audit before training and a fail-closed ONNX parity gate before shadow-package creation.
+- COCO merges preserve manifests, camera/condition and distance sidecars and propagate FIELD/confidentiality.
+- The huggingJorge Model Lab is at [`/hub/#/lab`](https://fsp-ubr.marco-149.workers.dev/hub/#/lab); it distinguishes trainable architectures, comparison adapters, runtimes and planned research.
+- Robot onboarding begins with [the compatibility contract](docs/robot-compatibility.md) and `edge/preflight.py`. A preflight candidate is not a hardware-certified robot.

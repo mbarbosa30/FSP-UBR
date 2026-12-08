@@ -40,6 +40,14 @@ await post({ kind: 'run_end', run_id: 'run-sim1', status: 'done', summary: { bes
 [, pub] = await call('/api/runs'); ok(pub.runs.some(r => r.id === 'run-sim1'), 'SIM run_end keeps the run public');
 await post({ kind: 'item', item: { type: 'dataset', id: 'fsp/field-x', name: 'x', visibility: 'public', card: { source: 'FIELD' } } });
 let [, it] = await call('/api/items?type=dataset'); ok(!it.items.some(x => x.id === 'fsp/field-x'), 'FIELD dataset card stored private');
+await post({ kind: 'run_start', run: { id: 'run-field-dataset', name: 'must inherit privacy', visibility: 'public', dataset_id: 'fsp/field-x', config: {} } });
+await post({ kind: 'run_start', run: { id: 'run-unknown-dataset', name: 'unknown dataset fails closed', visibility: 'public', dataset_id: 'missing/dataset', config: {} } });
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-field-dataset'").get().visibility === 'private', 'run referencing a FIELD dataset inherits private visibility');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-dataset'").get().visibility === 'private', 'run referencing an unknown dataset fails closed');
+await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-field-dataset', t: new Date().toISOString(), gpu_util: 50 } });
+await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-sim1', t: new Date().toISOString(), gpu_util: 40 } });
+let [, telemetry] = await call('/api/telemetry');
+ok(!telemetry.samples.some(x => x.run_id === 'run-field-dataset') && telemetry.samples.some(x => x.run_id === 'run-sim1'), 'public telemetry excludes samples tied to private runs');
 raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, started, status) VALUES ('run-old', 'old', 'eval', 'public', '{}', '{\"label\":\"FIELD\"}', '2026-01-01', 'done')").run();
 [, pub] = await call('/api/runs'); ok(!pub.runs.some(r => r.id === 'run-old'), 'a FIELD row stored public before this change is still hidden');
 ok((await call('/api/runs/run-old'))[0] === 404, '... also by id');

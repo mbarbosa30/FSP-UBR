@@ -1,0 +1,153 @@
+{
+  "schema": "fsp.architecture-catalog/0.1",
+  "updated": "2026-12-08",
+  "principle": "Trainable, comparison-only, deployable runtime and planned research are distinct capabilities. Never treat an inference adapter as a training recipe.",
+  "families": [
+    {
+      "id": "rfdetr",
+      "name": "RF-DETR",
+      "layer": "perception",
+      "status": "trainable",
+      "variants": [
+        "nano",
+        "small",
+        "medium",
+        "base"
+      ],
+      "entrypoint": "gym/train_detector.py",
+      "comparison": "gym/compare.py",
+      "formats": [
+        "PyTorch checkpoint",
+        "ONNX"
+      ],
+      "selection": "Primary detector family. Compare size, input resolution, class coverage and accuracy/latency on one frozen dataset."
+    },
+    {
+      "id": "yolo-adapter",
+      "name": "YOLO adapter",
+      "layer": "perception",
+      "status": "comparison_only",
+      "variants": [
+        "external ONNX / N×6 decoder"
+      ],
+      "entrypoint": null,
+      "comparison": "gym/compare.py",
+      "formats": [
+        "ONNX",
+        "TensorRT"
+      ],
+      "selection": "Can be compared through the inference adapter and class map. This repository does not currently provide the YOLO training recipe."
+    },
+    {
+      "id": "onnx-runtime",
+      "name": "ONNX Runtime",
+      "layer": "runtime",
+      "status": "inference_runtime",
+      "variants": [
+        "CPU",
+        "CUDA",
+        "TensorRT providers"
+      ],
+      "entrypoint": null,
+      "comparison": "gym/compare.py",
+      "formats": [
+        "ONNX"
+      ],
+      "selection": "Portable exchange/runtime target. Provider support and operator coverage must be verified per robot."
+    },
+    {
+      "id": "tensorrt",
+      "name": "TensorRT",
+      "layer": "runtime",
+      "status": "target_specific",
+      "variants": [
+        "FP16",
+        "INT8 (not release-approved by default)"
+      ],
+      "entrypoint": null,
+      "comparison": "gym/compare.py",
+      "formats": [
+        "TensorRT engine"
+      ],
+      "selection": "Engine files are tied to the target GPU architecture and TensorRT version. Build and parity-test on the target."
+    },
+    {
+      "id": "fsp-patrol-policy",
+      "name": "FSP patrol policy",
+      "layer": "decision",
+      "status": "trainable",
+      "variants": [
+        "behaviour cloning + PPO policy"
+      ],
+      "entrypoint": "fsp_patrol/train.py",
+      "comparison": "fsp_patrol/test_patrol.py",
+      "formats": [
+        "policy JSON / weights"
+      ],
+      "selection": "A separate high-level route/coverage decision model, not a low-level motion controller. Baseline is UBR loop."
+    },
+    {
+      "id": "fsp-audio",
+      "name": "FSP audio event model",
+      "layer": "perception",
+      "status": "trainable",
+      "variants": [
+        "audio event + direction model"
+      ],
+      "entrypoint": "fsp_audio/audio.sh",
+      "comparison": "fsp_audio/audio_eval.py",
+      "formats": [
+        "audio model package"
+      ],
+      "selection": "Separate sensor modality. Audio training/evaluation remains synthetic until recorded, labelled microphone data exists."
+    },
+    {
+      "id": "change-detection",
+      "name": "Visual change detection",
+      "layer": "perception",
+      "status": "planned",
+      "variants": [],
+      "entrypoint": null,
+      "comparison": null,
+      "formats": [],
+      "selection": "Not a current training recipe. Requires temporal paired frames, change labels and a leakage-safe sequence split."
+    },
+    {
+      "id": "thermal-anomaly",
+      "name": "Thermal anomaly detector",
+      "layer": "perception",
+      "status": "planned",
+      "variants": [],
+      "entrypoint": null,
+      "comparison": null,
+      "formats": [],
+      "selection": "Not a current training recipe. Requires a thermal sensor adapter, calibration and labelled thermal test set."
+    },
+    {
+      "id": "vlm-event-writer",
+      "name": "VLM event writer",
+      "layer": "reasoning",
+      "status": "planned",
+      "variants": [
+        "compact VLM + LoRA (proposed)"
+      ],
+      "entrypoint": null,
+      "comparison": null,
+      "formats": [],
+      "selection": "Planned only. Requires an event schema, grounded clip sampling, human-reviewed labels and a separate safety/evaluation gate."
+    }
+  ],
+  "comparison_contract": {
+    "primary_test_identity": "test_set_sha256 + test_set_fingerprint",
+    "scorer_version": "must match across models",
+    "classes": "report both model-own and common class-set results; use common classes for direct comparisons",
+    "required_metrics": [
+      "mAP50",
+      "recall with 95% confidence interval",
+      "false alarms per fixed frame budget",
+      "p50/p95 latency with machine label",
+      "memory and power when measured"
+    ],
+    "release_gate": "required ONNX parity on the same labels+pixels test set; target-specific TensorRT parity on device before that engine is accepted"
+  }
+}

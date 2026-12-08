@@ -249,8 +249,11 @@ class OtaManager:
         self._extract(bundle, man, staging, skip)
         if eng:
             atomic_write(os.path.join(staging, "selected_engine.json"), json.dumps(eng, indent=1).encode())
+        model_file = (eng or {}).get("file") or next((f["path"] for f in man["files"] if f["path"].lower().endswith((".onnx", ".plan"))), None)
+        model_sha256 = next((f["sha256"] for f in man["files"] if f["path"] == model_file), None)
         atomic_write(os.path.join(staging, "release.json"), json.dumps(
-            {"version": man["version"], "installed": utc_iso(self.clock()), "rings": man["rings"]}, indent=1).encode())
+            {"version": man["version"], "model_file": model_file, "model_sha256": model_sha256,
+             "installed": utc_iso(self.clock()), "rings": man["rings"]}, indent=1).encode())
         os.replace(staging, final)
         previous = st["active"]
         st["slots"][target] = {"version": man["version"], "installed": utc_iso(self.clock())}
@@ -338,8 +341,16 @@ class ProbeHealth:
         except (OSError, ValueError):
             return False, {"error": "no status file from the new sidecar"}
         d = {"fps": s.get("fps"), "p95_latency_ms": s.get("p95_latency_ms"), "crashes": s.get("restarts", 0)}
+        try:
+            expected = json.load(open(os.path.join(slot_dir, "release.json")))
+        except (OSError, ValueError):
+            return False, {**d, "error": "slot has no readable release identity"}
         if s.get("updated", 0) < started:
             return False, {**d, "error": "status is stale: the new sidecar is not running"}
+        if s.get("release_version") != expected.get("version"):
+            return False, {**d, "error": "status release_version does not match the activated slot"}
+        if not expected.get("model_sha256") or s.get("model_sha256") != expected.get("model_sha256"):
+            return False, {**d, "error": "status model_sha256 does not match the activated slot"}
         bad = []
         if (s.get("fps") or 0) < self.cfg["min_fps"]:
             bad.append("fps")
@@ -351,17 +362,20 @@ class ProbeHealth:
 
 
 def docked_idle_from_file(path: str) -> Callable[[], Tuple[bool, str]]:
-    """Safe default: refuse unless a marker file says docked and idle. The real signal (dock state and no active order from the
-    robot's own status) is an open question for the robot team; this keeps the rule enforceable meanwhile."""
-    p = os.path.expanduser(path)
-    return lambda: (os.path.exists(p), "no docked-and-idle marker" if not os.path.exists(p) else "docked and idle")
+    """Fail closed: a persistent local marker is not proof of docked-and-idle.
+
+    OTA remains disabled until UBR provides a fresh, authenticated, robot-originated interlock.
+    """
+    def refuse() -> Tuple[bool, str]:
+        return False, "trusted live docked-and-idle signal is not integrated; OTA is disabled"
+    return refuse
 
 
 def _cmd_hook(cmd: Optional[str], what: str) -> Callable[[str], None]:
     """A shell command run with the slot directory as its argument; a non-zero exit is a failure."""
     import subprocess
     if not cmd:
-        return lambda d: None
+        raise OtaError(f"{what} command is required; refusing a no-op activation")
 
     def run(d: str) -> None:
         r = subprocess.run(f"{cmd} {d}", shell=True)
@@ -385,10 +399,10 @@ def main(argv=None) -> int:
     b.add_argument("--engine", action="append", default=[], help="file:tensorrt:gpu_arch[:l4t] (repeat for each platform)")
     v = sub.add_parser("verify"); v.add_argument("bundle")
     i = sub.add_parser("install"); i.add_argument("bundle")
-    i.add_argument("--activate-cmd", help="command run with the slot dir to (re)start the sidecar from it")
+    i.add_argument("--activate-cmd", required=True, help="command run with the slot dir to (re)start the sidecar from it")
     i.add_argument("--health-cmd", help="command run with the slot dir; exit 0 = healthy (default: read the sidecar status file)")
     sub.add_parser("status")
-    r = sub.add_parser("rollback"); r.add_argument("--activate-cmd")
+    r = sub.add_parser("rollback"); r.add_argument("--activate-cmd", required=True)
     a = ap.parse_args(argv)
     cfg = C.load(a.config)
     cfg["signing"]["trusted_pubkeys"] = list(cfg["signing"]["trusted_pubkeys"]) + a.trusted_key

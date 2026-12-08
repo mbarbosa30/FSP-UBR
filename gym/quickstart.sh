@@ -33,7 +33,8 @@ if [ "${VERBOSE:-}" != "1" ] && [ "${VERBOSE:-}" != "true" ] && [ "${VERBOSE:-}"
 fi
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/fsp-gym/bin/python"
-DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout-$TEST_SITE}${TEST_PROFILE:+-holdout-$TEST_PROFILE}}"
+DATA="${DATA:-$HOME/fsp-data-v2}"; COCO_ROOT="${COCO_ROOT:-$HOME/fsp-coco-outputs}"
+COCO="${COCO:-$COCO_ROOT/$(basename "$DATA")${TEST_SITE:+-holdout-$TEST_SITE}${TEST_PROFILE:+-holdout-$TEST_PROFILE}}"
 DATASET_ID="${DATASET_ID:-fsp/patrol-synth-v1}"
 latest_long() { ls -dt "$HOME"/fsp-runs/*det-b-synth-long*/ 2>/dev/null | while read -r d; do [ -n "$(find "$d" -name "*.pth" -print -quit)" ] && { echo "${d%/}"; break; }; done; }
 if [ "${INIT:-}" = "auto" ]; then INIT="$(latest_long || true)"; [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] no long run found under ~/fsp-runs: training from COCO weights"; fi
@@ -101,7 +102,39 @@ if [ "$N" -lt 20 ]; then
 fi
 
 say "converting $N captures to COCO -> $COCO"
-rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
+mkdir -p "$COCO_ROOT"
+COCO_ROOT_REAL="$(realpath -m "$COCO_ROOT")"
+COCO_REAL="$(realpath -m "$COCO")"
+case "$COCO_REAL" in
+  "$COCO_ROOT_REAL"/*) ;;
+  *) echo "[quickstart] REFUSED: COCO must be a child of COCO_ROOT ($COCO_ROOT_REAL), got $COCO_REAL" >&2; exit 1 ;;
+esac
+[ "$COCO_REAL" != "$HOME" ] && [ "$COCO_REAL" != "/" ] || { echo "[quickstart] REFUSED: unsafe COCO output path" >&2; exit 1; }
+is_same_or_child() {
+  local child="$1" parent="$2"
+  [ "$child" = "$parent" ] && return 0
+  case "$child/" in "$parent/"*) return 0;; esac
+  return 1
+}
+for INPUT in "$DATA" "${EXTRA:-}" "${ISAAC_COCO:-}"; do
+  [ -n "$INPUT" ] && [ -d "$INPUT" ] || continue
+  INPUT_REAL="$(realpath -m "$INPUT")"
+  if is_same_or_child "$COCO_REAL" "$INPUT_REAL" || is_same_or_child "$INPUT_REAL" "$COCO_REAL"; then
+    echo "[quickstart] REFUSED: COCO output ($COCO_REAL) overlaps source data ($INPUT_REAL)" >&2
+    exit 1
+  fi
+done
+if [ -e "$COCO_REAL" ]; then
+  [ -d "$COCO_REAL" ] && [ -f "$COCO_REAL/.fsp-generated-coco" ] || {
+    echo "[quickstart] REFUSED: refusing to delete an existing unmarked directory: $COCO_REAL" >&2
+    echo "[quickstart] Move it aside or set COCO to a fresh child of COCO_ROOT." >&2
+    exit 1
+  }
+  rm -rf -- "$COCO_REAL"
+fi
+mkdir -p "$COCO_REAL"
+printf 'FSP generated COCO output; safe for quickstart to replace.\\n' > "$COCO_REAL/.fsp-generated-coco"
+"$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO_REAL" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
   ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"} ${RFS_T:+--rfs-t "$RFS_T" --rfs-max "${RFS_MAX:-3}"}
 if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: degraded copies of a share of the train images (val and test stay clean)
   say "wild training frames: blur, shake, compression, low light, low resolution, lens weather on ${WILD_FRAC:-0.5} of the train images"
@@ -110,8 +143,15 @@ fi
 
 if [ -n "${ISAAC_COCO:-}" ] && [ -f "$ISAAC_COCO/train/_annotations.coco.json" ]; then   # photoreal frames of a real-site twin (gym/isaac_capture.py), kept private
   say "adding Isaac real-site frames from $ISAAC_COCO (the run becomes private; no frames are posted)"
-  "$PY" "$GYM/merge_coco.py" "$COCO" "$ISAAC_COCO" --prefix isaac_ || echo "[quickstart] Isaac merge failed; training on the browser renders only"
+  "$PY" "$GYM/merge_coco.py" "$COCO" "$ISAAC_COCO" --prefix isaac_ || {
+    echo "[quickstart] REFUSED: the requested Isaac dataset could not be merged completely; stopping before training." >&2
+    exit 1
+  }
 fi
+
+# Audit the final dataset (including any real-site twin) before augmentation or training.
+say "auditing dataset provenance, labels and cross-split leakage"
+"$PY" "$GYM/dataset_audit.py" --data "$COCO" --strict
 
 if [ "$EPOCHS" = "auto" ]; then   # as many epochs as fit the time cap, from how many train images there are (repeats included)
   EPOCHS=$("$PY" - "$COCO" "${MAX_MIN:-70}" "${SEC_PER_IMG:-0.044}" <<'PYEOF'
@@ -143,7 +183,7 @@ say "training $SIZE for $EPOCHS epochs -> $OUT"
 st train start
 "$PY" "$GYM/train_detector.py" --data "$COCO" --name "$NAME" --size "$SIZE" --epochs "$EPOCHS" --batch "$BATCH" --accum "$ACCUM" \
       --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public --dataset-id "$DATASET_ID" \
-      ${RES:+--resolution "$RES"} ${MAX_MIN:+--max-minutes "$MAX_MIN"}
+      --seed "${SEED:-42}" ${RES:+--resolution "$RES"} ${MAX_MIN:+--max-minutes "$MAX_MIN"}
 
 st train done
 say "scoring on the held-out split"

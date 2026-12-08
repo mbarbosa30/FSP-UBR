@@ -244,8 +244,8 @@ def test_install_refused_unless_docked_and_idle(tmp_path, rel):
     marker = tmp_path / "DOCKED_IDLE"
     gate = docked_idle_from_file(str(marker))
     assert gate()[0] is False                                                # safe default: no marker, no install
-    marker.write_text("")
-    assert gate()[0] is True
+    marker.write_text('{"docked":true,"idle":true,"timestamp":9999999999}')
+    assert gate()[0] is False and "not integrated" in gate()[1]
 
 
 def test_interrupted_switch_is_recovered_by_rolling_back(tmp_path, rel):
@@ -319,18 +319,20 @@ def test_probe_health_thresholds_and_stale_status(tmp_path):
     clock = {"t": 1000.0}
     slept = []
 
+    slot = tmp_path / "slot"; slot.mkdir()
+    json.dump({"version": "2.0.0", "model_sha256": "a" * 64}, open(slot / "release.json", "w"))
     def mk(**kw):
-        write_status(sf, updated=clock["t"] + 31, **kw)
+        write_status(sf, updated=clock["t"] + 31, release_version="2.0.0", model_sha256="a" * 64, **kw)
         return ProbeHealth(sf, hc, sleep=lambda s: slept.append(s), clock=lambda: clock["t"])
-    assert mk()(".")[0] is True and slept == [30]
-    assert mk(fps=0.1)(".")[1]["failed"] == ["fps"]
-    assert mk(p95_latency_ms=900.0)(".")[1]["failed"] == ["latency"]
-    assert mk(restarts=2)(".")[1]["failed"] == ["crashes"]
+    assert mk()(str(slot))[0] is True and slept == [30]
+    assert mk(fps=0.1)(str(slot))[1]["failed"] == ["fps"]
+    assert mk(p95_latency_ms=900.0)(str(slot))[1]["failed"] == ["latency"]
+    assert mk(restarts=2)(str(slot))[1]["failed"] == ["crashes"]
     write_status(sf, updated=clock["t"] - 5)                                   # written before the switch: sidecar is not running
-    ok, d = ProbeHealth(sf, hc, sleep=lambda s: None, clock=lambda: clock["t"])(".")
+    ok, d = ProbeHealth(sf, hc, sleep=lambda s: None, clock=lambda: clock["t"])(str(slot))
     assert not ok and "stale" in d["error"]
     os.remove(sf)
-    assert not ProbeHealth(sf, hc, sleep=lambda s: None, clock=lambda: clock["t"])(".")[0]
+    assert not ProbeHealth(sf, hc, sleep=lambda s: None, clock=lambda: clock["t"])(str(slot))[0]
 
 
 def test_read_tegra_release(tmp_path):

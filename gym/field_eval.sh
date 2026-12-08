@@ -52,8 +52,12 @@ fi
 GT="$DATA/$SPLIT/_annotations.coco.json"
 
 say "label QA on the ground truth ($GT)"
-"$PY" "$GYM/label_qa.py" --coco "$GT" --images "$DATA/$SPLIT" --out "$OUT" >/dev/null || echo "[field] label QA says FAIL: read $OUT/label_qa.md before trusting the scores"
-grep -m1 "^# Label QA" "$OUT/label_qa.md" || true
+if ! "$PY" "$GYM/label_qa.py" --coco "$GT" --images "$DATA/$SPLIT" --out "$OUT"; then
+  echo "[field] REFUSED: label QA failed. No scoring, attestation or publication was performed." >&2
+  [ -f "$OUT/label_qa.md" ] && cat "$OUT/label_qa.md" >&2
+  exit 1
+fi
+grep -m1 "^# Label QA" "$OUT/label_qa.md"
 
 say "scoring on $(basename "$DATA")/$SPLIT (FIELD, this machine only)"
 ARGS=()

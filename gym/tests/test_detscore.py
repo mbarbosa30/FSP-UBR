@@ -201,3 +201,12 @@ def test_pr_curve_matches_ap_inputs_and_is_capped():
     big = detscore.pr_curve(many, 400, points=41)
     assert len(big) == 41 and big[-1][0] == round(sum(ok for _, ok in many) / 400, 4)
     assert all(a[2] >= b[2] for a, b in zip(big, big[1:]))
+
+
+def test_prediction_matching_valid_gt_is_not_stolen_by_overlapping_small_gt():
+    gts = [(0, [0, 0, 25, 25], 25), (0, [0, 0, 22, 22], 8)]
+    preds = [(0, [0, 0, 23, 23], 0.9)]
+    r = score_image(gts, preds, conf=0.3, iou_thr=0.5, min_px=12)
+    assert r["ap"] == [(0, 0.9, True)]
+    assert r["used"] == [True] and r["fa"] == 0
+    assert Acc().add(r).aps([0]) == {0: 1.0}

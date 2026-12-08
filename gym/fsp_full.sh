@@ -21,6 +21,8 @@ set -uo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
 PY="$HOME/fsp-gym/bin/python"; [ -x "$PY" ] || PY=python3
 FULL_DIR="${FULL_DIR:-$HOME/fsp-full/current}"
+COCO_ROOT="${COCO_ROOT:-$HOME/fsp-coco-outputs}"
+export COCO_ROOT
 P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
 done_() { P 'done?' "$FULL_DIR" "$1"; }
@@ -41,7 +43,7 @@ trap '' HUP
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v6"   # v6: ONNX export fixed (it never wrote a file before), a shadow package for the rovers, and a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
+FULL_RECIPE="fsp-full-v7"   # v7: scene-disjoint audited datasets, provenance-preserving data merges, and a fail-closed ONNX parity gate before shadow packaging. v6: ONNX export fixed (it never wrote a file before), a shadow package for the rovers, and a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -91,7 +93,7 @@ say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"
 mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null && chmod 1777 /data/shared/field/incoming /data/shared/field/status 2>/dev/null || true   # rovers send here under whichever account set them up
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v6 $(date +%Y-%m-%d)}"
+FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v7 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
@@ -107,7 +109,7 @@ else
   # DET_FROM=pretrained is now opt-in (give it more epochs, e.g. EPOCHS=60 MAX_MIN=180).
   if [ "${DET_FROM:-ckpt}" = "ckpt" ]; then DET_INIT="${INIT:-best}"; DET_BASE="${BASELINE:-init}"; else DET_INIT="${INIT:-coco}"; DET_BASE="${BASELINE:-best}"; fi
   say "detector: render + train (from ${DET_INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
-  export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
+  export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$COCO_ROOT/fsp-data-v4-cams2}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
          ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-768}" \
          EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.072}" MAX_MIN="${MAX_MIN:-210}" BATCH="${BATCH:-8}" ACCUM="${ACCUM:-2}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
          COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-768} (full run, from ${DET_FROM:-ckpt})}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
@@ -116,7 +118,7 @@ else
     P stage "$FULL_DIR" train failed --note "detector stage failed; see the terminal log"; say "detector stage failed: nothing downstream can run. Fix and paste again (finished stages are skipped)"; exit 1
   fi
 fi
-COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}"
+COCO="${COCO:-$COCO_ROOT/fsp-data-v4-cams2}"
 
 # ---- 1b. sim-to-real gap: the training frames' field signature against the real rover clip's (gym/clip_signature.py).
 # FIELD_SIG is a field_sig.json made on the machine that holds the clip (only aggregate numbers, no frames); unset = skip.
@@ -136,10 +138,26 @@ if done_ export; then say "export already done (skipping)"; else
   if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}" && ls "$DET"/export/model-*.onnx >/dev/null 2>&1; then P stage "$FULL_DIR" export done
   else P stage "$FULL_DIR" export failed --note "no ONNX file written: see the terminal log"; fi
   # accuracy parity: PyTorch vs ONNX vs TensorRT FP16 on the same test frames (an export that loses accuracy is flagged)
-  "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "${PARITY_RES:-640}" --limit "${PARITY_N:-400}" || say "parity check failed (see above); the export numbers stand without it"
+  # The release parity gate runs below on every invocation, including resumed runs.
   # the speed chapter reads the detector run's DGX latency: post it now rather than after patrol (post_run skips what is there)
   [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && { "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" >/dev/null 2>&1 || say "posting the DGX latency failed; it is posted again at the end"; }
 fi
+
+# Always recompute parity when resuming. ONNX is required for a shadow package.
+PARITY_OK=0
+PARITY_RESOLVED="${PARITY_RES:-${DEPLOY_SIZE:-512}}"
+if "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "$PARITY_RESOLVED" --limit "${PARITY_N:-400}" --require-backend onnx \
+   && python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if p.get("verdict")=="PASS" and p.get("complete") is True else 1)' "$DET/export/parity.json"; then
+  PARITY_OK=1
+  P stage "$FULL_DIR" export done --note "ONNX parity passed on the frozen test set"
+else
+  P stage "$FULL_DIR" export failed --note "release gate failed: ONNX parity missing, incomplete or outside tolerance; deploy is blocked"
+  say "RELEASE GATE CLOSED: no shadow package will be built."
+fi
+# DGX speed metrics do not represent robot hardware latency.
+[ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && {
+  "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B full run v7}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-detector-cams-v3}" >/dev/null 2>&1 || say "posting DGX latency failed; it can be posted again later"
+}
 
 # ---- 2c. hardware and software spec sweep (gym/spec_sweep.sh: camera settings on this detector, then every rover spec in
 #      the patrol sim), in the background beside audio and patrol; posted as its own run, linked from this run's page.
@@ -170,12 +188,18 @@ else
 fi
 AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
 
-# ---- 2a. deploy: the package the rovers run in shadow mode (the best detector on the shared test set, ONNX at the robot's input
-#      size, thresholds, score card, a TensorRT build script for the Jetson) into $DEPLOY_OUT/current, where fsp-shadow pulls it.
-if ! done_ deploy; then
-  P stage "$FULL_DIR" deploy start
-  if "$PY" "$GYM/deploy_package.py" --run "$DET" --size "${DEPLOY_SIZE:-512}" --out "${DEPLOY_OUT:-/data/shared/field/models}"; then P stage "$FULL_DIR" deploy done
-  else P stage "$FULL_DIR" deploy failed --note "no shadow package: see the terminal log"; fi
+# ---- 2a. deploy: package only when the explicit ONNX parity release gate passed.
+if [ "$PARITY_OK" = "1" ]; then
+  if ! done_ deploy; then
+    P stage "$FULL_DIR" deploy start
+    if "$PY" "$GYM/deploy_package.py" --run "$DET" --size "${DEPLOY_SIZE:-512}" --out "${DEPLOY_OUT:-/data/shared/field/models}"; then
+      P stage "$FULL_DIR" deploy done
+    else
+      P stage "$FULL_DIR" deploy failed --note "release package rejected; see the terminal log"
+    fi
+  fi
+else
+  P stage "$FULL_DIR" deploy skipped --note "blocked because required ONNX parity did not pass"
 fi
 
 # ---- 2b. navigation: learn what each stretch of ground costs (time, energy, the chance of getting stuck) from driving it, on

@@ -17,7 +17,7 @@ Guard: ap() raises ScoreError when a class has more true positives than ground-t
 import math
 from collections import defaultdict
 
-SCORER_VERSION = 2   # 1 = the scorers as they were before 4 Dec evening (separate copies in eval_detector.py and compare.py)
+SCORER_VERSION = 3   # 1 = the scorers as they were before 4 Dec evening (separate copies in eval_detector.py and compare.py)
 EPS = 1e-9
 
 
@@ -108,9 +108,23 @@ def score_image(gts, preds, conf, iou_thr=0.5, min_px=12, classes=None):
     small = [(c, b) for c, b, h in gts if h < min_px and keep(c)]
     p = [x for x in preds if keep(x[0])]
     nb = len(big)
-    rows = [(c, s, ok) for c, s, ok, gi in match(big + small, p, iou_thr) if gi < nb]   # gi == -1 (no match) is a false positive
-    work = match(big + small, [x for x in p if x[2] >= conf], iou_thr)
-    hit = {gi for _, _, ok, gi in work if ok and gi < nb}
+
+    def match_with_small_ignored(candidates):
+        valid = match(big, candidates, iou_thr)
+        ordered = sorted(candidates, key=lambda x: -x[2])
+        out = []
+        for (pc, pb, ps), (_, _, is_tp, gi) in zip(ordered, valid):
+            if is_tp:
+                out.append((pc, ps, True, gi))
+            elif any(pc == gc and iou(pb, gb) >= iou_thr for gc, gb in small):
+                continue
+            else:
+                out.append((pc, ps, False, -1))
+        return out
+
+    rows = [(pc, ps, ok) for pc, ps, ok, _ in match_with_small_ignored(p)]
+    work = match_with_small_ignored([x for x in p if x[2] >= conf])
+    hit = {gi for _, _, ok, gi in work if ok}
     return {"big_idx": big_idx, "big": big, "ap": rows, "work": work, "used": [i in hit for i in range(nb)],
             "fa": sum(1 for _, _, ok, _ in work if not ok)}
 

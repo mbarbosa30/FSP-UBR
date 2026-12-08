@@ -2,7 +2,7 @@
 
     python fsp_to_coco.py ~/fsp-data ~/fsp-coco
 
-Writes train/, valid/, test/ (about 80/10/10 %, split by capture so frames of one scene never straddle splits), each
+Writes train/, valid/, test/ (about 80/10/10 %, split by scene identity so camera views of the same scene never straddle splits), each
 with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly, fence_damage (a planted
 change of kind fence_cut). Boxes are the tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
 Each split also gets _conditions.json (image file -> site, seed, time of day, weather, camera profile, lens height and
@@ -18,9 +18,9 @@ by a fixed hash so a rebuild gives the same files. A repeat is a hard link to th
 boxes (no extra disk), and training augments each copy differently. valid and test are never repeated, so scores stay
 comparable. dataset_card.json records the factors and the counts before and after.
 
---extra adds captures from another folder (here the older fixed-camera set, seeds 1 to 60 only). Splits are a hash of the
-capture name, so a capture lands in the same split whichever folder it is read from: an older model's training
-captures never leak into this test split. --test-profile ugv-a holds a whole camera profile out of training.
+--extra adds captures from another folder. Splits are hashed from site|seed|scenario, independent of camera profile,
+capture filename and source folder, so all camera views of one rendered scene stay together. --test-profile ugv-a
+holds every scene containing that profile wholly out of training; all views of those scenes go to test.
 """
 import hashlib, io, json, os, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -32,16 +32,25 @@ KEEP = {6: "person", 5: "vehicle", 7: "robot", 12: "clutter", 13: "animal", 14: 
 CATS = list(KEEP.values()) + ["fence_damage"]
 
 
-def split_of(name, site=None, test_site=None, profile=None, test_profile=None):
-    if test_profile:   # hold one camera profile out: "does it work from a camera it never trained on?"
-        if profile == test_profile:
+def scene_identity(scenario, capture_stem):
+    """Stable identity for the rendered scene, independent of camera/profile/folder."""
+    site, seed = scenario.get("site"), scenario.get("seed")
+    if site is not None and seed is not None:
+        return f"{site}|{seed}|{scenario.get('scenario') or scenario.get('scenario_id') or 'default'}"
+    raise ValueError(f"{capture_stem}: scenario.json must contain site and seed to assign a leakage-safe split")
+
+
+def split_of(scene_id, site=None, test_site=None, test_profile=None, heldout_scenes=None):
+    """Split by scene identity, never by capture filename or camera profile."""
+    h = int(hashlib.sha1(scene_id.encode()).hexdigest()[:8], 16) % 100
+    if test_profile:
+        if scene_id in (heldout_scenes or set()):
             return "test"
-        return "train" if int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % 100 < 88 else "valid"
-    if test_site:   # hold one whole site out: the test then asks "does it work somewhere it has never seen?"
+        return "train" if h < 88 else "valid"
+    if test_site:
         if site == test_site:
             return "test"
-        return "train" if int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % 100 < 88 else "valid"
-    h = int(hashlib.sha1(name.encode()).hexdigest()[:8], 16) % 100
+        return "train" if h < 88 else "valid"
     return "train" if h < 80 else "valid" if h < 90 else "test"
 
 
@@ -139,6 +148,22 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
             print(f"[coco] skipping {os.path.basename(zp)}: same scene as {os.path.basename(seen[key])}"); continue
         seen[key] = zp; uniq.append(zp)
     zips = sorted(uniq)
+    heldout_scene_ids = set()
+    if test_profile:
+        for zp in zips:
+            cam, _ = capture_camera(zp)
+            if cam.get("profile") != test_profile:
+                continue
+            stem = os.path.basename(zp)[:-4]
+            with zipfile.ZipFile(zp) as z:
+                root = z.namelist()[0].split("/")[0]
+                try:
+                    sc = json.loads(z.read(f"{root}/scenario.json"))
+                except KeyError:
+                    sc = {}
+            heldout_scene_ids.add(scene_identity(sc, stem))
+        if not heldout_scene_ids:
+            raise SystemExit(f"[coco] --test-profile {test_profile!r} was not found in any source capture; refusing a misleading holdout")
     cfg = cameras.load()
     man = {s: [] for s in ("train", "valid", "test")}
     caps = []
@@ -146,6 +171,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
     for s in coco:
         os.makedirs(os.path.join(dst, s), exist_ok=True)
     ann_id, counts, conds, dist = 1, {n: 0 for n in CATS}, {s: {} for s in coco}, {s: {} for s in coco}
+    heldout_site_found = False
     for zp in zips:
         stem = os.path.basename(zp)[:-4]
         with zipfile.ZipFile(zp) as z:
@@ -160,7 +186,9 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
             cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: (sc.get("conditions") or {}).get(k) for k in ("tod", "weather")},
                     "profile": cam.get("profile"), "cam_h": cam.get("h"), "hbin": cameras.height_bin(cam.get("h"), cfg),
                     "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov"), "lens": bool(cam.get("lens")), "look": bool(cam.get("look"))}
-            s = split_of(stem, sc.get("site"), test_site, cam.get("profile"), test_profile)
+            scene_id = scene_identity(sc, stem)
+            heldout_site_found = heldout_site_found or (test_site is not None and sc.get("site") == test_site)
+            s = split_of(scene_id, sc.get("site"), test_site, test_profile, heldout_scene_ids)
             side = json.load(open(zp + ".cam.json")) if os.path.exists(zp + ".cam.json") else {}
             caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"],
                          "site": cond.get("site"), "seed": cond.get("seed"), "sim_gen": side.get("sim_gen"), "sim_build_sha256": side.get("sim_build_sha256")})
@@ -201,6 +229,8 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                         dist[s][ann_id] = round(float(b["distance_m"]), 1)
                     ann_id += 1
                     counts[name] += 1
+    if test_site and not heldout_site_found:
+        raise SystemExit(f"[coco] --test-site {test_site!r} was not found in any source capture; refusing a misleading holdout")
     for s, d in coco.items():
         with open(os.path.join(dst, s, "_annotations.coco.json"), "w") as f:
             json.dump(d, f)
@@ -219,7 +249,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
     card = {"schema": "fsp.dataset-card/0.1", "source": "synthetic", "label": "SIM: rendered frames with exact labels; no field data",
             "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "renderer": "FSP browser simulator (three.js), batch API",
             "classes": CATS, "class_map_note": "7 FSP classes; a partner detector may use a different class list; no mapping is assumed until that list is shared (open question)",
-            "filters": {"min_visibility": min_vis, "min_box_px": min_px}, "split_rule": "sha1(capture name) % 100: <80 train, <90 valid, else test" + (f"; site {test_site} held out" if test_site else "") + (f"; profile {test_profile} held out" if test_profile else ""),
+            "filters": {"min_visibility": min_vis, "min_box_px": min_px}, "split_rule": "sha1(site|seed|scenario) % 100: <80 train, <90 valid, else test; all camera views of one scene stay together" + (f"; site {test_site} held out" if test_site else "") + (f"; scenes containing profile {test_profile} held out with all views" if test_profile else ""),
             "sources": [src] + ([extra] if extra else []), "extra_seeds": extra_seeds,
             "images": {s: len(d["images"]) for s, d in coco.items()}, "boxes": counts,
             "repeat_factor_sampling": rfs,

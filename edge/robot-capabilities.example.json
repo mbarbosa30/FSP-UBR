@@ -1,0 +1,46 @@
+{
+  "schema": "fsp.robot-capabilities/0.1",
+  "robot": {
+    "id": "robot-001",
+    "manufacturer": "Example Robotics",
+    "model": "UGV example"
+  },
+  "os": {
+    "family": "linux-jetson",
+    "architecture": "aarch64",
+    "jetpack": null,
+    "l4t": null
+  },
+  "compute": {
+    "memory_gb": 8,
+    "gpu_arch": null
+  },
+  "camera": {
+    "transport": "mjpeg_http",
+    "encoding": "image/jpeg",
+    "width": 672,
+    "height": 376,
+    "fps": 10,
+    "timestamp_source": "arrival",
+    "frame_id": "camera",
+    "intrinsics": null,
+    "mount_height_m": null
+  },
+  "runtime": {
+    "onnxruntime_providers": ["CPUExecutionProvider"],
+    "model": {
+      "sha256": null,
+      "input_size": 512,
+      "decoder": "rfdetr"
+    }
+  },
+  "safety": {
+    "read_only": true,
+    "shadow_only": true,
+    "publishes_ros_commands": false,
+    "ota_enabled": false
+  },
+  "on_device_validation": {
+    "status": "not_run"
+  }
+}
