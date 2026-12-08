@@ -16,26 +16,22 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
 <style>
-.flow,.need,.ill{width:100%;height:auto;display:block;overflow:visible}
-.ill .il text{font-family:var(--f);font-size:13px;fill:var(--mut)}
-.fh-hero{padding-top:clamp(72px,9vw,128px)}
-.flow text,.need text{font-family:var(--f);fill:var(--mut);font-size:12.5px}.flow .t{fill:var(--ink);font-weight:560;font-size:15px}.need .t{fill:var(--ink);font-weight:520;font-size:13.5px}
-.cmds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;margin-top:8px}
-.cmds>div{border-top:1px solid var(--ink);padding-top:18px}
-.cmds code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink)}.cmds code.cl{display:block;background:var(--bg2);border-radius:8px;padding:14px 16px;margin:10px 0 12px;line-height:1.7;word-break:break-all;font-size:13.5px}.cmds .lab{font-size:12.5px;font-stretch:125%;font-weight:500;color:var(--mut);margin:0}
-.cmds p{font-size:15px;color:var(--body);line-height:1.5;margin:0}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px}
-.three>div{border-top:1px solid var(--line);padding-top:18px}.three b{display:block;font-size:12.5px;font-stretch:125%;font-weight:500;color:var(--sig);margin-bottom:10px}
-.three p{font-size:16px;color:var(--ink);line-height:1.45;margin:0}
-.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:8px}
-.grid4>div{background:var(--bg2);padding:20px 18px;border-radius:6px}.grid4 b{display:block;font-size:15px;font-weight:560;margin-bottom:6px}.grid4 span{font-size:14px;color:var(--body);line-height:1.45}
-.grid4 .k{border-top:3px solid var(--sig)}
-.pilot{background:var(--bg2);border-radius:12px;padding:20px 22px;margin:28px 0}
-.pilot h3{margin:0 0 8px;font-size:1.1rem}
-.pilot ul{margin:8px 0 0;padding-left:18px}
-.pilot li{margin:4px 0}
-.priv{font-size:14px;color:var(--body);margin:12px 0 0}
-@media (max-width:900px){.cmds,.three{grid-template-columns:1fr;row-gap:24px}.grid4{grid-template-columns:1fr 1fr}}
+body{background:#0a0c0b;color:#eceee9}
+.fh{background:rgba(10,12,11,.86)}
+.sec{border-top-color:rgba(236,238,233,.08)}
+.map-board{position:relative;background:#070908;border-radius:16px;overflow:hidden;min-height:420px;border:1px solid rgba(236,238,233,.08)}
+.map-board svg{position:absolute;inset:0;width:100%;height:100%}
+.map-board .overlay{position:relative;z-index:1;padding:28px 32px;max-width:480px}
+.map-board h1{font-size:clamp(36px,5vw,64px);font-weight:280;letter-spacing:-.03em;line-height:1.02;margin:8px 0 12px}
+.map-board .lede{color:#c8cec9;font-size:17px;max-width:36ch}
+.cmds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+.cmds>div{background:#121614;border:1px solid rgba(236,238,233,.1);border-radius:12px;padding:18px 20px}
+.cmds .lab{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#ff6a2b;margin:0 0 8px}
+.cmds code.cl{display:block;background:#0a0c0b;border-radius:8px;padding:12px 14px;margin:8px 0 10px;font-size:13px;line-height:1.6;color:#eceee9;word-break:break-all}
+.cmds p{font-size:14.5px;color:#c8cec9;margin:0;line-height:1.45}
+.why{margin-top:20px;font-size:14px;color:#949c97;max-width:62ch}
+.why b{color:#eceee9}
+@media (max-width:900px){.cmds{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -47,54 +43,31 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </div></header>
 
 <main id="main">
-
-<section class="sec first fh-hero"><div class="in split">
-  <div>
-    <span class="kick">Field pilot · site S01 · Santa Margarida · from 9 December</span>
-    <h1 class="h1">The rovers teach the simulator.</h1>
-    <p class="lede">Each night they patrol, record what really happened, and send it while they charge. By morning, a guess in the simulator has become a measurement.</p>
-    <p class="priv"><b>Members only.</b> Raw video never leaves UBR machines. Only aggregate FIELD numbers ever reach the private hub page.</p>
+<section class="sec first" style="padding-top:48px">
+<div class="in">
+  <div class="map-board">
+    <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs><pattern id="topo" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 20 Q10 10 20 20 T40 20" fill="none" stroke="#1a2420" stroke-width="0.6"/></pattern></defs>
+      <rect width="1200" height="700" fill="url(#topo)"/>
+      <path d="M80 420 C 200 380, 320 460, 480 410 S 720 360, 900 400 S 1080 380, 1160 420" fill="none" stroke="#2a3a34" stroke-width="1.2"/>
+      <path d="M100 280 C 240 240, 380 320, 520 270 S 780 220, 980 260" fill="none" stroke="#24302b" stroke-width="0.8"/>
+      <circle cx="420" cy="340" r="4" fill="#ff6a2b"/><circle cx="420" cy="340" r="12" fill="none" stroke="#ff6a2b" stroke-opacity=".4"/>
+      <circle cx="680" cy="390" r="3" fill="#ff6a2b" opacity=".7"/>
+      <circle cx="860" cy="310" r="3" fill="#ff6a2b" opacity=".5"/>
+      <path d="M420 340 C 500 360, 580 380, 680 390" fill="none" stroke="#ff6a2b" stroke-width="1.5" stroke-dasharray="4 6" stroke-opacity=".6"/>
+    </svg>
+    <div class="overlay">
+      <span class="kick" style="color:#ff6a2b">Field pilot · S01 · Santa Margarida</span>
+      <h1>The rovers teach the simulator.</h1>
+      <p class="lede">Sessions stay on UBR machines. Only counts appear here. Raw video never leaves.</p>
+    </div>
   </div>
-  <svg class="ill" viewBox="0 0 640 440" role="img" aria-label="A rover patrols a fence at night, docks to charge and uploads, the DGX measures, the simulator updates, and a better model returns to the rover">
-    <defs>
-      <linearGradient id="cone" x1="0" x2="1"><stop offset="0" stop-color="var(--sig)" stop-opacity=".55"/><stop offset="1" stop-color="var(--sig)" stop-opacity="0"/></linearGradient>
-      <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="var(--ink)" stroke-opacity=".18" stroke-width="1"/></pattern>
-    </defs>
-    <path d="M10 380 C 120 366, 220 392, 330 378 S 540 368, 630 382" fill="none" stroke="var(--ink)" stroke-opacity=".5" stroke-width="1.4"/>
-    <path d="M10 396 C 140 384, 250 408, 360 396 S 560 388, 630 398" fill="none" stroke="var(--ink)" stroke-opacity=".18"/>
-    <g stroke="var(--ink)" stroke-opacity=".45" stroke-width="1.2">
-      <line x1="40" y1="336" x2="40" y2="378"/><line x1="96" y1="334" x2="96" y2="374"/><line x1="152" y1="336" x2="152" y2="377"/><line x1="208" y1="338" x2="208" y2="382"/>
-      <path d="M40 342 L208 344 M40 358 L208 360" stroke-opacity=".25"/></g>
-    <path d="M300 352 L420 318 L420 386 Z" fill="url(#cone)"/>
-    <rect x="252" y="344" width="52" height="22" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>
-    <circle cx="262" cy="371" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="294" cy="371" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>
-    <circle cx="300" cy="352" r="3" fill="var(--sig)"/>
-    <rect x="520" y="336" width="34" height="42" rx="4" fill="none" stroke="var(--ink)" stroke-width="1.6"/>
-    <path d="M539 346 L532 358 H540 L534 370" fill="none" stroke="var(--sig)" stroke-width="1.8" stroke-linejoin="round"/>
-    <g fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5">
-      <path d="M470 126 L540 96 L610 126 L540 156 Z"/><path d="M470 112 L540 82 L610 112 L540 142 Z"/><path d="M470 98 L540 68 L610 98 L540 128 Z"/></g>
-    <circle cx="540" cy="98" r="3" fill="var(--sig)"/>
-    <g transform="translate(70 70) skewY(-14) scaleY(.82)"><rect width="200" height="120" fill="url(#grid)" stroke="var(--ink)" stroke-opacity=".5"/>
-      <path d="M14 96 C 50 60, 90 104, 128 66 S 180 40, 192 24" fill="none" stroke="var(--sig)" stroke-width="1.8"/></g>
-    <path id="loopp" d="M310 360 C 380 360, 470 362, 520 358 C 560 300, 560 210, 540 160 C 470 70, 330 60, 270 110 C 220 160, 240 260, 278 340" fill="none" stroke="var(--ink)" stroke-opacity=".35" stroke-width="1.3" stroke-dasharray="2 6" stroke-linecap="round"/>
-    <circle r="4.5" fill="var(--sig)"><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#loopp"/></animateMotion></circle>
-    <g class="il">
-      <text x="252" y="410">patrols, records</text>
-      <text x="520" y="410">charges, uploads</text>
-      <text x="470" y="186">measures what happened</text>
-      <text x="70" y="214">updates the simulator</text>
-      <text x="172" y="290">trains, returns</text>
-    </g>
-  </svg>
-</div></section>
 
-<section class="sec"><div class="in">
-  <span class="kick">For tomorrow</span>
   <div class="cmds">
     <div>
       <p class="lab">Once — install on the rover</p>
       <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash<br>fsp-shadow pull && fsp-shadow bench</code>
-      <p>Installs the recorder and builds the TensorRT engine. Our model then logs beside UBR’s and decides nothing. The rover appears on the live status page about 5 minutes later.</p>
+      <p>Installs the recorder and builds the TensorRT engine. Our model logs beside UBR’s and decides nothing. The rover appears on the live status page about 5 minutes later.</p>
     </div>
     <div>
       <p class="lab">During the pilot</p>
@@ -102,62 +75,18 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
       <p>Tag walk-ins, false alarms and stucks. Plug in at the end. Data uploads by itself when charging on Wi-Fi.</p>
     </div>
   </div>
-  <p class="priv" style="margin-top:18px">DGX side is already prepared. “No rover has reported yet” on the hub is normal until the first upload check succeeds.</p>
-  <p class="lede" style="margin-top:20px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format for engineers</a></p>
-</div></section>
 
-<section class="sec"><div class="in">
-  <span class="kick">What it keeps</span>
-  <div class="three">
-    <div><b>Always</b><p>Motion, energy, sensors and status, copied from the robot's own recorder: about 20 MB an hour.</p></div>
-    <div><b>Moments</b><p>The robot's own camera minutes around tags, its alerts, unsure detections, stalls and tilts, plus one at random every 10 minutes.</p></div>
-    <div><b>Uploads</b><p>Only while charging on Wi-Fi, most valuable first. Nothing leaves UBR's machines.</p></div>
-  </div>
-</div></section>
+  <p class="why"><b>Why tag walk-ins even without mics?</b> This pilot is vision-first. The tags are the ground truth that turns footage into labelled data. Without them you only know whether the robot alerted. With them you know whether a person was actually there, so you can measure true positives, false positives and misses for both the robot’s detector and the shadow model. Mics would give earlier cues later; the tags are what make tomorrow’s video useful for training.</p>
 
-<section class="sec"><div class="in split">
-  <div>
-    <span class="kick">What we compare each morning</span>
-    <h2 class="h2">Ours, theirs and what really happened.</h2>
-    <p class="lede">Our model watches the same camera in shadow mode, on the DGX when the robot has no memory to spare, deciding nothing. Every walk-in lands in one box.</p>
-  </div>
-  <div class="grid4">
-    <div class="k"><b>Both</b><span>found by ours and the robot</span></div>
-    <div><b>Ours only</b><span>ours saw it, the robot did not</span></div>
-    <div><b>Theirs only</b><span>the robot saw it, ours did not</span></div>
-    <div><b>Neither</b><span>missed by both</span></div>
-  </div>
-</div></section>
-
-<section class="sec"><div class="in split">
-  <div>
-    <span class="kick">How fast it learns</span>
-    <h2 class="h2">Ground in days, detection in a week, safety in months.</h2>
-    <p class="lede">Nights of pilot data each measurement needs before it can be trusted.</p>
-  </div>
-  <svg class="need" id="need" viewBox="0 0 560 380" role="img" aria-label="Nights of pilot data each measurement needs"></svg>
-</div></section>
-
+  <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Live status</a> · <a href="/field/spec/" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Format for engineers</a></p>
+</div>
+</section>
 </main>
 
 <footer class="ff"><div class="in">
   <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
   <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
 </div></footer>
-
-<script>
-(() => {
-const SIG = 'var(--sig)';
-(() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
-    ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];
-  const L = 210, W = 540, X = n => L + (W - L) * Math.log(n) / Math.log(64), H = 34; let g = '';
-  [1, 2, 4, 8, 16, 32, 64].forEach(n => { g += `<line x1="${X(n)}" x2="${X(n)}" y1="8" y2="${M.length * H + 8}" stroke="var(--line)"/><text x="${X(n)}" y="${M.length * H + 26}" text-anchor="middle">${n}</text>`; });
-  g += `<text x="${(L + W) / 2}" y="${M.length * H + 46}" text-anchor="middle">nights of pilot data (log scale)</text>`;
-  M.forEach(([n, a, b], i) => { const y = 8 + i * H + H / 2;
-    g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" class="t">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
-  s.innerHTML = g; })();
-})();
-</script>
 <script src="/assets/fsp.js"></script>
 </body>
 </html>
