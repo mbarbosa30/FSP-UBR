@@ -49,7 +49,7 @@ async function vAudioRun(r) {
     </div>`;
   } else body = '<div class="empty">Scores appear when the run finishes (eval stage).</div>';
   return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">audio run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>
-  <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${LIVE ? ' · <span class="dim">refreshes every 20 s</span>' : ''}</p>
+  <p class="sub">${statusEl(typeof runDisplayStatus === 'function' ? runDisplayStatus(r).key : r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${LIVE ? ' · <span class="dim">refreshes every 20 s</span>' : ''}</p>
   <p class="hub-note">${esc(AUD_NOTE)}</p>
   ${curves ? `<div class="grid g12">${curves}</div>` : ''}
   ${body}`;

@@ -90,7 +90,7 @@ async function vSpecsBody(r) {
   LIVE = r.status === 'running';
   const X = r.summary?.specs;
   const head = `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">spec sweep · ${esc(r.id)}</div><h1>What to improve on the rover ${SIMB} ${tagsOf('ASSUMED')}</h1>
-    <p class="sub">${statusEl(r.status)} · started ${ago(r.started)}${r.config?.pipeline_run_ref ? ` · beside <a href="#/run/${esc(r.config.pipeline_run_ref)}">${esc(r.config.pipeline_run_ref)}</a>` : ''}</p>`;
+    <p class="sub">${statusEl(typeof runDisplayStatus === 'function' ? runDisplayStatus(r).key : r.status)} · started ${ago(r.started)}${r.config?.pipeline_run_ref ? ` · beside <a href="#/run/${esc(r.config.pipeline_run_ref)}">${esc(r.config.pipeline_run_ref)}</a>` : ''}</p>`;
   if (!X) return head + '<div class="empty">Results appear when the sweep finishes.</div>';
   const top = (X.sensitivity || [])[0], best = (X.stacks || []).find(s => s.stack === 'value');
   const means = top ? `${esc(top.title)} moves detection most: from ${ptsOf(top.low.d)} (${esc(shortOpt(top.low.label))}) to ${ptsOf(top.high.d)} (${esc(shortOpt(top.high.label))}).` : '';

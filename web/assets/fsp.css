@@ -39,6 +39,9 @@ a{color:inherit;text-decoration:none}p{margin:0}h1,h2,h3{margin:0;font-weight:in
 .fh nav .sep{width:1px;align-self:stretch;background:var(--line);margin:12px 8px;flex:none}
 .live-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:560;color:var(--ink)!important;white-space:nowrap;margin-left:6px}
 .live-pill i{width:8px;height:8px;border-radius:50%;background:var(--sig);box-shadow:0 0 0 0 var(--sig-soft);animation:live 2.2s var(--ease) infinite}
+.live-pill.stalled i{background:#b7791f;animation:none;box-shadow:none}
+.live-pill.failed{border-color:rgba(185,28,28,.5)}.live-pill.failed i{background:#b91c1c;animation:none;box-shadow:none}
+.live-pill.finished i{background:#8a8f98;animation:none;box-shadow:none}
 .live-pill:hover{border-color:var(--ink)}
 .theme{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;flex:none}
 .theme:hover{border-color:var(--ink)}.theme svg{width:18px;height:18px}
