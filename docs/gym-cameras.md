@@ -33,8 +33,9 @@ names no robot owner and no vendor; the mapping from profile to robot is kept pr
   SHA-256, camera profile, lens height, height bin, conditions) and `dataset_card.json` (counts per split, profile and
   height bin, the split rule, manifest hashes, the profile file's hash). Older captures without a sidecar get their
   camera from the file name (`ubr001` = `low-025-rgbd`). A scene rendered under both legacy names is kept once.
-* Splits are `sha1(capture name) % 100` (80/10/10), so a capture lands in the same split whichever folder it is read
-  from. Mixing in the older set therefore cannot put the long model's training captures into this test split.
+* Splits are `sha1(site|seed|scenario) % 100` (80/10/10), independent of camera profile, capture filename and source folder.
+  Every camera view of a scene shares one split. Profile holdouts move all views of every affected scene into test; a missing
+  requested profile/site fails closed. The strict dataset audit then checks per-frame hashes and cross-split scene identities.
 
 ## Scoring (`eval_detector.py`)
 New in `eval.json` and on the hub (suite `fsp/detector-camera-v0`):
