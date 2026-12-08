@@ -14,6 +14,14 @@ rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();
 if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="stylesheet" href="hub.css">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<style>
+.empty-board{min-height:60vh;display:flex;flex-direction:column;justify-content:center;padding:40px 24px;background:#070908;color:#eceee9;position:relative;overflow:hidden}
+.empty-board::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(255,106,43,.06) 40px),repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(255,106,43,.06) 40px);opacity:.4;pointer-events:none}
+.empty-board h1{font-size:clamp(28px,4vw,48px);font-weight:280;letter-spacing:-.03em;margin:0 0 8px;position:relative}
+.empty-board p{color:#949c97;max-width:42ch;position:relative}
+.empty-board .pulse{width:8px;height:8px;border-radius:50%;background:#ff6a2b;display:inline-block;margin-right:8px;animation:pulse 1.6s ease infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+</style>
 </head>
 <body>
 <header class="top"><div class="in">
@@ -25,7 +33,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
   <button class="theme" type="button" aria-label="Switch theme"></button>
   <span class="badge" id="mode">…</span>
 </div></header>
-<main id="app"><div class="empty">Loading…</div></main>
+<main id="app"><div class="empty-board"><h1><span class="pulse"></span>Connecting to the training machine</h1><p>Live runs, scores and machine load appear here once the hub loads. Every score is simulated unless it says field.</p></div></main>
 <noscript><p style="padding:24px;max-width:60ch">huggingJorge needs JavaScript to draw its dashboards. The same data is available as JSON: <a href="/api/summary">/api/summary</a>, runs at <a href="/api/runs">/api/runs</a>, test scores at <a href="/api/evals">/api/evals</a>. Every score is SIM (simulated) unless marked FIELD.</p></noscript>
 <footer><div class="in"><p>huggingJorge is the hub behind FSP: runs, models, test sets and scores for patrol robots. Raw data never leaves its owner's machines; only cards, fingerprints and metrics are published here. Every score is simulated unless it says field.</p>
   <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="#/">Run</a><a href="#/evidence">Evidence</a><a href="#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a><a href="#/start">Start a run</a></nav></div></footer>
