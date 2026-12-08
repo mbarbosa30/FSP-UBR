@@ -17,10 +17,57 @@ filled in before it is trained on, and its run is always private on the hub (onl
 At the end the best checkpoint, config and any .onnx are hashed, chained and signed (gym/provenance.py, gym/sign.py)
 and the attestation rides along in summary.json and the hub summary.
 """
-import argparse, json, os, re, signal, sys, time
+import argparse, hashlib, json, os, platform, random, re, signal, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import quiet; quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE=1 keeps them
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
+
+
+def seed_everything(seed):
+    """Seed Python, NumPy, CPU and CUDA. PyTorch ops may still be nondeterministic on some GPU kernels."""
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    random.seed(seed)
+    try:
+        import numpy as np
+        np.random.seed(seed)
+    except Exception:
+        pass
+    try:
+        import torch
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+        try:
+            torch.use_deterministic_algorithms(True, warn_only=True)
+        except Exception:
+            pass
+    except Exception as e:
+        print(f"[gym] warning: could not seed PyTorch runtime: {e}")
+
+
+def dataset_fingerprints(data_dir):
+    """Record per-split labels+pixels fingerprints and the dataset-card hash."""
+    out = {}
+    try:
+        from detscore import test_set_fingerprint
+        for split in ("train", "valid", "test"):
+            folder = os.path.join(data_dir, split)
+            ann = os.path.join(folder, "_annotations.coco.json")
+            if os.path.isfile(ann):
+                sha, kind = test_set_fingerprint(folder)
+                out[split] = {"sha256": sha, "kind": kind}
+    except Exception as e:
+        print(f"[gym] warning: dataset fingerprint unavailable: {e}")
+    card = os.path.join(data_dir, "dataset_card.json")
+    if os.path.isfile(card):
+        h = hashlib.sha256()
+        with open(card, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        out["dataset_card_sha256"] = h.hexdigest()
+    return out
 
 
 def previous_best_ref():
@@ -59,7 +106,9 @@ def main():
     ap.add_argument("--model-id", default="hj/patrol-det")
     ap.add_argument("--dataset-id", default="fsp/patrol-synth-v1")
     ap.add_argument("--public", action="store_true", help="make the run visible without sign-in")
+    ap.add_argument("--seed", type=int, default=int(os.environ.get("SEED", "42")), help="seed Python, NumPy and PyTorch before model and loader creation")
     a = ap.parse_args()
+    seed_everything(a.seed)
     import field
     label, source = field.label_of(a.data), field.source_of(a.data)
     if label == "FIELD":
@@ -111,8 +160,24 @@ def main():
         except Exception:
             pass
     prev_best = previous_best_ref()   # the earlier best model, scored before training: a reference line on the live curve
+    fingerprints = dataset_fingerprints(a.data)
+    architecture = {"id": f"rfdetr.{a.size}", "family": "RF-DETR", "variant": a.size,
+                    "model_class": cls, "params_m": params_m, "input_px": res,
+                    "decoder": "DETR query decoder", "runtime": "PyTorch"}
+    training_spec = {"epochs_requested": a.epochs, "batch_size": a.batch, "gradient_accumulation": a.accum,
+                     "effective_batch_size": a.batch * a.accum, "learning_rate": a.lr,
+                     "optimizer": "RF-DETR library default", "seed": a.seed,
+                     "determinism": "seeded; GPU kernels may remain nondeterministic",
+                     "early_stopping": {"patience": a.patience, "min_delta": a.min_delta, "min_epochs": a.min_epochs},
+                     "time_limit_minutes": a.max_minutes}
+    experiment = {"schema": "fsp.training-experiment/0.1", "architecture": architecture,
+                  "training": training_spec, "dataset_fingerprints": fingerprints,
+                  "code": {"rfdetr": getattr(rfdetr, "__version__", None), "python": platform.python_version(),
+                           "platform": platform.platform()}}
     json.dump({"name": a.name, "model_id": a.model_id, "dataset_id": a.dataset_id, "parent_run": parent_run, "params_m": params_m, "images": split_counts,
                "size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
+               "seed": a.seed, "architecture": architecture, "training": training_spec, "dataset_fingerprints": fingerprints,
+               "experiment": experiment,
                "data": os.path.abspath(a.data), "init": os.path.abspath(a.init) if a.init else "coco", "max_minutes": a.max_minutes,
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
                "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label, **({"previous_best": prev_best} if prev_best else {})}, open(os.path.join(out, "config.json"), "w"), indent=1)
@@ -122,7 +187,9 @@ def main():
         from hj import Hub
         hub = Hub()
         cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
-               "family": "RF-DETR", "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label,
+               "family": "RF-DETR", "architecture_id": architecture["id"], "architecture": architecture,
+               "training": training_spec, "dataset_fingerprints": fingerprints, "seed": a.seed,
+               "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label,
                **({"previous_best": prev_best} if prev_best else {})}
         import uuid
         run_id = "run-" + uuid.uuid4().hex[:8]
@@ -307,7 +374,10 @@ def main():
             smp_q.put(None); smp_thread.join(timeout=300)
         hours = (time.time() - t0) / 3600
         summary = {"ok": ok, "stopped_by": capped["why"], "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": source, "label": label, "gpu_hours": round(hours, 2),
-                   "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"]}   # best_map50 kept for old readers
+                   "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"],
+                   "seed": a.seed, "architecture_id": architecture["id"], "architecture": architecture,
+                   "training": training_spec, "dataset_fingerprints": fingerprints,
+                   "scorer_version": __import__("detscore").SCORER_VERSION}   # best_map50 kept for old readers
         try:   # content hashes, hash chain and (with ~/.fsp/signing.key) a signature; never stops a run
             import glob as _glob, provenance
             from eval_detector import find_ckpt
