@@ -42,12 +42,19 @@ async function nxLab() {
   const filtered = models.filter(m => (!LAB_F.sha || m.sha === LAB_F.sha) && (LAB_F.scorer === '' || String(m.scorer) === LAB_F.scorer) && (!LAB_F.label || m.label === LAB_F.label) && (!LAB_F.family || (m.arch.family || m.arch.id) === LAB_F.family) && (!LAB_F.recipe || m.recipe === LAB_F.recipe) && (LAB_F.maxLat === '' || (m.latency != null && m.latency <= +LAB_F.maxLat)));
   const comparableGroups = new Map();
   for (const m of filtered) {
-    if (m.map50 == null || m.latency == null || !m.sha || m.scorer == null || !m.classes.length) continue;
-    const k = [m.sha, m.scorer, m.classes.join('|')].join('::');
+    if (m.map50 == null || m.latency == null || !m.sha || !m.classes.length) continue;
+    // a missing scorer version is its own group, not an exclusion: the three pre-v2 scores share one
+    // test set and class set and were scored by the same era of script, so they are comparable with
+    // each other — the chart says so instead of pretending the scorer was recorded.
+    const k = [m.sha, m.scorer == null ? 'unrecorded' : m.scorer, m.classes.join('|')].join('::');
     if (!comparableGroups.has(k)) comparableGroups.set(k, []);
     comparableGroups.get(k).push(m);
   }
   const pareto = [...comparableGroups.values()].sort((a, b) => b.length - a.length)[0] || [];
+  const paretoIds = new Set(pareto.map(m => m.id));
+  const notPlotted = filtered.filter(m => m.map50 != null && m.latency != null && !paretoIds.has(m.id));
+  const groupNote = pareto.length >= 2 ? `Plotted group: test ${String(pareto[0].sha).slice(0, 10)} · ${pareto[0].scorer == null ? 'scorer version not recorded for these scores (pre-v2 scorer), so read the shape, not the decimals' : 'scorer v' + pareto[0].scorer} · ${pareto[0].classes.length} classes.` : '';
+  const notPlottedNote = notPlotted.length ? `Not plotted here — different test set: ${notPlotted.map(m => `${m.name} (test ${String(m.sha || '').slice(0, 8) || 'unknown'})`).join(', ')}.` : '';
   const sim = datasets.filter(d => {
     const s = String(cardOf(d).label || cardOf(d).source || '').toUpperCase();
     return s.startsWith('SIM') || s === 'SYNTHETIC';
@@ -57,9 +64,10 @@ async function nxLab() {
     return s.startsWith('FIELD');
   });
   const countImages = list => list.reduce((n,x) => {
-    const v = cardOf(x).images;
+    const c = cardOf(x), v = c.images;
     if (typeof v === 'number') return n+v;
     if (v && typeof v === 'object') return n+Object.values(v).reduce((a,b)=>a+(number(b)||0),0);
+    if (typeof c.frames === 'number') return n+c.frames;   // dataset cards publish frames, not images
     return n;
   },0);
   const simImages = countImages(sim), fieldImages = countImages(field);
@@ -90,7 +98,7 @@ async function nxLab() {
     const points=pareto.map((m,i)=>{
       const x=X(m.latency),y=Y(m.map50*100), colour=['#ef6a3a','#376ee6','#168a80','#8860c8','#a77b2a'][i%5];
       const whisker=m.ci ? `<line x1="${x}" x2="${x}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[1]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[0]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/>` : '';
-      return `<g>${whisker}<circle cx="${x}" cy="${y}" r="8" fill="${colour}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}%${m.ci ? ` (95% bootstrap CI ${(m.ci[0]*100).toFixed(1)}–${(m.ci[1]*100).toFixed(1)}%)` : ' (no interval stored with this score)'} · HOST latency ${m.latency.toFixed(1)} ms · test ${esc0(String(m.sha || '').slice(0, 8))} · scorer v${esc0(m.scorer)}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
+      return `<g>${whisker}<circle cx="${x}" cy="${y}" r="8" fill="${colour}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}%${m.ci ? ` (95% bootstrap CI ${(m.ci[0]*100).toFixed(1)}–${(m.ci[1]*100).toFixed(1)}%)` : ' (no interval stored with this score)'} · HOST latency ${m.latency.toFixed(1)} ms · test ${esc0(String(m.sha || '').slice(0, 8))} · ${m.scorer == null ? 'scorer not recorded' : 'scorer v' + esc0(m.scorer)}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
     }).join('');
     scatter=`<svg class="ml-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparable model accuracy versus host latency">${g}<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" class="ml-axis"/>${points}<text x="${(L+W-R)/2}" y="${H-10}" text-anchor="middle" class="ml-axis-title">HOST inference latency · ms / image</text><text x="16" y="${(T+H-B)/2}" transform="rotate(-90 16 ${(T+H-B)/2})" text-anchor="middle" class="ml-axis-title">mAP50 · shared class set</text></svg>`;
   }
@@ -102,8 +110,8 @@ async function nxLab() {
   const latest = runs.slice(0, 10).map(x => `<a class="ml-run" href="#/run/${encodeURIComponent(x.id)}"><span class="ml-run-dot ${esc0(x.status)}"></span><span><b>${esc0(x.name || x.id)}</b><small>${esc0(x.status || 'unknown')} · ${esc0(x.kind || 'run')}</small></span><i>${esc0(x.id)}</i></a>`).join('') || '<div class="ml-chart-empty">No runs are registered yet.</div>';
   const datasetBar = totalImages ? `
     <div class="ml-stack"><span style="width:${pctBar}%"></span><i style="width:${100-pctBar}%"></i></div>
-    <div class="ml-legend"><span><b></b> SIM ${fmtN(simImages)} images</span><span><b></b> FIELD ${fmtN(fieldImages)} images</span></div>
-    <p class="ml-footnote">Counts come from registered dataset cards. FIELD remains private; this view shows only aggregate card counts.</p>
+    <div class="ml-legend"><span><b></b> SIM ${fmtN(simImages)} frames</span><span><b></b> FIELD ${fmtN(fieldImages)} frames</span></div>
+    <p class="ml-footnote">Counts come from registered dataset cards (frames). The audio dataset publishes no frame count. FIELD remains private and no FIELD dataset card is registered yet.</p>
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
   const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params) ?? 1e18) - (number(b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
   const shown = activeModels.slice(0, LAB_F.limit);
@@ -119,28 +127,21 @@ async function nxLab() {
     ${sel('lf-sort', 'Sort by', LAB_F.sort, [{ v: 'map', t: 'mAP50, high first' }, { v: 'lat', t: 'latency, low first' }, { v: 'name', t: 'name A–Z' }, ...(hasParams ? [{ v: 'params', t: 'parameters, low first' }] : [])])}
   </div>`;
   const modelCount = `<p class="ml-footnote">Showing ${shown.length} of ${activeModels.length} scored models matching the filters.</p>${activeModels.length > LAB_F.limit ? `<button class="btn" id="lab-more" type="button">Show more (${activeModels.length - LAB_F.limit} remaining)</button>` : ''}`;
-  // per-class calibration: the best-scoring filtered model's stored bins (scorer v3+). One reliability
-  // mini-chart per class — the diagonal is perfect calibration, dots are bins sized by prediction count.
+  // calibration: no score stores per-class bins — what the scorer stores is one overall
+  // reliability curve (indicators.calibration_bins) with the model card. Show that, for the
+  // best-scoring filtered model, via the shared reliability() chart; never invent per-class bins.
   const calBest = [...filtered].filter(m => m.map50 != null).sort((a, b) => b.map50 - a.map50)[0];
-  const calByClass = calBest?.ev?.indicators?.calibration_by_class || null;
+  const calBins = calBest?.ev?.indicators?.calibration_bins || null;
   const calEce = calBest?.ev?.indicators?.calibration_error;
-  const calCell = ([cls, c]) => {
-    const bins = Array.isArray(c?.bins) ? c.bins : [];
-    if (!bins.length) return `<div style="border:1px solid var(--line);border-radius:9px;padding:12px"><b style="font-size:13px">${esc0(cls)}</b><p class="ml-footnote">ECE ${c?.ece ?? '–'} · no bins stored for this class.</p></div>`;
-    const W = 230, H = 150, L = 30, B = 22, T = 8, R = 8, X = v => L + v * (W - L - R), Y = v => H - B - v * (H - T - B);
-    const dots = bins.map(b => { const r = 3.5 + Math.min(5, Math.sqrt(b[3] || 0) / 3); return `<circle cx="${X(b[1]).toFixed(1)}" cy="${Y(b[2]).toFixed(1)}" r="${r.toFixed(1)}" fill="#ef6a3a" opacity=".85"><title>confidence ${b[1]} · found ${Math.round(b[2] * 100)}% of ${b[3]} predictions</title></circle>`; }).join('');
-    return `<div style="border:1px solid var(--line);border-radius:9px;padding:12px"><b style="font-size:13px">${esc0(cls)}</b><span class="ml-footnote" style="float:right;margin:0">ECE ${c?.ece ?? '–'}</span>
-      <svg viewBox="0 0 ${W} ${H}" class="ml-scatter" role="img" aria-label="Calibration for ${esc0(cls)}: stated confidence against share found"><line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--dim)" stroke-width="1" stroke-dasharray="3 3"/><line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" class="ml-axis"/><text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" class="ml-axis-text">stated confidence</text><text x="10" y="${(T + H - B) / 2}" transform="rotate(-90 10 ${(T + H - B) / 2})" text-anchor="middle" class="ml-axis-text">share found</text>${dots}</svg></div>`;
-  };
-  const calPanel = calByClass && Object.keys(calByClass).length ? `
+  const calPanel = calBins?.length ? `
     <section class="ml-panel" style="margin-top:12px">
       <div class="ml-panel-head"><div><span class="ml-eyebrow">06 / CALIBRATION</span><h2>Can you trust its confidence?</h2></div><span class="ml-metric">${esc0(calBest.name)}</span></div>
-      <p class="ml-footnote" style="margin:0 0 12px">Best-scoring model among the filtered models, mAP50 ${(calBest.map50 * 100).toFixed(1)}%${calEce != null ? ` · overall calibration error ${calEce}` : ''}. Each dot is one confidence bin: on the diagonal, 80% confidence means right 80% of the time; above it the model is under-confident, below it over-confident. Dot size is prediction count.</p>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">${Object.entries(calByClass).map(calCell).join('')}</div>
+      <p class="ml-footnote" style="margin:0 0 12px">Best-scoring model among the filtered models, mAP50 ${(calBest.map50 * 100).toFixed(1)}%${calEce != null ? ` · overall calibration error ${(calEce * 100).toFixed(1)} pts` : ''}. One reliability chart for all classes, not per class — per-class bins are not stored with this score. On the diagonal, 80% confidence means right 80% of the time; above it the model is under-confident, below it over-confident. Dot size is prediction count.</p>
+      ${typeof reliability === 'function' ? reliability(calBins) : ''}
     </section>` : `
     <section class="ml-panel" style="margin-top:12px">
       <div class="ml-panel-head"><div><span class="ml-eyebrow">06 / CALIBRATION</span><h2>Can you trust its confidence?</h2></div></div>
-      <div class="ml-chart-empty">No per-class calibration stored yet. It arrives with the next scored eval — scorer v3+ stores calibration bins per class with the model card; older scores carry only the headline.</div>
+      <p class="ml-footnote" style="margin:0">No calibration bins stored with the filtered models yet.</p>
     </section>`;
   return `
     <section class="ml-hero">
@@ -159,7 +160,7 @@ async function nxLab() {
     <section class="ml-section-head"><div><span class="ml-eyebrow">01 / ARCHITECTURE MAP</span><h2>What actually exists in the stack</h2></div><p>Capability labels are explicit. An inference adapter is not a training recipe; a TensorRT engine is not a portable model family.</p></section>
     <section class="ml-families">${familyCards}</section>
     <section class="ml-grid-two">
-      <article class="ml-panel">
+      <article class="ml-panel" style="align-self:start">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">02 / DATA MIX</span><h2>What the hub can currently see</h2></div><span class="ml-metric">${datasets.length} dataset cards</span></div>
         ${datasetBar}
       </article>
@@ -169,10 +170,10 @@ async function nxLab() {
       </article>
     </section>
     <section class="ml-grid-two ml-evidence">
-      <article class="ml-panel ml-wide-chart">
+      <article class="ml-panel ml-wide-chart" style="align-self:start">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${pareto.length} comparable models</span></div>
         ${scatter}
-        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
+        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. ${groupNote} ${notPlottedNote} Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
       </article>
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>

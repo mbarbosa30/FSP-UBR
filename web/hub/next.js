@@ -78,13 +78,20 @@ async function nxRun(id) {
   const d = await api('/summary'); setMode(d);
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = (id && { id }) || pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
-  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); LIVE = r.status === 'running'; D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
+  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r);
+  // One source of truth for live/stalled: live_status from the /live endpoint (rpData),
+  // the same value rpLive() shows below. r.status alone still says 'running' after the
+  // runner has gone quiet, which is how the hero said Live while the section said Stalled.
+  const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
+  const live = ls === 'running', stalled = ls === 'stalled';
+  LIVE = live; D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
   if (rpSer(D.pp, 'val/learned').length < 3) {   // the last patrol with a real learning curve, when the last full run's patrol was cut short
     for (const x of D.hist.filter(h => /^patrol policy/.test(h.name || '') && h.id !== D.pat?.id).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)).slice(0, 5)) {
       const f = (await api('/runs/' + x.id).catch(() => null))?.run; if (rpSer(f, 'val/learned').length >= 3) { D.pp = f; break; } } }
-  const st = r.summary?.stages || {}, running = V4_LANES.find(([k]) => st[k]?.status === 'running'), live = r.status === 'running';
+  const st = r.summary?.stages || {}, running = V4_LANES.find(([k]) => st[k]?.status === 'running');
+  const stallAge = stalled ? rpAge(r.heartbeat_age_s) : null;
   const det = D.det, ep = rpSer(det, 'val/map50', 'val/ema_mAP_50').length, eps = det?.config?.epochs, it = rpSer(D.pat, 'reward').length;
-  const doing = !live ? (r.status === 'done' ? 'Finished' : 'Stopped') : running?.[0] === 'train' ? (ep ? `Training the eyes, epoch ${ep}${eps ? ' of ' + eps : ''}` : `Training the eyes, first of ${eps || 'its'} epochs`) : running?.[0] === 'patrol' ? `Training the patrol, iteration ${it || 1}` : running ? running[1] : 'Between stages';
+  const doing = stalled ? `Stalled — no heartbeat for ${stallAge}` : !live ? (r.status === 'done' ? 'Finished' : 'Stopped') : running?.[0] === 'train' ? (ep ? `Training the eyes, epoch ${ep}${eps ? ' of ' + eps : ''}` : `Training the eyes, first of ${eps || 'its'} epochs`) : running?.[0] === 'patrol' ? `Training the patrol, iteration ${it || 1}` : running ? running[1] : 'Between stages';
   // the lead: one validation frame re-scored as tonight's detector learns; last run's frames until tonight posts one
   let smp = await epochSamples(det?.config?.samples_key), whose = 'tonight';
   if (!smp && D.pd?.config?.samples_key) { smp = await epochSamples(D.pd.config.samples_key); whose = 'last run'; }
@@ -97,16 +104,16 @@ async function nxRun(id) {
   // history: every full run as one row of stage dots, newest first
   const hist = pipes.slice(0, 8).map(p => { const s = p.summary?.stages || {}, [a, b] = rpSpan(p);
     const dots = V4_LANES.slice(0, 6).map(([k, n]) => `<i class="nx-dot ${s[k]?.status || 'none'}" title="${v4Esc(n)}: ${v4Esc(s[k]?.status || 'not run')}"></i>`).join('');
-    return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc(p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
+    return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc(p.live_status === 'stalled' ? 'stalled' : p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
   const prog = eps ? Math.min(1, ep / eps) : 0, onTrain = running?.[0] === 'train', onPat = running?.[0] === 'patrol';
-  const big = !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? 'iterations' : (running ? running[1].toLowerCase() : 'between stages');
+  const big = stalled ? (onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·') : !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = stalled ? `stalled${onTrain && eps ? ` at epoch ${ep || 1} of ${eps}` : onPat ? ` at iteration ${it || 1}` : ''}` : !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? 'iterations' : (running ? running[1].toLowerCase() : 'between stages');
   const dial = nxDial(D, big, sub);
   return `<section class="v4-hero nx-hero nx-top">
-    <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${live ? 'live' : r.status}">${live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}</p>
+    <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${stalled ? 'stalled' : live ? 'live' : r.status}">${stalled ? 'Stalled' : live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}</p>
       <div class="nx-numrow">${nxDots(onTrain ? prog : live ? 0 : 1)}<div class="nx-num">${v4Esc(big)}<small>${v4Esc(sub)}</small></div></div>
       <h1>${v4Esc(doing)}.</h1>
-      ${D.eta ? `<p class="nx-eta"><b>${v4Clock(D.eta)}</b> expected finish, Lisbon time</p>` : ''}
+      ${D.eta && !stalled ? `<p class="nx-eta"><b>${v4Clock(D.eta)}</b> expected finish, Lisbon time</p>` : ''}
       <p class="v4-key nx-rk"><span><i class="k-done"></i>done</span><span><i class="k-run"></i>running</span><span><i class="k-exp"></i>expected</span><span><i class="nx-kn"></i>now</span></p></div>
     <div class="nx-topr">${dial}</div></section>
     ${rpLive(D)}

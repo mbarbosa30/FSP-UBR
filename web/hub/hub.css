@@ -44,7 +44,7 @@ tr.row{cursor:pointer}tr.row:hover td{background:var(--p2)}
 .tw{overflow-x:auto}
 .st{display:inline-flex;align-items:center;gap:6px;font:500 11.5px var(--fm);text-transform:uppercase;letter-spacing:.06em}
 .st::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dim)}
-.st.running::before{background:var(--ok);animation:pl 1.4s infinite}.st.done::before{background:var(--c2)}.st.failed::before{background:var(--bad)}.st.queued::before,.st.claimed::before{background:var(--amb)}
+.st.running::before{background:var(--ok);animation:pl 1.4s infinite}.st.done::before{background:var(--c2)}.st.failed::before{background:var(--bad)}.st.stalled::before{background:#b7791f}.st.queued::before,.st.claimed::before{background:var(--amb)}
 @keyframes pl{50%{opacity:.25}}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .card{background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;transition:border-color .2s,transform .2s;min-height:150px}
@@ -370,12 +370,12 @@ body.present{--body:#1a1d24}
 @media (max-width:720px){.mm-f{max-width:340px;margin:0 auto}}
 
 /* ---------- v4: cinematic hero on the real sim twin, filmstrip, one quiet "coming" row, less text (2026-12-06) */
-.hero4{position:relative;border-radius:20px;overflow:hidden;background:#070b14;color:#fff;min-height:500px;margin:0 0 26px;box-shadow:0 30px 70px -40px rgba(7,11,20,.7);display:flex;flex-direction:column;justify-content:flex-end}
+.hero4{position:relative;border-radius:20px;overflow:hidden;background:#070b14;color:#fff;margin:0 0 26px;box-shadow:0 30px 70px -40px rgba(7,11,20,.7);display:flex;flex-direction:column;justify-content:flex-start}
 .tw-media{position:absolute;inset:0;overflow:hidden}.tw-media img{width:100%;height:100%;object-fit:cover;object-position:60% 50%;display:block;animation:kb 38s ease-in-out infinite alternate;transform-origin:65% 45%}
 .tw-media iframe{width:100%;height:100%;border:0;display:block}
 @keyframes kb{from{transform:scale(1.02)}to{transform:scale(1.13) translate(-2%,1%)}}
 .tw-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(5,8,16,.94) 0%,rgba(5,8,16,.72) 38%,rgba(5,8,16,.15) 72%,rgba(5,8,16,0) 100%),linear-gradient(0deg,rgba(5,8,16,.85) 0%,rgba(5,8,16,0) 45%)}
-.h4c{position:relative;padding:44px 48px 76px;max-width:760px}
+.h4c{position:relative;padding:32px 48px 40px;max-width:760px}
 .hero4 .eb{color:rgba(255,255,255,.62)}.hero4 h1{color:#fff;font-size:39px;line-height:1.08;font-weight:500;letter-spacing:-.025em;margin:8px 0 12px}
 .hero4 .mission{color:rgba(255,255,255,.9);font-size:19px;line-height:1.4;max-width:560px;margin:0 0 10px}
 .hero4 .sl{color:rgba(255,255,255,.66);font-size:12.5px}.hero4 .sl .dim,.hero4 .sl .mono{color:rgba(255,255,255,.66)}.hero4 a{color:#9ec1ff}
@@ -455,8 +455,8 @@ body.present .crow .cn{font-size:18px}body.present .crow b{font-size:30px}
 /* top nav: one row that scrolls sideways on small screens instead of wrapping */
 @media (max-width:720px){nav.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(90deg,#000 88%,transparent)}nav.tabs::-webkit-scrollbar{display:none}nav.tabs a{flex:none}}
 /* hero: text and map side by side, never on top of each other */
-.hero4{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto 1fr;align-items:start;min-height:520px}
-.hero4 .h4c{grid-column:1;grid-row:1/span 2;align-self:end;max-width:none;padding:40px 48px 84px}
+.hero4{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto 1fr;align-items:start}
+.hero4 .h4c{grid-column:1;grid-row:1/span 2;align-self:start;max-width:none;padding:32px 48px 40px}
 .hero4 .tw-inset{position:relative;right:auto;top:auto;grid-column:2;grid-row:1;margin:28px 28px 0 0;width:auto;z-index:1}
 .hero4 h1{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.hero4 h1 .lab{font-size:11.5px}
 .hero4 .hls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 32px;margin-top:28px}
@@ -967,11 +967,12 @@ details.fold{margin-top:var(--s2)}
 html,body{font-size:15px;font-variant-numeric:tabular-nums}
 header.top{background:rgba(236,235,231,.92)}
 nav.tabs a{font-size:15px;font-weight:500;padding:6px 12px}nav.tabs a.on{background:none;color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink);border-radius:0}
-.v4-hero{padding:40px 0 28px}
+.v4-hero{padding:24px 0 28px}
 .v4-runline{margin:0 0 14px;color:var(--mut);font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .v4-runline a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
 .v4-state{font-weight:600;font-size:13px;padding:2px 9px;border-radius:99px;background:#e6e8e4;color:var(--ink)}
 .v4-state.live{background:var(--ink);color:#fff}.v4-state.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:6px;vertical-align:1px;animation:v4b 1.6s ease-in-out infinite}
+.v4-state.stalled{background:#b7791f;color:#fff}.v4-state.stalled::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:1px}
 @keyframes v4b{50%{opacity:.25}}
 .v4-hero h1{font-size:clamp(28px,4.2vw,46px);line-height:1.08;letter-spacing:-.025em;font-weight:600;margin:0 0 12px;max-width:24ch;text-wrap:balance}
 .v4-hero h1 span{color:var(--mut);font-weight:500}
@@ -1066,7 +1067,7 @@ body{background:var(--bg)}
 .v4-num .up::before{content:"\25B2\00a0";font-size:10px}.v4-num .dn::before{content:"\25BC\00a0";font-size:10px}
 .v4-state{background:none;border:1px solid var(--line)}.v4-state.live{background:var(--ink);color:#fff;border-color:var(--ink)}.v4-state.live::before{background:var(--sig)}
 .v4-btn,.btn.start{background:var(--ink)}
-.nx-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:40px;align-items:center;padding:48px 0 24px}
+.nx-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:40px;align-items:center;padding:16px 0 24px}
 @media (max-width:980px){.nx-top{grid-template-columns:1fr}.nx-topr{order:-1;max-width:420px;margin:0 auto}}
 .nx-numrow{display:flex;align-items:center;gap:26px;margin:18px 0 8px}
 .nx-dots5{width:66px;height:66px;flex:none}
@@ -1091,16 +1092,16 @@ header.top .full b{color:var(--ink)}header.top .full span{color:var(--sig)}
 .nx-inner .v4-steps{columns:2}@media (max-width:720px){.nx-inner .v4-steps{columns:1}}
 .v4-steps li{border-bottom:0;padding:7px 0 7px 18px;position:relative;color:var(--body)}
 .v4-steps li::before{content:"";position:absolute;left:0;top:15px;width:6px;height:6px;border-radius:50%;background:var(--sig)}
-@media (max-width:720px){.nx-mach svg{min-width:900px}.nx-top{padding-top:28px}}
+@media (max-width:720px){.nx-mach svg{min-width:900px}.nx-top{padding-top:16px}}
 .nx-wait{border:0;border-top:1px dashed var(--line);margin:0}
 /* sight fan */
 .nx-fc{font-size:13px;font-weight:600;font-family:var(--fl)}.nx-fl{font-size:14px;font-weight:600;fill:var(--ink)}.nx-fn{font-size:11.5px;fill:#6a6a64}.nx-fb{font-size:11.5px;fill:#6a6a64}
 .nx-fan{margin:0 auto}
-/* a spine like the posters' axis: one orange line down the page, a dot at each section */
-@media (min-width:1280px){main#app{position:relative}
- main#app::before{content:"";position:absolute;left:max(18px,calc(50% - 552px - 44px));top:40px;bottom:40px;width:1px;background:linear-gradient(var(--sig),rgba(238,75,15,.15))}
- main#app .v4-sec::after{content:"";position:absolute;left:-34px;top:-5px;width:9px;height:9px;border-radius:50%;background:var(--sig);box-shadow:0 0 0 4px var(--bg)}
- main#app .v4-sec{position:relative}}
+/* The page-wide orange spine (main#app::before) and its per-section dots
+   (.v4-sec::after) were removed 2026-12-08: a 1px line glued to the text down the
+   whole page, with dots offset left at section boundaries, reading as stray marks.
+   Nothing depended on it for positioning; sections are separated by space and
+   their own top rule (.v4-sec border-top). Do not re-add a spine here. */
 
 /* shared FSP header: the same mark and the same links as the story pages */
 .brand svg{width:22px;height:22px}.brand b{color:var(--ink)!important}
@@ -1218,7 +1219,7 @@ nav.tabs{margin-left:auto}nav.tabs a.ext{color:var(--mut)}
 /* the shared scale, hub edition (8 Dec): data pages read a step smaller than the story pages, with the same rhythm */
 main#app{--t-h1:clamp(34px,4vw,54px);--t-h2:clamp(20px,1.8vw,24px);--t-lede:clamp(17px,1.3vw,19px)}
 main#app .v4-hero h1,main#app .nx-top h1{font-size:var(--t-h1);line-height:1.06;letter-spacing:-.028em;max-width:24ch}
-main#app .v4-hero{padding:clamp(56px,7vw,104px) 0 clamp(40px,5vw,72px)}
+main#app .v4-hero{padding:clamp(20px,2.5vw,32px) 0 clamp(28px,3.5vw,48px)}
 main#app .v4-lede{font-size:var(--t-lede);line-height:1.6;max-width:60ch;margin-top:18px}
 main#app .v4-sec{padding:clamp(48px,5.5vw,80px) 0}
 main#app .v4-sh{margin-bottom:clamp(20px,2.4vw,32px)}
@@ -1404,7 +1405,7 @@ main h1{font-size:var(--t-2xl);line-height:1.2}
 .nx-fr figcaption{padding:var(--sp-2) 2px 0;line-height:1.4}
 .nx-hrow{padding:var(--sp-3) 0;gap:var(--sp-4)}
 .nx-steps li{padding:var(--sp-4) 0;gap:var(--sp-5)}
-.nx-top{padding:var(--sp-7) 0 var(--sp-5)}
+.nx-top{padding:var(--sp-4) 0 var(--sp-5)}
 .nx-numrow{gap:var(--sp-5);margin:var(--sp-4) 0 var(--sp-2)}
 /* v4 sections: one section padding, one header gap, one race-title size */
 main#app .v4-sec{padding:clamp(40px,5vw,64px) 0}
@@ -1438,7 +1439,7 @@ main#app .v4-sh{margin-bottom:var(--sp-5)}
   .rp-inst{padding:var(--sp-4)}
   .trio{grid-template-columns:minmax(0,1fr)}
   .nx-film{grid-template-columns:minmax(0,1fr)}
-  .nx-top{grid-template-columns:minmax(0,1fr);padding:var(--sp-5) 0 var(--sp-4)}
+  .nx-top{grid-template-columns:minmax(0,1fr);padding:var(--sp-4) 0 var(--sp-4)}
   .nx-steps li{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}
   .v4-races{grid-template-columns:minmax(0,1fr)}
   main#app .v4-sec{padding:var(--sp-6) 0}

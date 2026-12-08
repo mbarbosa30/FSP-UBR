@@ -38,7 +38,12 @@ function evFmt(v, share, pts) {
 
 // one row: the scale, the interval, the value, the baseline's tick
 function evRow(r) {
-  const share = evShare(r), pts = /difference/i.test(r.name), V = evVerdict(r), W = 260, H = 28, pad = 6;
+  const share = evShare(r), pts = /difference/i.test(r.name), V = evVerdict(r), H = 28, pad = 6;
+  // a stack/import error is never a data value: show "not measured" and keep the detail behind a fold
+  const errNote = r.value == null && r.note && /error|traceback|exception|fail/i.test(r.note);
+  // a lone dot with no interval and no baseline needs no 260 px track — narrow it, no wide empty space
+  const bare = typeof r.value === 'number' && !r.ci95 && r.before == null;
+  const W = bare ? 110 : 260;
   const nums = [r.value, r.before, ...(r.ci95 || [])].filter(x => typeof x === 'number');
   let lo = share ? 0 : Math.min(0, ...nums), hi = share ? 1 : Math.max(...nums, 0) * 1.12 || 1; if (hi === lo) hi = lo + 1;
   const X = v => pad + (v - lo) / (hi - lo) * (W - 2 * pad);
@@ -47,15 +52,16 @@ function evRow(r) {
   if (r.ci95) g += `<line x1="${X(r.ci95[0])}" x2="${X(r.ci95[1])}" y1="${H / 2}" y2="${H / 2}" class="ev-ci ${V.k}"/><line x1="${X(r.ci95[0])}" x2="${X(r.ci95[0])}" y1="${H / 2 - 5}" y2="${H / 2 + 5}" class="ev-ci ${V.k}"/><line x1="${X(r.ci95[1])}" x2="${X(r.ci95[1])}" y1="${H / 2 - 5}" y2="${H / 2 + 5}" class="ev-ci ${V.k}"/>`;
   if (typeof r.before === 'number') g += `<line x1="${X(r.before)}" x2="${X(r.before)}" y1="3" y2="${H - 3}" class="ev-base"/>`;
   if (typeof r.value === 'number') g += `<circle cx="${X(r.value)}" cy="${H / 2}" r="5" class="ev-dot ${V.k}"/>`;
-  const svg = typeof r.value === 'number' ? `<svg viewBox="0 0 ${W} ${H}" class="ev-svg" role="img" aria-label="${v4Esc(r.name)}: ${evFmt(r.value, share)}${r.ci95 ? `, 95% interval ${evFmt(r.ci95[0], share)} to ${evFmt(r.ci95[1], share)}` : ''}${r.before != null ? `, baseline ${evFmt(r.before, share)}` : ''}">${g}</svg>` : `<span class="ev-gap">${v4Esc((r.note || 'no number yet').slice(0, 90))}</span>`;
+  const svg = errNote ? `<span class="ev-gap">not measured</span>` : typeof r.value === 'number' ? `<svg viewBox="0 0 ${W} ${H}" class="ev-svg"${bare ? ' style="width:110px"' : ''} role="img" aria-label="${v4Esc(r.name)}: ${evFmt(r.value, share)}${r.ci95 ? `, 95% interval ${evFmt(r.ci95[0], share)} to ${evFmt(r.ci95[1], share)}` : ''}${r.before != null ? `, baseline ${evFmt(r.before, share)}` : ''}">${g}</svg>` : `<span class="ev-gap">${v4Esc((r.note || 'no number yet').slice(0, 90))}</span>`;
   const src = r.label || 'SIM';
-  return `<div class="ev-row" data-tip="${v4Esc([V.t, r.before_name ? 'baseline: ' + r.before_name : '', r.note || ''].filter(Boolean).join(' · '))}">
+  const tipNote = errNote ? 'not measured on this run' : (r.note || '');
+  return `<div class="ev-row" data-tip="${v4Esc([V.t, r.before_name ? 'baseline: ' + r.before_name : '', tipNote].filter(Boolean).join(' · '))}">
     <span class="ev-name">${v4Esc(r.name)}</span>${svg}
     <span class="ev-val">${evFmt(r.value, share, pts)}${r.ci95 ? `<small>${evFmt(r.ci95[0], share, pts)} to ${evFmt(r.ci95[1], share, pts)}</small>` : ''}</span>
     <span class="ev-base-t">${r.before != null ? `${evFmt(r.before, share)}<small>${v4Esc(r.before_name || 'previous best')}</small>` : ''}</span>
     <span class="ev-n">${r.n != null ? 'n ' + Number(r.n).toLocaleString('en-GB') : ''}</span>
     <span class="ev-src s-${src.toLowerCase()}" title="${v4Esc(EV_SRC[src] || '')}">${v4Esc(src)}</span>
-    <span class="ev-v ${V.k}">${v4Esc(V.t)}</span></div>`;
+    <span class="ev-v ${V.k}">${v4Esc(V.t)}${errNote ? `<details style="font-size:12px;margin-top:4px"><summary style="cursor:pointer">why</summary><span style="color:var(--mut)">${v4Esc(r.note)}</span></details>` : ''}</span></div>`;
 }
 
 // the ledger's head: how much of what we know is measured, and how much of it holds
@@ -76,6 +82,10 @@ async function nxEvidence() {
   const runs = (await api('/runs').catch(() => ({ runs: [] }))).runs || [];
   const pipes = runs.filter(r => r.kind === 'pipeline' && r.summary?.scorecard).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
   const P = pipes[0], sc = P?.summary?.scorecard, prev = pipes[1]?.summary?.scorecard;
+  // the latest full run may not have posted a scorecard yet (v6 is still running): then this page
+  // still shows the last scored run, and says so instead of silently looking current.
+  const latestPipe = runs.filter(r => r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+  const stalePipe = P && latestPipe && latestPipe.id !== P.id;
   const nav = runs.filter(r => r.summary?.kind === 'navigation' && r.status === 'done').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
   const layers = (sc?.layers || []).filter(l => l.layer !== 'provenance');
   if (nav && !layers.some(l => l.layer === 'navigation')) layers.splice(2, 0, evNavLayer(nav.summary.navigation));   // a navigation run newer than the last scorecard
@@ -100,6 +110,7 @@ async function nxEvidence() {
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Evidence from <a href="#/run/${v4Esc(P?.id || '')}">${when}</a></p>
       <h1>What we know, how sure we are, and what it rests on.</h1>
       <p class="v4-lede">Every row is one claim tested against a baseline on the same data. The dot is the value, the whisker its 95% interval, the tall tick the baseline.</p>
+      ${stalePipe ? `<p class="hub-note">Evidence from ${when} — the latest full run is <a href="#/run/${v4Esc(latestPipe.id)}">${v4Esc(latestPipe.name)}</a> (${v4Esc(latestPipe.status)}), and it has not posted a scorecard yet, so this page still shows the last scored run.</p>` : ''}
       ${evTally(all, assumed.length)}</section>
     <nav class="ev-toc" aria-label="Layers">${layers.map(l => `<a href="#/evidence" onclick="document.getElementById('ev-${l.layer.replace(/\W+/g, '-')}').scrollIntoView({behavior:'smooth'});return false">${v4Esc((EV_LAYERS[l.layer] || [l.layer])[0])}</a>`).join('')}</nav>
     ${sec}${fedl}${asl}`;
@@ -171,11 +182,16 @@ async function nxRuns() {
   const q = (RUNS_F.q || '').trim().toLowerCase();
   const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!RUNS_F.node || r.node === RUNS_F.node) && (!q || (r.name || '').toLowerCase().includes(q) || (r.id || '').toLowerCase().includes(q)));
   const scored = runs.filter(r => r.summary?.test_map50 != null);
+  // one combined chart for the whole list: reported test mAP50 of every scored detector run, oldest
+  // first so the line never zigzags. The test sets changed between runs, so this is the history of
+  // reported scores, not a like-for-like trend — each dot links to its run for its test set.
+  const scoredAsc = scored.slice().sort((a, b) => Date.parse(a.started) - Date.parse(b.started));
+  const mapChart = scoredAsc.length >= 2 && typeof lineChart === 'function' ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>Detector scores over time</h2><p>Test mAP50 of every scored detector run, by start date. The test sets changed between runs, so read this as the history of reported scores, not a like-for-like trend.</p></div>${lineChart({ series: [{ name: 'test mAP50', color: C[2], pts: scoredAsc.map(r => [Date.parse(r.started), r.summary.test_map50]) }], h: 220, w: 1160, ylo: 0, yhi: 1, yfmt: v => Math.round(v * 100) + '%', xfmt: v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })}</section>` : '';
   const cap = k => (k === 'full' ? 8 : 6) + RUNS_F.more;   // history is capped per part; Show more lifts every cap by 6
   const perGroup = parts.map(k => ({ k, rs: fr.filter(r => rnPart(r)[1] === k) }));
   const remaining = perGroup.reduce((a, g) => a + Math.max(0, g.rs.length - cap(g.k)), 0);
-  const groups = perGroup.map(({ k, rs }) => { const shown = rs.slice(0, cap(k)); return shown.length ? `<section class="v4-sec"><div class="v4-sh"><h2>${label[k]}</h2><p>${shown.length} most recent${fr.length !== runs.length ? ` of ${rs.length} matching the filters` : ''}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div></section>` : ''; }).join('');
-  const moreBtn = remaining ? `<section class="v4-sec"><button class="btn" id="rf-more" type="button">Show more runs (${remaining} remaining)</button></section>` : '';
+  const groups = perGroup.map(({ k, rs }) => { const shown = rs.slice(0, cap(k)); return shown.length ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>${label[k]}</h2><p>${shown.length} most recent${fr.length !== runs.length ? ` of ${rs.length} matching the filters` : ''}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div></section>` : ''; }).join('');
+  const moreBtn = remaining ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><button class="btn" id="rf-more" type="button">Show more runs (${remaining} remaining)</button></section>` : '';
   const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
   const filters = `<section class="v4-sec"><input class="q" id="rf-q" type="search" placeholder="Search runs by name or id…" value="${v4Esc(RUNS_F.q)}" aria-label="Search runs by name or id">
     <div class="flt" role="search" aria-label="Filter runs">
@@ -189,7 +205,7 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${filters}${groups}${moreBtn}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${filters}${mapChart}${groups}${moreBtn}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
@@ -199,8 +215,8 @@ function runsBind() {
   const more = q('#rf-more'); if (more) more.onclick = () => { RUNS_F.more += 6; render(false); };
   const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = RUNS_F.node = ''; RUNS_F.q = ''; RUNS_F.more = 0; render(false); };
   const ca = q('#cmp-a'), cb = q('#cmp-b');
-  if (ca) ca.onchange = e => { RUNS_F.a = e.target.value; };
-  if (cb) cb.onchange = e => { RUNS_F.b = e.target.value; };
+  if (ca) ca.onchange = e => { RUNS_F.a = e.target.value; if (RUNS_F.a && RUNS_F.b) runsCompare(); };   // picking both runs draws the compare charts at once; the button still works
+  if (cb) cb.onchange = e => { RUNS_F.b = e.target.value; if (RUNS_F.a && RUNS_F.b) runsCompare(); };
   const go = q('#cmp-go'); if (go) go.onclick = () => runsCompare();
   const out = q('#cmp-out'); if (out && RUNS_F.cmp) out.innerHTML = RUNS_F.cmp;
 }
@@ -212,7 +228,10 @@ async function runsCompare() {   // compare only on identical test fingerprint +
   out.innerHTML = '<p class="dim">Loading both scores…</p>';
   try {
     const [ea, eb] = await Promise.all([api('/evals?run=' + encodeURIComponent(a) + '&full=1'), api('/evals?run=' + encodeURIComponent(b) + '&full=1')]);
-    const ra = ea.at(-1), rb = eb.at(-1), A = ra?.eval, B = rb?.eval;
+    // /api/evals returns {evals:[...]}, not a bare array — every other caller unwraps .evals; this
+    // one did .at(-1) on the object and always landed in the catch, so Compare never drew a chart.
+    const la = (Array.isArray(ea) ? ea : ea.evals || []), lb = (Array.isArray(eb) ? eb : eb.evals || []);
+    const ra = la.at(-1), rb = lb.at(-1), A = ra?.eval, B = rb?.eval;
     if (!A || !B) { const h = `<p class="hub-note"><b>No score found for the ${!A ? 'first' : 'second'} run.</b> Only runs with a posted detector score can be compared.</p>`; out.innerHTML = h; RUNS_F.cmp = h; return; }
     const shaA = A.test_set_sha256 || '', shaB = B.test_set_sha256 || '';
     const scA = scorerV(A), scB = scorerV(B);

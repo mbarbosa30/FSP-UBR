@@ -97,6 +97,15 @@ ol.log li.a{border-left-color:var(--alert)}
 #cap-read .k{color:var(--mut)}
 #cap-read .v{font-weight:500;text-align:right;font-variant-numeric:tabular-nums;color:var(--mint)}
 #cap-read .v.bad{color:var(--alert)}
+/* ---------- live session analytics: one small panel inside the caption card ---------- */
+#analytics{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#analytics h3{font:600 12px/1.3 var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 10px}
+#an-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+#an-grid>div{border-top:1px solid var(--line);padding-top:6px;min-width:0}
+#an-grid b{display:block;font:500 19px/1.1 var(--fm);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#an-grid span{font-size:11.5px;color:var(--mut)}
+#an-chart{display:block;width:100%;height:48px;margin-top:10px}
+#an-note{font-size:11.5px;color:var(--mut);margin:8px 0 0}
 .cap-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:10px}
 .cap-foot>button{width:36px;padding:0;font-size:18px;border-color:var(--line)}
 #dots{display:flex;gap:6px}
@@ -193,7 +202,7 @@ body.planning #map,body.planning #drive{display:none}
   button{min-height:40px}
   #cap{left:0;right:0;bottom:0;width:auto;max-height:46%;border-radius:20px 20px 0 0;padding:14px 16px calc(12px + env(safe-area-inset-bottom));border-bottom:0}
   #cap-min{display:inline-flex}
-  #cap.min #cap-desc,#cap.min #cap-text,#cap.min #cap-ctl,#cap.min #cap-read,#cap.min #cap-note{display:none}
+  #cap.min #cap-desc,#cap.min #cap-text,#cap.min #cap-ctl,#cap.min #cap-read,#cap.min #cap-note,#cap.min #analytics{display:none}
   #cap-title{font-size:21px}
   #hud{top:112px;left:10px;right:10px;bottom:48%}
   #pip{top:112px;right:10px;width:52%}
@@ -211,6 +220,22 @@ body.planning #map,body.planning #drive{display:none}
   body.planning #view .pop{top:0;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 @media (min-width:821px){#view .pop{display:flex;gap:8px;align-items:center}}
+/* ---------- toolbar: fit the viewport, never cut a control, never wrap a label ----------
+   The bar is anchored at the right edge, so without a width cap and wrapping it ran
+   off the left edge (the Weather group was cut off) and squeezed buttons until
+   labels such as "Night IR" and "Cam 0.52 m" wrapped to two lines. */
+#view{max-width:calc(100vw - 40px)}
+#view .grp{flex:none}
+#view .grp button{flex:none}
+#view button,#view .grp a{white-space:nowrap}
+@media (min-width:1440px){
+  /* leave room for the 392px caption card at bottom-left, so the bar wraps into
+     rows above it instead of running off the left edge */
+  #view{max-width:calc(100vw - 452px)}
+  #view .pop{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+  /* the wrapped bar grows to ~2 rows: lift the live map clear of it */
+  #map{bottom:132px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ---------- on-demand planner (q-planner.js) ---------- */
@@ -303,6 +328,19 @@ details summary{cursor:pointer;font-weight:600}
   <div id="cap-drive"><span data-i18n="take"></span><button data-drive="R1" data-i18n="driveR1"></button><button data-drive="D1" data-i18n="flyD1"></button></div>
   <div class="cap-foot"><button id="prev">‹</button><div id="dots"></div><button id="next">›</button></div>
   <p id="cap-note"></p>
+  <section id="analytics" aria-label="Live session analytics">
+    <h3 id="an-title">Live analytics</h3>
+    <div id="an-grid">
+      <div><b id="an-time">0:00</b><span id="an-time-lbl">sim time</span></div>
+      <div><b id="an-events">0</b><span id="an-events-lbl">events</span></div>
+      <div><b id="an-alerts">0</b><span id="an-alerts-lbl">alerts</span></div>
+      <div><b id="an-labels">0</b><span id="an-labels-lbl">labels</span></div>
+      <div><b id="an-beats">0</b><span id="an-beats-lbl">scenes run</span></div>
+      <div><b id="an-stale">–</b><span id="an-stale-lbl">longest unwatched</span></div>
+    </div>
+    <canvas id="an-chart" width="640" height="96" role="img" aria-label="Events and alerts per second over the last two minutes"></canvas>
+    <p id="an-note">Simulated session totals from the sim’s own event bus. Chart: events (mint) and alerts (coral) per second, last 2 minutes. Longest unwatched appears only on scenes that track it.</p>
+  </section>
 </aside>
 
 <aside id="drive" class="glass" hidden aria-live="polite">
