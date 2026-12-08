@@ -57,6 +57,49 @@ class T(unittest.TestCase):
             self.assertEqual(sm["label"], "SIM"); self.assertEqual(len(sm["hits_per_bin"]["mics"]), 12)
             self.assertLess(len(json.dumps(sm)), 40000)   # small enough to post
 
+    def test_low_battery_suite_value_is_a_share_not_seconds(self):
+        import scenarios as SC
+        # hand-made summaries: 1 of 2 episodes passes (no stranding, gap <= 900 s), 1 fails on the gap
+        def summ(gap, stranded=0):
+            return {"detected": 3, "intruders": 6, "false_alerts_per_h": 0.5, "stranded": stranded, "stuck": 0,
+                    "key_watched_share": 0.8, "stale_share": 0.3, "ttd_s": [100.0], "key_caught": 0, "key_intruders": 0,
+                    "decoys": 0, "decoys_cleared": 0, "key_gap_max_s": gap}
+        r = SC.family_score("low_battery", [summ(600.0), summ(9000.0)])
+        self.assertEqual(r["value"], 0.5)                    # pass share, 0-1 like every other suite value
+        self.assertEqual(r["value"], r["pass_share"])
+        self.assertEqual(r["median_gap_s"], 4800.0)          # the gap in seconds is still reported, as seconds
+        self.assertEqual(r["gap_s"], [600.0, 9000.0])
+        self.assertEqual(r["ci95"], r["pass_ci95"])          # the interval now belongs to the value, not None
+        self.assertTrue(0 <= r["value"] <= 1)
+        # and on real episodes the value is a share too, never a thousands-of-seconds gap
+        kit = ["camera", "radar", "lidar", "mics"]
+        S = [E.run(SC.build("low_battery", SC.EVAL_BASE + 2000 + j, 2, kit), E.policy_target)[1] for j in range(2)]
+        rr = SC.family_score("low_battery", S)
+        self.assertTrue(0 <= rr["value"] <= 1)
+        self.assertEqual(rr["value"], rr["pass_share"])
+        self.assertGreater(rr["median_gap_s"], 900.0)        # gaps really are in the thousands of seconds here
+
+    def test_failed_means_catastrophic_not_any_missed_intruder(self):
+        import scenarios as SC
+        def summ(**kw):
+            d = {"intruders": 6, "detected": 2, "stuck": 0, "stranded": 0, "false_confirmed": 0}
+            d.update(kw); return d
+        self.assertFalse(SC.failed(summ()))                  # 2 of 6 found: a normal shift, not a failure
+        self.assertFalse(SC.failed(summ(detected=5)))
+        self.assertFalse(SC.failed(summ(intruders=0, detected=0)))
+        self.assertTrue(SC.failed(summ(detected=0)))         # nothing found at all despite intruders arriving
+        self.assertTrue(SC.failed(summ(stranded=1)))
+        self.assertTrue(SC.failed(summ(stuck=1)))
+        self.assertTrue(SC.failed(summ(false_confirmed=1)))
+        # so the curriculum no longer replays every ordinary episode: partial misses leave the buffer empty
+        cur = SC.Curriculum(0)
+        self.assertFalse(cur.report("weather", 5, 0, summ()))
+        self.assertEqual(len(cur.buf), 0)
+        self.assertTrue(cur.report("weather", 6, 0, summ(detected=0)))
+        self.assertEqual(len(cur.buf), 1)
+        row = cur.log_iter(0, [("weather", False), ("weather", True)])
+        self.assertEqual(row["fail/weather"], 0.5)
+
     def test_scenario_families_do_what_they_say(self):
         import scenarios as SC
         kit = ["camera", "radar", "lidar", "mics"]

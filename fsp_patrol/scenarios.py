@@ -37,7 +37,8 @@ FAMILIES = {
     "low_battery": {
         "title": "Low-battery handover", "what": "Three rovers start at 30% battery and the site has one dock.",
         "tests": "Taking turns at the dock without leaving key spots unwatched.",
-        "metric": "longest key-spot gap, s (lower is better)", "pass_bar": "no rover stranded and no key spot unwatched for more than 15 min (target)"},
+        "metric": "episodes passed (share): no rover stranded and no key spot unwatched for more than 15 min; the median longest key-spot gap in seconds is median_gap_s",
+        "pass_bar": "no rover stranded and no key spot unwatched for more than 15 min (target)"},
 }
 NAMES = list(FAMILIES)
 # Listening families (fsp_patrol/listening.py): what a 4-mic array unlocks. Used only when the policy listens; the six
@@ -136,8 +137,12 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
 
 
 def failed(summ):
-    """An episode the curriculum replays: an intruder missed, a rover stuck or stranded, or two sensors wrong together."""
-    return (summ["intruders"] and summ["detected"] < summ["intruders"]) or summ["stuck"] > 0 or summ["stranded"] > 0 or summ["false_confirmed"] > 0
+    """An episode the curriculum replays: a rover stuck or stranded, a false confirmation, or no
+    intruder found at all despite intruders arriving. A single missed intruder is NOT a failure:
+    with ~6 intruders per 6 h shift and a detection share well below 1, nearly every episode misses
+    one, so counting that as failure pinned fail/* at 1.0 for every family, filled the replay buffer
+    to its cap (120), and left fresh episodes ~2% of curriculum draws (3*120 / (3*120 + 6))."""
+    return (summ["intruders"] and summ["detected"] == 0) or summ["stuck"] > 0 or summ["stranded"] > 0 or summ["false_confirmed"] > 0
 
 
 def wilson(k, n, z=1.96):
@@ -162,7 +167,12 @@ def family_score(family, S):
                     "decoys_cleared": round(sum(s["decoys_cleared"] for s in S) / max(1, sum(s["decoys"] for s in S)), 3)})
     elif family == "low_battery":
         g = [s["key_gap_max_s"] for s in S]; ok = sum(1 for s in S if s["stranded"] == 0 and s["key_gap_max_s"] <= E.CFG["max_stale_s"])
-        out.update({"value": round(float(np.median(g)), 0), "gap_s": [float(x) for x in g], "ci95": None, "n": len(S),
+        # value is the pass share (0-1, higher is better), like every other family's value. It used to be the
+        # median longest key-spot gap in SECONDS (v6: 9088, 7722), which the live suite then posted as
+        # suite/low_battery next to 0-1 detection shares -- a unit leak. The gap in seconds is still here,
+        # as median_gap_s and the per-episode gap_s list.
+        out.update({"value": round(ok / len(S), 3) if S else None, "median_gap_s": round(float(np.median(g)), 0) if g else None,
+                    "gap_s": [float(x) for x in g], "ci95": wilson(ok, len(S)), "n": len(S),
                     "pass_share": round(ok / len(S), 3) if S else None, "pass_ci95": wilson(ok, len(S))})
     else:
         out.update({"value": out["detect_rate"], "ci95": out["detect_ci95"], "n": n})
