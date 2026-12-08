@@ -50,7 +50,7 @@ One small network scores every candidate move from its features (staleness it wo
 stuck risk, battery margin after the move, distance to the other rovers, night, microphones, and a pull towards the
 stalest unwatched fence). It is the same network for any site and any number of rovers. It starts by copying the
 ground-station rule (the baseline: stalest unclaimed fence, cheapest path, charge at the reserve), then improves with
-PPO. Evaluation is on 20 sites it never trained on, against that rule and against random moves, with 95% intervals.
+PPO. Evaluation is on 20 sites it never trained on, against the UBR loop, map/ground-station rule and random moves, with paired 95% intervals.
 
 ## Scenario families (`scenarios.py`)
 
