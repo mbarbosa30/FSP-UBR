@@ -19,19 +19,28 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 body{background:#0a0c0b;color:#eceee9}
 .fh{background:rgba(10,12,11,.86)}
 .sec{border-top-color:rgba(236,238,233,.08)}
-.map-board{position:relative;background:#070908;border-radius:16px;overflow:hidden;min-height:420px;border:1px solid rgba(236,238,233,.08)}
+.map-board{position:relative;background:#070908;border-radius:16px;overflow:hidden;min-height:380px;border:1px solid rgba(236,238,233,.08)}
 .map-board svg{position:absolute;inset:0;width:100%;height:100%}
 .map-board .overlay{position:relative;z-index:1;padding:28px 32px;max-width:480px}
 .map-board h1{font-size:clamp(36px,5vw,64px);font-weight:280;letter-spacing:-.03em;line-height:1.02;margin:8px 0 12px}
 .map-board .lede{color:#c8cec9;font-size:17px;max-width:36ch}
-.cmds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+.cmds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
 .cmds>div{background:#121614;border:1px solid rgba(236,238,233,.1);border-radius:12px;padding:18px 20px}
 .cmds .lab{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#ff6a2b;margin:0 0 8px}
 .cmds code.cl{display:block;background:#0a0c0b;border-radius:8px;padding:12px 14px;margin:8px 0 10px;font-size:13px;line-height:1.6;color:#eceee9;word-break:break-all}
 .cmds p{font-size:14.5px;color:#c8cec9;margin:0;line-height:1.45}
-.note{margin-top:20px;font-size:14px;color:#949c97;max-width:62ch}
+.note{margin-top:20px;font-size:14px;color:#949c97;max-width:70ch}
 .note b{color:#eceee9}
-@media (max-width:900px){.cmds{grid-template-columns:1fr}}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.three>div{background:#121614;border-radius:12px;padding:18px 20px;border-top:3px solid #ff6a2b}
+.three b{display:block;font-size:13px;color:#ff6a2b;margin-bottom:6px}
+.three p{margin:0;font-size:15px;line-height:1.45;color:#c8cec9}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.grid4>div{background:#121614;border-radius:8px;padding:16px 14px}
+.grid4 b{display:block;font-size:15px;margin-bottom:4px}
+.grid4 span{font-size:13.5px;color:#949c97}
+.grid4 .k{border-top:3px solid #ff6a2b}
+@media (max-width:900px){.cmds,.three{grid-template-columns:1fr}.grid4{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -65,28 +74,76 @@ body{background:#0a0c0b;color:#eceee9}
 
   <div class="cmds">
     <div>
-      <p class="lab">Once — install on the rover</p>
-      <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash<br>fsp-shadow pull && fsp-shadow bench</code>
-      <p>Installs the recorder and builds the TensorRT engine. Our model logs beside UBR’s and decides nothing. The rover appears on the live status page about 5 minutes later.</p>
+      <p class="lab">1 · On the DGX, once</p>
+      <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code>
+      <p>Prepares the DGX to receive the rovers’ data and prints the exact rover command with your account already in it. Export your hub keys first if you want the status page filled.</p>
     </div>
     <div>
-      <p class="lab">During the pilot</p>
+      <p class="lab">2 · On each rover, once</p>
+      <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash<br>fsp-shadow pull && fsp-shadow bench</code>
+      <p>The exact line from step 1. It asks for your DGX password once. Builds the TensorRT engine. Our model then logs beside UBR’s and decides nothing.</p>
+    </div>
+    <div>
+      <p class="lab">3 · During the pilot</p>
       <code class="cl">fsp-record start --site S01 --note "Santa Margarida"</code>
-      <p>That is all. Plug in at the end. Data uploads by itself when charging on Wi-Fi. Labeling happens later from the videos.</p>
+      <p>That is all. Plug in at the end. Data uploads by itself when charging on Wi-Fi. Labels are added later from the videos.</p>
     </div>
   </div>
 
-  <p class="note"><b>Lean for tomorrow.</b> No tags, no claps, no extra steps. The recorder captures motion, energy, sensors and camera moments around the robot’s own alerts and unsure detections. Labels are added offline from the video afterwards, so the pilot itself stays as light as possible.</p>
+  <p class="note"><b>Lean for tomorrow.</b> No tags and no claps during the pilot. The recorder captures motion, energy, sensors and camera moments around the robot’s own alerts and unsure detections. Labeling happens offline from the video afterwards. A rover appears on the live status page about 5 minutes after install, once it can reach the DGX. Until then “No rover has reported yet” is expected.</p>
 
-  <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Live status</a> · <a href="/field/spec/" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Format for engineers</a></p>
+  <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Live status of each rover</a> · <a href="/field/spec/" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Format and pipeline</a></p>
 </div>
 </section>
+
+<section class="sec"><div class="in">
+  <span class="kick">What it keeps</span>
+  <div class="three">
+    <div><b>Always</b><p>Motion, energy, sensors and status, copied from the robot's own recorder: about 20 MB an hour.</p></div>
+    <div><b>Moments</b><p>The robot's own camera minutes around its alerts, unsure detections, stalls and tilts, plus one at random every 10 minutes.</p></div>
+    <div><b>Uploads</b><p>Only while charging on Wi-Fi, most valuable first. Nothing leaves UBR's machines.</p></div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">What we compare each morning</span>
+  <h2 class="h2" style="font-size:clamp(28px,3vw,42px);font-weight:300;margin:8px 0 12px">Ours, theirs and what really happened.</h2>
+  <p class="lede" style="color:#c8cec9">Our model watches the same camera in shadow mode, on the DGX when the robot has no memory to spare, deciding nothing. Every walk-in lands in one box once labels are added from the video.</p>
+  <div class="grid4">
+    <div class="k"><b>Both</b><span>found by ours and the robot</span></div>
+    <div><b>Ours only</b><span>ours saw it, the robot did not</span></div>
+    <div><b>Theirs only</b><span>the robot saw it, ours did not</span></div>
+    <div><b>Neither</b><span>missed by both</span></div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">How fast it learns</span>
+  <h2 class="h2" style="font-size:clamp(28px,3vw,42px);font-weight:300;margin:8px 0 12px">Ground in days, detection in a week, safety in months.</h2>
+  <p class="lede" style="color:#c8cec9">Nights of pilot data each measurement needs before it can be trusted. Labels come from the videos after the pilot.</p>
+  <svg class="need" id="need" viewBox="0 0 560 380" role="img" aria-label="Nights of pilot data each measurement needs" style="width:100%;max-width:640px;margin-top:16px"></svg>
+</div></section>
+
 </main>
 
 <footer class="ff"><div class="in">
   <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
   <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
 </div></footer>
+
+<script>
+(() => {
+const SIG = '#ff6a2b';
+(() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
+    ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];
+  const L = 210, W = 540, X = n => L + (W - L) * Math.log(n) / Math.log(64), H = 34; let g = '';
+  [1, 2, 4, 8, 16, 32, 64].forEach(n => { g += `<line x1="${X(n)}" x2="${X(n)}" y1="8" y2="${M.length * H + 8}" stroke="#2a3a34"/><text x="${X(n)}" y="${M.length * H + 26}" text-anchor="middle" fill="#949c97" font-size="12">${n}</text>`; });
+  g += `<text x="${(L + W) / 2}" y="${M.length * H + 46}" text-anchor="middle" fill="#949c97" font-size="12">nights of pilot data (log scale)</text>`;
+  M.forEach(([n, a, b], i) => { const y = 8 + i * H + H / 2;
+    g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" fill="#eceee9" font-size="13">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
+  s.innerHTML = g; })();
+})();
+</script>
 <script src="/assets/fsp.js"></script>
 </body>
 </html>
