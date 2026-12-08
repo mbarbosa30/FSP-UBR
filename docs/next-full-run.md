@@ -1,37 +1,47 @@
 # Next full FSP training run on the DGX
 
-Priorities after the Santa Margarida pilot data lands. The one-liner remains:
+The next recipe is **FSP full run v7**. It is a measurement run, not a robot deployment. It rebuilds the scene-disjoint dataset, audits the combined data, retrains/evaluates the detector, then requires ONNX parity on the same frozen test set before any shadow package can be created.
+
+Use the current production bundle after the reliability PR is merged and the bundle workflow has refreshed its pinned SHA:
 
 ```bash
-curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FSP_FULL=1 bash
+export HJ_URL=https://fsp-ubr.marco-149.workers.dev
+export HJ_RUNNER_TOKEN=<from your secret store>
+curl -fsSL "$HJ_URL/get/gym.sh" | FSP_FULL=1 NEW=1 SEED=42 bash
 ```
 
-## Priority order
+Run it inside `tmux` on the DGX. The runner detaches itself so closing the terminal does not stop the job. `NEW=1` archives any previously finished run; v7 also supersedes an unfinished older recipe automatically. Do not start a second run in the same `FULL_DIR`.
 
-1. **Measurement first**
-   Finish the yardstick fixes before scaling maps or adding more Isaac rendering:
-   - shielded baselines (random and rule under the same safety layer)
-   - proper confidence intervals (not point estimates from 8 episodes)
-   - telemetry that can recompute the detection rate offline
-   - real comms-loss behaviour (rovers keep last known positions)
-   - consistent site layouts between training and the headline test
-   - detector "same test set" check that hashes pixels, not only annotations
+## What v7 enforces
 
-2. **Consume the first field sessions**
-   Once sessions appear under `/data/shared/field/incoming/`:
-   - feed `nav_obs.jsonl` (Wh/km, slip, pitch per surface) into the patrol energy model
-   - replace assumed false-alarm rates with measured ones
-   - use labelled frames as a private FIELD regression set
+1. **Scene-disjoint data.** `fsp_to_coco.py` hashes site/seed/scenario identity, independent of camera profile and source folder. Profile/site holdouts fail if the requested holdout is absent.
+2. **Provenance-preserving merges.** COCO images, labels, category IDs, distances, camera/condition metadata and per-image manifest rows move together. FIELD/confidentiality and permission metadata propagate.
+3. **Dataset audit before training.** `dataset_audit.py --strict` checks all images, labels, manifest pixel hashes, scene identity, duplicate pixels across splits, dimensions and box bounds. A failure stops training.
+4. **Reproducible recipe record.** The detector records the seed, RF-DETR variant, parameter count, resolution, effective batch, training settings, software version, and train/valid/test fingerprints.
+5. **Current scorer.** Scorer v3 is recorded. Do not compare older scorer-v2 headline numbers as though they were the same evaluation.
+6. **Fail-closed export.** ONNX must exist, compare successfully against PyTorch, and remain within `PARITY_TOL` mAP50 on the same labels+pixels test fingerprint and input size. Missing/incomplete/failing parity marks export failed.
+7. **No bypass around release gating.** `deploy_package.py` independently validates scorer version, SIM label, test-set fingerprint, parity report and package input size. If the gate fails, no shadow package is built.
 
-3. **Stay calibrated to the real camera**
-   Francisco confirmed the low-resolution / low-FPS regime is intentional and that more pixels or frames currently show limited cost/benefit. Keep the training distribution matched to it unless a measured detection/energy delta at a higher sustainable point is shown.
+Default detector input/export size is 512 for the package. The parity step defaults to the package size. Change `DEPLOY_SIZE` and `PARITY_RES` together if deliberately choosing a different target size.
 
-4. **Isaac / Santa Margarida twin**
-   Once Isaac Sim 6.2 access is available on the DGX, render detector frames from the real-site twin (headless Replicator, everything stays on the DGX).
+## Required before starting
 
-5. **Audio**
-   Still SIM-only. A real mic array (or measured DoA) remains high leverage but is not required for a vision-first pilot.
+- DGX has the current downloaded gym bundle and enough free storage for source captures, COCO output, checkpoints and exports.
+- `HJ_URL` and `HJ_RUNNER_TOKEN` are exported in the same shell so the live pipeline is recorded.
+- Any additional `ISAAC_COCO` source has `dataset_card.json`, all three COCO splits and complete `_manifest.jsonl` sidecars. The merge is intentionally fatal rather than silently dropping a requested source.
+- No FIELD frames should be merged into a public SIM training run without explicit owner permission and private handling; mixed data becomes confidential and the FIELD permission gate applies.
 
-## What a measurement run proves
+## What this run does not prove
 
-It shows that the evaluation is honest and that the first field numbers can replace assumed values. It does not yet prove field performance on a full site. Only after the yardstick is solid and the first field sessions are consumed should the next run be treated as a scale-up run.
+- DGX latency is not Jetson latency. The package is a shadow-mode artifact, not a robot-ready deployment.
+- ONNX parity on DGX does not establish TensorRT/JetPack/GPU compatibility on every robot.
+- Synthetic detector and patrol metrics remain SIM; they do not prove field accuracy or physical patrol safety.
+- FSP still needs a timestamped per-frame UBR detections feed to make a proper detector-to-detector comparison. Alerts alone are not per-frame reference detections.
+
+## Priority after the run
+
+1. Freeze the v7 dataset fingerprint, archive the report and compare models only on identical test fingerprints, scorer versions and class maps.
+2. Bring in the first FIELD sessions as a separate private, labelled regression set; do not make a public aggregate until consent/retention are verified.
+3. Complete the end-to-end field-to-training pipeline: ingest, deduplicate, label, QA, freeze, compare, retrain and re-run regressions.
+4. Obtain per-frame UBR detection records (frame identity/timestamp, class, confidence, bbox, model version).
+5. Run the new robot capability preflight for each exact hardware/software profile, then supervised shadow validation on each device. A manifest is a candidate until measured on-device tests and operator approval are recorded.
