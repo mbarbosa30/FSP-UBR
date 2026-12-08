@@ -4,6 +4,14 @@ FSP (Full Self-Patrolling and Assisted Surveillance) is a patrol-intelligence la
 
 This is an independent project. It is not affiliated with or endorsed by UB Robotics.
 
+## Current status (8 Dec 2026)
+
+- Full training pipeline is live on the DGX (`curl …/get/gym.sh | FSP_FULL=1 bash`).
+- Latest detector package is ready for the Jetson at `~/fsp-field/models/current` on the DGX.
+- Field recorder and shadow mode are ready for the Santa Margarida pilot. See [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md).
+- Next full-run priorities: [docs/next-full-run.md](docs/next-full-run.md).
+- All public hub numbers remain SIM until labelled field data exists.
+
 ## What's here
 
 | Folder | Contents |
@@ -14,7 +22,9 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 | `gym/` | Train a patrol detector on the DGX in four steps: make data, convert, set up, train (see gym/README.md). |
 | `worker/`, `migrations/` | The huggingJorge API (Cloudflare Worker + D1). |
 | `runner/` | `hj.py` (log runs, metrics, results, cards) and `hj_agent.py` (machine load, approved jobs) for GPU machines. |
-| `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`) and the notes behind it (`research-notes/`). |
+| `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`), the Santa Margarida pilot handover (`santa-margarida-pilot.md`), next-run priorities (`next-full-run.md`) and the notes behind it (`research-notes/`). |
+| `fieldkit/` | Read-only field recorder and shadow tools for UBR rovers. |
+| `edge/` | Edge inference, shadow, OTA, recording and signing skeleton. |
 
 Live site: see the Cloudflare section below. The earlier claude.ai artifacts (landing page, simulator, integration spec) are drafts and are not linked here; they should be private.
 
@@ -66,3 +76,5 @@ A lean hub for physical AI at `/hub/`: cards for robots, twins, scenarios, datas
 ## Status
 
 Research findings and open questions for UBR are in `docs/research-report.md` and the integration spec. Facts about UBR in this repo should be confirmed with UBR before any public use.
+
+Pilot handover and next full-run priorities: [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md) and [docs/next-full-run.md](docs/next-full-run.md).
