@@ -35,6 +35,10 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .pilot ul{margin:8px 0 0;padding-left:18px}
 .pilot li{margin:4px 0}
 .priv{font-size:14px;color:var(--body);margin:12px 0 0}
+.seq{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:20px 0}
+.seq>div{background:var(--bg2);border-radius:8px;padding:14px 16px;border-top:3px solid var(--sig)}
+.seq b{display:block;font-size:13px;color:var(--sig);margin-bottom:4px}
+.seq p{margin:0;font-size:14.5px;line-height:1.4}
 @media (max-width:900px){.cmds,.three{grid-template-columns:1fr;row-gap:24px}.grid4{grid-template-columns:1fr 1fr}}
 .inst{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--mut);margin-top:28px;word-break:break-all}
 </style>
@@ -90,6 +94,14 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </div></section>
 
 <section class="sec"><div class="in">
+  <span class="kick">The sequence for tomorrow</span>
+  <div class="seq">
+    <div><b>1 · Waiting</b><p>DGX is prepared to receive data. Hub shows “No rover has reported yet”. That is normal.</p></div>
+    <div><b>2 · Connected</b><p>Rover kit installed. First upload check succeeds. Rover appears on the live status page (~5 min).</p></div>
+    <div><b>3 · Shadow</b><p><code>fsp-shadow pull && fsp-shadow bench</code> builds the TensorRT engine. Our model logs beside UBR’s; it decides nothing.</p></div>
+    <div><b>4 · Sync</b><p>Start recording, clap in camera view, tag walk-ins, plug in. Data uploads while charging on Wi-Fi.</p></div>
+  </div>
+
   <span class="kick">To run it</span>
   <div class="cmds two2">
     <div><p class="lab">1 · On the DGX, once, by anyone with an account there</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code><p>It prepares the DGX to receive the rovers' data, checks it every 10 minutes, and prints the command for the rovers, already with your account in it.</p></div>
