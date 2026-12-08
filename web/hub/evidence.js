@@ -1,0 +1,177 @@
+// Evidence: every number the system has, drawn one way. Each row is a claim against a baseline on the same data: the value,
+// its 95 % interval and sample size where they exist, the baseline's mark, where the number comes from (FIELD measured on a
+// real robot, SIM simulated, DGX measured on the GPU machine, ASSUMED a value we chose), and what the comparison shows.
+// No row is coloured as good unless its interval clears the baseline.
+
+const EV_LAYERS = {   // the order of the story: see, hear, move, patrol, run on the robot, field
+  perception: ['Eyes', 'Finding people and vehicles in held-out rendered frames.'],
+  hearing: ['Ears', 'Sound events and their direction in simulated 4-microphone scenes.'],
+  navigation: ['Ground', 'Routes planned on ground costs learned from driving, on sites never driven.'],
+  patrol: ['Patrol', 'The learned patrol against the ground-station rule, on sites never trained on.'],
+  scenarios: ['Hard cases', 'One family of trouble at a time: weather, faults, comms loss, distraction.'],
+  listening: ['Listening', 'The same patrol with its microphones on and off, same seeds.'],
+  edge: ['Compute', 'How fast the models run. On the GPU machine, not yet on the robot.'],
+  'field false alarms': ['Field', 'Real footage from the robot.'],
+};
+const EV_SRC = { FIELD: 'measured on the robot', SIM: 'simulated', DGX: 'measured on the GPU machine', ASSUMED: 'a value we chose' };
+const evLower = n => /lower is better|time to detect|stuck|stranded|false al|error|latency|\bms\b|gap|over the best|difference/i.test(n);
+const evShare = r => typeof r.value === 'number' && r.value >= 0 && r.value <= 1 && (!r.ci95 || r.ci95[1] <= 1) && (r.before == null || (r.before >= 0 && r.before <= 1)) && !/difference/i.test(r.name);
+
+// what a row shows: better / worse only when the interval clears the baseline; otherwise unclear, or only a measurement
+function evVerdict(r) {
+  if (typeof r.value !== 'number') return { k: 'none', t: 'not measured' };
+  const lo = r.ci95?.[0], hi = r.ci95?.[1], low = evLower(r.name);
+  if (/difference/i.test(r.name) && r.ci95) return hi < 0 ? { k: 'up', t: 'better, interval clear of zero' } : lo > 0 ? { k: 'down', t: 'worse, interval clear of zero' } : { k: 'flat', t: 'no clear difference' };
+  if (r.before == null) return { k: 'only', t: r.ci95 ? 'measured, no baseline' : 'measured once, no interval' };
+  if (!r.ci95) return { k: 'flat', t: (low ? r.value < r.before : r.value > r.before) ? 'ahead, no interval to test it' : 'behind, no interval to test it' };
+  const above = lo > r.before, below = hi < r.before;
+  if (!above && !below) return { k: 'flat', t: 'no clear difference' };
+  return (low ? below : above) ? { k: 'up', t: 'better, interval clears the baseline' } : { k: 'down', t: 'worse, interval clears the baseline' };
+}
+
+function evFmt(v, share) {
+  if (typeof v !== 'number') return v == null ? '–' : String(v);
+  if (share) return Math.round(v * 1000) / 10 + '%';
+  const a = Math.abs(v); return a >= 1000 ? Math.round(v).toLocaleString('en-GB') : a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3);
+}
+
+// one row: the scale, the interval, the value, the baseline's tick
+function evRow(r) {
+  const share = evShare(r), V = evVerdict(r), W = 260, H = 28, pad = 6;
+  const nums = [r.value, r.before, ...(r.ci95 || [])].filter(x => typeof x === 'number');
+  let lo = share ? 0 : Math.min(0, ...nums), hi = share ? 1 : Math.max(...nums, 0) * 1.12 || 1; if (hi === lo) hi = lo + 1;
+  const X = v => pad + (v - lo) / (hi - lo) * (W - 2 * pad);
+  let g = `<line x1="${pad}" x2="${W - pad}" y1="${H / 2}" y2="${H / 2}" class="ev-axis"/>`;
+  if (/difference/i.test(r.name) && lo < 0) g += `<line x1="${X(0)}" x2="${X(0)}" y1="4" y2="${H - 4}" class="ev-zero"/>`;
+  if (r.ci95) g += `<line x1="${X(r.ci95[0])}" x2="${X(r.ci95[1])}" y1="${H / 2}" y2="${H / 2}" class="ev-ci ${V.k}"/><line x1="${X(r.ci95[0])}" x2="${X(r.ci95[0])}" y1="${H / 2 - 5}" y2="${H / 2 + 5}" class="ev-ci ${V.k}"/><line x1="${X(r.ci95[1])}" x2="${X(r.ci95[1])}" y1="${H / 2 - 5}" y2="${H / 2 + 5}" class="ev-ci ${V.k}"/>`;
+  if (typeof r.before === 'number') g += `<line x1="${X(r.before)}" x2="${X(r.before)}" y1="3" y2="${H - 3}" class="ev-base"/>`;
+  if (typeof r.value === 'number') g += `<circle cx="${X(r.value)}" cy="${H / 2}" r="5" class="ev-dot ${V.k}"/>`;
+  const svg = typeof r.value === 'number' ? `<svg viewBox="0 0 ${W} ${H}" class="ev-svg" role="img" aria-label="${v4Esc(r.name)}: ${evFmt(r.value, share)}${r.ci95 ? `, 95% interval ${evFmt(r.ci95[0], share)} to ${evFmt(r.ci95[1], share)}` : ''}${r.before != null ? `, baseline ${evFmt(r.before, share)}` : ''}">${g}</svg>` : `<span class="ev-gap">${v4Esc((r.note || 'no number yet').slice(0, 90))}</span>`;
+  const src = r.label || 'SIM';
+  return `<div class="ev-row" data-tip="${v4Esc([V.t, r.before_name ? 'baseline: ' + r.before_name : '', r.note || ''].filter(Boolean).join(' · '))}">
+    <span class="ev-name">${v4Esc(r.name)}</span>${svg}
+    <span class="ev-val">${evFmt(r.value, share)}${r.ci95 ? `<small>${evFmt(r.ci95[0], share)} to ${evFmt(r.ci95[1], share)}</small>` : ''}</span>
+    <span class="ev-base-t">${r.before != null ? `${evFmt(r.before, share)}<small>${v4Esc(r.before_name || 'previous best')}</small>` : ''}</span>
+    <span class="ev-n">${r.n != null ? 'n ' + Number(r.n).toLocaleString('en-GB') : ''}</span>
+    <span class="ev-src s-${src.toLowerCase()}" title="${v4Esc(EV_SRC[src] || '')}">${v4Esc(src)}</span>
+    <span class="ev-v ${V.k}">${v4Esc(V.t)}</span></div>`;
+}
+
+// the ledger's head: how much of what we know is measured, and how much of it holds
+function evTally(rows, assumed) {
+  const by = k => rows.filter(r => typeof r.value === 'number' && (r.label || 'SIM') === k).length, V = rows.map(evVerdict);
+  const c = k => V.filter(v => v.k === k).length, tot = rows.filter(r => typeof r.value === 'number').length;
+  const seg = [['FIELD', by('FIELD')], ['DGX', by('DGX')], ['SIM', by('SIM')], ['ASSUMED', by('ASSUMED')]];
+  let x = 0; const bar = seg.map(([k, n]) => { const w = tot ? n / tot * 100 : 0, s = `<i class="s-${k.toLowerCase()}" style="left:${x}%;width:${w}%"></i>`; x += w; return s; }).join('');
+  return `<div class="ev-tally">
+    <div><p class="ev-big">${by('FIELD')}<small> of ${tot}</small></p><p>numbers measured on a real robot. ${by('SIM')} are simulated, ${by('DGX')} measured on the GPU machine, ${by('ASSUMED')} are values we chose.</p>
+      <div class="ev-mix" role="img" aria-label="Where the numbers come from">${bar}</div><p class="v4-key">${seg.map(([k, n]) => `<span><i class="s-${k.toLowerCase()}"></i>${k.toLowerCase()} ${n}</span>`).join('')}</p></div>
+    <div><p class="ev-big">${c('up')}<small> better</small></p><p>${c('down')} worse and ${c('flat')} unclear against their baseline on the same data; ${c('only')} have no baseline yet. Better or worse only when the 95% interval clears the baseline.</p></div>
+    <div><p class="ev-big">${assumed}<small> assumed</small></p><p>simulator parameters nobody has measured yet. Every simulated number rests on them; the list is at the bottom of this page.</p></div></div>`;
+}
+
+async function nxEvidence() {
+  const d = await api('/summary'); setMode(d);
+  const runs = (await api('/runs').catch(() => ({ runs: [] }))).runs || [];
+  const pipes = runs.filter(r => r.kind === 'pipeline' && r.summary?.scorecard).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const P = pipes[0], sc = P?.summary?.scorecard, prev = pipes[1]?.summary?.scorecard;
+  const nav = runs.filter(r => r.summary?.kind === 'navigation' && r.status === 'done').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+  const layers = (sc?.layers || []).filter(l => l.layer !== 'provenance');
+  if (nav && !layers.some(l => l.layer === 'navigation')) layers.splice(2, 0, evNavLayer(nav.summary.navigation));   // a navigation run newer than the last scorecard
+  const pat = layers.find(l => l.layer === 'patrol'), src = pat?.param_sources || {};
+  const assumed = Object.entries(src).filter(([k, v]) => k !== '_values' && /assumed/i.test(String(v)));
+  const all = layers.flatMap(l => l.rows || []);
+  const order = Object.keys(EV_LAYERS); layers.sort((a, b) => (order.indexOf(a.layer) + 99) % 99 - (order.indexOf(b.layer) + 99) % 99);
+  const prevRow = (layer, name) => prev?.layers?.find(l => l.layer === layer)?.rows?.find(r => r.name === name);
+  const sec = layers.map(l => {
+    const [t, sub] = EV_LAYERS[l.layer] || [l.layer, '']; const rows = l.rows || [];
+    const fig = l.layer === 'navigation' && nav ? evNavFigure(nav.summary.navigation) : '';
+    const claim = l.claim ? `<p class="ev-claim"><b>${l.held ? 'Held' : 'Not shown'}</b> ${v4Esc(l.claim)}</p>` : '';
+    return `<section class="v4-sec ev-layer" id="ev-${v4Esc(l.layer.replace(/\W+/g, '-'))}"><div class="v4-sh"><h2>${v4Esc(t)}</h2><p>${v4Esc(sub)}${l.note ? ' ' + v4Esc(l.note[0].toUpperCase() + l.note.slice(1)) + '.' : ''}</p></div>
+      ${claim}${fig}${rows.length ? `<div class="ev-head"><span>claim</span><span>value, 95% interval, baseline</span><span>value</span><span>baseline</span><span>sample</span><span>source</span><span>what it shows</span></div>${rows.map(r => { const p = prevRow(l.layer, r.name); return evRow(p && typeof p.value === 'number' && typeof r.value === 'number' ? { ...r, _prev: p.value } : r); }).join('')}` : `<div class="v4-empty">${v4Esc(l.note || 'Nothing measured yet.')}</div>`}</section>`;
+  }).join('');
+  const asl = assumed.length ? `<section class="v4-sec"><div class="v4-sh"><h2>What the simulations assume</h2><p>Each of these is a value we chose. A field recording or a calibrated test replaces it, and the numbers above that depend on it change.</p></div>
+    <div class="ev-assume">${assumed.map(([k, v]) => `<div><b>${v4Esc(k)}</b><span>${v4Esc(String(v))}</span></div>`).join('')}</div></section>` : '';
+  const fed = Object.entries(src).filter(([k, v]) => k !== '_values' && !/assumed/i.test(String(v)));
+  const fedl = fed.length ? `<section class="v4-sec"><div class="v4-sh"><h2>What is fed from a measurement</h2><p>Simulator values taken from a scored run instead of chosen.</p></div><div class="ev-assume fed">${fed.map(([k, v]) => `<div><b>${v4Esc(k)}</b><span>${v4Esc(String(v))}</span></div>`).join('')}</div></section>` : '';
+  if (!sc && !nav) return `<section class="v4-hero nx-hero"><h1>No evidence yet</h1><p class="v4-lede">A full run posts its scorecard when it finishes.</p></section>`;
+  const when = P ? `${v4Esc(P.name)}, ${new Date(P.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'the latest runs';
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Evidence from <a href="#/run/${v4Esc(P?.id || '')}">${when}</a></p>
+      <h1>What we know, how sure we are, and what it rests on.</h1>
+      <p class="v4-lede">Every row is one claim tested against a baseline on the same data. The dot is the value, the whisker its 95% interval, the tall tick the baseline.</p>
+      ${evTally(all, assumed.length)}</section>
+    <nav class="ev-toc" aria-label="Layers">${layers.map(l => `<a href="#/evidence" onclick="document.getElementById('ev-${l.layer.replace(/\W+/g, '-')}').scrollIntoView({behavior:'smooth'});return false">${v4Esc((EV_LAYERS[l.layer] || [l.layer])[0])}</a>`).join('')}</nav>
+    ${sec}${fedl}${asl}`;
+}
+
+function evNavLayer(N) {
+  const pl = N.planners || {}, pr = N.paired || {}, L = pl.learned || {};
+  return { layer: 'navigation', claim: N.claim, held: N.verdict?.held, note: `${N.sites?.test} synthetic sites never driven, ${N.km_driven} km of training drives; cost weights and sensor noise assumed`, rows: [
+    { name: 'route cost over the best possible route (learned costs)', value: L.regret_mean, ci95: L.regret_ci95, n: L.n, label: 'SIM', before: pl['map table']?.regret_mean, before_name: 'map surface table' },
+    { name: 'paired difference against the map table', value: pr['map table']?.diff_mean, ci95: pr['map table']?.diff_ci95, n: L.n, label: 'SIM' },
+    { name: 'paired difference against the shortest route', value: pr.shortest?.diff_mean, ci95: pr.shortest?.diff_ci95, n: L.n, label: 'SIM' },
+    { name: 'expected stucks per km (learned)', value: L.stucks_per_km, label: 'SIM', before: pl.shortest?.stucks_per_km, before_name: 'shortest route' }] };
+}
+
+// one unseen site from above: mapped ground, learned cost, and the routes four planners take for the same mission; beside it the
+// learning curve (route cost over the best route against kilometres driven)
+function evNavFigure(N) {
+  const p = N.picture; if (!p) return '';
+  const G = p.G, S = 6, W = G * S, rough = { rubble: 1, bank: .75, tall_grass: .55, kerb: .9 };
+  let cells = '';
+  const cl = p.cost_learned, ct = p.cost_true, mx = Math.max(...ct.flat().filter(x => x != null)) || 1;
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    if (p.obst[y][x]) { cells += `<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" class="nv-ob"/>`; continue; }
+    const r = rough[p.surfaces[p.surf_true[y][x]]] || 0; if (r) cells += `<rect x="${x * S}" y="${y * S}" width="${S}" height="${S}" class="nv-rough" style="opacity:${(.18 + .5 * r).toFixed(2)}"/>`;
+  }
+  const dots = p.nodes.map(([y, x]) => { const v = cl[y]?.[x]; return v == null ? '' : `<circle cx="${x * S + S / 2}" cy="${y * S + S / 2}" r="${(1 + 3.2 * Math.min(1, v / mx)).toFixed(1)}" class="nv-cost"/>`; }).join('');
+  const col = { shortest: 'nv-r-short', 'map table': 'nv-r-map', learned: 'nv-r-learn', 'best possible': 'nv-r-best' };
+  const routes = Object.entries(p.routes).map(([k, pts]) => `<polyline points="${pts.map(([y, x]) => `${x * S + S / 2},${y * S + S / 2}`).join(' ')}" class="nv-route ${col[k]}"/>`).join('');
+  const a = p.routes.learned[0], b = p.routes.learned.at(-1);
+  const map = `<svg viewBox="0 0 ${W} ${W}" class="nv-map" role="img" aria-label="An unseen site: rough ground shaded, learned cost as dot size, four routes for one mission">${cells}${dots}${routes}<circle cx="${a[1] * S + S / 2}" cy="${a[0] * S + S / 2}" r="5" class="nv-end"/><circle cx="${b[1] * S + S / 2}" cy="${b[0] * S + S / 2}" r="5" class="nv-end"/></svg>`;
+  const pl = N.planners || {}, cost = k => pl[k] ? `${(pl[k].regret_mean * 100).toFixed(1)}%` : '';
+  const curve = (N.curve || []).map(c => [c.km, c.regret * 100]), band = (N.curve || []).map(c => [c.km, (c.regret_ci95 || [c.regret, c.regret]).map(v => v * 100)]);
+  const lines = v4Lines([{ name: 'learned', pts: curve, color: 'var(--sig)', w: 2.2, band }, { name: 'map table', pts: curve.length ? [[curve[0][0], pl['map table']?.regret_mean * 100], [curve.at(-1)[0], pl['map table']?.regret_mean * 100]] : [], color: 'var(--ink)', w: 1, dash: '4 4' }, { name: 'shortest', pts: curve.length ? [[curve[0][0], pl.shortest?.regret_mean * 100], [curve.at(-1)[0], pl.shortest?.regret_mean * 100]] : [], color: 'var(--ink)', w: 1, dash: '1 4' }],
+    { w: 460, h: 240, r: 90, xname: 'km driven in training', yfmt: v => Math.round(v) + '%', y0: 0, aria: 'Route cost over the best route against kilometres driven' });
+  return `<div class="nv-fig"><div>${map}<p class="v4-key"><span><i class="nv-k-best"></i>best possible ${cost('best possible')}</span><span><i class="nv-k-learn"></i>learned ${cost('learned')}</span><span><i class="nv-k-map"></i>map table ${cost('map table')}</span><span><i class="nv-k-short"></i>shortest ${cost('shortest')}</span></p>
+      <p class="v4-foot">One site it never drove. Shaded cells are rough ground as it really is (the map shows much of it as grass); dot size is the cost the model learned. Percentages are route cost over the best route, mean of ${pl.learned?.n || ''} missions.</p></div>
+    <div><h3>It learns the ground by driving it</h3>${lines}<p class="v4-foot">Each point scores the same missions on unseen sites; the band is the 95% interval. It levels off where the map alone cannot tell more: the rest is learned on site, stretch by stretch.</p></div></div>`;
+}
+
+// ------------------------------------------------------------------ Runs: every run, one table, one way of reading it
+function rnPart(r) {   // which part of the robot a run trained or tested
+  const S = r.summary || {}, n = r.name || '';
+  if (r.kind === 'pipeline') return ['Full run', 'full'];
+  if (S.kind === 'navigation' || /^navigation/.test(n)) return ['Ground', 'ground'];
+  if (/^patrol/.test(n)) return ['Patrol', 'patrol'];
+  if (/audio|SELD|hearing/i.test(n)) return ['Ears', 'ears'];
+  if (/det-|detector/i.test(n)) return ['Eyes', 'eyes'];
+  if (/spec sweep|hardware/i.test(n)) return ['Robot specs', 'specs'];
+  return ['Other', 'other'];
+}
+function rnResult(r) {   // the headline number with its interval and baseline, never a bare figure when an interval exists
+  const S = r.summary || {}, f = v => v == null ? '' : (v * 100).toFixed(1) + '%';
+  if (S.navigation?.planners?.learned) { const L = S.navigation.planners.learned, M = S.navigation.planners['map table']; return `${f(L.regret_mean)} over the best route <small>${f(L.regret_ci95?.[0])} to ${f(L.regret_ci95?.[1])}; map table ${f(M?.regret_mean)}</small>`; }
+  if (S.detect_rate != null) return `${f(S.detect_rate)} of intruders found${S.detect_ci95 ? ` <small>${f(S.detect_ci95[0])} to ${f(S.detect_ci95[1])}` : '<small>'}${S.baseline_detect_rate != null ? `; rule ${f(S.baseline_detect_rate)}` : ''}</small>`;
+  if (S.test_map50 != null) return `test mAP50 ${S.test_map50.toFixed(3)}${S.delta_vs_parent_map50 != null ? ` <small>${S.delta_vs_parent_map50 >= 0 ? '+' : '−'}${Math.abs(S.delta_vs_parent_map50).toFixed(3)} against the previous best, same images</small>` : ''}`;
+  if (S.audio?.pooled?.macro_f1 != null) return `macro F1 ${S.audio.pooled.macro_f1.toFixed(2)} <small>simulated scenes</small>`;
+  if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), dn = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return `${dn} of ${st.length} stages${S.scorecard ? ' <small>scorecard posted</small>' : ''}`; }
+  return typeof runResult === 'function' ? runResult(r) : '–';
+}
+async function nxRuns() {
+  const d = await api('/summary'); setMode(d);
+  const runs = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).filter(r => r.status !== 'cancelled' || r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const parts = ['full', 'eyes', 'ears', 'ground', 'patrol', 'specs'], label = { full: 'Full runs', eyes: 'Eyes', ears: 'Ears', ground: 'Ground', patrol: 'Patrol', specs: 'Robot specs' };
+  const dur = r => { const ms = (r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started); return ms < 60e3 ? '–' : ms < 3600e3 ? Math.round(ms / 60e3) + ' min' : (ms / 3600e3).toFixed(1) + ' h'; };
+  const row = r => `<a class="rn-row" href="#/run/${v4Esc(r.id)}"><span class="rn-name">${v4Esc(r.name)}<small>${v4Esc(r.id)}</small></span><span class="rn-st ${v4Esc(r.status)}">${v4Esc(r.status)}</span><span class="rn-res">${rnResult(r)}</span><span class="rn-when">${new Date(r.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="rn-dur">${dur(r)}</span></a>`;
+  const groups = parts.map(k => { const rs = runs.filter(r => rnPart(r)[1] === k).slice(0, k === 'full' ? 8 : 6); return rs.length ? `<section class="v4-sec"><div class="v4-sh"><h2>${label[k]}</h2><p>${rs.length} most recent. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${rs.map(row).join('')}</div></section>` : ''; }).join('');
+  const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${groups}${machine}`;
+}
+
+// the pictures behind the eyes' and the patrol's numbers (what the old Data and Robots pages showed), in the same blocks
+async function evPictures() {
+  const demote = (h, title) => h ? `<section class="v4-sec ev-pics"><div class="v4-sh"><h2>${title}</h2></div></section>` + h.replace(/<section class="v4-hero nx-hero">/, '<section class="v4-sec">').replace(/<p class="v4-runline">[\s\S]*?<\/p>/, '').replace(/<h1>/, '<h3 class="ev-pich">').replace(/<\/h1>/, '</h3>') : '';
+  const eyes = await nxData().catch(() => ''), patrol = await nxRobots().catch(() => '');
+  return demote(eyes, 'The eyes, in pictures') + demote(patrol, 'The patrol, in pictures');
+}

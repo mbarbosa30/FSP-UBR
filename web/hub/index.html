@@ -20,7 +20,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
   <a class="skip" href="#app">Skip to content</a>
   <a class="brand" href="/" title="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="#ee4b0f"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span class="full"><b>FSP</b> <small style="font-weight:400;color:var(--mut);font-size:13px">full self-patrolling</small></span></a>
   <nav class="tabs" id="tabs" aria-label="Sections">
-    <a href="/" class="ext">Story</a><a href="/system/" class="ext">System</a><a href="#/" data-r="">Run</a><a href="#/data" data-r="data">Data</a><a href="#/robots" data-r="robots">Robots</a><a href="/sim/" class="ext">Twin</a>
+    <a href="/" class="ext">Story</a><a href="/system/" class="ext">System</a><a href="#/" data-r="">Run</a><a href="#/evidence" data-r="evidence">Evidence</a><a href="#/runs" data-r="runs">Runs</a><a href="/sim/" class="ext">Twin</a>
   </nav>
   <button class="theme" type="button" aria-label="Switch theme"></button>
   <span class="badge" id="mode">…</span>
@@ -28,7 +28,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <main id="app"><div class="empty">Loading…</div></main>
 <noscript><p style="padding:24px;max-width:60ch">huggingJorge needs JavaScript to draw its dashboards. The same data is available as JSON: <a href="/api/summary">/api/summary</a>, runs at <a href="/api/runs">/api/runs</a>, test scores at <a href="/api/evals">/api/evals</a>. Every score is SIM (simulated) unless marked FIELD.</p></noscript>
 <footer><div class="in"><p>huggingJorge is the hub behind FSP: runs, models, test sets and scores for patrol robots. Raw data never leaves its owner's machines; only cards, fingerprints and metrics are published here. Every score is simulated unless it says field.</p>
-  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="#/">Run</a><a href="#/data">Data</a><a href="#/robots">Robots</a><a href="/sim/">Twin</a><a href="#/start">Start a run</a></nav></div></footer>
+  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="#/">Run</a><a href="#/evidence">Evidence</a><a href="#/runs">Runs</a><a href="/sim/">Twin</a><a href="#/start">Start a run</a></nav></div></footer>
 <div class="tip" id="tip"></div>
 <script src="/assets/fsp.js"></script>
 <script src="stats.js"></script>
@@ -44,6 +44,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <script src="runpage.js"></script>
 <script src="v4.js"></script>
 <script src="next.js"></script>
+<script src="evidence.js"></script>
 <script src="hub.js"></script>
 </body>
 </html>

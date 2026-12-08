@@ -1,0 +1,25 @@
+#!/bin/bash
+# fsp-upload: sends closed sessions to the DGX (rsync over ssh/Tailscale, resumable), verifies every hash there, marks them
+# UPLOADED, and deletes sessions FSP_KEEP_DAYS after a verified upload (never keeps any for more than 30 days).
+set -uo pipefail
+ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+FSP_DATA="${FSP_DATA:-/data/fsp-field}"; DEST="${FSP_UPLOAD_DEST:-}"; KEY="${FSP_UPLOAD_KEY:-/etc/fsp-rover/upload_key}"; KEEP="${FSP_KEEP_DAYS:-7}"
+say() { printf '[fsp-upload] %s\n' "$*"; }
+[ "$KEEP" -gt 30 ] && KEEP=30
+if [ -n "$DEST" ]; then
+  if [ "${FSP_UPLOAD_ONLY_IDLE:-1}" = 1 ] && [ -f "$FSP_DATA/.current" ]; then say "a session is recording: uploading later"; else
+    HOST="${DEST%%:*}"; RPATH="${DEST#*:}"; SSH="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
+    for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/CLOSED" ] && [ ! -f "$S/UPLOADED" ] || continue; N="$(basename "$S")"
+      say "sending $N ($(du -sh "$S" | cut -f1))"
+      if rsync -a --partial --append-verify --bwlimit="${FSP_UPLOAD_BWLIMIT_KBPS:-20000}" --exclude '.*' --exclude UPLOADED -e "$SSH" "$S" "$DEST/" \
+         && $SSH "$HOST" "cd '$RPATH/$N' && sha256sum -c --quiet MANIFEST.sha256 && touch ARRIVED"; then
+        date -u +%Y-%m-%dT%H:%M:%SZ > "$S/UPLOADED"; say "$N verified on $HOST"
+      else say "$N not finished: it resumes on the next run"; fi
+    done
+  fi
+else say "FSP_UPLOAD_DEST is empty: nothing sent"; fi
+# retention
+for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/session.json" ] || continue
+  if [ -f "$S/UPLOADED" ] && [ -n "$(find "$S/UPLOADED" -mtime +"$KEEP" 2>/dev/null)" ]; then rm -rf "$S" && say "deleted $(basename "$S") ($KEEP days after upload)"
+  elif [ -f "$S/CLOSED" ] && [ -n "$(find "$S/CLOSED" -mtime +30 2>/dev/null)" ]; then rm -rf "$S" && say "deleted $(basename "$S"): 30 days without a verified upload"; fi
+done

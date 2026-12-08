@@ -16,7 +16,7 @@ import argparse, datetime, glob, json, os, socket, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
-STAGES = ["render", "train", "eval", "export", "audio", "patrol", "field_fa", "posted"]
+STAGES = ["render", "train", "eval", "export", "audio", "nav", "patrol", "field_fa", "posted"]
 
 
 def now():
@@ -277,6 +277,16 @@ def build_scorecard(st, runs_root):
             {"name": "false alarms per hour at the working threshold", "value": fa.get("per_hour"), "ci95": fa.get("per_hour_ci95"), "label": "SIM"},
             {"name": "audio model latency, ms per s of audio", "value": (aud.get("model") or {}).get("model_p50_ms_per_s_audio"), "label": (aud.get("model") or {}).get("latency_label") if (aud.get("model") or {}).get("latency_label") in ("DGX",) else "SIM"}],
             "note": "simulated 4-microphone scenes; microphone positions, rover noise and wind assumed until the field recording"})
+    nav = load(os.path.join(P.get("nav_out", ""), "eval.json")) if P.get("nav_out") else None
+    if nav:   # navigation: routes on learned ground costs against the shortest route and the map's surface table, unseen sites, paired
+        pl, pr = nav.get("planners") or {}, nav.get("paired") or {}; Ln = pl.get("learned") or {}
+        sc["layers"].append({"layer": "navigation", "rows": [
+            {"name": "route cost over the best possible route (learned costs)", "value": Ln.get("regret_mean"), "ci95": Ln.get("regret_ci95"), "n": Ln.get("n"), "label": "SIM",
+             "before": (pl.get("map table") or {}).get("regret_mean"), "before_name": "map surface table"},
+            {"name": "paired difference against the map table", "value": (pr.get("map table") or {}).get("diff_mean"), "ci95": (pr.get("map table") or {}).get("diff_ci95"), "n": Ln.get("n"), "label": "SIM"},
+            {"name": "paired difference against the shortest route", "value": (pr.get("shortest") or {}).get("diff_mean"), "ci95": (pr.get("shortest") or {}).get("diff_ci95"), "n": Ln.get("n"), "label": "SIM"},
+            {"name": "expected stucks per km (learned)", "value": Ln.get("stucks_per_km"), "label": "SIM", "before": (pl.get("shortest") or {}).get("stucks_per_km"), "before_name": "shortest route"}],
+            "claim": nav.get("claim"), "held": (nav.get("verdict") or {}).get("held"), "note": f"{(nav.get('sites') or {}).get('test')} synthetic sites never driven; cost weights and sensor noise assumed ({nav.get('cost', {}).get('formula')})"})
     if pat:
         L, G = pat.get("learned", {}), pat.get("ground_station_baseline", {})
         rows = [{"name": "intruders detected (learned policy)", "value": L.get("detect_rate"), "ci95": L.get("detect_ci95"), "n": L.get("intruders"), "label": "SIM", "before": G.get("detect_rate"), "before_name": "ground-station rule"},

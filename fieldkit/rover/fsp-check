@@ -1,0 +1,25 @@
+#!/bin/bash
+# fsp-check: what the recorder would record here, and whether everything it needs answers. Changes nothing on the robot.
+ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+FSP_DATA="${FSP_DATA:-/data/fsp-field}"; FSP_ROS_SETUP="${FSP_ROS_SETUP:-/opt/ros/jazzy/setup.bash}"; HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+ok() { printf '  \033[32mok\033[0m    %s\n' "$*"; }; no() { printf '  \033[31mmissing\033[0m %s\n' "$*"; }; note() { printf '  ..    %s\n' "$*"; }
+echo "FSP field recorder check on $(hostname) (robot ${FSP_ROBOT:-unset})"
+[ -n "${FSP_ROBOT:-}" ] && ok "robot id $FSP_ROBOT" || no "FSP_ROBOT in $ENV_FILE"
+mkdir -p "$FSP_DATA" 2>/dev/null && [ -w "$FSP_DATA" ] && ok "data folder $FSP_DATA, $(df -P -BG "$FSP_DATA" | awk 'NR==2{print $4}') free" || no "write access to $FSP_DATA"
+set +u; . "$FSP_ROS_SETUP" 2>/dev/null && ok "ROS 2 $ROS_DISTRO (domain ${ROS_DOMAIN_ID:-0})" || no "ROS 2 at $FSP_ROS_SETUP"; [ -n "${FSP_ROS_EXTRA_SETUP:-}" ] && . "$FSP_ROS_EXTRA_SETUP" 2>/dev/null; set -u
+ros2 bag record --help 2>/dev/null | grep -q mcap && ok "rosbag2 with MCAP storage" || note "check: ros2 bag record -s mcap (package ros-${ROS_DISTRO:-jazzy}-rosbag2-storage-mcap)"
+LIST="$(timeout 10 ros2 topic list -t 2>/dev/null)"; T="$(printf '%s\n' "$LIST" | python3 "$HERE/fsp_topics.py")"
+if [ -n "$T" ]; then ok "$(echo $T | wc -w) topics to record:"; for t in $T; do printf '          %s %s\n' "$t" "$(printf '%s\n' "$LIST" | awk -v t="$t" '$1==t{print $2}')"; done
+else no "ROS 2 topics (is the robot stack up, same ROS_DOMAIN_ID?)"; fi
+SKIP="$(printf '%s\n' "$LIST" | awk '{print $1}' | grep -vxF -f <(echo $T | tr ' ' '\n') 2>/dev/null | tr '\n' ' ')"; [ -n "$SKIP" ] && note "not recorded: $SKIP"
+command -v ffmpeg >/dev/null && ok "ffmpeg" || no "ffmpeg (sudo apt install ffmpeg)"
+if [ -n "${FSP_MJPEG_URL:-}" ]; then B=$(timeout 4 curl -s "$FSP_MJPEG_URL" 2>/dev/null | head -c 200000 | wc -c); [ "$B" -gt 10000 ] && ok "camera stream $FSP_MJPEG_URL ($B bytes in 4 s)" || no "camera stream at $FSP_MJPEG_URL"; else note "no camera stream set (FSP_MJPEG_URL)"; fi
+if [ -n "${FSP_AUDIO_DEV:-}" ]; then timeout 3 arecord -q -D "$FSP_AUDIO_DEV" -c "${FSP_AUDIO_CH:-6}" -r "${FSP_AUDIO_RATE:-16000}" -f S16_LE -d 1 /tmp/fsp-check.wav 2>/dev/null && ok "microphones $FSP_AUDIO_DEV, ${FSP_AUDIO_CH:-6} channels" || no "microphones at $FSP_AUDIO_DEV"
+else note "no microphones set (FSP_AUDIO_DEV); arecord -l lists:"; arecord -l 2>/dev/null | grep card | sed 's/^/          /'; fi
+KEY="${FSP_UPLOAD_KEY:-/etc/fsp-rover/upload_key}"
+if [ -n "${FSP_UPLOAD_DEST:-}" ]; then
+  [ -f "$KEY" ] || { mkdir -p "$(dirname "$KEY")" && ssh-keygen -q -t ed25519 -N '' -C "fsp-rover@${FSP_ROBOT:-$(hostname)}" -f "$KEY" && note "made an upload key"; }
+  ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new "${FSP_UPLOAD_DEST%%:*}" "mkdir -p '${FSP_UPLOAD_DEST#*:}' && test -w '${FSP_UPLOAD_DEST#*:}'" 2>/dev/null \
+    && ok "upload target $FSP_UPLOAD_DEST" || { no "upload target $FSP_UPLOAD_DEST: add this key to ~/.ssh/authorized_keys there:"; echo "          $(cat "$KEY.pub" 2>/dev/null)"; }
+else note "no upload target (FSP_UPLOAD_DEST): sessions stay on the rover"; fi
+fsp-record status 2>/dev/null | sed 's/^/  /'

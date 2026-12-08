@@ -1,0 +1,8 @@
+#!/bin/bash
+# fsp-tag <tag> [words...]: stamps an operator tag (robot clock) into the session being recorded.
+# Tags: sync, intruder_start, intruder_end, false_alarm, missed, stuck, freed, surface <kind>, weather <kind>, light <kind>, note <text>
+ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+FSP_DATA="${FSP_DATA:-/data/fsp-field}"; HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+[ $# -ge 1 ] || { echo "usage: fsp-tag <tag> [words]  (sync, intruder_start, intruder_end, false_alarm, missed, stuck, freed, surface <kind>, note <text>)"; exit 2; }
+if [ -f "$FSP_DATA/.current" ]; then S="$(cat "$FSP_DATA/.current")"; else S="$FSP_DATA/_untagged"; mkdir -p "$S"; echo "[fsp-tag] not recording: kept in $S/events.jsonl"; fi
+python3 "$HERE/fsp_session.py" event "$S" "$@" && echo "[fsp-tag] $(date -u +%H:%M:%S) $*"

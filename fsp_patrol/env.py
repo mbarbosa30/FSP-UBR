@@ -113,6 +113,7 @@ REFRESH_S = 120.0     # a fence point watched less than this long ago is still f
 WATCH_P = 0.4         # coverage refresh is gradual in P(detect); this only marks when a point counts as watched in the gap log
 REF_FENCE_M = 11 * 4 * 4 * 5.0   # fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence
 TEACHER = None       # train.py sets policy_loop: the residual prior's pick comes from this policy (default: policy_target)
+NAV = None           # train.py sets navigate.apply with the learned model: the risk believed before driving comes from it
 PRIOR = False         # train.py sets True: every Patrol adds the rule's pick as a last input column (residual policy)
 AUDIO_DEFAULT = None  # train.py sets {"listen": True} so every Patrol it builds (suite, scaling, telemetry) listens
 SOURCES_AUDIO = {k: "assumed" for k in CFG["audio"]}
@@ -292,6 +293,8 @@ class Site:
                 return F
             self.cam_fall = fall(self.segs, self.cover["camera"]); self.cam_key_fall = fall(self.keys, self.vis_key)
         self.dist_charger = self._dijkstra(self.chargers)
+        if NAV is not None:
+            NAV(self)
 
     def _line(self, a, b):
         n = max(abs(b[0] - a[0]), abs(b[1] - a[1])) * 2 + 1

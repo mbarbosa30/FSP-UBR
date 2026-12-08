@@ -495,16 +495,18 @@ function fitCharts(root) {
 // ---------- router
 async function render(top = true) {
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = a === 'next' ? (rest[0] || '') : { data: 'data', robots: 'robots', item: 'data', explore: 'data', evaluate: 'data', compare: 'data', results: 'data', bench: 'data', watch: 'data', run: '', runs: '', train: '', gym: '', compute: 'machines', machines: 'machines', start: 'start', docs: 'start' }[a] ?? '';
+  const tab = { evidence: 'evidence', data: 'evidence', robots: 'evidence', item: 'evidence', explore: 'evidence', evaluate: 'evidence', compare: 'evidence', results: 'evidence', bench: 'evidence', watch: 'evidence', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;
-    const R = { runs: '#/gym', results: '#/evaluate', compute: '#/machines', docs: '#/start', watch: '#/evaluate/watch' + (rest.length ? '/' + rest.join('/') : ''), bench: '#/evaluate/' + rest.join('/') };
-    if (R[a]) { location.replace(R[a]); return; }
+    // one structure: Run (tonight and any run's page), Evidence (every number, one way), Runs (every run, one table). Older
+    // addresses land on the page that now holds their content.
+    const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
+    if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
+    if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
     if (!a) html = await nxRun();
-    else if (a === 'next') html = rest[0] === 'data' ? await nxData() : rest[0] === 'robots' ? await nxRobots() : await nxRun();
-    else if (a === 'data') html = await nxData();
-    else if (a === 'robots') html = await nxRobots();
+    else if (a === 'evidence') html = await nxEvidence() + await evPictures();
+    else if (a === 'runs') html = await nxRuns();
     else if (a === 'overview') html = await vDashboard(await vPipeline({ story: false }));
     else if (a === 'explore') html = resShell('explore', await vExplore(rest[0]));
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
@@ -515,20 +517,12 @@ async function render(top = true) {
     else if (a === 'machines') html = await vMachines();
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
-    html = hubSub(a, rest) + html;
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
     const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
     const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
     if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
-}
-// the second row under Run and Data: every deeper page has one place, under its tab
-function hubSub(a, rest) {
-  const run = [['#/', 'Tonight', !a || a === 'run' || a === 'next'], ['#/gym', 'Every run', a === 'gym' || a === 'train' || a === 'overview'], ['#/machines', 'Machines', a === 'machines' || a === 'compute']];
-  const data = [['#/data', 'Overview', a === 'data'], ['#/explore', 'Models and datasets', a === 'explore' || a === 'item'], ['#/compare', 'Compare models', a === 'compare'], ['#/evaluate', 'Benchmarks', a === 'evaluate' && rest[0] !== 'watch' || a === 'results' || a === 'bench'], ['#/evaluate/watch', 'Watch it detect', a === 'evaluate' && rest[0] === 'watch' || a === 'watch']];
-  const set = run.some(x => x[2]) ? run : data.some(x => x[2]) ? data : null;
-  return set ? `<nav class="hub-sub" aria-label="Pages in this section">${set.map(([h, t, on]) => `<a href="${h}"${on ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>` : '';
 }
 addEventListener('hashchange', () => render(true)); render(true);
 let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s

@@ -26,7 +26,7 @@ function v4Sun(dayMs, lat = 38.72, lon = -9.14) {
 // one line chart: series [{name, pts:[[x,y]], color, dash, w, ref}], shared y axis, legend when 2+, last value labelled
 function v4Lines(S, o = {}) {
   const w = v4W(o.w || 380), h = o.h || 210, m = { l: 40, r: o.r ?? 86, t: 14, b: 30 };
-  const all = S.flatMap(s => s.pts || []); if (!all.length) return `<div class="v4-empty">${v4Esc(o.empty || 'No points yet')}</div>`;
+  const all = S.flatMap(s => (s.pts || []).concat((s.band || []).flatMap(b => [[b[0], b[1][0]], [b[0], b[1][1]]]))); if (!all.length) return `<div class="v4-empty">${v4Esc(o.empty || 'No points yet')}</div>`;
   const xs = all.map(p => p[0]), ys = all.map(p => p[1]).concat(o.yInclude || []);
   let y0 = o.y0 ?? Math.min(...ys), y1 = o.y1 ?? Math.max(...ys); if (y1 - y0 < 1e-9) { y0 -= .05; y1 += .05; } const pad = (y1 - y0) * .08; y0 = o.y0 ?? y0 - pad; y1 = o.y1 ?? y1 + pad;
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1);
@@ -43,6 +43,7 @@ function v4Lines(S, o = {}) {
     void xsA;
   }
   const labs = [];
+  S.forEach(s => { if (s.band?.length > 1) g += `<path d="${s.band.map((b, i) => (i ? 'L' : 'M') + X(b[0]).toFixed(1) + ',' + Y(b[1][1]).toFixed(1)).join('')}${s.band.slice().reverse().map(b => 'L' + X(b[0]).toFixed(1) + ',' + Y(b[1][0]).toFixed(1)).join('')}Z" fill="${s.color}" opacity=".14"/>`; });   // 95 % bands under their lines
   S.forEach(s => { if (!s.pts?.length) return; const d = s.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('');
     g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
     const step = Math.max(1, Math.floor(s.pts.length / 40));
@@ -54,7 +55,7 @@ function v4Lines(S, o = {}) {
 }
 
 // ------------------------------------------------------------------ Run
-const V4_LANES = [['render', 'Render worlds'], ['train', 'Train the eyes'], ['eval', 'Exam'], ['export', 'Export for the robot'], ['audio', 'Train the ears'], ['patrol', 'Train the patrol'], ['field_fa', 'Field false alarms'], ['posted', 'Post results']];
+const V4_LANES = [['render', 'Render worlds'], ['train', 'Train the eyes'], ['eval', 'Exam'], ['export', 'Export for the robot'], ['audio', 'Train the ears'], ['nav', 'Learn the ground'], ['patrol', 'Train the patrol'], ['field_fa', 'Field false alarms'], ['posted', 'Post results']];
 const V4_RECIPES = {
   'fsp-full-v5': ['Patrol learns from UBR\'s own loop, not the weaker rule: on held-out sites the loop finds 71 % of intruders to the rule\'s 29 %', 'A third of patrol practice on a real-site twin, read where it lives (members only)', 'Final race on the twin: learned, UBR loop and the old rule, 2 to 6 rovers', 'Detector stops once it stops improving, so the night goes to the patrol', 'Detector at 784 px, person recall by pixel height, dusk look only at dusk and night'],
   'fsp-full-v4': ['Detector input 784 px (was 640), for far, small people', 'Person recall measured by pixel height', 'Patrol builds on the simple rule and ships only if it beats it', 'Half the patrol practice runs as the calibrated robot (members only)', 'Dusk look from the field clip applied to dusk and night frames only', 'Hearing feeds the patrol at its real false-alarm rate', 'Other robots compared on the same sites'],

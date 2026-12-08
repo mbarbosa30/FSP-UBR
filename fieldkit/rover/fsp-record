@@ -1,0 +1,74 @@
+#!/bin/bash
+# fsp-record start [--site CODE] [--note TEXT] | stop | status
+# Records one field session (format fsp.field-session/1, see README.md). Read-only on the robot: subscribes to ROS 2 topics,
+# copies the MJPEG stream and the microphones, writes files. It never publishes, never opens the camera device, never commands.
+set -uo pipefail
+ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+FSP_ROBOT="${FSP_ROBOT:-$(hostname)}"; FSP_DATA="${FSP_DATA:-/data/fsp-field}"; FSP_MIN_FREE_GB="${FSP_MIN_FREE_GB:-6}"
+FSP_MAX_HOURS="${FSP_MAX_HOURS:-8}"; FSP_SPLIT_S="${FSP_SPLIT_S:-300}"; FSP_ROS_SETUP="${FSP_ROS_SETUP:-/opt/ros/jazzy/setup.bash}"
+FSP_MJPEG_URL="${FSP_MJPEG_URL-http://127.0.0.1:8090/clean}"; FSP_AUDIO_DEV="${FSP_AUDIO_DEV:-}"; FSP_AUDIO_CH="${FSP_AUDIO_CH:-6}"; FSP_AUDIO_RATE="${FSP_AUDIO_RATE:-16000}"
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; CUR="$FSP_DATA/.current"
+say() { printf '[fsp-record] %s\n' "$*"; }
+ros() { set +u; . "$FSP_ROS_SETUP" 2>/dev/null; [ -n "${FSP_ROS_EXTRA_SETUP:-}" ] && . "$FSP_ROS_EXTRA_SETUP" 2>/dev/null; set -u; }
+free_gb() { df -P -BG "$FSP_DATA" | awk 'NR==2 {gsub("G","",$4); print $4}'; }
+alive() { [ -f "$CUR" ] && [ -d "$(cat "$CUR")" ] && [ -f "$(cat "$CUR")/.pids" ] && while read -r p; do kill -0 "$p" 2>/dev/null && return 0; done < "$(cat "$CUR")/.pids"; return 1; }
+
+start() {
+  local site="" note=""
+  while [ $# -gt 0 ]; do case "$1" in --site) site="$2"; shift 2;; --note) note="$2"; shift 2;; *) say "unknown option $1"; exit 2;; esac; done
+  mkdir -p "$FSP_DATA" || { say "cannot write $FSP_DATA"; exit 1; }
+  if alive; then say "already recording: $(cat "$CUR")"; exit 1; fi
+  [ "$(free_gb)" -le "$FSP_MIN_FREE_GB" ] && { say "only $(free_gb) GB free on $FSP_DATA (floor $FSP_MIN_FREE_GB GB): not starting"; exit 1; }
+  local S="$FSP_DATA/$FSP_ROBOT-$(date -u +%Y%m%d-%H%M%S)"; mkdir -p "$S/video" "$S/audio"; : > "$S/events.jsonl"; : > "$S/.pids"
+  echo "$S" > "$CUR"; ros
+  # topics by message type (README: what goes in the bag)
+  local TOPICS; TOPICS="$(ros2 topic list -t 2>/dev/null | python3 "$HERE/fsp_topics.py")"
+  [ -z "$TOPICS" ] && say "no ROS 2 topics found (is the robot stack running, and ROS_DOMAIN_ID the same?): recording video, audio and system only"
+  python3 "$HERE/fsp_session.py" open "$S" --robot "$FSP_ROBOT" --site "$site" --note "$note" --topics "$TOPICS" --split "$FSP_SPLIT_S" \
+      --mjpeg "$FSP_MJPEG_URL" --audio "$FSP_AUDIO_DEV" --audio-ch "$FSP_AUDIO_CH" --audio-rate "$FSP_AUDIO_RATE" || { say "could not write session.json"; exit 1; }
+  [ -n "${FSP_ROBOT_EVENTS:-}" ] && [ -f "$FSP_ROBOT_EVENTS" ] && stat -c %s "$FSP_ROBOT_EVENTS" > "$S/.robot_events_offset"
+  if [ -n "$TOPICS" ]; then
+    # shellcheck disable=SC2086
+    setsid ros2 bag record -s mcap --storage-preset-profile zstd_fast -d "$FSP_SPLIT_S" -o "$S/bag" $TOPICS > "$S/.bag.log" 2>&1 < /dev/null &
+    echo $! >> "$S/.pids"
+  fi
+  if [ -n "$FSP_MJPEG_URL" ] && command -v ffmpeg >/dev/null; then   # stream copy: no re-encode, wall-clock timestamps (the feed has none)
+    setsid bash -c 'while [ -f "$1/.pids" ] && [ ! -f "$1/.stopping" ]; do
+        ffmpeg -nostdin -loglevel error -use_wallclock_as_timestamps 1 -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -f mpjpeg -i "$2" \
+          -c:v copy -f segment -segment_time "$3" -reset_timestamps 0 -strftime 1 "$1/video/%Y%m%dT%H%M%SZ.mkv"; sleep 2; done' _ "$S" "$FSP_MJPEG_URL" "$FSP_SPLIT_S" > "$S/.video.log" 2>&1 < /dev/null &
+    echo $! >> "$S/.pids"
+  fi
+  if [ -n "$FSP_AUDIO_DEV" ] && command -v arecord >/dev/null; then   # every raw channel; segments named by their UTC start
+    setsid bash -c 'while [ -f "$1/.pids" ] && [ ! -f "$1/.stopping" ]; do
+        TZ=UTC arecord -q -D "$2" -c "$3" -r "$4" -f S16_LE -t wav --max-file-time "$5" --use-strftime "$1/audio/%Y%m%dT%H%M%SZ.wav"; sleep 2; done' _ "$S" "$FSP_AUDIO_DEV" "$FSP_AUDIO_CH" "$FSP_AUDIO_RATE" "$FSP_SPLIT_S" > "$S/.audio.log" 2>&1 < /dev/null &
+    echo $! >> "$S/.pids"
+  fi
+  setsid python3 "$HERE/fsp_session.py" watch "$S" --min-free-gb "$FSP_MIN_FREE_GB" --max-hours "$FSP_MAX_HOURS" --stop "$HERE/fsp-record" > "$S/.watch.log" 2>&1 < /dev/null &
+  echo $! >> "$S/.pids"
+  sleep 3; say "recording $S"; [ -n "$TOPICS" ] && say "topics: $TOPICS"
+  grep -qi error "$S/.bag.log" 2>/dev/null && { say "the bag recorder reported an error:"; tail -5 "$S/.bag.log"; }
+  python3 "$HERE/fsp_session.py" event "$S" session_start "${site}"
+}
+
+stop() {
+  [ -f "$CUR" ] || { say "not recording"; exit 0; }
+  local S; S="$(cat "$CUR")"; touch "$S/.stopping"; python3 "$HERE/fsp_session.py" event "$S" session_stop "${1:-}"
+  # SIGINT lets ros2 bag close the MCAP file cleanly; the loops end after their child
+  while read -r p; do pkill -INT -s "$p" 2>/dev/null || kill -INT "$p" 2>/dev/null; done < "$S/.pids"
+  for _ in $(seq 1 30); do alive || break; sleep 1; done
+  while read -r p; do pkill -TERM -s "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; done < "$S/.pids"
+  if [ -n "${FSP_ROBOT_EVENTS:-}" ] && [ -f "$FSP_ROBOT_EVENTS" ]; then   # the robot's own events during the session
+    tail -c +"$(( $(cat "$S/.robot_events_offset" 2>/dev/null || echo 0) + 1 ))" "$FSP_ROBOT_EVENTS" > "$S/robot_events.jsonl" 2>/dev/null || true
+  fi
+  python3 "$HERE/fsp_session.py" close "$S" && rm -f "$CUR" "$S/.stopping" && say "closed $S ($(du -sh "$S" | cut -f1))"
+}
+
+status() {
+  if alive; then local S; S="$(cat "$CUR")"; say "recording $S"; du -sh "$S"/bag "$S"/video "$S"/audio 2>/dev/null | sed 's/^/  /'
+    say "$(wc -l < "$S/events.jsonl") tags; $(free_gb) GB free (floor $FSP_MIN_FREE_GB GB)"
+  else say "not recording"; fi
+  local n; n=$(find "$FSP_DATA" -maxdepth 2 -name CLOSED 2>/dev/null | wc -l); local u; u=$(find "$FSP_DATA" -maxdepth 2 -name UPLOADED 2>/dev/null | wc -l)
+  say "$n closed sessions, $u uploaded and verified"
+}
+
+case "${1:-status}" in start) shift; start "$@";; stop) shift; stop "$@";; status) status;; *) echo "usage: fsp-record start [--site CODE] [--note TEXT] | stop | status"; exit 2;; esac

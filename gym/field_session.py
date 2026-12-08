@@ -1,0 +1,173 @@
+"""Checks and summarises a field session from a UBR rover (fsp.field-session/1, fieldkit/rover/README.md) and turns it into
+training inputs. Runs on the DGX where the sessions arrive (/data/shared/field/incoming/<session>/); reads in place, copies
+nothing elsewhere.
+
+  python3 gym/field_session.py /data/shared/field/incoming/ugv-001-3-20261209-213000
+  python3 gym/field_session.py --all /data/shared/field/incoming          # every session not yet processed
+
+Writes into <session>/fsp/:
+  check.json      manifest verified, files, durations, topic rates and gaps, clock state, what is missing
+  nav_obs.jsonl   one row per ~15 m stretch driven: seconds, metres, Wh (battery V x I), slip (wheel against odometry),
+                  pitch and roll from the IMU, commanded vs actual speed, tags in force (surface, weather): the navigation
+                  stage's ground costs, measured (FIELD)
+  labels.jsonl    tagged windows (intruder walk-ins, false alarms, misses, stuck) for detection and false-alarm rates
+  frames.txt      the command that extracts frames for labelling with gym/ingest_robot.py
+Needs: pip install rosbags (pure Python; reads the MCAP bag with the message definitions stored in it).
+"""
+import argparse, glob, hashlib, json, math, os, sys
+from collections import defaultdict
+
+
+def sha256(p, bs=1 << 20):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(bs), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def verify(S):
+    bad, n = [], 0
+    for line in open(os.path.join(S, "MANIFEST.sha256")):
+        h, rel = line.rstrip("\n").split("  ", 1); n += 1
+        p = os.path.join(S, rel)
+        if not os.path.exists(p) or sha256(p) != h:
+            bad.append(rel)
+    return n, bad
+
+
+def tags_in_force(events):
+    """-> list of (t_ns, state dict) changes from surface / weather / light tags; intervals from *_start / *_end."""
+    state, changes, windows, open_ = {}, [], [], {}
+    for e in events:
+        tag, arg, t = e.get("tag"), e.get("arg"), e.get("t_ns")
+        if tag in ("surface", "weather", "light"):
+            state = {**state, tag: arg}; changes.append((t, dict(state)))
+        elif tag.endswith("_start"):
+            open_[tag[:-6]] = (t, arg)
+        elif tag.endswith("_end") and tag[:-4] in open_:
+            t0, a0 = open_.pop(tag[:-4]); windows.append({"kind": tag[:-4], "t0_ns": t0, "t1_ns": t, "arg": a0})
+        elif tag in ("false_alarm", "missed", "stuck", "freed", "sync"):
+            windows.append({"kind": tag, "t0_ns": t, "t1_ns": t, "arg": arg})
+    return changes, windows
+
+
+def state_at(changes, t):
+    s = {}
+    for tc, st in changes:
+        if tc <= t:
+            s = st
+    return s
+
+
+def read_bag(S):
+    try:
+        from rosbags.highlevel import AnyReader
+    except ImportError:
+        print("[field] pip install rosbags  (needed to read the bag)"); return None
+    from pathlib import Path
+    bag = Path(S) / "bag"
+    if not bag.exists():
+        return None
+    out = defaultdict(list); rates = {}
+    with AnyReader([bag]) as r:
+        for c in r.connections:
+            rates.setdefault(c.topic, {"type": c.msgtype, "n": 0, "t0": None, "t1": None, "max_gap_s": 0.0, "_last": None})
+        want = [c for c in r.connections if c.msgtype in ("nav_msgs/msg/Odometry", "sensor_msgs/msg/Imu", "sensor_msgs/msg/BatteryState", "sensor_msgs/msg/JointState",
+                                                         "geometry_msgs/msg/Twist", "geometry_msgs/msg/TwistStamped")]
+        for c, t, raw in r.messages():
+            R = rates[c.topic]; R["n"] += 1; R["t0"] = R["t0"] or t; R["t1"] = t
+            if R["_last"] is not None:
+                R["max_gap_s"] = max(R["max_gap_s"], (t - R["_last"]) / 1e9)
+            R["_last"] = t
+            if c not in want:
+                continue
+            m = r.deserialize(raw, c.msgtype)
+            if c.msgtype == "nav_msgs/msg/Odometry":
+                p, v = m.pose.pose.position, m.twist.twist.linear; out["odom"].append((t, p.x, p.y, v.x))
+            elif c.msgtype == "sensor_msgs/msg/Imu":
+                q = m.orientation; out["imu"].append((t, q.x, q.y, q.z, q.w, m.linear_acceleration.z))
+            elif c.msgtype == "sensor_msgs/msg/BatteryState":
+                out["bat"].append((t, float(m.voltage), float(m.current), float(m.percentage)))
+            elif c.msgtype == "sensor_msgs/msg/JointState" and len(m.velocity):
+                out["wheels"].append((t, [float(x) for x in m.velocity]))
+            elif "Twist" in c.msgtype:
+                tw = m.twist if c.msgtype.endswith("Stamped") else m; out["cmd"].append((t, float(tw.linear.x)))
+    for R in rates.values():
+        R["hz"] = round(R["n"] / max(1e-9, (R["t1"] - R["t0"]) / 1e9), 2) if R["t0"] and R["t1"] and R["t1"] > R["t0"] else None; R.pop("_last", None)
+        R["max_gap_s"] = round(R["max_gap_s"], 2)
+    return out, rates
+
+
+def pitch_roll(q):
+    x, y, z, w = q
+    return math.degrees(math.asin(max(-1, min(1, 2 * (w * y - z * x))))), math.degrees(math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)))
+
+
+def stretches(d, changes, wheel_radius=None, seg_m=15.0):
+    """Cuts the drive into ~15 m stretches: time, metres, Wh, mean |pitch|, slip, speed."""
+    od = d.get("odom") or []
+    if len(od) < 2:
+        return []
+    bat = d.get("bat") or []; imu = d.get("imu") or []; cmd = d.get("cmd") or []
+    def mean_in(seq, t0, t1, f):
+        xs = [f(x) for x in seq if t0 <= x[0] <= t1]; return sum(xs) / len(xs) if xs else None
+    rows, i0, acc = [], 0, 0.0
+    for i in range(1, len(od)):
+        acc += math.hypot(od[i][1] - od[i - 1][1], od[i][2] - od[i - 1][2])
+        if acc >= seg_m:
+            t0, t1 = od[i0][0], od[i][0]; dt = (t1 - t0) / 1e9
+            P = [x for x in bat if t0 <= x[0] <= t1]
+            wh = sum(abs(a[1] * a[2]) * (b[0] - a[0]) / 1e9 for a, b in zip(P, P[1:])) / 3600 if len(P) > 1 else None
+            pr = [pitch_roll(x[1:5]) for x in imu if t0 <= x[0] <= t1]
+            v_cmd = mean_in(cmd, t0, t1, lambda x: abs(x[1])); v_act = acc / dt if dt > 0 else None
+            rows.append({"t0_ns": t0, "t1_ns": t1, "s": round(dt, 2), "m": round(acc, 2), "wh": round(wh, 4) if wh is not None else None,
+                         "pitch_abs_deg": round(sum(abs(p) for p, _ in pr) / len(pr), 2) if pr else None, "roll_abs_deg": round(sum(abs(r) for _, r in pr) / len(pr), 2) if pr else None,
+                         "v_cmd": round(v_cmd, 3) if v_cmd is not None else None, "v_act": round(v_act, 3) if v_act else None,
+                         "slip": round(1 - v_act / v_cmd, 3) if v_cmd and v_act and v_cmd > 0.05 else None, **{"tag_" + k: v for k, v in state_at(changes, t0).items()},
+                         "label": "FIELD"})
+            i0, acc = i, 0.0
+    return rows
+
+
+def process(S, force=False):
+    out = os.path.join(S, "fsp"); os.makedirs(out, exist_ok=True)
+    if os.path.exists(os.path.join(out, "check.json")) and not force:
+        print(f"[field] {os.path.basename(S)} already processed (--force to redo)"); return
+    ses = json.load(open(os.path.join(S, "session.json")))
+    n, bad = verify(S) if os.path.exists(os.path.join(S, "MANIFEST.sha256")) else (0, ["MANIFEST.sha256"])
+    events = [json.loads(l) for l in open(os.path.join(S, "events.jsonl"))] if os.path.exists(os.path.join(S, "events.jsonl")) else []
+    changes, windows = tags_in_force(events)
+    got = read_bag(S); d, rates = got if got else ({}, {})
+    nav = stretches(d, changes)
+    with open(os.path.join(out, "nav_obs.jsonl"), "w") as f:
+        for r in nav:
+            f.write(json.dumps(r) + "\n")
+    with open(os.path.join(out, "labels.jsonl"), "w") as f:
+        for w in windows:
+            f.write(json.dumps(w) + "\n")
+    km = sum(r["m"] for r in nav) / 1000
+    missing = [k for k, ok in {"odometry": bool(d.get("odom")), "imu": bool(d.get("imu")), "battery": bool(d.get("bat")), "commanded speed": bool(d.get("cmd")),
+                               "video": bool(glob.glob(S + "/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav")), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
+    check = {"session": os.path.basename(S), "format": ses.get("format"), "robot": ses.get("robot"), "site": ses.get("site"), "started": ses.get("started"), "duration_h": round((ses.get("duration_s") or 0) / 3600, 2),
+             "manifest": {"files": n, "bad": bad}, "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
+             "walk_ins": sum(1 for w in windows if w["kind"] == "intruder"), "false_alarm_tags": sum(1 for w in windows if w["kind"] == "false_alarm"),
+             "missing": missing, "clocks": ses.get("clocks"), "label": "FIELD", "confidential": True}
+    json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
+    open(os.path.join(out, "frames.txt"), "w").write(f"python3 gym/ingest_robot.py {S}/video {S}/bag --session {os.path.basename(S)} --fps 1   # frames for labelling\n")
+    print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest {'ok' if not bad else 'BAD: ' + ', '.join(bad[:5])}"
+          + (f"; missing: {', '.join(missing)}" if missing else ""))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("path"); ap.add_argument("--all", action="store_true"); ap.add_argument("--force", action="store_true")
+    a = ap.parse_args()
+    for S in (sorted(p for p in glob.glob(os.path.join(a.path, "*")) if os.path.exists(os.path.join(p, "CLOSED"))) if a.all else [a.path]):
+        try:
+            process(S, a.force)
+        except Exception as e:
+            print(f"[field] {os.path.basename(S)} failed: {e}")
+
+
+if __name__ == "__main__":
+    main()

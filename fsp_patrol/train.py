@@ -79,6 +79,11 @@ except Exception as e:
     print(f"[patrol] twin site not loaded ({e})", flush=True); TWIN = None
 TWIN_P = float(os.environ.get("TWIN_P", "0.3"))
 RULE = E.shielded(E.TEACHER or E.policy_target)   # the reference, under the same safety layer as the learned policy, under the same safety layer as the learned policy; (policy_target_audio when the rovers listen)
+NAV_MODEL = None     # FSP_NAV=<nav_model.json>: the navigation stage's learned costs replace the surface table as the rovers' prior on rough ground
+if os.environ.get("FSP_NAV") and os.path.isfile(os.environ["FSP_NAV"]):
+    import navigate as NV
+    NAV_MODEL = json.load(open(os.environ["FSP_NAV"])); E.NAV = lambda site, _m=NAV_MODEL: NV.apply(site, _m)
+    print(f"[patrol] rough-ground prior from the navigation model {os.environ['FSP_NAV']}")
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
 
 
@@ -308,7 +313,7 @@ def main():
         try:
             rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="private" if (FIELD_MIX or TWIN) else "public", model_id=model_id, suite_id="fsp/patrol-sim",
                                 config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
-                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None, "teacher": TEACHER_NAME, "twin": bool(TWIN)}, **({"parent_id": a.parent_run} if a.parent_run else {}))
+                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None, "teacher": TEACHER_NAME, "twin": bool(TWIN), "nav_prior": bool(NAV_MODEL)}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
             if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
                 try:

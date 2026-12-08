@@ -41,7 +41,7 @@ trap '' HUP
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v5"   # v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
+FULL_RECIPE="fsp-full-v6"   # v6: a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -165,6 +165,19 @@ else
   if AUDIO_OUT="$AOUT" bash "$SRC/fsp_audio/audio.sh" && [ -f "$AOUT/eval.json" ]; then P stage "$FULL_DIR" audio done; else P stage "$FULL_DIR" audio failed --note "see the terminal log; the patrol sim keeps the assumed mic values"; fi
 fi
 AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
+
+# ---- 2b. navigation: learn what each stretch of ground costs (time, energy, the chance of getting stuck) from driving it, on
+#      synthetic rough sites, and test the routes it plans on sites it never drove against the shortest route, the map's surface
+#      table and the best route possible (paired, 95 % intervals). The patrol below then believes the learned risk on ground
+#      it has not driven yet. NO_NAV=1 skips both. Minutes on the CPU.
+NOUT="$FULL_DIR/nav"; P link "$FULL_DIR" nav_out "$NOUT"
+if [ -n "${NO_NAV:-}" ]; then P stage "$FULL_DIR" nav skipped --note "NO_NAV set"
+elif done_ nav && [ -f "$NOUT/nav_model.json" ]; then say "navigation already learned (skipping)"
+else
+  P stage "$FULL_DIR" nav start; mkdir -p "$NOUT"
+  if "$PY" "$SRC/fsp_patrol/navigate.py" --out "$NOUT" && [ -f "$NOUT/nav_model.json" ]; then P stage "$FULL_DIR" nav done; else P stage "$FULL_DIR" nav failed --note "see the terminal log; the patrol keeps the map's surface table"; fi
+fi
+[ -z "${NO_NAV:-}" ] && [ -f "$NOUT/nav_model.json" ] && export FSP_NAV="$NOUT/nav_model.json"
 
 # ---- 3. patrol policy: behaviour cloning, then PPO; the camera's detection rate comes from the detector's SIM operating point.
 #      With an audio eval the rovers listen (audio cues, slewing, investigating, sentinels, listening families, audio on/off
