@@ -1,0 +1,173 @@
+# Field data: format and pipeline
+
+For UBR and FSP engineers. What the rover records, in what format, how it reaches the DGX, and what each training stage
+reads from it. Format version `fsp.field-session/2`. Recorder 2.1.
+
+## 1. Rules
+
+- **Read-only on the robot.** The recorder subscribes to ROS 2 topics and reads the MJPEG stream `/clean` (port 8090). It
+  never publishes, never opens `/dev/video0`, never sends a command. Our detector (shadow mode) logs only.
+- **Data stays on UBR machines.** Sessions go to the DGX over Tailscale. The public hub only receives aggregate numbers,
+  labelled FIELD and private. The site is named by code (`S01`), never by name.
+- **Retention.** A session is deleted from the rover 7 days after a verified upload, and never kept more than 30 days.
+
+## 2. Pipeline
+
+| Step | Where | What | Output |
+|---|---|---|---|
+| Record | rover | continuous spine + RAM ring of heavy streams; clips around moments | session folder |
+| Shadow | rover | our detector on the same camera stream, logging every detection | `shadow/logs/*.jsonl` |
+| Close | rover | end time, clip summary, SHA-256 of every file | `MANIFEST.sha256`, `CLOSED` |
+| Upload | rover → DGX | only when charging and on Wi-Fi or wired; metadata first, clips by priority, then spine; resumable | `/data/shared/field/incoming/<session>/` |
+| Verify | DGX | `sha256sum -c` on the manifest before the rover marks it uploaded | `ARRIVED` (DGX), `UPLOADED` (rover) |
+| Check | DGX | `gym/field_session.py`: rates, gaps, km, clips, what is missing | `fsp/check.json` |
+| Ground | DGX | per 15 m stretch: time, metres, Wh, slip, pitch, surface tag | `fsp/nav_obs.jsonl` |
+| Labels | DGX | tagged windows and kept clips, to label | `fsp/labels.jsonl` |
+| Divergence | DGX | ours vs the robot's alerts vs the operator's tags; measured ground vs the simulator | `fsp/divergence.json` |
+| Train (next) | DGX | not yet: the full run does not read field sessions today. Next: ground costs from `nav_obs`, labelled frames for the detector, measured false-alarm rates and simulator parameters | hub runs (FIELD rows) |
+| Package | DGX → rover | the best detector as ONNX + thresholds + card; the rover pulls it on the dock | `/data/shared/field/models/current/` |
+
+## 3. Session folder
+
+```
+<robot>-<YYYYMMDD-HHMMSS>/          UTC start time
+  session.json
+  spine/                            ROS 2 bag, MCAP, zstd_fast, split every 300 s (bag_0.mcap, bag_1.mcap, ..., metadata.yaml)
+  clips/<YYYYMMDDTHHMMSSZ>-<reason>/
+    clip.json
+    video/<UTC start>.mkv            MJPEG, stream copy (no re-encode), wall-clock timestamps, 10 s segments
+    heavy/bag_<n>.mcap               point clouds and images from ROS, MCAP, uncompressed, 10 s segments
+    audio/<UTC start>.wav            every microphone channel, S16_LE, 16 kHz, 10 s segments
+  clips.jsonl                       every moment, kept or not
+  events.jsonl                      operator tags
+  robot_events.jsonl                the robot's own event log (gcslink events.jsonl) over the session window
+  system.jsonl                      every 10 s: load, GPU %, free memory, temperatures, free disk, bytes written
+  shadow/                           card.json (which model), config.yaml, logs/*.jsonl, status.json
+  MANIFEST.sha256                   "<sha256>  <relative path>" for every file
+  CLOSED                            written last on the rover
+```
+
+`FSP_MODE=full` (calibration days) records every stream continuously: `bag/` with all topics, and `video/` and `audio/`
+at the top level in 300 s segments.
+
+### session.json
+
+| Field | Meaning |
+|---|---|
+| `format` | `fsp.field-session/2` |
+| `robot`, `host`, `site`, `note` | robot id, hostname, site code, free text |
+| `started`, `started_ns`, `ended`, `ended_ns`, `duration_s` | UTC times (ISO and ns since epoch, robot clock) |
+| `mode` | `clips` or `full` |
+| `ring` | `segment_s`, `ring_s`, `pre_s`, `post_s`, `budget_gb_per_h`, `random_min` |
+| `streams` | `spine` (topics), `heavy` (topics), `video` (source URL, codec, timestamp note), `audio` (device, channels, rate) |
+| `clocks` | NTP / chrony state at start: how far the clocks can be trusted |
+| `versions` | OS, L4T, kernel, ROS distro, ROS_DOMAIN_ID, Python, recorder version |
+| `clips` | at close: moments, kept, by reason, bytes |
+| `files`, `tags`, `recorder_logs_tail` | counts at close; the last lines of any recorder error |
+
+### events.jsonl (operator tags)
+
+One JSON object per line: `{"t_ns": 1796731319617575765, "t": "2026-12-09T21:30:12Z", "tag": "intruder_start", "arg": "20m-north"}`.
+
+| Tag | Use |
+|---|---|
+| `sync` | clap in view of the camera at start and end: aligns video, audio and ROS clocks (added by `fsp start` / `fsp stop`) |
+| `intruder_start` / `intruder_end` | a person walks in and leaves; `arg` = distance and route |
+| `false_alarm`, `missed` | the robot alerted on nothing; someone was there and it did not alert |
+| `stuck`, `freed` | the rover stopped on the ground; it was freed |
+| `surface <kind>`, `weather <kind>`, `light <kind>` | conditions from now on |
+| `note <text>` | anything else |
+| `session_start`, `session_stop` | written by the recorder |
+
+### clip.json and clips.jsonl
+
+```json
+{"id": "20261209T221412Z-uncertain", "t0": 1796766832.1, "t1": 1796766862.4, "prio": 0.95, "kept": true, "bytes": 18734211,
+ "reasons": [{"reason": "uncertain", "t": 1796766852.1, "detail": {"source": "shadow", "class": "person", "score": 0.41}},
+             {"reason": "stall", "t": 1796766855.0, "detail": {"cmd": 0.4, "v": 0.01}}]}
+```
+
+`t0` to `t1` is 20 s before the first moment to 10 s after the last one; overlapping moments merge into one clip.
+`clips.jsonl` has one line per moment window, including those not kept (`kept: false`, `bytes: 0`).
+
+## 4. Topics
+
+Picked by message type from `ros2 topic list -t`, so new sensors are included without a config change.
+
+| Spine (continuous, full rate) | Ring (saved as clips) |
+|---|---|
+| `nav_msgs/Odometry`, `sensor_msgs/JointState`, `sensor_msgs/Imu` | `sensor_msgs/PointCloud2` |
+| `geometry_msgs/Twist`, `TwistStamped` (commanded) | `sensor_msgs/CompressedImage` |
+| `sensor_msgs/BatteryState`, the vehicle state topic | `sensor_msgs/Image` (only with `FSP_RAW_IMAGES=1`) |
+| `tf2_msgs/TFMessage`, `sensor_msgs/Range` (XM125 radar), `LaserScan` | the MJPEG stream `/clean` (ffmpeg, not ROS) |
+| `sensor_msgs/NavSatFix`, `diagnostic_msgs/DiagnosticArray`, `/rosout` | the microphones (ALSA, not ROS) |
+| custom types whose name says state, status, battery, mode, goal, route, alert, event | |
+
+`FSP_TOPICS_EXTRA` adds topics, `FSP_TOPICS_EXCLUDE` (regular expression) removes them. Custom message definitions are
+stored inside the MCAP files, so the DGX reads them without UBR's workspace.
+
+## 5. What becomes a clip
+
+| Priority | Moment | Source |
+|---|---|---|
+| 1.00 | operator tag | `events.jsonl` |
+| 0.95 | uncertain detection: score 0.25 to 0.60 | shadow log, a detections topic, or the robot's events |
+| 0.90 | the robot's own alert or event | `robot_events.jsonl` |
+| 0.80 | detection (person, vehicle, animal, anomaly, fence damage), at most one per 20 s | shadow log or a detections topic |
+| 0.80 | stall: commanded above 0.15 m/s, moving below 0.03 m/s for 2 s | Twist against Odometry |
+| 0.70 | jolt (vertical acceleration off by 4 m/s²) or tilt beyond 15° | IMU |
+| 0.60 | sound 6 times above the running noise floor | microphones |
+| 0.50 | the DGX stops answering | TCP to port 22 |
+| 0.40 | voltage sag of 1 V, battery crossing 30 % and 15 % | BatteryState |
+| 0.30 | random, about every 10 min | timer: the unconditioned base rate for honest statistics |
+
+Disk budget: `FSP_CLIP_GB_PER_H` (1.5 GB) per hour, spent by priority: as it fills, only higher-priority moments are kept.
+Tags are always kept.
+
+## 6. Uploads
+
+| Condition | Rule |
+|---|---|
+| Power | charging or full: `FSP_POWER_CMD`, else `BatteryState.power_supply_status` (1 or 4), else a mains supply in `/sys/class/power_supply`. A dock that reports nothing counts while no session records. |
+| Network | the interface to the DGX (under Tailscale, the default route) is Wi-Fi (`wl*`) or wired (`en*`, `eth*`) and not metered. Cellular (`wwan*`, `ppp*`, `usb*`, `rmnet*`): metadata only. |
+| Order | `session.json`, tags, clip index, health → clips by priority → spine → manifest. The gate is checked again between batches. |
+| Transfer | `rsync --partial --append-verify` over SSH, bandwidth limit 20 MB/s, lowest CPU and disk priority, every 5 min (systemd timer). |
+
+## 7. Shadow mode
+
+The package (`/data/shared/field/models/current/`, pulled to `/etc/fsp-rover/shadow/` on the dock):
+
+| File | Content |
+|---|---|
+| `model.onnx` | RF-DETR detector, input 512 × 512, outputs `dets` and `labels` |
+| `card.json` | `fsp.shadow-package/1`: model SHA-256, labels, input size, source run, why this model, test mAP50 and recall intervals on the shared test set, thresholds per class at 5 false positives per 1,000 frames |
+| `labels.json` | class names in output order |
+| `build_engine.sh` | `trtexec --fp16` on the Jetson (engines are tied to the device) |
+| `MANIFEST.sha256` | checked before the package replaces the one in use |
+
+On the rover it scores at most 2 frames a second within 25 % of the compute (nice 19, GPU memory cap 768 MB). Each
+scored frame is one line in `shadow/logs/*.jsonl`:
+`{"seq": 412, "t": 1796766852.1, "own": [{"label": "person", "score": 0.41, "box": [0.31, 0.42, 0.38, 0.71]}], "ref": null, "meta": {"luma": 38.2, ...}, "latency_ms": 640}`.
+Boxes are normalised xyxy.
+
+## 8. On the DGX: outputs
+
+**`fsp/nav_obs.jsonl`**, one line per ~15 m driven: `t0_ns`, `t1_ns`, `s`, `m`, `wh` (battery V × I), `pitch_abs_deg`,
+`roll_abs_deg`, `v_cmd`, `v_act`, `slip` (1 − actual / commanded), `tag_surface`, `tag_weather`, `tag_light`, `label: FIELD`.
+
+**`fsp/labels.jsonl`**: tagged windows `{"kind": "intruder", "t0_ns", "t1_ns", "arg"}` and kept clips
+`{"kind": "clip", "clip", "t0_ns", "t1_ns", "prio", "reasons"}`.
+
+**`fsp/divergence.json`**:
+- `perception`: per tagged walk-in, found by both, ours only, theirs only, neither; each detection rate with a 95 % Wilson
+  interval; outside walk-ins, sightings and alerts per hour from each, and every disagreement with its clip; shadow speed.
+- `world`: per surface tag, measured pace, Wh per km and slip against the simulator's values, as a ratio (1.0 = right).
+
+**`fsp/check.json`**: manifest result, topic rates and largest gaps, km, stretches, walk-ins, clips by reason, what is missing.
+
+## 9. Commands
+
+Rover, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<user>@<dgx> bash`, then paste
+the printed key line on the DGX. Each night: `fsp start`, `fsp tag <tag>`, `fsp stop`. `fsp status`, `fsp check`.
+DGX, each morning: `python3 gym/field_session.py --all /data/shared/field/incoming` (needs `pip install rosbags`).
+Settings: `/etc/fsp-rover.env` on the rover; every setting has a working default except the robot id and the DGX.
