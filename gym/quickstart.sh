@@ -149,6 +149,12 @@ if [ -n "${ISAAC_COCO:-}" ] && [ -f "$ISAAC_COCO/train/_annotations.coco.json" ]
   }
 fi
 
+# Decontaminate before the audit: different seeds can render the same patrol moment (same beat, same
+# viewpoint) and land in different splits, so near-duplicates of a test frame sit in train/valid. Drop those
+# copies (train/valid only; the test split is never touched, its fingerprint is checked) with a report.
+say "decontaminating cross-split near-duplicates (test split untouched, report in _decontamination.json)"
+"$PY" "$GYM/decontaminate.py" "$COCO"
+
 # Audit the final dataset (including any real-site twin) before augmentation or training.
 say "auditing dataset provenance, labels and cross-split leakage"
 "$PY" "$GYM/dataset_audit.py" --data "$COCO" --strict

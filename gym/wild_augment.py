@@ -9,8 +9,16 @@ dusk glare. Strengths are drawn from ranges (all assumed: the clip signature mea
 and these ranges should cover it). Boxes are unchanged: no geometric warps. Only the train split changes; validation and
 test stay clean, so tonight's validation curve and the test score stay comparable with earlier runs, and the weather
 condition scores on the test frames measure what the wild copies bought. Writes wild.json beside the splits.
+
+Provenance: every wild copy gets a _manifest.jsonl row and a _conditions.json entry, copied from its source frame.
+The row keeps the source's site/seed/scenario/capture/camera/conditions (so the audit's scene_key() returns the
+source scene: a wild copy is train-only, it cannot leak a scene across splits), sets sha256 to the hash of the new
+wild JPEG (a wild copy is new pixels, not a hard link: copying the source hash would fail the audit's pixel check),
+and records the wild provenance (source file, ops applied). This is the same pattern as repeat_factor() in
+fsp_to_coco.py, except the hash is of the new file. A second run is a no-op: if wild copies already exist in the
+train COCO, only missing manifest/conditions rows are repaired, never duplicated.
 """
-import argparse, io, json, os, sys
+import argparse, hashlib, io, json, os, re, sys
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -71,13 +79,104 @@ def glare(im, r):
 FN = {"motion_blur": motion_blur, "defocus": defocus, "jpeg": jpeg, "low_light": low_light, "lines": lines, "exposure": exposure, "fog": fog, "rain": rain, "glare": glare}
 
 
-def main():
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _read_manifest(path):
+    rows = []
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(x) for x in f if x.strip()]
+    return rows
+
+
+def _row_for(manifest, src_fn):
+    """Manifest row for a source frame, falling back to the base frame of a repeat-factor copy."""
+    if src_fn in manifest:
+        return manifest[src_fn]
+    base = re.sub(r"__rep\d+(?=\.[^.]+$)", "", src_fn)
+    return manifest.get(base)
+
+
+def _cond_for(conds, src_fn):
+    if src_fn in conds:
+        return conds[src_fn]
+    base = re.sub(r"__rep\d+(?=\.[^.]+$)", "", src_fn)
+    return conds.get(base)
+
+
+def _wild_row(manifest, conds, wild_fn, src_fn, ops, wild_path):
+    """Provenance row for one wild copy: the source row (same scene identity), the new file's own hash, wild provenance."""
+    row = _row_for(manifest, src_fn)
+    new = dict(row) if row else {}
+    new["file"] = wild_fn
+    new["sha256"] = sha256_file(wild_path)
+    new["wild"] = {"source": src_fn, "ops": list(ops)}
+    if "conditions" not in new:
+        c = _cond_for(conds, src_fn)
+        if c is not None:
+            new["conditions"] = c
+    return new
+
+
+def _write_manifest_and_conds(tr, manifest_rows, conds):
+    with open(os.path.join(tr, "_manifest.jsonl"), "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(x) + "\n" for x in manifest_rows)
+    with open(os.path.join(tr, "_conditions.json"), "w", encoding="utf-8") as f:
+        json.dump(conds, f)
+
+
+def _repair_provenance(tr, J):
+    """Wild copies already in the train COCO (an earlier run, or one that crashed after writing COCO) but missing
+    manifest/conditions rows: add only the missing rows, never duplicate one, never re-render."""
+    man_path = os.path.join(tr, "_manifest.jsonl")
+    rows = _read_manifest(man_path)
+    manifest = {(r.get("file") or r.get("file_name")): r for r in rows}
+    cond_path = os.path.join(tr, "_conditions.json")
+    conds = json.load(open(cond_path)) if os.path.exists(cond_path) else {}
+    by_stem = {os.path.splitext(im["file_name"])[0]: im["file_name"] for im in J["images"]
+               if not str(im.get("file_name", "")).startswith("wild_")}
+    added, fixed = 0, 0
+    for im in J["images"]:
+        fn = str(im.get("file_name", ""))
+        if not fn.startswith("wild_"):
+            continue
+        src = im.get("wild_source")
+        if not src:   # legacy wild copies carry no source pointer: recover it from the file name
+            stem = re.sub(r"^wild_\d+_", "", os.path.splitext(fn)[0])
+            src = by_stem.get(stem)
+        if not src:
+            print(f"[wild] WARNING: cannot find the source frame of {fn}; its provenance row was not written")
+            continue
+        ops = im.get("wild") or []
+        path = os.path.join(tr, fn)
+        row = manifest.get(fn)
+        if row is None and os.path.isfile(path):
+            rows.append(_wild_row(manifest, conds, fn, src, ops, path)); manifest[fn] = rows[-1]; added += 1
+        elif row is not None and os.path.isfile(path) and row.get("sha256") != sha256_file(path):
+            row["sha256"] = sha256_file(path); fixed += 1
+        if fn not in conds:
+            c = _cond_for(conds, src)
+            if c is not None:
+                conds[fn] = c
+    if added or fixed:
+        _write_manifest_and_conds(tr, rows, conds)
+    print(f"[wild] already augmented, provenance repaired: {added} manifest rows added, {fixed} hashes fixed")
+    return added, fixed
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("coco"); ap.add_argument("--frac", type=float, default=0.5); ap.add_argument("--seed", type=int, default=7)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     tr = os.path.join(a.coco, "train"); jf = os.path.join(tr, "_annotations.coco.json"); J = json.load(open(jf))
     if any(str(im.get("file_name", "")).startswith("wild_") for im in J["images"]):
-        print("[wild] already augmented, skipping"); return
+        _repair_provenance(tr, J); return
     r = np.random.default_rng(a.seed); seen = {}; uniq = []
     for im in J["images"]:   # one copy per distinct file, not per repeat (repeat-factor sampling lists some files several times)
         if im["file_name"] not in seen:
@@ -86,22 +185,39 @@ def main():
     by_img = {}
     for an in J["annotations"]:
         by_img.setdefault(an["image_id"], []).append(an)
+    man_path = os.path.join(tr, "_manifest.jsonl")
+    rows = _read_manifest(man_path)
+    manifest = {(row.get("file") or row.get("file_name")): row for row in rows}
+    cond_path = os.path.join(tr, "_conditions.json")
+    conds = json.load(open(cond_path)) if os.path.exists(cond_path) else {}
     nid = max(im["id"] for im in J["images"]) + 1; aid = max((an["id"] for an in J["annotations"]), default=0) + 1; counts = {k: 0 for k in OPS}
     for k_, im in enumerate(pick):
         ops = list(r.choice(OPS, size=int(r.integers(1, 3)), replace=False)); src = Image.open(os.path.join(tr, im["file_name"])).convert("RGB"); out = src
         for op in ops:
             out = FN[op](out, r); counts[op] += 1
         fn = f"wild_{im['id']}_{os.path.basename(im['file_name'])}"; fn = os.path.splitext(fn)[0] + ".jpg"
-        out.save(os.path.join(tr, fn), "JPEG", quality=92)
-        J["images"].append({**im, "id": nid, "file_name": fn, "wild": ops})
+        wpath = os.path.join(tr, fn)
+        out.save(wpath, "JPEG", quality=92)
+        J["images"].append({**im, "id": nid, "file_name": fn, "wild": ops, "wild_source": im["file_name"]})
         for an in by_img.get(im["id"], []):
             J["annotations"].append({**an, "id": aid, "image_id": nid}); aid += 1
+        # Provenance for the new frame, same pattern as repeat_factor(): copy the source manifest row and the
+        # source conditions entry, but hash the new JPEG (a wild copy is new pixels, not a hard link).
+        if fn not in manifest:
+            row = _wild_row(manifest, conds, fn, im["file_name"], ops, wpath)
+            rows.append(row); manifest[fn] = row
+        if fn not in conds:
+            c = _cond_for(conds, im["file_name"])
+            if c is not None:
+                conds[fn] = c
         nid += 1
         if k_ % 500 == 0:
             print(f"[wild] {k_}/{len(pick)}", flush=True)
     json.dump(J, open(jf, "w"))
+    _write_manifest_and_conds(tr, rows, conds)
     info = {"schema": "fsp.wild-augment/0.1", "label": "SIM", "train_images_before": len(uniq), "wild_copies": len(pick), "frac": a.frac, "seed": a.seed,
-            "ops_applied": counts, "ranges": RANGES, "split_changed": "train only (validation and test stay clean)", "assumed": True}
+            "ops_applied": counts, "ranges": RANGES, "split_changed": "train only (validation and test stay clean)", "assumed": True,
+            "manifest_rows_added": len(pick), "conditions_entries_added": len(pick)}
     json.dump(info, open(os.path.join(a.coco, "wild.json"), "w"), indent=1)
     print(f"[wild] {len(pick)} wild copies added to {len(uniq)} train images: {counts}", flush=True)
 
