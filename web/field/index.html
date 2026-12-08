@@ -18,7 +18,9 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
 <style>
-.flow,.need{width:100%;height:auto;display:block;overflow:visible}
+.flow,.need,.ill{width:100%;height:auto;display:block;overflow:visible}
+.ill .il text{font-family:var(--f);font-size:13px;fill:var(--mut)}
+.fh-hero{padding-top:clamp(72px,9vw,128px)}
 .flow text,.need text{font-family:var(--f);fill:var(--mut);font-size:12.5px}.flow .t{fill:var(--ink);font-weight:560;font-size:15px}.need .t{fill:var(--ink);font-weight:520;font-size:13.5px}
 .cmds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px;margin-top:8px}.cmds.two2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cmds>div{border-top:1px solid var(--ink);padding-top:18px}
@@ -44,13 +46,50 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 
 <main id="main">
 
-<section class="sec first"><div class="in split">
+<section class="sec first fh-hero"><div class="in split">
   <div>
     <span class="kick">Field pilot · site S01 · from 9 December</span>
-    <h1 class="h1">Every night it patrols, the simulator learns.</h1>
-    <p class="lede">The rovers record what they sense and do, send it while they charge, and each night's measurements replace a guess in the simulator.</p>
+    <h1 class="h1">The rovers teach the simulator.</h1>
+    <p class="lede">Each night they patrol, record what really happened, and send it while they charge. By morning, a guess in the simulator has become a measurement.</p>
   </div>
-  <svg class="flow" id="loop" viewBox="0 0 620 560" role="img" aria-label="Rover, dock, DGX, calibrate, train, evidence, shadow, back to the rover"></svg>
+  <svg class="ill" viewBox="0 0 640 440" role="img" aria-label="A rover patrols a fence at night, docks to charge and uploads, the DGX measures, the simulator updates, and a better model returns to the rover">
+    <defs>
+      <linearGradient id="cone" x1="0" x2="1"><stop offset="0" stop-color="var(--sig)" stop-opacity=".55"/><stop offset="1" stop-color="var(--sig)" stop-opacity="0"/></linearGradient>
+      <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="var(--ink)" stroke-opacity=".18" stroke-width="1"/></pattern>
+    </defs>
+    <!-- ground and fence -->
+    <path d="M10 380 C 120 366, 220 392, 330 378 S 540 368, 630 382" fill="none" stroke="var(--ink)" stroke-opacity=".5" stroke-width="1.4"/>
+    <path d="M10 396 C 140 384, 250 408, 360 396 S 560 388, 630 398" fill="none" stroke="var(--ink)" stroke-opacity=".18"/>
+    <g stroke="var(--ink)" stroke-opacity=".45" stroke-width="1.2">
+      <line x1="40" y1="336" x2="40" y2="378"/><line x1="96" y1="334" x2="96" y2="374"/><line x1="152" y1="336" x2="152" y2="377"/><line x1="208" y1="338" x2="208" y2="382"/>
+      <path d="M40 342 L208 344 M40 358 L208 360" stroke-opacity=".25"/></g>
+    <!-- rover, camera cone -->
+    <path d="M300 352 L420 318 L420 386 Z" fill="url(#cone)"/>
+    <rect x="252" y="344" width="52" height="22" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>
+    <circle cx="262" cy="371" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="294" cy="371" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>
+    <circle cx="300" cy="352" r="3" fill="var(--sig)"/>
+    <!-- dock -->
+    <rect x="520" y="336" width="34" height="42" rx="4" fill="none" stroke="var(--ink)" stroke-width="1.6"/>
+    <path d="M539 346 L532 358 H540 L534 370" fill="none" stroke="var(--sig)" stroke-width="1.8" stroke-linejoin="round"/>
+    <!-- DGX: three stacked plates -->
+    <g fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5">
+      <path d="M470 126 L540 96 L610 126 L540 156 Z"/><path d="M470 112 L540 82 L610 112 L540 142 Z"/><path d="M470 98 L540 68 L610 98 L540 128 Z"/></g>
+    <circle cx="540" cy="98" r="3" fill="var(--sig)"/>
+    <!-- simulator: an isometric grid plane with a contour -->
+    <g transform="translate(70 70) skewY(-14) scaleY(.82)"><rect width="200" height="120" fill="url(#grid)" stroke="var(--ink)" stroke-opacity=".5"/>
+      <path d="M14 96 C 50 60, 90 104, 128 66 S 180 40, 192 24" fill="none" stroke="var(--sig)" stroke-width="1.8"/></g>
+    <!-- the loop: rover to dock, up to the DGX, across to the simulator, down to the rover -->
+    <path id="loopp" d="M310 360 C 380 360, 470 362, 520 358 C 560 300, 560 210, 540 160 C 470 70, 330 60, 270 110 C 220 160, 240 260, 278 340" fill="none" stroke="var(--ink)" stroke-opacity=".35" stroke-width="1.3" stroke-dasharray="2 6" stroke-linecap="round"/>
+    <circle r="4.5" fill="var(--sig)"><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#loopp"/></animateMotion></circle>
+    <!-- labels -->
+    <g class="il">
+      <text x="252" y="410">patrols, records</text>
+      <text x="520" y="410">charges, uploads</text>
+      <text x="470" y="186">measures what happened</text>
+      <text x="70" y="214">updates the simulator</text>
+      <text x="172" y="290">trains, returns</text>
+    </g>
+  </svg>
 </div></section>
 
 <section class="sec"><div class="in">
@@ -105,18 +144,6 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <script>
 (() => {
 const SIG = 'var(--sig)', INK = 'var(--fence)';
-// the loop: seven stations on one ring, field data coming in at the top and leaving as a better model at the bottom
-(() => { const s = document.getElementById('loop'), cx = 310, cy = 280, R = 200;
-  const st = [['Rover', 'records spine and clips'], ['Dock', 'uploads while charging on Wi-Fi'], ['DGX', 'checks hashes, measures'], ['Calibrate', 'assumed becomes field'],
-              ['Train', 'ground, eyes, ears, patrol'], ['Evidence', 'scored, sim against field'], ['Shadow', 'back on the rover, watching first']];
-  let g = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-dasharray="1 6" stroke-linecap="round" stroke-width="1.6"/>`;
-  g += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${SIG}" stroke-width="2.2" stroke-dasharray="80 ${2 * Math.PI * R - 80}" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="14s" repeatCount="indefinite"/></circle>`;
-  st.forEach(([n, d], i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / st.length, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), an = Math.cos(a) > .25 ? 'start' : Math.cos(a) < -.25 ? 'end' : 'middle';
-    const tx = cx + (R + 22) * Math.cos(a), ty = cy + (R + 22) * Math.sin(a) + (Math.sin(a) < -.6 ? -24 : Math.sin(a) > .6 ? 16 : -6);
-    g += `<circle cx="${x}" cy="${y}" r="${i === 0 ? 11 : 8}" fill="${i === 0 ? SIG : 'var(--bg)'}" stroke="${i === 0 ? SIG : INK}" stroke-width="1.6"/>`;
-    g += `<text x="${tx}" y="${ty}" text-anchor="${an}" class="t">${n}</text><text x="${tx}" y="${ty + 17}" text-anchor="${an}">${d}</text>`; });
-  g += `<text x="${cx}" y="${cy - 8}" text-anchor="middle" class="t" style="font-size:44px;font-weight:200">1</text><text x="${cx}" y="${cy + 20}" text-anchor="middle">night per turn</text>`;
-  s.innerHTML = g; })();
 // nights each measurement needs (estimates from the counts above at 8 walk-ins and ~5 km per rover a night, 3 rovers)
 (() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
     ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];

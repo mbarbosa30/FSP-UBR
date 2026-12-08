@@ -1209,3 +1209,13 @@ nav.tabs{margin-left:auto}nav.tabs a.ext{color:var(--mut)}
 .fs-tbl{width:100%;border-collapse:collapse;font-size:14px}.fs-tbl th{text-align:left;font-size:11px;font-weight:500;color:color-mix(in srgb,var(--ink) 55%,transparent);padding:0 12px 8px 0;border-bottom:1px solid var(--ink)}
 .fs-tbl td{padding:9px 12px 9px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}.fs-tbl .num{font-variant-numeric:tabular-nums}
 @media (max-width:900px){.fs-tot{grid-template-columns:1fr 1fr}.fs-bar{grid-template-columns:1fr 70px}.fs-bar i{grid-column:1/-1}}
+/* the shared scale, hub edition (8 Dec): data pages read a step smaller than the story pages, with the same rhythm */
+main#app{--t-h1:clamp(34px,4vw,54px);--t-h2:clamp(20px,1.8vw,24px);--t-lede:clamp(17px,1.3vw,19px)}
+main#app .v4-hero h1,main#app .nx-top h1{font-size:var(--t-h1);line-height:1.06;letter-spacing:-.028em;max-width:24ch}
+main#app .v4-hero{padding:clamp(56px,7vw,104px) 0 clamp(40px,5vw,72px)}
+main#app .v4-lede{font-size:var(--t-lede);line-height:1.6;max-width:60ch;margin-top:18px}
+main#app .v4-sec{padding:clamp(48px,5.5vw,80px) 0}
+main#app .v4-sh{margin-bottom:clamp(20px,2.4vw,32px)}
+main#app .v4-sh h2{font-size:var(--t-h2);line-height:1.2}
+main#app .v4-sh p{font-size:14.5px;line-height:1.55}
+main#app .v4-runline{font-size:13px;margin-bottom:16px}

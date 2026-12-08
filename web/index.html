@@ -44,32 +44,25 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .who{display:flex;gap:5px;margin:16px 0 14px}.who i{width:9px;height:9px;border-radius:50%;background:var(--ink)}.who i.r{background:none;border:1.5px solid var(--ink)}
 @media (max-width:920px){.steps{grid-template-columns:1fr;row-gap:30px}}
 .ledger{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
-.ledger>div{padding:28px 24px 0 0;border-top:1px solid var(--line)}.ledger .num{font-size:clamp(56px,7vw,96px)}.ledger p{margin-top:12px;font-size:14.5px;color:var(--body);max-width:24ch}
+.ledger>div{padding:28px 24px 0 0;border-top:1px solid var(--line)}.ledger .num{font-size:var(--t-num-l)}.ledger p{margin-top:12px;font-size:var(--t-small);color:var(--body);max-width:24ch}
 .ledger .zero{border-top-color:var(--sig)}.ledger .zero .num{color:var(--sig)}
 @media (max-width:920px){.ledger{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}}
-.why .three>div{text-align:center}.why .num{font-size:clamp(52px,6vw,84px)}.why p{margin:14px auto 0;font-size:15.5px;color:var(--body);max-width:28ch}
+.why .three>div{text-align:center}.why .num{font-size:var(--t-num-l)}.why p{margin:14px auto 0;font-size:var(--t-small);color:var(--body);max-width:28ch}
 .why a{display:inline-block;margin-top:10px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line)}.why a:hover{color:var(--ink)}
 
 /* B: the chapter word, set vertically in the margin, changes with the section in view */
-#chw{position:fixed;left:max(0px,calc(50% - var(--w)/2 - 150px));top:50%;z-index:3;width:120px;height:72vh;transform:translateY(-50%);overflow:hidden;pointer-events:none;display:none}
-#chw span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);font-size:clamp(84px,7.4vw,128px);font-weight:200;font-stretch:125%;letter-spacing:.02em;color:var(--ink);white-space:nowrap;transition:transform .7s var(--ease),opacity .5s}
-#chw span.out{opacity:0;transform:translate(-50%,-20%) rotate(-90deg)}
-@media (min-width:1420px){#chw{display:block}.sec .vl{display:none}}
-.chdots{position:fixed;left:max(0px,calc(50% - var(--w)/2 - 24px));top:50%;transform:translateY(-50%);z-index:3;display:none;flex-direction:column;gap:10px}
-.chdots i{width:6px;height:6px;border-radius:50%;background:var(--faint);transition:background .3s,transform .3s}.chdots i.on{background:var(--sig);transform:scale(1.5)}
-@media (min-width:1420px){.chdots{display:flex}}
 /* C: tonight, as a console */
 .tn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(32px,5vw,80px);align-items:end}
-.tn .n{font-weight:180;font-size:clamp(110px,15vw,200px);letter-spacing:-.06em;line-height:.8;display:flex;align-items:baseline;gap:14px}
+.tn .n{font-weight:180;font-size:var(--t-num-xl);letter-spacing:-.06em;line-height:.8;display:flex;align-items:baseline;gap:14px}
 .tn .n small{font-size:18px;font-weight:400;letter-spacing:0;color:var(--mut)}
-.tn h3{font-size:clamp(20px,2vw,26px);font-weight:300;font-stretch:108%;margin-top:22px;letter-spacing:-.01em}
+.tn h3{font-size:var(--t-h3);font-weight:300;font-stretch:108%;margin-top:22px;letter-spacing:-.01em}
 .stg{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}.stg span{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:7px}
 .stg i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--faint)}.stg .done i{background:var(--ink);border-color:var(--ink)}.stg .running i{background:var(--sig);border-color:var(--sig);box-shadow:0 0 0 4px var(--sig-soft)}.stg .running{color:var(--ink)}
 #tn-curve{margin-top:clamp(40px,5vw,64px)}
 @media (max-width:920px){.tn{grid-template-columns:1fr}}
 
 /* chapter numerals, cut by a rule */
-.cn{display:block;font-size:clamp(96px,13vw,190px);font-weight:720;font-stretch:118%;letter-spacing:-.04em;line-height:1;height:.62em;overflow:hidden;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:28px}
+.cn{display:block;font-size:clamp(64px,7.5vw,112px);font-weight:720;font-stretch:118%;letter-spacing:-.04em;line-height:1;height:.62em;overflow:hidden;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:28px}
 .center .cn{margin-left:auto;margin-right:auto;width:max-content;padding:0 .1em}
 /* isometric layers */
 #iso .pl{transform:translateY(calc(var(--k) * -26px));opacity:.2;transition:transform 1.2s var(--ease),opacity 1s;transition-delay:calc(var(--k) * 90ms)}#iso.on .pl{transform:none;opacity:1}#iso{max-width:560px}
@@ -91,7 +84,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .bento .w2{grid-column:span 2}.bento .h2r{grid-row:span 2}.bento>div:nth-child(5){grid-column:4;grid-row:1 / span 2}.bento>div:nth-child(4){grid-column:2 / span 2;grid-row:2}
 .bento .k{font-size:12.5px;font-stretch:125%;color:var(--mut);display:flex;justify-content:space-between}.bento .dk .k{color:color-mix(in srgb,var(--bg) 62%,transparent)}
 .bento .k i{width:8px;height:8px;border-radius:50%;background:var(--sig)}
-.bento .num{font-size:clamp(56px,6vw,88px)}.bento p{font-size:14px;line-height:1.45;margin-top:10px}
+.bento .num{font-size:var(--t-num-l)}.bento p{font-size:14px;line-height:1.45;margin-top:10px}
 .bento ol{list-style:none;margin:16px 0 0;padding:0;font-size:14px}.bento ol li{display:flex;gap:16px;padding:7px 0;border-bottom:1px dotted color-mix(in srgb,var(--bg) 25%,transparent)}
 .bento ol li span{opacity:.55;font-variant-numeric:tabular-nums}
 .lad{display:flex;gap:26px;align-items:end;height:100%;padding-top:18px}.lad div{flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;color:var(--mut);text-align:center}
@@ -109,7 +102,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </div></header>
 
 <main id="main">
-<div id="chw" aria-hidden="true"><span>FENCE</span></div><div class="chdots" aria-hidden="true"></div>
+
 <section class="hero" data-ch="fence" aria-label="A fence that watches itself">
   <svg id="map" class="draw" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration: a site at night seen from above. Contour lines, an irregular fence, rovers driving round it with their sightlines, and intruders that appear outside it."></svg>
   <div class="in">

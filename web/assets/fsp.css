@@ -73,3 +73,20 @@ svg.ins .t{fill:var(--ink);font-weight:560}
 .rows>*{border-top:1px solid var(--line);padding:20px 0}.rows>*:last-child{border-bottom:1px solid var(--line)}
 .sh p:not(.lede){color:var(--mut);font-size:15.5px;max-width:46ch;margin-top:14px}
 .h1+.lede,.disp+.lede{margin-top:26px}#counts{margin-top:36px}#counts div{min-width:70px}
+
+/* One type and spacing scale for every page (8 Dec). Base 17 px; a ratio near 1.25 between steps; headings never shout
+   past 72 px; numbers carry the scale where a page wants weight. Sections breathe: 96 to 176 px between them. */
+:root{--t-label:12.5px;--t-small:14px;--t-body:17px;--t-lede:clamp(18px,1.35vw,20px);--t-h3:20px;--t-h2:clamp(28px,3vw,42px);--t-h1:clamp(40px,5.2vw,72px);
+  --t-num-l:clamp(44px,4.8vw,68px);--t-num-xl:clamp(64px,8vw,112px);--s-sec:clamp(96px,12vw,176px);--s-head:clamp(40px,5vw,72px)}
+.h1,.disp{font-size:var(--t-h1);line-height:1.02;letter-spacing:-.032em;max-width:16ch}
+.h2{font-size:var(--t-h2);line-height:1.12;letter-spacing:-.022em;max-width:22ch}
+.h3{font-size:var(--t-h3)}
+.lede{font-size:var(--t-lede);line-height:1.6;max-width:52ch}
+.body{font-size:var(--t-body);line-height:1.65;max-width:60ch}
+.small{font-size:var(--t-small)}
+.kick,.lab{font-size:var(--t-label)}.kick{margin-bottom:22px}
+.h1+.lede,.disp+.lede{margin-top:28px}.h2+.lede,.h2+.body{margin-top:20px}
+.sec{padding:var(--s-sec) 0}
+.sh{margin-bottom:var(--s-head)}
+.big{font-size:var(--t-num-xl)}.mid{font-size:var(--t-num-l)}
+.split{gap:clamp(48px,7vw,120px)}
