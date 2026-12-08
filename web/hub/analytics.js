@@ -193,7 +193,7 @@ function evalDetail(ev, ref, refName) {
   const same = ref && ref.test_set_sha256 && ref.test_set_sha256 === ev.test_set_sha256; const R = same ? ref : null; const nm = ['this model', refName || 'parent'];
   const I = ev.indicators || {}, [k, n] = overall(ev), [rk, rn] = R ? overall(R) : [0, 0];
   const dOver = R && rn ? newcombe(k, n, rk, rn) : null;
-  const ciTxt = ev.map50_ci95 ? `95% CI ${(+ev.map50_ci95[0]).toFixed(3)} to ${(+ev.map50_ci95[1]).toFixed(3)} (bootstrap)` : 'no interval stored';
+  const ciTxt = ev.map50_ci95 ? `95% CI ${(+ev.map50_ci95[0]).toFixed(3)} to ${(+ev.map50_ci95[1]).toFixed(3)} (bootstrap)` : 'no interval stored — scored before intervals were recorded';
   const tiles = [
     ['test mAP50', (+ev.map50).toFixed(3), R ? `${pts(ev.map50 - R.map50)} pts vs ${esc(nm[1])} · ${ciTxt}` : `${fmtN(ev.images)} test images · ${ciTxt}`, R ? (ev.map50 >= R.map50 ? 'var(--ok)' : 'var(--bad)') : null],
     ['found at conf ' + (ev.conf ?? ''), n ? pct(k / n) : '–', dOver ? `${pts(dOver[2])} pts, 95% CI ${pts(dOver[0])} to ${pts(dOver[1])}: ${sig(dOver)}` : `${k} of ${n} objects`, dOver ? sigCol(dOver) : null],

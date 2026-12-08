@@ -28,7 +28,11 @@ function labModelBars(list) {
     const ci = mm.ci ? `<line x1="${X(mm.ci[0] * 100)}" x2="${X(mm.ci[1] * 100)}" y1="${y - 2}" y2="${y - 2}" class="ml-bar-ci"/><line x1="${X(mm.ci[0] * 100)}" x2="${X(mm.ci[0] * 100)}" y1="${y - 8}" y2="${y + 4}" class="ml-bar-ci-cap"/><line x1="${X(mm.ci[1] * 100)}" x2="${X(mm.ci[1] * 100)}" y1="${y - 8}" y2="${y + 4}" class="ml-bar-ci-cap"/>` : '';
     g += `<a href="#/item/model/${encodeURIComponent(mm.id)}"><text x="${m.l - 10}" y="${y - 4}" text-anchor="end" class="ml-bar-name">${escB(name)}</text><text x="${m.l - 10}" y="${y + 12}" text-anchor="end" class="ml-bar-sub">${sub}</text><rect class="ml-bar" x="${X(0)}" y="${y - 10}" width="${Math.max(2, X(v) - X(0))}" height="16" rx="3"><title>${escB(tip)}</title></rect>${ci}<text x="${X(v) + 8}" y="${y + 2}" class="ml-bar-val">${v.toFixed(1)}%</text><text x="${W - 8}" y="${y + 2}" text-anchor="end" class="ml-bar-lat">${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST'}</text></a>`;
   });
-  return `<svg class="ml-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scored models: mAP50 as bars with 95% intervals">${g}</svg>`;
+  // Visible, not just a hover tooltip: a bar with no whisker means the model was scored
+  // before intervals were recorded, and the chart must say so on the page itself — the
+  // tooltip alone is what PR #11 changed, and the live check still read the short label.
+  const noCi = list.some(mm => !mm.ci);
+  return `<svg class="ml-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scored models: mAP50 as bars with 95% intervals">${g}</svg>${noCi ? '<p class="ml-footnote">Models without a whisker were scored before intervals were recorded — no interval stored.</p>' : ''}`;
 }
 async function nxLab() {
   const [registryRes, modelRes, dataRes, runsRes, summaryRes] = await Promise.all([
@@ -215,7 +219,7 @@ async function nxLab() {
       <article class="ml-panel ml-wide-chart">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${pareto.length} comparable models</span></div>
         ${scatter}
-        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. ${groupNote} ${notPlottedNote} Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
+        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. ${groupNote} ${notPlottedNote} Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.${pareto.some(m => !m.ci) ? ' Points without a whisker were scored before intervals were recorded — no interval stored.' : ''}</p>
       </article>
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>

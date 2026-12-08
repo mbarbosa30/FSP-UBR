@@ -3,8 +3,8 @@ the scorer stored one, and the next scored model (v7 detector) must store one.
 eval_detector.py computes the per-image bootstrap interval and card_eval() carries
 it into the model card's eval block, which the hub publishes and the Lab reads as
 ev.map50_ci95. The six scored models on the hub predate PR #4 (merged 20:25 UTC;
-the v6 detector eval posted ~16:55 UTC), so all read "(no interval stored)" —
-a data gap, not a field mismatch. These tests pin the writer side: no interval
+the v6 detector eval posted ~16:55 UTC), so all read "(no interval stored —
+scored before intervals were recorded)" — a data gap, not a field mismatch. These tests pin the writer side: no interval
 is invented, and a real one survives the card unchanged.
 """
 import eval_detector
@@ -29,7 +29,7 @@ def test_card_eval_keeps_the_bootstrap_interval_and_scorer():
 
 def test_card_eval_keeps_a_missing_interval_missing():
     # An old eval with no interval must stay interval-less: the Lab shows
-    # "no interval stored", never an invented whisker.
+    # "no interval stored — scored before intervals were recorded", never an invented whisker.
     card = eval_detector.card_eval(_eval(map50_ci95=None), "run-old")
     assert card["map50_ci95"] is None
     assert card["map50"] == 0.907

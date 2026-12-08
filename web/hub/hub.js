@@ -311,7 +311,7 @@ async function vWatch(id) {
     <label class="wctl">confidence ≥ <output id="cfv" for="cf">${Math.round(WATCH.conf * 100)}%</output><input type="range" id="cf" min="0" max="100" step="5" value="${Math.round(WATCH.conf * 100)}" aria-label="Minimum confidence for shown detections"></label>
     <select id="pc" class="btn" aria-label="Show only frames containing this class"><option value="all">all classes</option>${classes.map(c => `<option value="${esc(c)}">${esc(c.replace('_', ' '))}</option>`).join('')}</select></div></div>
     <div class="panel s4"><div class="hd"><h2>This frame</h2></div><div id="pi"></div></div>
-    ${panel('s12', 'Model at a glance', 'Overall numbers for this model on the whole test set.', `<dl class="kv"><dt>synthetic test mAP50</dt><dd>${m50(ev.map50)} ${pendingTag(ev)}${ev.map50_ci95 ? ` <span class="dim">95% CI ${(+ev.map50_ci95[0]).toFixed(3)} to ${(+ev.map50_ci95[1]).toFixed(3)} (per-image bootstrap)</span>` : ' <span class="dim">(no interval stored with this score)</span>'}</dd><dt>test images</dt><dd>${ev.images ?? '–'} · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 8)) || 'older script'}</span> · scorer v${scorerV(ev)}</dd><dt>speed (HOST)</dt><dd>${ev.ms_per_image ?? '–'} ms per image</dd><dt>found, by class</dt><dd style="white-space:normal">${Object.entries(ev.recall || {}).filter(([, v]) => v != null).map(([k, v]) => `${esc(k.replace('_', ' '))} ${pct(v, 0)}`).join(' · ')}</dd></dl>${ev.run_id ? `<a class="btn" href="#/run/${ev.run_id}" style="margin-top:10px">Training run →</a>` : ''}`)}</div>`;
+    ${panel('s12', 'Model at a glance', 'Overall numbers for this model on the whole test set.', `<dl class="kv"><dt>synthetic test mAP50</dt><dd>${m50(ev.map50)} ${pendingTag(ev)}${ev.map50_ci95 ? ` <span class="dim">95% CI ${(+ev.map50_ci95[0]).toFixed(3)} to ${(+ev.map50_ci95[1]).toFixed(3)} (per-image bootstrap)</span>` : ' <span class="dim">(no interval stored — scored before intervals were recorded)</span>'}</dd><dt>test images</dt><dd>${ev.images ?? '–'} · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 8)) || 'older script'}</span> · scorer v${scorerV(ev)}</dd><dt>speed (HOST)</dt><dd>${ev.ms_per_image ?? '–'} ms per image</dd><dt>found, by class</dt><dd style="white-space:normal">${Object.entries(ev.recall || {}).filter(([, v]) => v != null).map(([k, v]) => `${esc(k.replace('_', ' '))} ${pct(v, 0)}`).join(' · ')}</dd></dl>${ev.run_id ? `<a class="btn" href="#/run/${ev.run_id}" style="margin-top:10px">Training run →</a>` : ''}`)}</div>`;
 }
 const WATCH = { frames: [], i: 0, filter: 'all', conf: 0.35, cls: 'all', timer: null };
 function watchList() { const f = WATCH.filter, F = WATCH.frames, cls = WATCH.cls; return F.map((x, i) => [x, i]).filter(([x]) => (cls === 'all' || x.gt.some(g => g[0] === cls) || x.pred.some(p => p[0] === cls)) && (f === 'all' || (f === 'err' && (x.misses || x.false_alarms)) || (f === 'miss' && x.misses) || (f === 'fa' && x.false_alarms) || (f === 'night' && ['night', 'dusk'].includes(x.cond?.tod)) || ((f === 'person' || f === 'fence_damage') && x.gt.some(g => g[0] === f)))).map(([, i]) => i); }
@@ -417,9 +417,16 @@ function fitCharts(root) {
 // the DOM. A navigation also drops the API cache, so the new page never paints
 // from another run's cached responses.
 let RENDER_SEQ = 0;
+let NAV_SEQ = 0, NAV_AT = 0;   // a hash navigation owns the page until its render settles: the 20 s refresh must not
+// start a competing render mid-navigation. The generation guard already drops a superseded render, but a refresh
+// that supersedes a navigation still re-fetches the same slow pages, so the view can sit on the old page for
+// many seconds looking stuck — and a navigation whose data fetch is slow shows the old page with no sign it
+// heard the click at all. A navigation therefore paints a loader synchronously (below) and the refresh yields
+// while it is in flight; the 30 s cap keeps a hung navigation from silencing refreshes forever.
 async function render(top = true) {
   const seq = ++RENDER_SEQ;
   const h0 = location.hash;
+  if (top) { NAV_SEQ = seq; NAV_AT = Date.now(); }
   if (top) for (const k in cache) delete cache[k];
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
   const tab = { evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: '', gym: '', train: '', machines: '', compute: '', overview: '', run: '', story: '', field: 'field', start: 'start', docs: 'start' }[a] ?? '';
@@ -434,6 +441,10 @@ async function render(top = true) {
     const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
     if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
     if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
+    // A navigation switches the view now, before the slow page fetches resolve: without this the old page
+    // stays on screen for the whole fetch and a click reads as "nothing happened". The boot loader (#boot)
+    // already covers the first load, so it is left alone — the watchdog still replaces it if the API hangs.
+    if (top && !document.querySelector('#boot')) app.innerHTML = `<div class="empty" role="status">Loading…</div>`;
     if (!a) html = await nxRun();
     else if (a === 'evidence') html = await nxEvidence() + await evPictures();
     else if (a === 'lab') html = await nxLab();
@@ -453,6 +464,7 @@ async function render(top = true) {
     if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind(); if (a === 'lab' && typeof labBind === 'function') labBind(); if (a === 'runs' && typeof runsBind === 'function') runsBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { if (location.hash !== h0 || seq !== RENDER_SEQ) return; app.innerHTML = `<div class="empty" role="alert">Could not load the hub: ${esc(e.message)}. <button class="btn" onclick="location.reload()">Retry</button></div>`; }
+  finally { if (top && NAV_SEQ === seq) NAV_SEQ = 0; }   // the navigation owns the page only until its render settles, one way or another
 }
 addEventListener('hashchange', () => render(true));
 // Boot watchdog: if the first render has not replaced the compact loader within 10 s
@@ -462,4 +474,5 @@ addEventListener('hashchange', () => render(true));
 setTimeout(() => { const b = document.querySelector('#boot'); if (b) b.outerHTML = `<div class="empty" role="alert">Could not reach the training machine — the hub API did not answer. Check the connection, then <button class="btn" onclick="location.reload()">retry</button>. The API itself is at <a href="/api/summary">/api/summary</a>.</div>`; }, 10000);
 render(true);
 let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s
-setInterval(() => { TICK++; const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/runs'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);
+setInterval(() => { TICK++; if (NAV_SEQ && Date.now() - NAV_AT < 30000) return;   // a navigation render is in flight: yield, so the refresh cannot supersede it and re-fetch the same slow pages
+  const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/runs'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);

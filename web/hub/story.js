@@ -125,7 +125,14 @@ async function vFullRun(r) {
   const hSee = perc?.value != null ? { v: perc.value, d: 3, delta: perc.before != null ? sgn(perc.value - perc.before, x => x.toFixed(3)) + ' vs best earlier model' : '', sub: 'held-out test frames', tags: tagsOf('SIM') }
     : fin?.map50 != null ? (() => { const pb = det?.config?.previous_best, same = pb?.test_map50 != null && pb.test_set_sha256 && pb.test_set_sha256 === fin.test_set_sha256;   // the fair before/after: same test frames, same scorer
         return { v: fin.map50, d: 3, delta: same ? sgn(fin.map50 - pb.test_map50, x => x.toFixed(3)) + ' vs the previous best' : '', sub: same ? 'test mAP50 · same test frames, same scorer' : 'test mAP50 · no earlier model on these test frames', tags: tagsOf('SIM') }; })()
-    : v50.length ? { v: v50.at(-1)[1], d: 3, delta: 'still training', sub: 'trainer\'s own validation score; the fair test score comes when training ends', tags: tagsOf('SIM') } : null;
+    // One number, one meaning: while training, the hero Sees is the BEST validation
+    // mAP50 so far — the same figure home section 03 ("Sees, best so far") and the
+    // run page's "Best so far" live tile show (live_metrics.best_map50). The previous
+    // hero showed the LAST epoch's score instead, so the hero could read lower than
+    // home and chapter 2's "best" sub-line for the same run, with the same "Sees"
+    // name. The last epoch stays visible in chapter 2 (curve, race, spine), labelled
+    // as the latest epoch, not the headline.
+    : v50.length ? { v: Math.max(...v50.map(p => p[1])), d: 3, delta: 'still training', sub: `validation mAP50, best so far over ${v50.length} epoch${v50.length === 1 ? '' : 's'} — the final exam comes at the end`, tags: tagsOf('SIM') } : null;
   const hSpeed = bestEdge ? { v: bestEdge.v.p95_ms, d: 1, unit: ' ms', delta: '', sub: 'p95 per frame · DGX GPU, not the robot', tags: tagsOf('DGX') } : null;
   const hPat = patr?.value != null ? { v: patr.value * 100, d: 0, unit: '%', delta: patr.before != null ? sgn((patr.value - patr.before) * 100, x => x.toFixed(0)) + ' pts vs ground-station rule' : '', sub: 'intruders found on unseen sites', tags: tagsOf('SIM', 'ASSUMED') }
     : (ps['val/learned'] || []).length ? (() => { const L = ps['val/learned'].at(-1)[1], R = (ps['val/rule'] || []).at(-1)?.[1];   // learned and rule on the same held-out sites, during training
@@ -150,7 +157,7 @@ async function vFullRun(r) {
     const pb = det?.config?.previous_best, pbRef = [];   // the previous best's validation number comes from the gym scorer, this curve from the trainer's own: not drawn on the same axis
     const chart = det ? vzLine({ h: 200, series: [{ name: 'validation mAP50', pts: v50, color: VA }], refs: pbRef, xfmt: ep, yfmt: v => v.toFixed(3), clamp: [0, 1], minSpan: 0.04, best: true, smooth: true, label: 'Detector validation mAP50 per epoch',
       delta: v50.length > 1 ? `${sgn(v50.at(-1)[1] - v50[0][1], x => x.toFixed(3))} since epoch 1` : null }) + (v50.length > 1 ? contextStrip(lo, hi, v50.at(-1)[1], { fmt: v => v.toFixed(2) }) : '') : wait('The detector run links here as soon as training starts.');
-    const n = det ? [kn(N ? `${doneE}<small> / ${N}</small>` : doneE, 'epochs', ''), v50.length ? kn(sNum(v50.at(-1)[1]), 'validation mAP50', tagsOf('SIM'), v50.length > 1 ? `best ${sNum(Math.max(...v50.map(p => p[1])))} · first epoch ${sNum(v50[0][1])}` : '') : ''].join('') : '';
+    const n = det ? [kn(N ? `${doneE}<small> / ${N}</small>` : doneE, 'epochs', ''), v50.length ? kn(sNum(v50.at(-1)[1]), 'validation mAP50, latest epoch', tagsOf('SIM'), v50.length > 1 ? `best ${sNum(Math.max(...v50.map(p => p[1])))} · first epoch ${sNum(v50[0][1])}` : '') : ''].join('') : '';
     const lossChart = loss.length > 1 ? vzLine({ series: [{ name: 'loss', pts: loss, color: VA }], xfmt: ep, yfmt: v => v.toFixed(2), smooth: true, label: 'Training loss per epoch', delta: `${sgn(loss.at(-1)[1] - loss[0][1], x => x.toFixed(2))} since epoch 1`, lowerBetter: true }) : '';
     const sm = smallMultiples(perCls.map(k => ({ name: k.replace(/^val\//, '').replace(/^AP_?/, '').replace('_', ' '), pts: ds[k] })), { yfmt: v => v.toFixed(2), label: 'Average precision per class' });
     const fresh = det && det.config?.init === 'coco', pbNote = pbRef.length ? ` Dashed line: the previous best model on the same validation frames, scored before this run started (gym scorer, so close to but not identical with the per-epoch number).` : '';
