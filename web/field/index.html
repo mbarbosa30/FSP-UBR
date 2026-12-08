@@ -20,7 +20,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .ill .il text{font-family:var(--f);font-size:13px;fill:var(--mut)}
 .fh-hero{padding-top:clamp(72px,9vw,128px)}
 .flow text,.need text{font-family:var(--f);fill:var(--mut);font-size:12.5px}.flow .t{fill:var(--ink);font-weight:560;font-size:15px}.need .t{fill:var(--ink);font-weight:520;font-size:13.5px}
-.cmds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px;margin-top:8px}.cmds.two2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cmds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;margin-top:8px}
 .cmds>div{border-top:1px solid var(--ink);padding-top:18px}
 .cmds code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink)}.cmds code.cl{display:block;background:var(--bg2);border-radius:8px;padding:14px 16px;margin:10px 0 12px;line-height:1.7;word-break:break-all;font-size:13.5px}.cmds .lab{font-size:12.5px;font-stretch:125%;font-weight:500;color:var(--mut);margin:0}
 .cmds p{font-size:15px;color:var(--body);line-height:1.5;margin:0}
@@ -35,12 +35,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .pilot ul{margin:8px 0 0;padding-left:18px}
 .pilot li{margin:4px 0}
 .priv{font-size:14px;color:var(--body);margin:12px 0 0}
-.seq{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:20px 0}
-.seq>div{background:var(--bg2);border-radius:8px;padding:14px 16px;border-top:3px solid var(--sig)}
-.seq b{display:block;font-size:13px;color:var(--sig);margin-bottom:4px}
-.seq p{margin:0;font-size:14.5px;line-height:1.4}
 @media (max-width:900px){.cmds,.three{grid-template-columns:1fr;row-gap:24px}.grid4{grid-template-columns:1fr 1fr}}
-.inst{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--mut);margin-top:28px;word-break:break-all}
 </style>
 </head>
 <body>
@@ -94,31 +89,21 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </div></section>
 
 <section class="sec"><div class="in">
-  <span class="kick">The sequence for tomorrow</span>
-  <div class="seq">
-    <div><b>1 · Waiting</b><p>DGX is prepared to receive data. Hub shows “No rover has reported yet”. That is normal.</p></div>
-    <div><b>2 · Connected</b><p>Rover kit installed. First upload check succeeds. Rover appears on the live status page (~5 min).</p></div>
-    <div><b>3 · Shadow</b><p><code>fsp-shadow pull && fsp-shadow bench</code> builds the TensorRT engine. Our model logs beside UBR’s; it decides nothing.</p></div>
-    <div><b>4 · Sync</b><p>Start recording, clap in camera view, tag walk-ins, plug in. Data uploads while charging on Wi-Fi.</p></div>
+  <span class="kick">For tomorrow</span>
+  <div class="cmds">
+    <div>
+      <p class="lab">Once — install on the rover</p>
+      <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash<br>fsp-shadow pull && fsp-shadow bench</code>
+      <p>Installs the recorder and builds the TensorRT engine. Our model then logs beside UBR’s and decides nothing. The rover appears on the live status page about 5 minutes later.</p>
+    </div>
+    <div>
+      <p class="lab">During the pilot</p>
+      <code class="cl">fsp-record start --site S01 --note "Santa Margarida"<br>fsp-tag intruder_start &nbsp; fsp-tag intruder_end<br># clap in camera view at start and end</code>
+      <p>Tag walk-ins, false alarms and stucks. Plug in at the end. Data uploads by itself when charging on Wi-Fi.</p>
+    </div>
   </div>
-
-  <span class="kick">To run it</span>
-  <div class="cmds two2">
-    <div><p class="lab">1 · On the DGX, once, by anyone with an account there</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code><p>It prepares the DGX to receive the rovers' data, checks it every 10 minutes, and prints the command for the rovers, already with your account in it.</p></div>
-    <div><p class="lab">2 · On each rover, once</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash</code><p>The exact line, as step 1 printed it. It asks for your DGX password once. From then on the rover records by itself whenever it patrols, and sends its data while it charges on Wi-Fi.</p></div>
-  </div>
-  <div class="pilot">
-    <h3>During the Santa Margarida pilot</h3>
-    <ul>
-      <li><code>fsp-record start --site S01 --note "Santa Margarida pilot"</code></li>
-      <li>Tag every walk-in: <code>fsp-tag intruder_start</code> / <code>fsp-tag intruder_end</code></li>
-      <li>Tag false alarms, misses, stucks, surfaces and weather</li>
-      <li>Do a sync clap in camera view at start and end</li>
-      <li>Plug in; upload happens automatically when charging + on Wi-Fi</li>
-    </ul>
-    <p class="priv">A rover appears on the live status page about 5 minutes after install, once it can reach the DGX. Until then “No rover has reported yet” is expected.</p>
-  </div>
-  <p class="lede" style="margin-top:28px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status of each rover and its data</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline, for engineers</a> · <a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/santa-margarida-pilot.md" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Full pilot checklist</a></p>
+  <p class="priv" style="margin-top:18px">DGX side is already prepared. “No rover has reported yet” on the hub is normal until the first upload check succeeds.</p>
+  <p class="lede" style="margin-top:20px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format for engineers</a></p>
 </div></section>
 
 <section class="sec"><div class="in">
@@ -162,7 +147,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 
 <script>
 (() => {
-const SIG = 'var(--sig)', INK = 'var(--fence)';
+const SIG = 'var(--sig)';
 (() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
     ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];
   const L = 210, W = 540, X = n => L + (W - L) * Math.log(n) / Math.log(64), H = 34; let g = '';
