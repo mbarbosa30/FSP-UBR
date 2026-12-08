@@ -162,6 +162,8 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                 except KeyError:
                     sc = {}
             heldout_scene_ids.add(scene_identity(sc, stem))
+        if not heldout_scene_ids:
+            raise SystemExit(f"[coco] --test-profile {test_profile!r} was not found in any source capture; refusing a misleading holdout")
     cfg = cameras.load()
     man = {s: [] for s in ("train", "valid", "test")}
     caps = []
@@ -169,6 +171,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
     for s in coco:
         os.makedirs(os.path.join(dst, s), exist_ok=True)
     ann_id, counts, conds, dist = 1, {n: 0 for n in CATS}, {s: {} for s in coco}, {s: {} for s in coco}
+    heldout_site_found = False
     for zp in zips:
         stem = os.path.basename(zp)[:-4]
         with zipfile.ZipFile(zp) as z:
@@ -184,6 +187,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                     "profile": cam.get("profile"), "cam_h": cam.get("h"), "hbin": cameras.height_bin(cam.get("h"), cfg),
                     "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov"), "lens": bool(cam.get("lens")), "look": bool(cam.get("look"))}
             scene_id = scene_identity(sc, stem)
+            heldout_site_found = heldout_site_found or (test_site is not None and sc.get("site") == test_site)
             s = split_of(scene_id, sc.get("site"), test_site, test_profile, heldout_scene_ids)
             side = json.load(open(zp + ".cam.json")) if os.path.exists(zp + ".cam.json") else {}
             caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"],
@@ -225,6 +229,8 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                         dist[s][ann_id] = round(float(b["distance_m"]), 1)
                     ann_id += 1
                     counts[name] += 1
+    if test_site and not heldout_site_found:
+        raise SystemExit(f"[coco] --test-site {test_site!r} was not found in any source capture; refusing a misleading holdout")
     for s, d in coco.items():
         with open(os.path.join(dst, s, "_annotations.coco.json"), "w") as f:
             json.dump(d, f)
