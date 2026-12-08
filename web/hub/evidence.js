@@ -170,50 +170,55 @@ function rnResult(r) {   // the headline number with its interval and baseline, 
   if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), dn = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return `${dn} of ${st.length} stages${S.scorecard ? ' <small>scorecard posted</small>' : ''}`; }
   return typeof runResult === 'function' ? runResult(r) : '–';
 }
-const RUNS_F = { status: '', part: '', node: '', q: '', more: 0, a: '', b: '', cmp: '' };   // Runs filters and the last compare result, kept across the 20 s refresh
+const RUNS_F = { status: '', part: '', q: '', page: 0, a: '', b: '', cmp: '' };   // Runs filters, page and the last compare result, kept across the 20 s refresh
+const RUNS_PAGE = 10;   // the archive is one flat list, ten runs a page — no per-part groups, no endless scroll
 async function nxRuns() {
   const d = await api('/summary'); setMode(d);
   const runs = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).filter(r => r.status !== 'cancelled' || r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
-  const parts = ['full', 'eyes', 'ears', 'ground', 'patrol', 'specs'], label = { full: 'Full runs', eyes: 'Eyes', ears: 'Ears', ground: 'Ground', patrol: 'Patrol', specs: 'Robot specs' };
+  const parts = ['full', 'eyes', 'ears', 'ground', 'patrol', 'specs'];
   const dur = r => { const ms = (r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started); return ms < 60e3 ? '–' : ms < 3600e3 ? Math.round(ms / 60e3) + ' min' : (ms / 3600e3).toFixed(1) + ' h'; };
   const row = r => `<a class="rn-row" href="#/run/${v4Esc(r.id)}"><span class="rn-name">${v4Esc(r.name)}<small>${v4Esc(r.id)}</small></span><span class="rn-st ${v4Esc(r.status)}">${v4Esc(r.status)}</span><span class="rn-res">${rnResult(r)}</span><span class="rn-when">${new Date(r.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="rn-dur">${dur(r)}</span></a>`;
   const opt = (v, cur) => `<option value="${v4Esc(v)}"${v === cur ? ' selected' : ''}>${v4Esc(v)}</option>`;
-  const statuses = [...new Set(runs.map(r => r.status))].sort(), nodes = [...new Set(runs.map(r => r.node).filter(Boolean))].sort();
+  const statuses = [...new Set(runs.map(r => r.status))].sort();
   const q = (RUNS_F.q || '').trim().toLowerCase();
-  const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!RUNS_F.node || r.node === RUNS_F.node) && (!q || (r.name || '').toLowerCase().includes(q) || (r.id || '').toLowerCase().includes(q)));
+  const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!q || (r.name || '').toLowerCase().includes(q) || (r.id || '').toLowerCase().includes(q)));
   const scored = runs.filter(r => r.summary?.test_map50 != null);
   // one combined chart for the whole list: reported test mAP50 of every scored detector run, oldest
   // first so the line never zigzags. The test sets changed between runs, so this is the history of
   // reported scores, not a like-for-like trend — each dot links to its run for its test set.
   const scoredAsc = scored.slice().sort((a, b) => Date.parse(a.started) - Date.parse(b.started));
   const mapChart = scoredAsc.length >= 2 && typeof lineChart === 'function' ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>Detector scores over time</h2><p>Test mAP50 of every scored detector run, by start date. The test sets changed between runs, so read this as the history of reported scores, not a like-for-like trend.</p></div>${lineChart({ series: [{ name: 'test mAP50', color: C[2], pts: scoredAsc.map(r => [Date.parse(r.started), r.summary.test_map50]) }], h: 220, w: 1160, ylo: 0, yhi: 1, yfmt: v => Math.round(v * 100) + '%', xfmt: v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })}</section>` : '';
-  const cap = k => (k === 'full' ? 8 : 6) + RUNS_F.more;   // history is capped per part; Show more lifts every cap by 6
-  const perGroup = parts.map(k => ({ k, rs: fr.filter(r => rnPart(r)[1] === k) }));
-  const remaining = perGroup.reduce((a, g) => a + Math.max(0, g.rs.length - cap(g.k)), 0);
-  const groups = perGroup.map(({ k, rs }) => { const shown = rs.slice(0, cap(k)); return shown.length ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>${label[k]}</h2><p>${shown.length} most recent${fr.length !== runs.length ? ` of ${rs.length} matching the filters` : ''}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div></section>` : ''; }).join('');
-  const moreBtn = remaining ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><button class="btn" id="rf-more" type="button">Show more runs (${remaining} remaining)</button></section>` : '';
+  // One flat archive, ten to a page. The old per-part groups each capped at 6–8, with one
+  // "Show more" lifting every cap at once, showed up to ~44 rows and still felt endless;
+  // the current run lives on the home page, this page is the archive. The node filter is
+  // gone too: every run here is on gym-node-1, so it filtered nothing.
+  const pages = Math.max(1, Math.ceil(fr.length / RUNS_PAGE));
+  const page = Math.min(RUNS_F.page || 0, pages - 1);
+  const shown = fr.slice(page * RUNS_PAGE, page * RUNS_PAGE + RUNS_PAGE);
+  const list = `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>The archive</h2><p>${fr.length} run${fr.length === 1 ? '' : 's'}${fr.length !== runs.length ? ` matching the filters, of ${runs.length}` : ''} · page ${page + 1} of ${pages}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${shown.map(row).join('') || '<div class="v4-empty">No runs match these filters.</div>'}</div>
+    <div class="rn-pager"><button class="btn" id="rf-prev" type="button"${page === 0 ? ' disabled' : ''}>← Newer</button><span class="dim">Page ${page + 1} of ${pages}</span><button class="btn" id="rf-next" type="button"${page >= pages - 1 ? ' disabled' : ''}>Older →</button></div></section>`;
   const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
   const filters = `<section class="v4-sec"><input class="q" id="rf-q" type="search" placeholder="Search runs by name or id…" value="${v4Esc(RUNS_F.q)}" aria-label="Search runs by name or id">
     <div class="flt" role="search" aria-label="Filter runs">
     <label>Status <select id="rf-status" aria-label="Filter by status"><option value="">all statuses</option>${statuses.map(s => opt(s, RUNS_F.status)).join('')}</select></label>
     <label>Part <select id="rf-part" aria-label="Filter by part of the robot"><option value="">all parts</option>${parts.map(k => opt(k, RUNS_F.part)).join('')}</select></label>
-    <label>Node <select id="rf-node" aria-label="Filter by node"><option value="">all nodes</option>${nodes.map(n => opt(n, RUNS_F.node)).join('')}</select></label>
     <button class="btn" id="rf-clear" type="button">Clear filters</button>
-    <span class="dim">${fr.length} of ${runs.length} runs</span></div>
-    <div class="cmp"><h2>Compare two detector runs</h2><p class="how">Only runs with a posted test score can be compared, and only on the same test set, scorer version and class map. Anything else is a warning, not a comparison.</p>
+    <span class="dim">${fr.length} of ${runs.length} runs</span></div></section>`;
+  const compare = `<section class="v4-sec"><div class="cmp"><h2>Compare two detector runs</h2><p class="how">Only runs with a posted test score can be compared, and only on the same test set, scorer version and class map. Anything else is a warning, not a comparison.</p>
     <label>First <select id="cmp-a" aria-label="First run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.a)).join('')}</select></label>
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${filters}${mapChart}${groups}${moreBtn}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1><p class="v4-lede">The current run is on the <a href="#/">home page</a> — this page is the archive.</p></section>${mapChart}${filters}${list}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
-  const bind = (id, key) => { const el = q(id); if (el) el.onchange = e => { RUNS_F[key] = e.target.value; render(false); }; };
-  bind('#rf-status', 'status'); bind('#rf-part', 'part'); bind('#rf-node', 'node');
-  const sq = q('#rf-q'); if (sq) sq.onchange = e => { RUNS_F.q = e.target.value; RUNS_F.more = 0; render(false); };   // onchange, not oninput: render replaces the input and would steal focus mid-typing
-  const more = q('#rf-more'); if (more) more.onclick = () => { RUNS_F.more += 6; render(false); };
-  const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = RUNS_F.node = ''; RUNS_F.q = ''; RUNS_F.more = 0; render(false); };
+  const bind = (id, key) => { const el = q(id); if (el) el.onchange = e => { RUNS_F[key] = e.target.value; RUNS_F.page = 0; render(false); }; };
+  bind('#rf-status', 'status'); bind('#rf-part', 'part');
+  const sq = q('#rf-q'); if (sq) sq.onchange = e => { RUNS_F.q = e.target.value; RUNS_F.page = 0; render(false); };   // onchange, not oninput: render replaces the input and would steal focus mid-typing
+  const prev = q('#rf-prev'); if (prev) prev.onclick = () => { RUNS_F.page = Math.max(0, (RUNS_F.page || 0) - 1); render(false); };
+  const next = q('#rf-next'); if (next) next.onclick = () => { RUNS_F.page = (RUNS_F.page || 0) + 1; render(false); };
+  const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = ''; RUNS_F.q = ''; RUNS_F.page = 0; render(false); };
   const ca = q('#cmp-a'), cb = q('#cmp-b');
   if (ca) ca.onchange = e => { RUNS_F.a = e.target.value; if (RUNS_F.a && RUNS_F.b) runsCompare(); };   // picking both runs draws the compare charts at once; the button still works
   if (cb) cb.onchange = e => { RUNS_F.b = e.target.value; if (RUNS_F.a && RUNS_F.b) runsCompare(); };

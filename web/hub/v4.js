@@ -138,7 +138,7 @@ function v4Races(D) {
       : v4Lines([{ name: 'learned', pts: vl, color: V4.cob, w: 2.4 }, { name: pat?.config?.teacher === 'loop' ? 'UBR loop' : 'rule', pts: vr, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'iteration', gap: true, r: 118, yfmt: v => Math.round(v * 100) + '%', aria: 'patrol: learned policy against the rule on held-out sites', empty: 'Trains last, after hearing' }),
     ghost ? `Tonight trains last. Shown: the last run, where the learned patrol ended ${Math.round(Math.abs(pl.at(-1)[1] - pr.at(-1)[1]) * 100)} points ${pl.at(-1)[1] < pr.at(-1)[1] ? 'behind' : 'ahead of'} the rule. This run ships the rule unless the learned patrol clearly beats it.`
       : ships ? `Ships: <b>${ships === 'learned' ? 'the learned patrol' : 'the rule'}</b>.` : 'The rule ships unless the learned patrol clearly beats it. Green: learned ahead; red: behind.');
-  return `<section class="v4-sec"><div class="v4-sh"><h2>Three races tonight</h2><p>Each against its reference, on data held out from training. Hover a line for the value at each step.</p></div><div class="v4-races">${eyes}${ears}${patrol}</div></section>`;
+  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">01 · Tonight — live</span><h2>Three races tonight</h2><p>Each against its reference, on data held out from training. Hover a line for the value at each step.</p></div><div class="v4-races">${eyes}${ears}${patrol}</div></section>`;
 }
 
 function v4Recipe(r) {
@@ -155,7 +155,7 @@ function v4Slope(D) {   // what came out: every scorecard row, last run to this 
   rows.forEach(x => { const up = x.value >= x.before, c = Math.abs(x.value - x.before) < .005 ? V4.ref : up ? V4.grn : V4.rust;
     g += `<line x1="${xa}" x2="${xb}" y1="${Y(x.before)}" y2="${Y(x.value)}" stroke="${c}" stroke-width="2"/><circle cx="${xa}" cy="${Y(x.before)}" r="3.5" fill="${V4.ref}"/><circle cx="${xb}" cy="${Y(x.value)}" r="4" fill="${c}" data-tip="${v4Esc(x.name)}: ${x.before.toFixed(3)} → ${x.value.toFixed(3)}"/>
       <text x="${xb + 10}" y="${Y(x.value) + 4}" class="v4-lab">${v4Esc(x.name.length > 26 ? x.name.slice(0, 25) + '…' : x.name)}</text>`; });
-  return `<section class="v4-sec"><div class="v4-sh"><h2>What changed against the last run</h2><p>Each line is one score on the same test data: green rose, red fell.</p></div><svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${g}</svg></section>`;
+  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">03 · What we learned</span><h2>What changed against the last run</h2><p>Each line is one score on the same test data: green rose, red fell.</p></div><svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${g}</svg></section>`;
 }
 
 
