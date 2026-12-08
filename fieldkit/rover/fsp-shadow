@@ -1,0 +1,35 @@
+#!/bin/bash
+# fsp-shadow pull | start | stop | status | bench
+# Our detector in shadow mode: it reads the robot's camera stream (/clean), runs the model the last full run packaged, and logs
+# every detection with its score into the session. It publishes nothing and commands nothing; the robot's stack keeps every
+# decision. The clipper saves clips where it is unsure or where it sees something; the DGX compares it with the robot's own
+# alerts and the operator's tags (gym/divergence.py).
+set -uo pipefail
+ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
+FSP_DATA="${FSP_DATA:-/data/fsp-field}"; PKG="${FSP_SHADOW_PKG:-/etc/fsp-rover/shadow}"; HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+KEY="${FSP_UPLOAD_KEY:-/etc/fsp-rover/upload_key}"; MODELS="${FSP_MODELS_SRC:-${FSP_UPLOAD_DEST%/incoming}/models/current}"
+say() { printf '[fsp-shadow] %s\n' "$*"; }
+case "${1:-status}" in
+  pull)   # the package the last full run made, from the DGX; verified before it replaces the one in use
+    [ -n "${FSP_UPLOAD_DEST:-}" ] || { say "FSP_UPLOAD_DEST is empty: no DGX to pull from"; exit 1; }
+    T="$PKG.new"; rm -rf "$T"; mkdir -p "$T"
+    rsync -aL -e "ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new" "$MODELS/" "$T/" || { say "pull failed"; exit 1; }
+    (cd "$T" && sha256sum -c --quiet MANIFEST.sha256) || { say "package hashes do not match: keeping the old one"; rm -rf "$T"; exit 1; }
+    rm -rf "$PKG.old"; [ -d "$PKG" ] && mv "$PKG" "$PKG.old"; mv "$T" "$PKG"
+    say "package $(python3 -c "import json;c=json.load(open('$PKG/card.json'));print(c['model_sha256'][:8], 'from', c['source_run'], '- test mAP50', c['test']['map50'], '-', c['why_this_model'])")";;
+  start)  # into the session being recorded (fsp-record calls this when FSP_SHADOW=1)
+    [ -f "$PKG/model.onnx" ] || { say "no package: run fsp-shadow pull"; exit 1; }
+    [ -f "$FSP_DATA/.current" ] || { say "not recording: start a session first (fsp-record start)"; exit 1; }
+    S="$(cat "$FSP_DATA/.current")"; mkdir -p "$S/shadow"; cp "$PKG/card.json" "$S/shadow/card.json"
+    python3 "$HERE/fsp_shadow_cfg.py" "$HERE/edge/config.example.yaml" "$S/shadow/config.yaml" "$S" "$PKG" || { say "config failed"; exit 1; }
+    (cd "$HERE" && setsid nice -n 19 python3 -m edge.shadow --config "$S/shadow/config.yaml" > "$S/shadow/shadow.log" 2>&1 < /dev/null & echo $! >> "$S/.pids")
+    sleep 8; [ -f "$S/shadow/status.json" ] && say "running: $(python3 -c "import json;s=json.load(open('$S/shadow/status.json'));print(s['fps'],'fps, p95',s['p95_latency_ms'],'ms,',s['frames_processed'],'frames')")" || { say "not running yet:"; tail -5 "$S/shadow/shadow.log"; };;
+  stop)   [ -f "$FSP_DATA/.current" ] && touch "$(cat "$FSP_DATA/.current")/shadow/KILL" && say "stopping";;
+  status) [ -f "$FSP_DATA/.current" ] && [ -f "$(cat "$FSP_DATA/.current")/shadow/status.json" ] && cat "$(cat "$FSP_DATA/.current")/shadow/status.json" || say "not running"
+          [ -f "$PKG/card.json" ] && say "package $(python3 -c "import json;c=json.load(open('$PKG/card.json'));print(c['model_sha256'][:8], c['source_run'])")";;
+  bench)  # the model's speed on this Jetson with TensorRT FP16: builds the engine once, then measures (robot idle, please)
+    [ -f "$PKG/model.fp16.engine" ] || bash "$PKG/build_engine.sh" || exit 1
+    T=$(command -v trtexec || echo /usr/src/tensorrt/bin/trtexec)
+    "$T" --loadEngine="$PKG/model.fp16.engine" --iterations=200 --warmUp=2000 2>&1 | tee "$PKG/bench.log" | grep -E "GPU Compute Time|Throughput" ;;
+  *) echo "usage: fsp-shadow pull | start | stop | status | bench"; exit 2;;
+esac

@@ -63,6 +63,9 @@ start() {
     echo $! >> "$S/.pids"
   fi
   local TOPICS="$SPINE"
+  if [ "${FSP_SHADOW:-1}" = 1 ] && [ -f "${FSP_SHADOW_PKG:-/etc/fsp-rover/shadow}/model.onnx" ] && [ -n "$FSP_MJPEG_URL" ]; then   # our detector, watching only
+    "$HERE/fsp-shadow" start > "$S/.shadow-start.log" 2>&1 &
+  fi
   setsid python3 "$HERE/fsp_session.py" watch "$S" --min-free-gb "$FSP_MIN_FREE_GB" --max-hours "$FSP_MAX_HOURS" --stop "$HERE/fsp-record" > "$S/.watch.log" 2>&1 < /dev/null &
   echo $! >> "$S/.pids"
   sleep 3; say "recording $S ($MODE)"; [ -n "$SPINE" ] && say "continuous: $SPINE"; [ -n "$HEAVY" ] && say "clips only: $HEAVY"
@@ -80,7 +83,8 @@ stop() {
   if [ -n "${FSP_ROBOT_EVENTS:-}" ] && [ -f "$FSP_ROBOT_EVENTS" ]; then   # the robot's own events during the session
     tail -c +"$(( $(cat "$S/.robot_events_offset" 2>/dev/null || echo 0) + 1 ))" "$FSP_ROBOT_EVENTS" > "$S/robot_events.jsonl" 2>/dev/null || true
   fi
-  [ -f "$S/.ring" ] && rm -rf "$(cat "$S/.ring")"
+  [ -d "$S/shadow" ] && touch "$S/shadow/KILL"
+  [ -f "$S/.ring" ] && rm -rf "$(cat "$S/.ring")"; rm -rf "${FSP_RING_DIR:-/dev/shm/fsp-ring}/edge-$(basename "$S")" 2>/dev/null
   python3 "$HERE/fsp_session.py" close "$S" && rm -f "$CUR" "$S/.stopping" && say "closed $S ($(du -sh "$S" | cut -f1))"
 }
 

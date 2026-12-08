@@ -91,6 +91,22 @@ The upload check runs every 5 minutes and sends only when the rover may:
 - **order:** metadata first, then clips by priority, then the spine. Between batches the check runs again: unplugged or
   off Wi-Fi, it stops and resumes from where it was. Uploads run at the lowest CPU and disk priority.
 
+## Shadow mode: our model beside theirs
+
+```
+fsp-shadow pull      # the package the last full run made on the DGX (best detector on the shared test set, ONNX, thresholds, card)
+fsp-shadow bench     # once, robot idle: builds the TensorRT FP16 engine and measures the model's speed on this Jetson
+fsp-shadow status
+```
+
+With a package present, every session starts it (`FSP_SHADOW=1`). It reads the same MJPEG `/clean` stream, scores up
+to 2 frames a second within a quarter of the compute, and logs every detection with its score into `shadow/logs/` of the
+session. It publishes nothing and commands nothing: UBR's stack keeps every decision. Its uncertain moments and its
+sightings become clips. On the DGX, `gym/divergence.py` (run by `field_session.py`) compares three things per night: what
+ours saw, what the robot's own system alerted on, and what the operator's tags say happened. Every walk-in is found by both,
+ours only, theirs only, or neither, with 95% intervals; every disagreement outside walk-ins is listed with its clip. The
+same report sets driving measured per surface against what the simulator assumes, as a ratio.
+
 ## The format: `fsp.field-session/2`
 
 One folder per session, named `<robot>-<YYYYMMDD-HHMMSS>`:
@@ -108,6 +124,7 @@ ugv-001-3-20261209-213000/
   events.jsonl         operator tags: {"t_ns", "t", "tag", "arg"} on the robot clock
   robot_events.jsonl   the robot's own event log over the session window, when present
   system.jsonl         every 10 s: load, GPU, memory, temperatures, disk, bytes written
+  shadow/              our detector: card.json (which model), logs/*.jsonl (every scored frame), status.json
   MANIFEST.sha256      sha256 of every file
   CLOSED / UPLOADED    complete / verified on the DGX
 ```

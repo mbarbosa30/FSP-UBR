@@ -159,6 +159,7 @@ h2.h2{margin:0 0 18px}.sec p.body{max-width:62ch}.sec p.body+p.body,.sec p.body+
     <tr><td>Eyes (detector)</td><td>frames from walk-in, uncertain and random clips, labelled</td><td>fine-tunes on real frames; a field test set that is never trained on; recall by light and distance becomes FIELD</td><td>frame extraction built (<code>gym/ingest_robot.py</code>); labelling per batch</td></tr>
     <tr><td>False alarms</td><td>the robot's alerts against tags and random clips</td><td>false alerts per hour, measured; the patrol simulator's rates replaced</td><td>built (<code>FIELD_FA_DATA</code>)</td></tr>
     <tr><td>Ears (hearing)</td><td>sound clips and sync claps at known bearings</td><td>noise floor, range and direction error measured</td><td>analysis built (<code>fieldkit/audio_analyze.py</code>); needs the array fitted</td></tr>
+    <tr><td>Shadow divergence</td><td>our detector's log (<code>shadow/</code>), the robot's alerts, the operator's tags</td><td>every walk-in found by both, ours only, theirs only or neither, with 95% intervals; every disagreement outside walk-ins, with its clip; driving measured per surface against the simulator's assumption, as a ratio</td><td>built (<code>gym/divergence.py</code>); the package comes from the next full run</td></tr>
     <tr><td>Patrol</td><td>all of the above as simulator parameters, and the site twin</td><td>the patrol trains in a world with measured parameters; the gap between simulated and field coverage is itself a number</td><td>runs every full run; parameters switch as each is measured</td></tr>
   </table></div>
 </div></section>
@@ -167,7 +168,7 @@ h2.h2{margin:0 0 18px}.sec p.body{max-width:62ch}.sec p.body+p.body,.sec p.body+
   <span class="kick">05 · The night, step by step</span>
   <h2 class="h2">The pilot protocol.</h2>
   <div class="steps">
-    <div><h3>Before the patrol</h3><ul><li><code>fsp-check</code>: topics, camera stream, microphones, disk, upload target.</li><li>Clock synchronised (the check shows it).</li><li><code>fsp-record start --site S01 --note "night 1"</code>.</li><li>A sync clap in view of the camera: <code>fsp-tag sync</code>.</li></ul></div>
+    <div><h3>Before the patrol</h3><ul><li><code>fsp-check</code>: topics, camera stream, microphones, disk, upload target.</li><li><code>fsp-shadow pull</code> when a new package exists: our detector then watches beside theirs, logging only.</li><li>Clock synchronised (the check shows it).</li><li><code>fsp-record start --site S01 --note "night 1"</code>.</li><li>A sync clap in view of the camera: <code>fsp-tag sync</code>.</li></ul></div>
     <div><h3>During</h3><ul><li>8 walk-ins a night, varied: distance (tag it), light, route, walking and crouching. <code>fsp-tag intruder_start 20m-north</code> … <code>fsp-tag intruder_end</code>.</li><li>Tag what the robot gets wrong: <code>false_alarm</code>, <code>missed</code>, <code>stuck</code>, <code>freed</code>.</li><li>Tag ground and weather changes: <code>surface tall_grass</code>, <code>weather rain</code>.</li></ul></div>
     <div><h3>After</h3><ul><li>A second sync clap, then <code>fsp-record stop</code>.</li><li>Dock the rover: the upload starts by itself once it charges on Wi-Fi.</li><li>On the DGX next morning: <code>python3 gym/field_session.py --all /data/shared/field/incoming</code>.</li><li>Each new measurement goes on the Evidence page as a FIELD row.</li></ul></div>
   </div>
@@ -181,6 +182,8 @@ h2.h2{margin:0 0 18px}.sec p.body{max-width:62ch}.sec p.body+p.body,.sec p.body+
 curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo bash
 sudo nano /etc/fsp-rover.env   <i># FSP_ROBOT, FSP_UPLOAD_DEST</i>
 fsp-check                      <i># prints the upload key for the DGX</i>
+fsp-shadow pull                <i># our model, from the last full run</i>
+fsp-shadow bench               <i># once, idle: its speed on this Jetson</i>
 
 <i># each night</i>
 fsp-record start --site S01 --note "night 1"

@@ -162,6 +162,11 @@ def process(S, force=False):
              "missing": missing, "clocks": ses.get("clocks"), "label": "FIELD", "confidential": True}
     json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
     open(os.path.join(out, "frames.txt"), "w").write(f"python3 gym/ingest_robot.py {S}/clips {S}/video --session {os.path.basename(S)} --fps 1   # frames for labelling\n")
+    try:   # where ours, the robot's own alerts and the operator's tags disagree, and where the simulator's ground was wrong
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import divergence; check["divergence"] = {k: v for k, v in divergence.main(S)["perception"].items() if k not in ("walk_in_rows", "disagreements")}
+        json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
+    except Exception as e:
+        print(f"[field] divergence skipped: {e}")
     print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest {'ok' if not bad else 'BAD: ' + ', '.join(bad[:5])}"
           + (f"; missing: {', '.join(missing)}" if missing else ""))
 

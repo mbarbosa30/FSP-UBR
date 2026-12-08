@@ -126,6 +126,27 @@ class Clipper:
         else:
             self.fire("robot_event", {k: e[k] for k in list(e)[:8]}, cool=5)
 
+    def shadow(self):
+        """Our detector's log (fsp-shadow): moments it is unsure about, and what it finds, become clips."""
+        d = os.path.join(self.S, "shadow", "logs"); f = None; path = None
+        while not self.stop:
+            files = sorted(glob.glob(os.path.join(d, "*.jsonl")))
+            if files and files[-1] != path:
+                path = files[-1]; f = open(path); 
+            line = f.readline() if f else ""
+            if not line:
+                time.sleep(0.5); continue
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            for x in rec.get("own") or []:
+                s, lab = x.get("score", 0), x.get("label")
+                if UNC[0] <= s <= UNC[1]:
+                    self.fire("uncertain", {"source": "shadow", "class": lab, "score": s}, t=rec.get("t"), cool=8)
+                elif s > UNC[1] and lab in ("person", "vehicle", "animal", "anomaly", "fence_damage"):
+                    self.fire("detection", {"source": "shadow", "class": lab, "score": s}, t=rec.get("t"), cool=20)
+
     def random_sampler(self):
         nxt = now() + random.uniform(0.2, 1.0) * RAND_MIN * 60
         while not self.stop:
@@ -263,6 +284,7 @@ def main():
         th.append(threading.Thread(target=C.sound, daemon=True))
     if a.ping:
         th.append(threading.Thread(target=C.comms, args=(a.ping,), daemon=True))
+    th.append(threading.Thread(target=C.shadow, daemon=True))
     th.append(threading.Thread(target=ros_triggers, args=(C, a.power_file), daemon=True))
     for t in th:
         t.start()

@@ -41,7 +41,7 @@ trap '' HUP
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v6"   # v6: a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
+FULL_RECIPE="fsp-full-v6"   # v6: ONNX export fixed (it never wrote a file before), a shadow package for the rovers, and a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -90,7 +90,7 @@ exec > >(tee -a "$FULL_DIR/full.log") 2>&1   # every line also goes to full.log:
 say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v5 $(date +%Y-%m-%d)}"
+FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v6 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
@@ -129,8 +129,11 @@ fi
 # ---- 2. export: ONNX and TensorRT FP16 at 512 and 640, latency on this machine (DGX GPU, not the robot computer)
 if done_ export; then say "export already done (skipping)"; else
   P stage "$FULL_DIR" export start
-  "$PY" -c "import onnx" 2>/dev/null || "$HOME/fsp-gym/bin/pip" install -q "rfdetr[onnxexport]" onnxruntime 2>/dev/null || true
-  if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}"; then P stage "$FULL_DIR" export done; else P stage "$FULL_DIR" export failed; fi
+  # the ONNX exporter's dependencies: until 8 Dec this asked for a package option that does not exist (rfdetr[onnxexport]) and hid the
+  # error, so no run ever wrote an ONNX file. Now installed visibly, and the stage fails unless the ONNX files exist.
+  "$PY" -c "import onnx, onnxruntime" 2>/dev/null || { say "installing the ONNX exporter (rfdetr[onnx], onnx, onnxsim, onnxruntime)"; "$PY" -m pip install -q "rfdetr[onnx]" onnx onnxsim onnxruntime || "$PY" -m pip install -q onnx onnxsim onnxruntime || say "ONNX install failed: see above"; }
+  if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}" && ls "$DET"/export/model-*.onnx >/dev/null 2>&1; then P stage "$FULL_DIR" export done
+  else P stage "$FULL_DIR" export failed --note "no ONNX file written: see the terminal log"; fi
   # accuracy parity: PyTorch vs ONNX vs TensorRT FP16 on the same test frames (an export that loses accuracy is flagged)
   "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "${PARITY_RES:-640}" --limit "${PARITY_N:-400}" || say "parity check failed (see above); the export numbers stand without it"
   # the speed chapter reads the detector run's DGX latency: post it now rather than after patrol (post_run skips what is there)
@@ -165,6 +168,14 @@ else
   if AUDIO_OUT="$AOUT" bash "$SRC/fsp_audio/audio.sh" && [ -f "$AOUT/eval.json" ]; then P stage "$FULL_DIR" audio done; else P stage "$FULL_DIR" audio failed --note "see the terminal log; the patrol sim keeps the assumed mic values"; fi
 fi
 AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
+
+# ---- 2a. deploy: the package the rovers run in shadow mode (the best detector on the shared test set, ONNX at the robot's input
+#      size, thresholds, score card, a TensorRT build script for the Jetson) into $DEPLOY_OUT/current, where fsp-shadow pulls it.
+if ! done_ deploy; then
+  P stage "$FULL_DIR" deploy start
+  if "$PY" "$GYM/deploy_package.py" --run "$DET" --size "${DEPLOY_SIZE:-512}" --out "${DEPLOY_OUT:-/data/shared/field/models}"; then P stage "$FULL_DIR" deploy done
+  else P stage "$FULL_DIR" deploy failed --note "no shadow package: see the terminal log"; fi
+fi
 
 # ---- 2b. navigation: learn what each stretch of ground costs (time, energy, the chance of getting stuck) from driving it, on
 #      synthetic rough sites, and test the routes it plans on sites it never drove against the shortest route, the map's surface

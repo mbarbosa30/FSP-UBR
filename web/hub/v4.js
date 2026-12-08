@@ -55,7 +55,7 @@ function v4Lines(S, o = {}) {
 }
 
 // ------------------------------------------------------------------ Run
-const V4_LANES = [['render', 'Render worlds'], ['train', 'Train the eyes'], ['eval', 'Exam'], ['export', 'Export for the robot'], ['audio', 'Train the ears'], ['nav', 'Learn the ground'], ['patrol', 'Train the patrol'], ['field_fa', 'Field false alarms'], ['posted', 'Post results']];
+const V4_LANES = [['render', 'Render worlds'], ['train', 'Train the eyes'], ['eval', 'Exam'], ['export', 'Export for the robot'], ['deploy', 'Shadow package'], ['audio', 'Train the ears'], ['nav', 'Learn the ground'], ['patrol', 'Train the patrol'], ['field_fa', 'Field false alarms'], ['posted', 'Post results']];
 const V4_RECIPES = {
   'fsp-full-v5': ['Patrol learns from UBR\'s own loop, not the weaker rule: on held-out sites the loop finds 71 % of intruders to the rule\'s 29 %', 'A third of patrol practice on a real-site twin, read where it lives (members only)', 'Final race on the twin: learned, UBR loop and the old rule, 2 to 6 rovers', 'Detector stops once it stops improving, so the night goes to the patrol', 'Detector at 784 px, person recall by pixel height, dusk look only at dusk and night'],
   'fsp-full-v4': ['Detector input 784 px (was 640), for far, small people', 'Person recall measured by pixel height', 'Patrol builds on the simple rule and ships only if it beats it', 'Half the patrol practice runs as the calibrated robot (members only)', 'Dusk look from the field clip applied to dusk and night frames only', 'Hearing feeds the patrol at its real false-alarm rate', 'Other robots compared on the same sites'],
