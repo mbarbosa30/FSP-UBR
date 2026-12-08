@@ -38,7 +38,7 @@
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
-if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ]; then
+if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ]; then
   printf '\n\033[1;97;41m !!! HJ_URL and/or HJ_RUNNER_TOKEN is NOT set in this shell (a new tmux window starts without them). !!! \033[0m\n'
   printf '\033[1m This run will NOT show on the hub: no live curves, no scores, no comparison.\033[0m\n'
   printf ' Stop now with Ctrl-c and paste the command again with both set in front of it:\n   HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=<your token> ...\n'
@@ -49,7 +49,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="21c421b3f57ccb472a6c6f35657933dfa8c4d4e28b1f52f5c56df466e7007778"
+GYM_SHA256="549aa0788e12bebabd78ea8c91cee4b9a8a2387434d21dcab8fd648661b37795"
 export GYM_SHA256   # the data card names the exact bundle a run used
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
@@ -57,14 +57,19 @@ GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"
 if [ -n "${FETCH_ONLY:-}" ]; then echo "[gym] verified scripts unpacked in $SRC (nothing run)"; exit 0; fi
 if [ -n "${FIELD_WATCH:-}" ]; then   # the DGX side of the field pilot, set up once: folders, then every 10 min process what rovers sent and post the status page
-  mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null || { echo "[field] cannot create /data/shared/field: ask for write access there"; exit 1; }
-  mkdir -p "$HOME/.fsp" "$HOME/fsp-field"; umask 077; printf 'HJ_URL=%s\nHJ_RUNNER_TOKEN=%s\n' "${HJ_URL:-}" "${HJ_RUNNER_TOKEN:-}" > "$HOME/.fsp/hub.env"; umask 022
-  PYF="$HOME/fsp-gym/bin/python"; [ -x "$PYF" ] || PYF=python3; "$PYF" -m pip install -q rosbags 2>/dev/null || true
+  mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null && chmod 1777 /data/shared/field/incoming /data/shared/field/status 2>/dev/null; [ -w /data/shared/field/incoming ] || { echo "[field] cannot create /data/shared/field: ask for write access there"; exit 1; }
+  mkdir -p "$HOME/.fsp" "$HOME/fsp-field"
+  if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then umask 077; printf 'HJ_URL=%s\nHJ_RUNNER_TOKEN=%s\n' "$HJ_URL" "$HJ_RUNNER_TOKEN" > "$HOME/.fsp/hub.env"; umask 022
+  elif [ ! -f "$HOME/.fsp/hub.env" ]; then : > "$HOME/.fsp/hub.env"; chmod 600 "$HOME/.fsp/hub.env"; fi
+  PYF="$HOME/fsp-gym/bin/python"; [ -x "$PYF" ] || PYF=python3; "$PYF" -m pip install -q --user rosbags 2>/dev/null || "$PYF" -m pip install -q rosbags 2>/dev/null || true
   LINE="*/10 * * * * set -a; . \$HOME/.fsp/hub.env; set +a; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | SRC=\$HOME/fsp-field-src FETCH_ONLY=1 bash >/dev/null 2>&1; $PYF \$HOME/fsp-field-src/gym/field_session.py --all /data/shared/field/incoming --post >> \$HOME/fsp-field/watch.log 2>&1"
   ( crontab -l 2>/dev/null | grep -v field_session.py; echo "$LINE" ) | crontab -
-  "$PYF" "$SRC/gym/field_session.py" --all /data/shared/field/incoming --post || true
-  echo; echo "[field] ready. Rovers send to: $USER@$(hostname):/data/shared/field/incoming"
-  echo "[field] every 10 min this machine processes new sessions and updates the status page. Log: ~/fsp-field/watch.log"
+  "$PYF" "$SRC/gym/field_session.py" --all /data/shared/field/incoming --post >/dev/null 2>&1 || true
+  ME="$USER@$(tailscale status --self --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].split(".")[0])' 2>/dev/null || hostname)"
+  echo; echo "Ready. This machine now receives the rovers' data and checks it every 10 minutes."
+  echo; echo "On each rover, run (it asks for YOUR password on this machine, once):"
+  echo; echo "  curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=$ME bash"; echo
+  [ -s "$HOME/.fsp/hub.env" ] || echo "(The status page fills in once someone with the hub key adds it to ~/.fsp/hub.env here: HJ_URL=... and HJ_RUNNER_TOKEN=...)"
   exit 0
 fi
 if [ -n "${PATROL:-}" ]; then   # patrol decision policy (CPU): behaviour cloning from the ground-station rule, then PPO; synthetic sites only

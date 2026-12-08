@@ -190,7 +190,8 @@ Boxes are normalised xyxy.
 
 ## 10. Commands
 
-DGX, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash` (hub keys exported). It
+DGX, once, by anyone with an account there: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash`.
+It prints the rover command with that account in it. Hub keys are optional (they only fill the status page). It
 creates `/data/shared/field/{incoming,models,status}` and a 10-minute schedule that runs
 `gym/field_session.py --all /data/shared/field/incoming --post`: it checks new sessions, runs the divergence report and
 posts counts to the status page (`/hub/#/field`, private).

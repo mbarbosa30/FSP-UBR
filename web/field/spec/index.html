@@ -474,7 +474,8 @@ Boxes are normalised xyxy.</p>
 - <code>world</code>: per surface tag, measured pace, Wh per km and slip against the simulator's values, as a ratio (1.0 = right).</p>
 <p><strong><code>fsp/check.json</code></strong>: manifest result, topic rates and largest gaps, km, stretches, walk-ins, clips by reason, what is missing.</p>
 <h2>10. Commands</h2>
-<p>DGX, once: <code>curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code> (hub keys exported). It
+<p>DGX, once, by anyone with an account there: <code>curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code>.
+It prints the rover command with that account in it. Hub keys are optional (they only fill the status page). It
 creates <code>/data/shared/field/{incoming,models,status}</code> and a 10-minute schedule that runs
 <code>gym/field_session.py --all /data/shared/field/incoming --post</code>: it checks new sessions, runs the divergence report and
 posts counts to the status page (<code>/hub/#/field</code>, private).

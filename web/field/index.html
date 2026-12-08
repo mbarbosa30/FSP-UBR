@@ -56,8 +56,8 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <section class="sec"><div class="in">
   <span class="kick">To run it</span>
   <div class="cmds two2">
-    <div><p class="lab">On each rover, once</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=marco_barbosa@lw-supercomputer-01 bash</code><p>Asks for the DGX password once. From then on the rover records by itself whenever it patrols, and sends its data while it charges on Wi-Fi.</p></div>
-    <div><p class="lab">On the DGX, once</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code><p>With the hub keys exported first. Every 10 minutes it checks what arrived and updates the status page.</p></div>
+    <div><p class="lab">1 · On the DGX, once, by anyone with an account there</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code><p>It prepares the DGX to receive the rovers' data, checks it every 10 minutes, and prints the command for the rovers, already with your account in it.</p></div>
+    <div><p class="lab">2 · On each rover, once</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=&lt;you&gt;@&lt;dgx&gt; bash</code><p>The exact line, as step 1 printed it. It asks for your DGX password once. From then on the rover records by itself whenever it patrols, and sends its data while it charges on Wi-Fi.</p></div>
   </div>
   <p class="foot" style="margin-top:20px">Optional, during a patrol, to label what happened: <code>fsp tag intruder_start</code>, <code>intruder_end</code>, <code>false_alarm</code>, <code>missed</code>, <code>stuck</code>.</p>
   <p class="lede" style="margin-top:28px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status of each rover and its data</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline, for engineers</a></p>
