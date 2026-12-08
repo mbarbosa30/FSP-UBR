@@ -25,6 +25,19 @@ P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 
+# The night must not depend on the terminal. Closing the SSH window, a dropped Wi-Fi link or a laptop going to sleep sends a
+# hang-up that kills a run started in the foreground (run-2cffbb69 died that way at 02:34, mid-patrol). So the run re-starts
+# itself in its own session, writes everything to $FULL_DIR.log, and this window only follows the log: closing it, or Ctrl-C,
+# leaves the run going. FOREGROUND=1 keeps the old behaviour.
+if [ -z "${FSP_DETACHED:-}" ] && [ -z "${FOREGROUND:-}" ]; then
+  mkdir -p "$(dirname "$FULL_DIR")"; LOGF="$FULL_DIR.log"; : >> "$LOGF"
+  BG="$( (FSP_DETACHED=1 setsid nohup bash "$0" "$@" >> "$LOGF" 2>&1 < /dev/null & echo $!) )"   # in a subshell: the run is not this shell's child, so the follower below ends when it ends
+  say "running in the background as pid $BG: safe to close this window or press Ctrl-C"
+  say "follow it again any time with: tail -f $LOGF"
+  exec tail -n 40 -f --pid="$BG" "$LOGF"
+fi
+trap '' HUP
+
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
@@ -32,7 +45,7 @@ FULL_RECIPE="fsp-full-v5"   # v5: patrol clones and races UBR's loop (not the we
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
-OTHER="$([ -n "${PARALLEL_OK:-}" ] || ps -eo pid=,ppid=,args= | awk -v me=$$ '/gym\/fsp_full\.sh/ && !/awk/ && $1 != me && $2 != me {print $1; exit}')"
+OTHER="$([ -n "${PARALLEL_OK:-}" ] || ps -eo pid=,ppid=,args= | awk -v me=$$ -v pp=$PPID '/gym\/fsp_full\.sh/ && !/awk/ && $1 != me && $2 != me && $1 != pp {print $1; exit}')"
 killtree() { local k; for k in $(ps -o pid= --ppid "$1" 2>/dev/null); do killtree "$k"; done; kill -TERM "$1" 2>/dev/null; }
 if [ -n "$OTHER" ] || { [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; }; then
   if [ -n "${REPLACE:-}" ]; then   # REPLACE=1: stop the run that is going (it and everything it started), then carry on

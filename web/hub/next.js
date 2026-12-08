@@ -107,11 +107,19 @@ async function nxRun(id) {
       <p class="v4-key nx-rk"><span><i class="k-done"></i>done</span><span><i class="k-run"></i>running</span><span><i class="k-exp"></i>expected</span><span><i class="nx-kn"></i>now</span></p></div>
     <div class="nx-topr">${dial}</div></section>
     ${film ? `<section class="v4-sec"><div class="v4-sh"><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
+    ${nxParts(r)}
     <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
     ${v4Races(D)}${nxTwin(D.pat)}${v4Slope(D)}
     <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/gym">Every run, including single trainings</a></p></div>
       ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}</section>
     ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}`;
+}
+
+function nxParts(r) {   // tonight's run is made of runs: each opens with its curves, architecture, data card and lineage
+  const L = r.summary?.links || {}, st = r.summary?.stages || {};
+  const parts = [['detector_run', 'Eyes', 'detector training: curves, architecture, data, lineage', 'train'], ['audio_run', 'Ears', 'hearing: per-sound scores and false alarms', 'audio'], ['patrol_run', 'Patrol', 'policy training and the race against UBR\'s loop', 'patrol']].filter(([k]) => L[k]);
+  if (!parts.length) return '';
+  return `<section class="v4-sec"><div class="v4-sh"><h2>Open each part of this run</h2><p>Every stage is its own run, with its full analytics.</p></div><div class="nx-parts">${parts.map(([k, t, d, s]) => `<a class="nx-part" href="#/run/${v4Esc(L[k])}"><b>${t}</b><span>${d}</span><i class="nx-dot ${st[s]?.status || 'none'}"></i></a>`).join('')}</div></section>`;
 }
 
 // ------------------------------------------------------------------ Data

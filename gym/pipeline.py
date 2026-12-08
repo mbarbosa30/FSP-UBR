@@ -117,6 +117,8 @@ def stage(d, name, status, note=None):
         s["ended"] = now()
     if note:
         s["note"] = note
+    elif status in ("start", "done"):
+        s.pop("note", None)   # a note from an earlier failed try does not stay on a stage that has since run or finished
     if status == "done":
         try:
             refresh_cards(st)
@@ -429,7 +431,17 @@ def main():
     elif a.cmd == "scorecard":
         scorecard(a.dir, a.runs)
     elif a.cmd == "finish":
-        st = read(a.dir); push(st, status="done" if all(s.get("status") in ("done", "skipped") for s in st["stages"].values()) else "failed")
+        st = read(a.dir); stg = st["stages"]
+        if all(s.get("status") in ("done", "skipped") for s in stg.values()):
+            push(st, status="done")
+        else:
+            # a stage left 'running' means the process stopped under it (hang-up, reboot, kill), not that the stage failed:
+            # say so on the stage, with how to resume, so it does not read as a training error
+            cut = [k for k, s in stg.items() if s.get("status") == "running"]
+            for k in cut:
+                stg[k].update(status="failed", ended=now(), note="interrupted: the run's process was stopped (terminal closed or machine restarted), not a training error; paste the same line again to resume here")
+            write(a.dir, st)
+            push(st, status="failed")
     elif a.cmd == "bundle":
         print(read(a.dir).get("bundle_sha256") or "")
     elif a.cmd == "finished?":

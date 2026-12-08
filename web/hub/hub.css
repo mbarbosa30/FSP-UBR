@@ -1130,3 +1130,13 @@ nav.tabs{margin-left:auto}nav.tabs a.ext{color:var(--mut)}
 [data-theme=night] body,[data-theme=night] html{background:var(--bg)!important;color:var(--ink)}
 /* dial text sits on the axis and the needle: knock it out of the lines */
 .nx-dn,.nx-ds,.nx-dl{paint-order:stroke;stroke:var(--bg);stroke-width:6px;stroke-linejoin:round}
+/* second row under Run and Data */
+.hub-sub{display:flex;gap:4px 22px;flex-wrap:wrap;max-width:1160px;margin:18px auto 0;padding:0 24px 12px;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent);font-size:14px}
+.hub-sub a{color:color-mix(in srgb,var(--ink) 62%,transparent);text-decoration:none;padding:4px 0}
+.hub-sub a:hover{color:var(--ink)}
+.hub-sub a[aria-current]{color:var(--ink);box-shadow:inset 0 -2px 0 var(--sig)}
+.nx-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.nx-part{position:relative;display:flex;flex-direction:column;gap:6px;padding:18px 20px;border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);border-radius:10px;text-decoration:none;color:var(--ink)}
+.nx-part:hover{border-color:var(--sig)}
+.nx-part b{font-size:20px;font-weight:500}.nx-part span{font-size:13px;color:color-mix(in srgb,var(--ink) 62%,transparent)}
+.nx-part .nx-dot{position:absolute;top:20px;right:18px}
