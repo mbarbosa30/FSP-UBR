@@ -70,7 +70,7 @@ function nxTwin(pat) {
   const ser = key => Object.keys(R).map(p => ({ name: names[p] || p, pts: Object.entries(R[p]).map(([n, v]) => [+n, v[key]]).filter(x => x[1] != null).sort((a, b) => a[0] - b[0]), ...(sty[p] || {}) }));
   const v = (T.verdict || []).map(x => `<li><b>${x.rovers} rovers</b><span>${names[x.best] || x.best} finds ${Math.round((x.best_rate || 0) * 100)}% · UBR's loop ${Math.round((x.loop_rate || 0) * 100)}%</span></li>`).join('');
   const site = T.site || {};
-  return `<section class="v4-sec"><div class="v4-sh"><h2>The patrol on the real site</h2><p>The site twin${site.perimeter_m ? `, ${(site.perimeter_m / 1000).toFixed(1)} km of fence` : ''}: every plan on the same intruders and seeds, from 2 to 6 rovers. Members only.</p></div>
+  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">03 · What we learned</span><h2>The patrol on the real site</h2><p>The site twin${site.perimeter_m ? `, ${(site.perimeter_m / 1000).toFixed(1)} km of fence` : ''}: every plan on the same intruders and seeds, from 2 to 6 rovers. Members only.</p></div>
     <div class="grid g12"><div class="s6 nx-flat"><h3 class="v4-h4">Intruders found</h3>${v4Lines(ser('detect_rate'), { w: 520, h: 240, r: 120, xname: 'rovers', y0: 0, y1: 1, yfmt: v => Math.round(v * 100) + '%' })}</div>
     <div class="s6 nx-flat"><h3 class="v4-h4">Fence seen within 15 minutes</h3>${v4Lines(ser('fence_fresh_share'), { w: 520, h: 240, r: 120, xname: 'rovers', y0: 0, y1: 1, yfmt: v => Math.round(v * 100) + '%' })}</div></div>
     ${v ? `<ol class="nx-steps" style="margin-top:22px">${v}</ol>` : ''}
@@ -115,16 +115,20 @@ async function nxRun(id) {
       <div class="nx-lead-t"><p class="nx-big">${nxFound(last)}<small> of ${last.gt.length}</small></p><p>objects found in this held-out frame by ${whose === 'tonight' ? 'tonight\'s' : 'last run\'s'} detector at epoch ${last.epoch + 1}${last.false_alarms ? `, with ${last.false_alarms} false alarm${last.false_alarms > 1 ? 's' : ''}` : ''}.</p>
       ${v4Lines([{ name: 'found', pts: series, color: V4.cob, w: 2.2 }], { w: 320, h: 140, r: 60, xname: 'epoch', yfmt: v => String(Math.round(v)), y0: 0, y1: last.gt.length, aria: 'objects found in this frame per epoch' })}
       <p class="v4-key"><span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>${whose === 'tonight' ? '' : '<p class="v4-foot">Tonight\'s detector replaces this after its first epochs.</p>'}</div></div>` : '';
-  // history: every full run as one row of stage dots, newest first
-  const hist = pipes.slice(0, 8).map(p => { const s = p.summary?.stages || {}, [a, b] = rpSpan(p);
-    const dots = V4_LANES.slice(0, 6).map(([k, n]) => `<i class="nx-dot ${s[k]?.status || 'none'}" title="${v4Esc(n)}: ${v4Esc(s[k]?.status || 'not run')}"></i>`).join('');
-    return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc((p.live_status || p.status) === 'running' ? 'running' : p.live_status === 'stalled' ? 'stalled' : p.live_status === 'failed' || p.status === 'cancelled' ? 'failed' : p.live_status === 'finished' || p.status === 'done' ? 'finished' : p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
   const prog = eps ? Math.min(1, ep / eps) : 0, onTrain = running?.[0] === 'train', onPat = running?.[0] === 'patrol';
   const big = stalled ? (onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·') : !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = stalled ? `stalled${onTrain && eps ? ` at epoch ${ep || 1} of ${eps}` : onPat ? ` at iteration ${it || 1}` : ''}` : !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? (it === 1 ? 'iteration' : 'iterations') : (running ? running[1].toLowerCase() : 'between stages');
   const dial = nxDial(D, big, sub);
+  // Previous runs: three lines at the very bottom, nothing more. The home page is
+  // the current run; the archive lives at #/runs. The old eight-row full-run history
+  // with stage dots is gone from home — it crowded out the live charts.
+  const prev = pipes.filter(p => p.id !== r.id).slice(0, 3).map(p => {
+    const pd = typeof runDisplayStatus === 'function' ? runDisplayStatus(p) : { key: p.status, label: p.status };
+    const res = p.summary?.test_map50 != null ? `test mAP50 ${p.summary.test_map50.toFixed(3)}` : p.summary?.scorecard ? 'scorecard posted' : (p.live_status || p.status);
+    return `<a class="nx-prev-row" href="#/run/${p.id}"><span class="nx-prev-n">${v4Esc(p.name)}</span><span class="nx-prev-s ${v4Esc(pd.key || '')}">${v4Esc(pd.label)}</span><span class="nx-prev-r">${v4Esc(res)}</span><span class="nx-prev-t">${v4Esc(v4Day(Date.parse(p.started)))}</span></a>`;
+  }).join('');
   return `<section class="v4-hero nx-hero nx-top">
-    <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${disp.key === 'running' ? 'live' : disp.key}">${v4Esc(disp.label)}</span> ${v4Esc(r.name)}</p>
+    <div class="nx-topl"><p class="sec-eyebrow">01 · Tonight — the current run, live</p><p class="v4-runline"><span class="v4-state ${disp.key === 'running' ? 'live' : disp.key}">${v4Esc(disp.label)}</span> ${v4Esc(r.name)}</p>
       ${runIdLine}
       <div class="nx-numrow">${nxDots(onTrain ? prog : live ? 0 : 1)}<div class="nx-num">${v4Esc(big)}<small>${v4Esc(sub)}</small></div></div>
       <h1>${v4Esc(doing)}.</h1>
@@ -132,13 +136,30 @@ async function nxRun(id) {
       <p class="v4-key nx-rk"><span><i class="k-done"></i>done</span><span><i class="k-run"></i>running</span><span><i class="k-exp"></i>expected</span><span><i class="nx-kn"></i>now</span></p></div>
     <div class="nx-topr">${dial}</div></section>
     ${rpLive(D)}
-    ${film ? `<section class="v4-sec"><div class="v4-sh"><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
+    ${v4Races(D)}
     ${nxParts(r)}
-    <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
-    ${v4Races(D)}${nxTwin(D.pat)}${v4Slope(D)}
-    <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/runs">Every run, including single trainings</a></p></div>
-      ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}</section>
-    ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}`;
+    ${film ? `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">02 · What happened</span><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
+    <section class="v4-sec"><span class="sec-eyebrow">02 · What happened</span><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
+    ${nxTwin(D.pat)}${v4Slope(D)}
+    ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}
+    ${nxModels(D)}
+    ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}
+    <section class="v4-sec nx-prev"><div class="v4-sh"><span class="sec-eyebrow">Archive</span><h2>Previous runs</h2><p>Three lines, nothing more — the full archive is on the Runs page.</p></div><div class="nx-prev-list">${prev}</div><p class="nx-more"><a href="#/runs">All runs →</a></p></section>`;
+}
+
+// 04 Models: the model this run is building, as big numbers. The frontier chart —
+// every model, accuracy against compute on the same test set — lives in the Lab;
+// home shows this run's own model only, never a list of old ones.
+function nxModels(D) {
+  const det = D.det;
+  const val = rpSer(det, 'val/map50', 'val/ema_mAP_50').at(-1)?.[1], test = det?.summary?.test_map50;
+  const ep = rpSer(det, 'val/map50', 'val/ema_mAP_50').length, eps = det?.config?.epochs;
+  const body = det ? `<div class="nx-models">
+      <div class="nx-model"><b>${test != null ? test.toFixed(3) : val != null ? val.toFixed(3) : '–'}</b><span>${test != null ? 'test mAP50, on frames it never trained on' : val != null ? 'validation mAP50 so far — the final exam comes at the end' : 'no score yet'}</span><small><a href="#/run/${v4Esc(det.id)}">${v4Esc(det.name || det.id)}</a></small></div>
+      <div class="nx-model"><b>${ep}${eps ? ` <small>of ${eps}</small>` : ''}</b><span>epochs scored</span><small>validation score per epoch, in the races above</small></div>
+      <a class="nx-model link" href="#/lab"><b>Lab ↗</b><span>See the frontier</span><small>accuracy against compute, same test set only</small></a></div>`
+    : `<p class="v4-foot">The detector has not started yet — the frontier appears in the <a href="#/lab">Lab</a> once it scores.</p>`;
+  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">04 · Models</span><h2>The model this run is building</h2><p>One detector, scored on frames it never trained on. The frontier — every model, accuracy against compute — is in the Lab.</p></div>${body}</section>`;
 }
 
 function nxParts(r) {   // tonight's run is made of runs: each opens with its curves, architecture, data card and lineage

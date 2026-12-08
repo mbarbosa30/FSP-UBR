@@ -9,6 +9,27 @@ function labBind() {
   const lat = q('#lf-lat'); if (lat) lat.onchange = e => { LAB_F.maxLat = e.target.value; LAB_F.limit = 10; render(false); };
   const more = q('#lab-more'); if (more) more.onclick = () => { LAB_F.limit += 10; render(false); };
 }
+function labModelBars(list) {
+  // One horizontal bar per scored model: mAP50 as the bar, 95% bootstrap interval
+  // as the whisker where the score stored one, HOST latency at the end, test set and
+  // scorer under the name. Bars follow the page's sort and filters; each bar links
+  // to the model. No number is invented: a model with no interval gets no whisker.
+  if (!list.length) return '<div class="ml-chart-empty">No scored models match these filters.</div>';
+  const W = 760, rh = 40, m = { l: 210, r: 150, t: 6 }, H = m.t + list.length * rh + 22;
+  const X = v => m.l + (v / 100) * (W - m.l - m.r);
+  const escB = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let g = '';
+  for (const t of [0, 25, 50, 75, 100]) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t - 2}" y2="${H - 20}" class="ml-gridline"/><text x="${X(t)}" y="${H - 6}" text-anchor="middle" class="ml-axis-text">${t}%</text>`;
+  list.forEach((mm, i) => {
+    const y = m.t + i * rh + rh / 2, v = mm.map50 * 100;
+    const name = mm.name.length > 28 ? mm.name.slice(0, 27) + '…' : mm.name;
+    const sub = mm.sha ? `test ${escB(String(mm.sha).slice(0, 8))}${mm.scorer != null ? ` · scorer v${escB(mm.scorer)}` : ' · scorer not recorded'}` : 'test set unknown — not comparable';
+    const tip = `${mm.name} · mAP50 ${v.toFixed(1)}%${mm.ci ? ` (95% CI ${(mm.ci[0] * 100).toFixed(1)}–${(mm.ci[1] * 100).toFixed(1)}%)` : ' (no interval stored)'} · ${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST'}`;
+    const ci = mm.ci ? `<line x1="${X(mm.ci[0] * 100)}" x2="${X(mm.ci[1] * 100)}" y1="${y - 2}" y2="${y - 2}" stroke="var(--ink)" stroke-width="2.5"/><line x1="${X(mm.ci[0] * 100)}" x2="${X(mm.ci[0] * 100)}" y1="${y - 8}" y2="${y + 4}" stroke="var(--ink)" stroke-width="2"/><line x1="${X(mm.ci[1] * 100)}" x2="${X(mm.ci[1] * 100)}" y1="${y - 8}" y2="${y + 4}" stroke="var(--ink)" stroke-width="2"/>` : '';
+    g += `<a href="#/item/model/${encodeURIComponent(mm.id)}"><text x="${m.l - 10}" y="${y - 4}" text-anchor="end" class="ml-bar-name">${escB(name)}</text><text x="${m.l - 10}" y="${y + 12}" text-anchor="end" class="ml-bar-sub">${sub}</text><rect class="ml-bar" x="${X(0)}" y="${y - 10}" width="${Math.max(2, X(v) - X(0))}" height="16" rx="3" fill="var(--sig)"><title>${escB(tip)}</title></rect>${ci}<text x="${X(v) + 8}" y="${y + 2}" class="ml-bar-val">${v.toFixed(1)}%</text><text x="${W - 8}" y="${y + 2}" text-anchor="end" class="ml-bar-lat">${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST'}</text></a>`;
+  });
+  return `<svg class="ml-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scored models: mAP50 as bars with 95% intervals">${g}</svg>`;
+}
 async function nxLab() {
   const [registryRes, modelRes, dataRes, runsRes, summaryRes] = await Promise.all([
     fetch('/hub/architectures.json').then(r => r.ok ? r.json() : null).catch(() => null),
@@ -115,7 +136,7 @@ async function nxLab() {
     adapters:family('comparison_only').length + family('inference_runtime').length + family('target_specific').length,
     planned:family('planned').length
   };
-  const latest = runs.slice(0, 10).map(x => `<a class="ml-run" href="#/run/${encodeURIComponent(x.id)}"><span class="ml-run-dot ${esc0(x.status)}"></span><span><b>${esc0(x.name || x.id)}</b><small>${esc0(x.status || 'unknown')} · ${esc0(x.kind || 'run')}</small></span><i>${esc0(x.id)}</i></a>`).join('') || '<div class="ml-chart-empty">No runs are registered yet.</div>';
+  const latest = runs.slice(0, 5).map(x => `<a class="ml-run" href="#/run/${encodeURIComponent(x.id)}"><span class="ml-run-dot ${esc0(x.status)}"></span><span><b>${esc0(x.name || x.id)}</b><small>${esc0(x.status || 'unknown')} · ${esc0(x.kind || 'run')}</small></span><i>${esc0(x.id)}</i></a>`).join('') || '<div class="ml-chart-empty">No runs are registered yet.</div>';
   // Data Mix used to be a 15px bar, a two-word legend and a footnote in a panel stretched
   // to the height of the Run Activity list beside it — ~480px of empty black inside the
   // panel. The row no longer stretches (see .ml-grid-two align-items:start), and the
@@ -132,7 +153,11 @@ async function nxLab() {
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
   const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params) ?? 1e18) - (number(b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
   const shown = activeModels.slice(0, LAB_F.limit);
-  const modelRows = shown.map(m => `<a class="ml-model-row" href="#/item/model/${encodeURIComponent(m.id)}"><span><b>${esc0(m.name)}</b><small>${esc0(m.arch.id || m.arch.family || 'architecture not declared')}${number(m.arch.params) != null ? ' · ' + fmtN(m.arch.params) + ' params' : ''}</small><small>${m.sha ? 'test ' + esc0(String(m.sha).slice(0, 8)) + (m.scorer != null ? ' · scorer v' + esc0(m.scorer) : '') : 'test set unknown — not comparable'}${m.ci ? ' · 95% CI ' + (m.ci[0] * 100).toFixed(1) + '–' + (m.ci[1] * 100).toFixed(1) + '%' : ' · no mAP interval stored'}</small></span><strong>${(m.map50 * 100).toFixed(1)}%</strong><em>${m.latency == null ? 'latency n/a' : m.latency.toFixed(1) + ' ms HOST'}</em></a>`).join('') || '<div class="ml-chart-empty">No scored models match these filters.</div>';
+  // Scored candidates used to be a text list (name, score, latency per row) — the
+  // same list Marco called an infinite table. It is now one horizontal bar chart:
+  // mAP50 as the bar, its 95% bootstrap interval as the whisker where stored, HOST
+  // latency at the end, test set and scorer under the name. Same sort, same filters.
+  const modelBars = labModelBars(shown);
   const sel = (id, label, cur, opts) => `<label>${label} <select id="${id}" aria-label="${label}"><option value="">all</option>${opts.map(o => `<option value="${esc0(o.v)}"${String(o.v) === String(cur) ? ' selected' : ''}>${esc0(o.t)}</option>`).join('')}</select></label>`;
   const labFilters = `<div class="flt" role="search" aria-label="Filter scored models">
     ${sel('lf-sha', 'Test set', LAB_F.sha, shas.map(s => ({ v: s, t: s.slice(0, 10) })))}
@@ -195,7 +220,7 @@ async function nxLab() {
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>
         ${labFilters}
-        <div class="ml-model-list">${modelRows}</div>
+        ${modelBars}
         ${modelCount}
       </article>
     </section>

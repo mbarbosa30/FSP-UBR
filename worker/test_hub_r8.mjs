@@ -52,7 +52,11 @@ ok('story pill CSS has stalled/failed/finished dots', fspCss.includes('.live-pil
 
 // Defect 3 (code): every run surface uses runDisplayStatus / statusEl from live_status.
 ok('nxRun hero uses runDisplayStatus', nextJs.includes('runDisplayStatus(r)') && nextJs.includes('disp.label'));
-ok('nxRun history rows read live_status, not status', nextJs.includes("p.live_status === 'failed' || p.status === 'cancelled' ? 'failed'"));
+// Round 9 removed the home history rows outright (the "Every full run" list of eight
+// rows is gone from home; past runs live in the #/runs archive), so the round-8 defect
+// they carried — rows reading stored status instead of live_status — cannot recur:
+// there is no history row left on home to show a stale status.
+ok('nxRun history rows are gone from home', !nextJs.includes('nx-hrow') && !nextJs.includes('Every full run') && nextJs.includes('nx-prev-row'));
 ok('vRun sub-line uses runDisplayStatus', anJs.includes('statusEl(disp.key)') && anJs.includes('runSup'));
 ok('rpHeader explains superseded once', rpJs.includes('runSuperseded(r)'));
 
