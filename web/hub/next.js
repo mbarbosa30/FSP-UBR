@@ -110,7 +110,7 @@ async function nxRun(id) {
     ${nxParts(r)}
     <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
     ${v4Races(D)}${nxTwin(D.pat)}${v4Slope(D)}
-    <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/gym">Every run, including single trainings</a></p></div>
+    <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/runs">Every run, including single trainings</a></p></div>
       ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}</section>
     ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}`;
 }
@@ -184,7 +184,7 @@ async function nxData() {
     <section class="v4-sec"><div class="v4-sh"><h2>The cameras it trains on</h2><p>Each box is a camera family the renderer draws from, by height above ground and width of view. Dashed ones join in the next runs.</p></div>${v4CamSpace()}</section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>What it hears, and how often it is wrong</h2><p>${A.pooled?.recall != null ? `Finds ${pct(A.pooled.recall, 0)} of sound events overall. ` : ''}A wide gap means many false alarms for that sound.</p></div>${v4Dumbbell(A.per_class)}</div>
       ${(() => { const sc = typeof scaling === 'function' ? scaling(models) : ''; return sc.includes('<svg') ? `<div><div class="v4-sh"><h2>More data, better scores?</h2><p>Each dot is a scored model: test score against training images. Where dots flatten, new kinds of data matter more than more of the same.</p></div>${sc}</div>` : `<div><div class="v4-sh"><h2>What the sounds are</h2><p>${A.clips ? v4Esc(A.clips) + ' clips. ' : ''}Simulated scenes from a 4-microphone array; direction off by ${A.doa?.median_deg != null ? Math.round(A.doa.median_deg) + '°' : '–'} (median) when it hears something.</p></div></div>`; })()}</section>
-    ${detail ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>The latest detector in detail</h2><p>Per class, per camera, by condition, and whether its confidence can be trusted. <a href="#/compare">Compare models</a> · <a href="#/evaluate/watch">Watch every frame</a></p></div>${detail}</section>` : ''}`;
+    ${detail ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>The latest detector in detail</h2><p>Per class, per camera, by condition, and whether its confidence can be trusted. <a href="#/lab">Compare models</a> · <a href="#/evaluate/watch">Watch every frame</a></p></div>${detail}</section>` : ''}`;
 }
 
 // ------------------------------------------------------------------ Robots

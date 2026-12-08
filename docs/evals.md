@@ -17,7 +17,7 @@ the same. The hub refuses to draw a change between two different hashes.
 
 ## 2. The scorer
 
-`gym/detscore.py`, scorer version 2. `gym/eval_detector.py` (hub scores) and `gym/compare.py` (model comparison) both import it, so
+`gym/detscore.py`, scorer version 3. `gym/eval_detector.py` (hub scores) and `gym/compare.py` (model comparison) both import it, so
 the same boxes always give the same number.
 
 * hit: same class, IoU 0.5 or more, greedy by confidence, each true box used once
@@ -25,8 +25,8 @@ the same boxes always give the same number.
 * AP: all-point interpolated, per class; mAP50 is the mean over classes that have true boxes
 * found (recall) and false alarms use one working confidence, 0.35
 * guard: more true positives than true boxes, or any value outside 0..1, raises `ScoreError` and nothing is posted
-* version 1 was the earlier pair of separate copies. A score without `scorer.version` is v1 and the hub marks it **pending rescore**
-  until `FIX_SCORES=1` replaces it
+* version 1 was the earlier pair of separate copies; version 2 scored before the small-box matching change in v3. A score without `scorer.version` is v1, and the hub marks v1/v2 scores **pending rescore**
+  until `FIX_SCORES=1` replaces them with v3
 
 ### The 0.907 vs 0.856 mismatch (4 Dec)
 

@@ -347,7 +347,7 @@ async function vFullRun(r) {
   const four = HN.map(([id, name, h, w]) => hl(id, name, h, r.status === 'running' ? (night ? 'later tonight' : 'still to come') : 'not in this run')).join('');
   return `<div class="story imm">
   <section class="im-s im-title" id="story-top" data-k="hero"><div class="im-photo" aria-hidden="true">${TWIN_STILL}</div>
-    <div class="im-tin"><nav class="im-tnav"><a class="im-back" href="#/gym">&larr; All runs</a><button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></nav>
+    <div class="im-tin"><nav class="im-tnav"><a class="im-back" href="#/runs">&larr; All runs</a><button type="button" class="tw-btn im-tw" onclick="twinLive(this)">Explore the 3D twin</button></nav>
       <div class="im-tgrid"><div class="im-tl">
         <p class="im-kick">One night of training · ${esc(r.id)} ${tagsOf('SIM')} ${sig}</p>
         <h1>Teaching patrol rovers to see, hear and share a site</h1>

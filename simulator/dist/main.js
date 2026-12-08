@@ -3756,9 +3756,11 @@ function linkLive() {
    robots watch fences and key spots, confirm alerts, keep coverage and come home to charge. */
 const FPP = (() => {
   const CFG = {
-    cell_m: 5, idle_w: 15, battery_wh: 220, charge_w: 150, reserve: .25,
+    cell_m: 5, idle_w: 15, battery_wh: 133, charge_w: 150, reserve: .20,
     see_m: 30, key_m: 25, mic_m: 45,
-    surfaces: { asphalt: [1.0, 40, .001], paving: [.8, 45, .003], grass: [.5, 60, .01], tall_grass: [.25, 80, .06], bank: [.3, 90, .08] },
+    /* surfaces: [speed m/s, draw W above standing, stuck prob per 100 m] — mirrors fsp_patrol/env.py CFG exactly.
+       Total draw while moving is draw + idle_w, as in env.py _edge_cost. */
+    surfaces: { asphalt: [1.0, 17, .001], paving: [.8, 20, .003], grass: [.5, 30, .01], tall_grass: [.25, 38, .06], bank: [.3, 41, .08], kerb: [.2, 41, .25], rubble: [.18, 41, .15] },
     sensors: {
       camera: { range: 30, los: true, p: [.85, .45], fa_h: .30, w: 0 },
       mics: { range: 45, los: false, p: [.30, .40], fa_h: 1.00, w: .5 },
@@ -3773,16 +3775,16 @@ const FPP = (() => {
   /* where each value comes from; the trainer reads the same keys (fsp_patrol/env.py CFG) */
   const SOURCES = {
     'surfaces.*.speed': 'R planning 1.0 m/s on asphalt; M 0.22 m/s median on rough test ground; others A',
-    'surfaces.*.draw_w and stuck risk': 'A', battery_wh: 'A', charge_w: 'A', idle_w: 'A', reserve: 'A',
+    'surfaces.*.draw_w and stuck risk': 'R: UBR rough-ground runs, 4 Dec (fsp_patrol/env.py CFG)', battery_wh: 'R: two 6 Ah 3S packs in parallel, 133 Wh (fsp_patrol/env.py CFG; fsp_patrol/specs.py sweep base)', charge_w: 'A', idle_w: 'A', reserve: 'A',
     'sensors.*': 'A (range, line of sight, detection per look, false alarms per hour, extra W)', see_m: 'A', key_m: 'A', mic_m: 'A',
     weather: 'A', faults: 'A', intruder_rate_per_h: 'A', intruder_dwell_s: 'A', stuck_recover_s: 'A', max_stale_s: 'A',
     'types.drone.*': 'A, planner only: the patrol trainer has no aerial model yet', 'presets.*.revisit_s': 'A, planner defaults'
   };
   /* robot types: only kits the patrol trainer models, plus the twin's drone as a planner-only responder */
   const TYPES = {
-    rover: { name: 'Ground rover', kit: ['camera', 'lidar', 'mics'], role: 'patrol', speed_k: 1, battery_wh: 220, trainer: true,
+    rover: { name: 'Ground rover', kit: ['camera', 'lidar', 'mics'], role: 'patrol', speed_k: 1, battery_wh: 133, trainer: true,
       what: 'Patrols the fence and key spots, comes home to charge. Camera, lidar, microphone array, IMU slip guard.' },
-    overwatch: { name: 'Overwatch rover', kit: ['camera', 'radar', 'lidar', 'mics'], role: 'overwatch', speed_k: 1, battery_wh: 220, trainer: true,
+    overwatch: { name: 'Overwatch rover', kit: ['camera', 'radar', 'lidar', 'mics'], role: 'overwatch', speed_k: 1, battery_wh: 133, trainer: true,
       what: 'Holds the most important key spot and only leaves to charge. Adds short-range radar.' },
     drone: { name: 'Aerial drone', kit: ['camera'], role: 'responder', speed_ms: 8, flight_s: 1800, recharge_s: 3600, see_m: 40, trainer: false,
       what: 'Waits on a dock and flies a first look at unconfirmed alerts. Sees over buildings. Planner only (assumed).' }

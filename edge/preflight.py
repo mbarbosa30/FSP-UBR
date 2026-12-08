@@ -117,7 +117,7 @@ def validate(manifest):
     if safety.get("read_only") is not True or safety.get("shadow_only") is not True:
         fail("safety_mode", "safety.read_only=true and safety.shadow_only=true are mandatory")
     elif safety.get("publishes_ros_commands") is not False:
-        fail("safety_mode", "safety.publishes_ros_commands must be explicitly false")
+        fail("safety_mode", "safety.publishes_ros_commands must be explicitly false: FSP never publishes ROS commands")
     else:
         ok("safety_mode", "read-only shadow mode; no ROS command publishing")
     if safety.get("ota_enabled") is True:

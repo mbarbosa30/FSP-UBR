@@ -175,7 +175,8 @@ def rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, L
     if card.get("eval", {}).get("run_id") == run_id or not card.get("eval"):
         prev = card.get("eval") or {}
         card["eval"] = dict(eval_detector.card_eval(final, run_id), previous={"map50": prev.get("map50"), "scorer_version": prev.get("scorer_version", 1), "superseded": True} if prev.get("map50") is not None else None)
-        hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {final.get('map50', 0):.2f} on held-out synthetic frames (SIM, scorer v2)")
+        sv = (final.get("scorer") or {}).get("version") or (card.get("eval") or {}).get("scorer_version") or "?"
+        hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {final.get('map50', 0):.2f} on held-out synthetic frames (SIM, scorer v{sv})")
     summ = dict((have or {}).get("summary") or {})
     summ.update({k: v for k, v in heads.items() if v is not None})
     hub.ingest({"kind": "run_end", "run_id": run_id, "status": (have or {}).get("status") or "done", "summary": summ, **({"ended": have["ended"]} if (have or {}).get("ended") else {})})

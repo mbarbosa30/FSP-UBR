@@ -13,6 +13,14 @@ test('parameters mirror fsp_patrol/env.py CFG and scenarios.py families', () => 
   for (const k of ['idle_w', 'battery_wh', 'charge_w', 'reserve', 'see_m', 'key_m', 'mic_m', 'confirm_s', 'max_stale_s', 'stuck_recover_s', 'intruder_dwell_s']) {
     const m = py.match(new RegExp(`"${k}": ([\\d.]+)`)); assert.ok(m, k); assert.strictEqual(+m[1], P.CFG[k], k);
   }
+  /* surfaces: [speed, draw W above standing, stuck per 100 m] — the rehearsal's energy model, not just the CFG scalars */
+  for (const [name, v] of Object.entries(P.CFG.surfaces)) {
+    const m = py.match(new RegExp(`"${name}": \\(([\\d.]+), ([\\d.]+), ([\\d.]+)\\)`));
+    assert.ok(m, 'surface ' + name + ' found in env.py');
+    assert.deepStrictEqual([+m[1], +m[2], +m[3]], v, 'surface ' + name);
+  }
+  /* robot types draw their capacity from the same battery: a rehearsal must not silently use a bigger pack */
+  for (const t of ['rover', 'overwatch']) assert.strictEqual(P.TYPES[t].battery_wh, P.CFG.battery_wh, 'TYPES.' + t + '.battery_wh');
   const fam = fs.readFileSync(path.join(__dirname, '..', '..', 'fsp_patrol', 'scenarios.py'), 'utf8');
   for (const f of P.FAMILY_NAMES) assert.ok(fam.includes(`"${f}": {`), 'family ' + f + ' exists in scenarios.py');
 });
