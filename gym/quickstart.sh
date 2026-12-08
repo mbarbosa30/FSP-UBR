@@ -183,7 +183,7 @@ say "training $SIZE for $EPOCHS epochs -> $OUT"
 st train start
 "$PY" "$GYM/train_detector.py" --data "$COCO" --name "$NAME" --size "$SIZE" --epochs "$EPOCHS" --batch "$BATCH" --accum "$ACCUM" \
       --out "$OUT" --model-id "$MODEL_ID" ${INIT:+--init "$INIT"} --public --dataset-id "$DATASET_ID" \
-      ${RES:+--resolution "$RES"} ${MAX_MIN:+--max-minutes "$MAX_MIN"}
+      --seed "${SEED:-42}" ${RES:+--resolution "$RES"} ${MAX_MIN:+--max-minutes "$MAX_MIN"}
 
 st train done
 say "scoring on the held-out split"
