@@ -75,7 +75,7 @@ async function nxRun(id) {
   const d = await api('/summary'); setMode(d);
   const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = (id && { id }) || pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
-  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
+  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); LIVE = r.status === 'running'; D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
   if (rpSer(D.pp, 'val/learned').length < 3) {   // the last patrol with a real learning curve, when the last full run's patrol was cut short
     for (const x of D.hist.filter(h => /^patrol policy/.test(h.name || '') && h.id !== D.pat?.id).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)).slice(0, 5)) {
       const f = (await api('/runs/' + x.id).catch(() => null))?.run; if (rpSer(f, 'val/learned').length >= 3) { D.pp = f; break; } } }
@@ -106,6 +106,7 @@ async function nxRun(id) {
       ${D.eta ? `<p class="nx-eta"><b>${v4Clock(D.eta)}</b> expected finish, Lisbon time</p>` : ''}
       <p class="v4-key nx-rk"><span><i class="k-done"></i>done</span><span><i class="k-run"></i>running</span><span><i class="k-exp"></i>expected</span><span><i class="nx-kn"></i>now</span></p></div>
     <div class="nx-topr">${dial}</div></section>
+    ${rpLive(D)}
     ${film ? `<section class="v4-sec"><div class="v4-sh"><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
     ${nxParts(r)}
     <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
