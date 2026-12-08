@@ -110,6 +110,20 @@ case "$COCO_REAL" in
   *) echo "[quickstart] REFUSED: COCO must be a child of COCO_ROOT ($COCO_ROOT_REAL), got $COCO_REAL" >&2; exit 1 ;;
 esac
 [ "$COCO_REAL" != "$HOME" ] && [ "$COCO_REAL" != "/" ] || { echo "[quickstart] REFUSED: unsafe COCO output path" >&2; exit 1; }
+is_same_or_child() {
+  local child="$1" parent="$2"
+  [ "$child" = "$parent" ] && return 0
+  case "$child/" in "$parent/"*) return 0;; esac
+  return 1
+}
+for INPUT in "$DATA" "${EXTRA:-}" "${ISAAC_COCO:-}"; do
+  [ -n "$INPUT" ] && [ -d "$INPUT" ] || continue
+  INPUT_REAL="$(realpath -m "$INPUT")"
+  if is_same_or_child "$COCO_REAL" "$INPUT_REAL" || is_same_or_child "$INPUT_REAL" "$COCO_REAL"; then
+    echo "[quickstart] REFUSED: COCO output ($COCO_REAL) overlaps source data ($INPUT_REAL)" >&2
+    exit 1
+  fi
+done
 if [ -e "$COCO_REAL" ]; then
   [ -d "$COCO_REAL" ] && [ -f "$COCO_REAL/.fsp-generated-coco" ] || {
     echo "[quickstart] REFUSED: refusing to delete an existing unmarked directory: $COCO_REAL" >&2
@@ -129,8 +143,15 @@ fi
 
 if [ -n "${ISAAC_COCO:-}" ] && [ -f "$ISAAC_COCO/train/_annotations.coco.json" ]; then   # photoreal frames of a real-site twin (gym/isaac_capture.py), kept private
   say "adding Isaac real-site frames from $ISAAC_COCO (the run becomes private; no frames are posted)"
-  "$PY" "$GYM/merge_coco.py" "$COCO" "$ISAAC_COCO" --prefix isaac_ || echo "[quickstart] Isaac merge failed; training on the browser renders only"
+  "$PY" "$GYM/merge_coco.py" "$COCO" "$ISAAC_COCO" --prefix isaac_ || {
+    echo "[quickstart] REFUSED: the requested Isaac dataset could not be merged completely; stopping before training." >&2
+    exit 1
+  }
 fi
+
+# Audit the final dataset (including any real-site twin) before augmentation or training.
+say "auditing dataset provenance, labels and cross-split leakage"
+"$PY" "$GYM/dataset_audit.py" --data "$COCO" --strict
 
 if [ "$EPOCHS" = "auto" ]; then   # as many epochs as fit the time cap, from how many train images there are (repeats included)
   EPOCHS=$("$PY" - "$COCO" "${MAX_MIN:-70}" "${SEC_PER_IMG:-0.044}" <<'PYEOF'
