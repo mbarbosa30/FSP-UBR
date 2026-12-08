@@ -84,7 +84,7 @@ const fig = (title, tags, body, note = '', x = {}) => body ? `<figure class="vf$
 const sgn = (d, f) => (d >= 0 ? '+' : '') + f(d);
 
 async function vFullRun(r) {
-  const S = r.summary || {}, stages = S.stages || {}, order = r.config?.stages || Object.keys(STAGE_NAMES), links = S.links || {};
+  const S = r.summary || {}, stages = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES), links = S.links || {};   // RP_STAGES, as in runpage.js: the old fallback named a constant that never existed anywhere, so any run without config.stages threw ReferenceError here and the router's catch turned #/story into "Could not load the hub"
   LIVE = r.status === 'running';
   const get = id => id ? api('/runs/' + id).then(x => x.run).catch(() => null) : null;
   let [det, pat0, aud, film, studies] = await Promise.all([get(links.detector_run), get(links.patrol_run), get(links.audio_run), filmData().catch(() => null),

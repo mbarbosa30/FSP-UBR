@@ -43,13 +43,13 @@ ok('bars render as SVG with one bar per model', bars.includes('<svg class="ml-ba
 ok('bar rects carry no fill attribute', !bars.includes('fill="var(--sig)"') && !/<rect class="ml-bar"[^>]*fill=/.test(bars));
 ok('better model has a wider bar', (() => { const w = [...bars.matchAll(/<rect class="ml-bar"[^>]*width="([\d.]+)"/g)].map(m => +m[1]); return w.length === 2 && w[0] > w[1]; })());
 ok('CI whisker only on the model that stored one', (bars.match(/class="ml-bar-ci"/g) || []).length === 1 && (bars.match(/class="ml-bar-ci-cap"/g) || []).length === 2);
-ok('model without an interval still gets a bar, honestly labelled', bars.includes('41.9%') && bars.includes('(no interval stored)'));
+ok('model without an interval still gets a bar, honestly labelled', bars.includes('41.9%') && bars.includes('(no interval stored — scored before intervals were recorded)'));
 
 // 2 · Home always has 03 What we learned: twin and slope are conditional, so
 // a live run had no 03 section at all until patrol posts. The fallback says
 // what tonight has learned so far, from the live race series.
 ok('home falls back to what was learned so far when twin and slope are absent', nextJs.includes("const learned03 = (twin03 || slope03) ? twin03 + slope03 : (typeof v4LearnedSoFar === 'function' ? v4LearnedSoFar(D) : '')"));
-ok('home renders the 03 fallback instead of the bare twin+slope', nextJs.includes('${learned03}') && !nextJs.includes('${nxTwin(D.pat)}${v4Slope(D)}'));
+ok('home renders the 03 fallback instead of the bare twin+slope', nextJs.includes('${learned03Safe}') && !nextJs.includes('${nxTwin(D.pat)}${v4Slope(D)}'));
 ok('fallback is a 03 section with live so-far numbers', v4Js.includes('function v4LearnedSoFar(D)') && v4Js.includes('03 · What we learned') && v4Js.includes('What tonight has learned so far'));
 ok('fallback reads the race series, never invents', v4Js.includes("rpSer(det, 'val/map50'") && v4Js.includes('best of ${v50.length}'));
 

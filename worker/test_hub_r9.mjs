@@ -27,7 +27,7 @@ ok('home still renders the live race charts', nextJs.includes('${v4Races(D)}'));
 // the models — the current run's charts come first.
 const at = s => nextJs.indexOf(s);
 ok('races come before the detector frame', at('${v4Races(D)}') < at('What the detector sees right now') && at('What the detector sees right now') > 0);
-ok('races come before what was learned, which comes before the models', at('${v4Races(D)}') < at('${learned03}') && at('${learned03}') < at('${nxModels(D)}'));
+ok('races come before what was learned, which comes before the models', at('${v4Races(D)}') < at('${learned03Safe}') && at('${learned03Safe}') < at('${nxModels(D)}'));
 ok('learned section is twin plus slope when they exist', nextJs.includes('const twin03 = nxTwin(D.pat), slope03 = v4Slope(D);') && nextJs.includes('twin03 + slope03'));
 ok('models section comes after the slope', at('${v4Slope(D)}') < at('${nxModels(D)}'));
 ok('previous-runs strip is last on home', at('${nxModels(D)}') < at('nx-prev-list'));
