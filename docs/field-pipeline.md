@@ -14,7 +14,7 @@ reads from it. Format version `fsp.field-session/2`. Recorder 2.2: it reuses UBR
 ## 2. What the rover already records, and what we add
 
 The recorder looks for UBR's own recorders first and copies from them; it records a stream itself only when the robot
-does not already keep it. On UGV-001-3 (Jetson Orin NX 8 GB, JetPack 7, ROS 2 Jazzy; data copied 5 Dec 2026):
+does not already keep it. On UGV-001-3 (Jetson Orin Nano 8 GB, JetPack 7.2 per operator; ROS 2 Jazzy; data copied 5 Dec 2026):
 
 | Stream | UBR already keeps | Measured size | FSP does |
 |---|---|---|---|
