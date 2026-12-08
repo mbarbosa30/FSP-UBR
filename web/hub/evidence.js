@@ -15,7 +15,7 @@ const EV_LAYERS = {   // the order of the story: see, hear, move, patrol, run on
 };
 const EV_SRC = { FIELD: 'measured on the robot', SIM: 'simulated', DGX: 'measured on the GPU machine', ASSUMED: 'a value we chose' };
 const evLower = n => /lower is better|time to detect|stuck|stranded|false al|error|latency|\bms\b|gap|over the best|difference/i.test(n);
-const evShare = r => typeof r.value === 'number' && r.value >= 0 && r.value <= 1 && (!r.ci95 || r.ci95[1] <= 1) && (r.before == null || (r.before >= 0 && r.before <= 1)) && !/difference/i.test(r.name);
+const evShare = r => typeof r.value === 'number' && r.value >= 0 && r.value <= 1 && (!r.ci95 || r.ci95[1] <= 1) && (r.before == null || (r.before >= 0 && r.before <= 1)) && !/difference|per km|per h|per 6 h|per rover|median s|deg|ms/i.test(r.name);
 
 // what a row shows: better / worse only when the interval clears the baseline; otherwise unclear, or only a measurement
 function evVerdict(r) {
@@ -29,15 +29,16 @@ function evVerdict(r) {
   return (low ? below : above) ? { k: 'up', t: 'better, interval clears the baseline' } : { k: 'down', t: 'worse, interval clears the baseline' };
 }
 
-function evFmt(v, share) {
+function evFmt(v, share, pts) {
   if (typeof v !== 'number') return v == null ? '–' : String(v);
+  if (pts) return (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + ' pts';
   if (share) return Math.round(v * 1000) / 10 + '%';
   const a = Math.abs(v); return a >= 1000 ? Math.round(v).toLocaleString('en-GB') : a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : v.toFixed(3);
 }
 
 // one row: the scale, the interval, the value, the baseline's tick
 function evRow(r) {
-  const share = evShare(r), V = evVerdict(r), W = 260, H = 28, pad = 6;
+  const share = evShare(r), pts = /difference/i.test(r.name), V = evVerdict(r), W = 260, H = 28, pad = 6;
   const nums = [r.value, r.before, ...(r.ci95 || [])].filter(x => typeof x === 'number');
   let lo = share ? 0 : Math.min(0, ...nums), hi = share ? 1 : Math.max(...nums, 0) * 1.12 || 1; if (hi === lo) hi = lo + 1;
   const X = v => pad + (v - lo) / (hi - lo) * (W - 2 * pad);
@@ -50,7 +51,7 @@ function evRow(r) {
   const src = r.label || 'SIM';
   return `<div class="ev-row" data-tip="${v4Esc([V.t, r.before_name ? 'baseline: ' + r.before_name : '', r.note || ''].filter(Boolean).join(' · '))}">
     <span class="ev-name">${v4Esc(r.name)}</span>${svg}
-    <span class="ev-val">${evFmt(r.value, share)}${r.ci95 ? `<small>${evFmt(r.ci95[0], share)} to ${evFmt(r.ci95[1], share)}</small>` : ''}</span>
+    <span class="ev-val">${evFmt(r.value, share, pts)}${r.ci95 ? `<small>${evFmt(r.ci95[0], share, pts)} to ${evFmt(r.ci95[1], share, pts)}</small>` : ''}</span>
     <span class="ev-base-t">${r.before != null ? `${evFmt(r.before, share)}<small>${v4Esc(r.before_name || 'previous best')}</small>` : ''}</span>
     <span class="ev-n">${r.n != null ? 'n ' + Number(r.n).toLocaleString('en-GB') : ''}</span>
     <span class="ev-src s-${src.toLowerCase()}" title="${v4Esc(EV_SRC[src] || '')}">${v4Esc(src)}</span>
