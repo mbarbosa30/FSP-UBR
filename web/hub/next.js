@@ -87,12 +87,17 @@ async function nxRun(id) {
   // runner has gone quiet, which is how the hero said Live while the section said Stalled.
   const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
   const live = ls === 'running', stalled = ls === 'stalled';
+  const disp = typeof runDisplayStatus === 'function' ? runDisplayStatus(r) : { key: ls, label: ls };
   LIVE = live; if (typeof setRunBadge === 'function') setRunBadge(ls, r.heartbeat_age_s);
   // A deep link must say which run this is: the hero used to show only the run's name,
   // so #/run/<id> for the current run looked identical to the hub home and the id appeared
   // nowhere. Show the id, start and node under the run line, and put the run in the title.
+  // The status is the same live_status label everywhere (runDisplayStatus): a run the hub
+  // marked cancelled reads Failed here, in the header badge and in the run list, with the
+  // cancellation explained once below instead of a second, conflicting status.
   if (typeof document !== 'undefined') document.title = `${r.name} · Hub`;
-  const runIdLine = `<p class="nx-id mono">${v4Esc(r.id)} · started ${v4Esc(v4Day(Date.parse(r.started)))} ${v4Esc(v4Clock(Date.parse(r.started)))} · ${v4Esc(r.node || '—')} · ${v4Esc(ls)}</p>`;
+  const sup = typeof runSuperseded === 'function' ? runSuperseded(r) : '';
+  const runIdLine = `<p class="nx-id mono">${v4Esc(r.id)} · started ${v4Esc(v4Day(Date.parse(r.started)))} ${v4Esc(v4Clock(Date.parse(r.started)))} · ${v4Esc(r.node || '—')} · ${v4Esc(disp.label)}${sup ? ` · ${sup}` : ''}</p>`;
   D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
   if (rpSer(D.pp, 'val/learned').length < 3) {   // the last patrol with a real learning curve, when the last full run's patrol was cut short
     for (const x of D.hist.filter(h => /^patrol policy/.test(h.name || '') && h.id !== D.pat?.id).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)).slice(0, 5)) {
@@ -113,13 +118,13 @@ async function nxRun(id) {
   // history: every full run as one row of stage dots, newest first
   const hist = pipes.slice(0, 8).map(p => { const s = p.summary?.stages || {}, [a, b] = rpSpan(p);
     const dots = V4_LANES.slice(0, 6).map(([k, n]) => `<i class="nx-dot ${s[k]?.status || 'none'}" title="${v4Esc(n)}: ${v4Esc(s[k]?.status || 'not run')}"></i>`).join('');
-    return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc(p.live_status === 'stalled' ? 'stalled' : p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
+    return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc((p.live_status || p.status) === 'running' ? 'running' : p.live_status === 'stalled' ? 'stalled' : p.live_status === 'failed' || p.status === 'cancelled' ? 'failed' : p.live_status === 'finished' || p.status === 'done' ? 'finished' : p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
   const prog = eps ? Math.min(1, ep / eps) : 0, onTrain = running?.[0] === 'train', onPat = running?.[0] === 'patrol';
   const big = stalled ? (onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·') : !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = stalled ? `stalled${onTrain && eps ? ` at epoch ${ep || 1} of ${eps}` : onPat ? ` at iteration ${it || 1}` : ''}` : !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? (it === 1 ? 'iteration' : 'iterations') : (running ? running[1].toLowerCase() : 'between stages');
   const dial = nxDial(D, big, sub);
   return `<section class="v4-hero nx-hero nx-top">
-    <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${stalled ? 'stalled' : live ? 'live' : r.status}">${stalled ? 'Stalled' : live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}</p>
+    <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${disp.key === 'running' ? 'live' : disp.key}">${v4Esc(disp.label)}</span> ${v4Esc(r.name)}</p>
       ${runIdLine}
       <div class="nx-numrow">${nxDots(onTrain ? prog : live ? 0 : 1)}<div class="nx-num">${v4Esc(big)}<small>${v4Esc(sub)}</small></div></div>
       <h1>${v4Esc(doing)}.</h1>

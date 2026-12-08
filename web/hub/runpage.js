@@ -107,9 +107,13 @@ function rpHeader(D) {
   const st = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
   const cur = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
   const stateTxt = live === 'running' ? 'Training now' : live === 'stalled' ? `Stalled — no heartbeat for ${rpAge(r.heartbeat_age_s)}` : live === 'finished' ? 'Finished' : live === 'failed' ? 'Failed' : rpEsc(r.status);
+  // One status, from the same live_status as the pill above: a run the hub marked
+  // cancelled (superseded by a newer run) reads Failed here, with the cancellation
+  // explained once instead of a second, conflicting status.
+  const sup = typeof runSuperseded === 'function' ? runSuperseded(r) : '';
   return `<header class="rp-head">
     <div class="rp-id"><a href="#/runs" class="rp-back">Runs</a><h1>${rpEsc(r.name)}</h1>
-      <div class="rp-meta"><span class="rp-state ${live === 'running' ? 'live' : live === 'finished' ? 'done' : live === 'failed' ? 'failed' : live === 'stalled' ? 'stalled' : r.status}">${stateTxt}</span>
+      <div class="rp-meta"><span class="rp-state ${live === 'running' ? 'live' : live === 'finished' ? 'done' : live === 'failed' ? 'failed' : live === 'stalled' ? 'stalled' : r.status}">${stateTxt}</span>${sup ? `<span>${sup}</span>` : ''}
       <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}${r.heartbeat_age_s != null && live === 'running' ? `<span>heartbeat ${rpAge(r.heartbeat_age_s)} ago</span>` : ''}</div></div>
     <p class="rp-lede">One night on the DGX: render worlds, teach the robot to see and hear, train its patrol, then check every result against the run before and against what the real robot does.</p>
   </header>`;
@@ -125,8 +129,11 @@ const rpAge = s => s == null ? '–' : s < 60 ? `${s} s` : s < 3600 ? `${Math.fl
 function rpLive(D) {
   const { r, pat, det, live } = D;
   const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
-  if (ls !== 'running' && ls !== 'stalled' && r.live_status == null && !live) return '';
   const lm = { ...(r.live_metrics || {}), ...((pat && pat.live_metrics) || {}) };   // patrol's live numbers are the ones that move minute to minute
+  // A finished/failed run that never reported anything live gets no section at all —
+  // not an empty "Live" section full of dashes. A run that did report keeps its last report.
+  if ((ls === 'finished' || ls === 'failed') && !live && r.last_heartbeat_at == null && Object.keys(lm).length === 0) return '';
+  const isLive = ls === 'running' || ls === 'stalled';
   const series = (live?.live_series || []).filter(p => p.progress != null);
   const prog = live?.live_progress ?? r.live_progress;
   const bar = prog != null ? `<div class="rp-prog" role="img" aria-label="progress ${Math.round(prog * 100)} percent"><i style="width:${Math.round(prog * 100)}%"></i></div><span class="rp-val">${Math.round(prog * 100)}%</span>` : '<span class="rp-val">no progress reported yet</span>';
@@ -140,15 +147,26 @@ function rpLive(D) {
   ].map(([t, v, s]) => `<div class="rp-kpi"><b>${v}</b><span>${t} — ${s}</span></div>`).join('');
   const chart = series.length > 1 ? rpLines([{ name: 'progress', pts: series.map(p => [(p.t - series[0].t) / 60, p.progress]), color: RPC.cob, dots: false }],
       { w: 520, h: 120, r: 60, yfmt: v => Math.round(v * 100) + '%', xfmt: v => Math.round(v) + ' min', xname: 'minute', ymin: 0, ymax: 1, aria: 'run progress over time', empty: 'Waiting for the first heartbeat' })
-    : `<div class="rp-wait">${ls === 'stalled' ? 'No heartbeat points yet — the runner has gone quiet' : 'Waiting for the first heartbeat'}</div>`;
+    : `<div class="rp-wait">${ls === 'stalled' ? 'No heartbeat points yet — the runner has gone quiet' : ls === 'failed' || ls === 'finished' ? 'No heartbeat points were ever reported' : 'Waiting for the first heartbeat'}</div>`;
   const tail = [r.log_tail, pat?.log_tail].filter(Boolean).join('\n');
-  const stale = ls === 'stalled' ? `<div class="rp-stale" role="alert"><b>Stalled.</b> No heartbeat for ${rpAge(r.heartbeat_age_s)} — the runner may have died mid-stage, or the DGX lost its connection. The numbers below are the last thing it reported; do not read them as live. Check the DGX process and <span class="mono">full.log</span> before starting another run in the same folder.</div>` : '';
-  const age = r.heartbeat_age_s != null ? `heartbeat ${rpAge(r.heartbeat_age_s)} ago` : 'no heartbeat yet — judged by its start time';
-  return rpSection('live', 'Live', 'What the runner last reported, and how long ago. A run is only "running" while its heartbeat is fresh.',
+  const stale = ls === 'stalled' ? `<div class="rp-stale" role="alert"><b>Stalled.</b> No heartbeat for ${rpAge(r.heartbeat_age_s)} — the runner may have died mid-stage, or the DGX lost its connection. The numbers below are the last thing it reported; do not read them as live. Check the DGX process and <span class="mono">full.log</span> before starting another run in the same folder.</div>`
+    : ls === 'failed' ? `<div class="rp-stale rp-failed" role="alert"><b>Failed.</b> The run stopped in the ${rpEsc(r.live_stage || '—')} stage. The numbers below are the last thing it reported; do not read them as live. The failure is in the terminal log on the training machine.</div>` : '';
+  // Age wording: a run that never sent a heartbeat must say so with its real start
+  // time, not "judged by its start time" — that phrasing was wrong for a run started
+  // hours earlier, and hid the fact that no heartbeat ever arrived.
+  const age = r.heartbeat_age_s != null ? `heartbeat ${rpAge(r.heartbeat_age_s)} ago` : r.last_heartbeat_at != null ? 'heartbeat at ' + new Date(r.last_heartbeat_at).toLocaleTimeString('en-GB') : `no heartbeat was ever reported — the runner never reached the hub (started ${new Date(r.started).toLocaleString('en-GB')})`;
+  // The section heading is the run's state, never "Live" for a dead run, and the
+  // 20-second refresh is only promised while the run is actually running.
+  const stateTitle = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[ls] || 'Live';
+  const stateSub = isLive ? 'What the runner last reported, and how long ago. A run is only "running" while its heartbeat is fresh.'
+    : ls === 'failed' ? 'The run failed. What it last reported before it stopped — not live data.'
+    : 'The run finished. Its final report — not live data.';
+  const hasMetrics = ['detect_rate', 'stale_share', 'false_alerts_per_h', 'ttd_median_s', 'reward'].some(k => lm[k] != null);
+  return rpSection('live', stateTitle, stateSub,
     `${stale}<div class="rp-card"><div class="rp-ch"><h3>${ls === 'running' ? 'Live now' : ls === 'stalled' ? 'Stalled' : ls === 'finished' ? 'Finished' : 'Failed'}</h3><span class="rp-tags"><span class="rp-tag ${ls === 'running' ? 'sim' : 'ass'}">${rpEsc(ls)}</span></span></div>
-     <p class="rp-cs">${rpEsc(age)}${r.live_stage ? ` · stage: ${rpEsc(r.live_stage)}` : ''}${r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''} · page refreshes every 20 s while live</p>
+     <p class="rp-cs">${rpEsc(age)}${r.live_stage ? ` · stage: ${rpEsc(r.live_stage)}` : ''}${r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''}${ls === 'running' ? ' · page refreshes every 20 s while live' : ''}</p>
      <div class="rp-livebar">${bar}</div>
-     <div class="rp-kpis" style="margin-top:14px">${tiles}</div>
+     ${isLive || hasMetrics ? `<div class="rp-kpis" style="margin-top:14px">${tiles}</div>` : '<p class="rp-cs" style="margin-top:14px">No live metrics were ever reported — the run stopped before patrol reported anything.</p>'}
      <div style="margin-top:14px">${chart}</div>
      ${tail ? `<pre class="rp-log" aria-label="last reported log lines">${rpEsc(tail.slice(-2000))}</pre>` : '<p class="rp-foot">No log lines reported yet.</p>'}
      <p class="rp-foot">Heartbeat: at least every 60 s while the run is alive, from the runner on the DGX. Stalled means no heartbeat for over 5 minutes. Only counts and log lines are posted here — no raw video, no telemetry, no private runs.</p></div>`);
@@ -391,7 +409,10 @@ async function vRunPage(r) {
   if (typeof setRunBadge === 'function') setRunBadge(r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status), r.heartbeat_age_s);
   if (typeof document !== 'undefined') document.title = `${r.name} · Hub`;
   const tl = rpTimeline(D);
-  const nav = [['live', 'Live'], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
+  // The nav entry follows the section heading: 'Live' only while the run is live,
+  // otherwise the run's state (Failed / Finished / Stalled).
+  const liveLabel = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status)] || 'Live';
+  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}
     <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
     ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${rpCompute(D)}

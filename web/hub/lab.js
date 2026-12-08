@@ -10,12 +10,20 @@ function labBind() {
   const more = q('#lab-more'); if (more) more.onclick = () => { LAB_F.limit += 10; render(false); };
 }
 async function nxLab() {
-  const [registryRes, modelRes, dataRes, runsRes] = await Promise.all([
+  const [registryRes, modelRes, dataRes, runsRes, summaryRes] = await Promise.all([
     fetch('/hub/architectures.json').then(r => r.ok ? r.json() : null).catch(() => null),
     api('/items?type=model').catch(() => ({ items: [] })),
     api('/items?type=dataset').catch(() => ({ items: [] })),
-    api('/runs?limit=12').catch(() => ({ runs: [] }))
+    api('/runs?limit=12').catch(() => ({ runs: [] })),
+    api('/summary').catch(() => null)
   ]);
+  // The header pill used to sit on "…" forever on this page: nxLab never called
+  // setMode()/setRunBadge(), unlike every other hub view. Resolve it from the latest
+  // pipeline run in the summary — the same live_status the run pages use — so the pill
+  // reads Live / Stalled / Failed / Finished here too, not "Connected" and not "…".
+  const latestPipe = (summaryRes?.runs || []).filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+  if (typeof setMode === 'function') setMode(summaryRes || {});
+  if (latestPipe && typeof setRunBadge === 'function') setRunBadge(latestPipe.live_status || (latestPipe.status === 'running' ? 'running' : latestPipe.status === 'done' ? 'finished' : latestPipe.status), latestPipe.heartbeat_age_s);
   const registry = registryRes || {families:[],comparison_contract:{}};
   const items = modelRes.items || [];
   const datasets = dataRes.items || [];
@@ -108,9 +116,18 @@ async function nxLab() {
     planned:family('planned').length
   };
   const latest = runs.slice(0, 10).map(x => `<a class="ml-run" href="#/run/${encodeURIComponent(x.id)}"><span class="ml-run-dot ${esc0(x.status)}"></span><span><b>${esc0(x.name || x.id)}</b><small>${esc0(x.status || 'unknown')} · ${esc0(x.kind || 'run')}</small></span><i>${esc0(x.id)}</i></a>`).join('') || '<div class="ml-chart-empty">No runs are registered yet.</div>';
+  // Data Mix used to be a 15px bar, a two-word legend and a footnote in a panel stretched
+  // to the height of the Run Activity list beside it — ~480px of empty black inside the
+  // panel. The row no longer stretches (see .ml-grid-two align-items:start), and the
+  // panel now lists every registered dataset card with its real frame count, so the
+  // panel earns its height instead of borrowing the neighbour's.
+  const datasetRows = datasets.map(d => { const c = cardOf(d), n = countImages([d]), lab = String(c.label || c.source || 'unknown');
+    const col = /^(SIM|SYNTHETIC)/i.test(lab) ? '#356fdc' : /^FIELD/i.test(lab) ? '#d66b41' : 'var(--dim)';
+    return `<div class="ml-run"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${col}"></span><span><b>${esc0(d.name || d.id)}</b><small>${esc0(lab)}${c.version ? ' · v' + esc0(c.version) : ''}</small></span><i>${n ? fmtN(n) + ' frames' : 'no frame count'}</i></div>`; }).join('');
   const datasetBar = totalImages ? `
     <div class="ml-stack"><span style="width:${pctBar}%"></span><i style="width:${100-pctBar}%"></i></div>
     <div class="ml-legend"><span><b></b> SIM ${fmtN(simImages)} frames</span><span><b></b> FIELD ${fmtN(fieldImages)} frames</span></div>
+    ${datasetRows ? `<div class="ml-run-list" style="margin-top:12px">${datasetRows}</div>` : ''}
     <p class="ml-footnote">Counts come from registered dataset cards (frames). The audio dataset publishes no frame count. FIELD remains private and no FIELD dataset card is registered yet.</p>
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
   const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params) ?? 1e18) - (number(b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
@@ -195,7 +212,7 @@ async function nxLab() {
       </div>
       <p>Current release policy: no model package is created unless the required ONNX parity check passes on the frozen labels+pixels test set. Real-robot readiness still needs measured on-device validation and robot-owner approval.</p>
       <figure class="ml-flow" role="img" aria-label="How a score is made: held-out test frames are matched at IoU 0.5 or better, per-class average precision is computed, and the mean over classes is mAP50. Recall is read at confidence 0.35. Intervals are Clopper-Pearson for one rate, Newcombe for a change, and a per-image bootstrap for mAP50 when the score stored per-image rows; older scores carry no mAP50 interval. Two scores may be compared only when they share the same test-set fingerprint, scorer version and class map. All scores shown here are SIM; FIELD scores are not published.">
-        <svg viewBox="0 0 720 196" class="ml-flow-svg">
+        <svg viewBox="0 0 720 214" class="ml-flow-svg">
           <g font-size="12" text-anchor="middle">
             <rect x="8" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="83" y="36" font-weight="600">Held-out test frames</text><text x="83" y="54" fill="var(--mut)">frozen set, never trained on</text>
             <rect x="192" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="267" y="36" font-weight="600">Match at IoU ≥ 0.5</text><text x="267" y="54" fill="var(--mut)">a hit is half-overlapping truth</text>
@@ -203,10 +220,11 @@ async function nxLab() {
             <rect x="560" y="14" width="152" height="52" rx="8" fill="#e8f2ff" stroke="#376ee6"/><text x="636" y="36" font-weight="600">mAP50</text><text x="636" y="54" fill="var(--mut)">mean over classes</text>
           </g>
           <g stroke="#66717b" stroke-width="1.6" fill="none"><path d="M158 40h34M342 40h34M526 40h34"/></g>
-          <g font-size="12" fill="var(--mut)"><text x="8" y="96">Recall is read at confidence 0.35. Intervals: Clopper-Pearson for one rate, Newcombe for a change between two, per-image bootstrap for mAP50.</text>
-          <text x="8" y="118">Comparable only when all three match: same test-set fingerprint · same scorer version · same class map.</text></g>
-          <rect x="8" y="134" width="704" height="46" rx="8" fill="#fff4e5" stroke="#d99a3d"/>
-          <g font-size="12"><text x="24" y="154" font-weight="600">SIM only.</text><text x="24" y="172" fill="var(--mut)">Every score on this page was measured on rendered frames. FIELD scores from real robots are not published here.</text></g>
+          <g font-size="12" fill="var(--mut)"><text x="8" y="96">Recall is read at confidence 0.35. Intervals: Clopper-Pearson for one rate,</text>
+          <text x="8" y="114">Newcombe for a change between two, per-image bootstrap for mAP50.</text>
+          <text x="8" y="132">Comparable only when all three match: same test-set fingerprint · same scorer version · same class map.</text></g>
+          <rect x="8" y="152" width="704" height="46" rx="8" fill="#fff4e5" stroke="#d99a3d"/>
+          <g font-size="12"><text x="24" y="172" font-weight="600">SIM only.</text><text x="24" y="190" fill="var(--mut)">Every score on this page was measured on rendered frames. FIELD scores from real robots are not published here.</text></g>
         </svg>
         <figcaption>How a score is made, and when two scores may be compared.</figcaption>
       </figure>

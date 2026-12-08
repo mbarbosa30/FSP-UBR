@@ -264,6 +264,8 @@ async function vRun(id) {
   // Same source of truth as the pipeline hero (next.js) and rpLive: live_status, not
   // r.status, which still says 'running' after the runner has gone quiet.
   const ls = r.live_status || (r.status === 'running' ? 'running' : r.status);
+  const disp = typeof runDisplayStatus === 'function' ? runDisplayStatus(r) : { key: ls, label: ls };
+  const runSup = typeof runSuperseded === 'function' ? runSuperseded(r) : '';
   LIVE = ls === 'running'; if (typeof setRunBadge === 'function') setRunBadge(ls, r.heartbeat_age_s);
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
   let samp = []; try { samp = (await api(`/runs/${id}/telemetry`)).samples; } catch { const tel = await api('/telemetry'); samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3); }
@@ -326,7 +328,7 @@ async function vRun(id) {
   const noScore = panel('s12', 'Test score ' + SIMB, 'Scored on the held-out test split when training ends (per class, per camera profile and lens height with 95% intervals, robustness, calibration, range, energy).', `<div class="empty">${r.status === 'running' ? 'Appears a few minutes after training ends.' : 'No test score posted for this run yet.'}</div>`);
   const pend = fin ? pendingTag(fin) : '';
   return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${pend} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:12.5px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
-  <p class="sub">${statusEl(ls === 'stalled' ? 'stalled' : r.status)}${ls === 'stalled' ? ` · no heartbeat for ${rpAge(r.heartbeat_age_s)}` : ''} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/lab" style="color:var(--amb)">compare models in the Lab &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
+  <p class="sub">${statusEl(disp.key)}${ls === 'stalled' ? ` · no heartbeat for ${rpAge(r.heartbeat_age_s)}` : ''}${runSup ? ` · ${runSup}` : ''} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/lab" style="color:var(--amb)">compare models in the Lab &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
   ${pend ? `<p class="hub-note"><b>Provisional score.</b> ${esc(PENDING_WHY)}</p>` : ''}
   ${trio}
   <div class="folds">
@@ -416,7 +418,7 @@ function fieldFaPanel(ev) {   // a field-fa eval (gym/field_fa.py, posted by pos
 async function fieldFaRun(r, ev) {   // a run whose only eval is a field-fa one: no detector score to show, so no NaN tiles
   const sig = await signBadge(ev.attestation, 'field false alarms');
   return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">eval run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(ev)} ${sig}</h1>
-  <p class="sub">${statusEl(r.status)} · started ${ago(r.started)}${r.ended ? ' · took ' + dur(r.started, r.ended) : ''} · private FIELD run — metrics only, no frames or crops leave the gym machine</p>
+  <p class="sub">${statusEl(typeof runDisplayStatus === 'function' ? runDisplayStatus(r).key : r.status)} · started ${ago(r.started)}${r.ended ? ' · took ' + dur(r.started, r.ended) : ''} · private FIELD run — metrics only, no frames or crops leave the gym machine</p>
   <div class="grid g12">${fieldFaPanel(ev)}</div>
   <div class="folds">${fold('Settings', 'exactly what this run used', `<pre>${esc(JSON.stringify(r.config || {}, null, 2))}</pre>`)}</div>`;
 }

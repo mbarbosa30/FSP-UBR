@@ -20,14 +20,26 @@ const link = (type, id, label) => `<a href="#/item/${type}/${encodeURIComponent(
 // ---------- api
 const cache = {};
 async function api(p) { if (cache[p]) return cache[p]; const r = await fetch('/api' + p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); const j = await r.json(); return (cache[p] = j); }
-function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge live'; b.textContent = 'Connected'; b.title = 'Connected to the registry database'; } }
-// The header badge used to say "Live" whenever the hub was connected to the registry,
-// even while the run on the page was stalled — so the header contradicted the section
-// below it. "Connected" is the connection state; the run's own state is written here by
-// the run views (nxRun, vRun, vRunPage) from live_status, the single source of truth.
-function setRunBadge(ls, age_s) { const b = $('#mode'); if (!b) return; const stalled = ls === 'stalled', live = ls === 'running';
-  b.className = 'badge' + (stalled ? ' stalled' : live ? ' live' : ''); b.textContent = stalled ? 'Stalled' : live ? 'Live' : ls === 'finished' ? 'Finished' : ls === 'failed' ? 'Failed' : 'Connected';
-  b.title = stalled ? 'No heartbeat' + (age_s != null ? ' for ' + Math.round(age_s / 60) + ' min' : ' for over 5 min') + ' — the runner has gone quiet' : live ? 'Run is reporting' : 'Connected to the registry database'; }
+function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge'; b.textContent = 'Connected'; b.title = 'Connected to the registry database'; } }
+// The header badge must never read as run state on its own: setMode above paints it
+// neutral ("Connected", no green) on every page. Only the run views below overwrite it
+// with the run's own live_status — green Live only while a run is actually reporting.
+// A page that never calls setRunBadge (Lab, Evidence, Runs, Field) keeps "Connected".
+function setRunBadge(ls, age_s) { const b = $('#mode'); if (!b) return; const stalled = ls === 'stalled', live = ls === 'running', failed = ls === 'failed', finished = ls === 'finished';
+  b.className = 'badge' + (stalled ? ' stalled' : live ? ' live' : failed ? ' failed' : finished ? ' finished' : '');
+  b.textContent = stalled ? 'Stalled' : live ? 'Live' : failed ? 'Failed' : finished ? 'Finished' : 'Connected';
+  b.title = stalled ? 'No heartbeat' + (age_s != null ? ' for ' + Math.round(age_s / 60) + ' min' : ' for over 5 min') + ' — the runner has gone quiet' : live ? 'Run is reporting' : failed ? 'The latest run failed — see its run page' : finished ? 'The latest run finished' : 'Connected to the registry database'; }
+// One display status for a run, everywhere: live_status is the single source of truth.
+// The Worker already maps stored 'cancelled' to live_status 'failed', so a run the hub
+// marked cancelled (superseded by a newer run) reads Failed in the pill, the header badge,
+// the run list and the sub-line — never 'cancelled' in one place and 'failed' in another.
+// The cancellation itself is explained once, by runSuperseded(), not by a second status.
+function runDisplayStatus(r) { const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
+  const map = { running: ['running', 'Live'], stalled: ['stalled', 'Stalled'], finished: ['finished', 'Finished'], failed: ['failed', 'Failed'] };
+  const [key, label] = map[ls] || ['cancelled', 'Cancelled'];
+  return { key, label, ls }; }
+function runSuperseded(r) { const by = r.summary?.superseded_by; if (!by) return '';
+  return `Cancelled — superseded by <a href="#/run/${esc(by)}" style="color:var(--amb)">${esc(by)}</a>`; }
 
 // stats (Clopper-Pearson, Wilson, Newcombe, zero-failure) live in stats.js, loaded before this file
 
@@ -134,7 +146,11 @@ function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility ==
   if (type === 'suite') o.push(`<span class="chip">${(c.scenarios || []).length} scenarios</span>`);
   if ((type === 'suite' && x.id === 'fsp/patrol-sim') || (type === 'model' && c.eval?.suite === 'fsp/patrol-sim')) o.push(ASSUMED_TAG.replace('class="lab warn"', 'class="chip lab warn"'));
   return o; }
-const statusEl = s => `<span class="st ${esc(s)}">${esc(s)}</span>`;
+// One label per run state, everywhere: stored 'cancelled' reads Failed (the Worker
+// already maps it to live_status 'failed') and stored 'done' reads Finished, in the
+// run pages, the story view and the audio/spec pages alike. The .st class is uppercased
+// by CSS, so the labels read FAILED / FINISHED / STALLED / RUNNING on screen.
+const statusEl = s => { const k = { finished: 'done', cancelled: 'failed' }[s] || s; const label = { done: 'Finished', failed: 'Failed' }[k] || s; return `<span class="st ${esc(k)}">${esc(label)}</span>`; };
 function runResult(r) {   // the one number that says how a run went, by kind
   const S = r.summary || {};
   if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), done = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return st.length ? `${done} of ${(r.config?.stages || st).length} stages` : '–'; }
