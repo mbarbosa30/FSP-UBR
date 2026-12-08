@@ -3,6 +3,7 @@ epoch, patrol iteration) is forwarded to the parent pipeline run, so the hub
 shows the parent Live through a long stage instead of Stalled, with the child's
 epoch, metrics and log line. A failed forward never raises and never blocks the
 child run."""
+import pathlib
 import time
 
 import pipeline
@@ -89,3 +90,23 @@ def test_forward_never_posts_without_parent_and_never_raises(monkeypatch, tmp_pa
     assert pipeline.forward_heartbeat(d2, "train", 0.5, epoch=1) is False
     monkeypatch.setattr(pipeline, "hub", lambda: None)
     assert pipeline.forward_heartbeat(d2, "train", 0.5, epoch=1) is False
+
+
+# The two shell links the forwarding chain depends on, pinned as text so a
+# refactor of the launcher cannot silently drop them (round 11):
+#   * train_detector.py and fsp_patrol/train.py forward each beat only when
+#     FSP_PIPELINE is set — fsp_full.sh must export it for the whole run;
+#   * the next scored model carries a 95% interval only if the full run's final
+#     eval_detector call publishes it — it must not pass --no-publish (the
+#     baseline evals above it do, deliberately: they must not overwrite the card).
+def test_full_run_exports_fsp_pipeline_for_its_children():
+    sh = (pathlib.Path(__file__).resolve().parent.parent / "fsp_full.sh").read_text()
+    assert 'export FSP_PIPELINE="$FULL_DIR"' in sh
+
+
+def test_full_run_final_eval_publishes_its_interval():
+    sh = (pathlib.Path(__file__).resolve().parent.parent / "quickstart.sh").read_text()
+    lines = [l for l in sh.splitlines() if "eval_detector.py" in l and '--model-id "$MODEL_ID"' in l]
+    assert len(lines) == 1
+    assert '--run-id "$RUN_ID"' in lines[0]
+    assert "--no-publish" not in lines[0]
