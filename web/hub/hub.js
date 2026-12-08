@@ -407,9 +407,22 @@ function fitCharts(root) {
 }
 
 // ---------- router
+// Renders overlap: the 20 s refresh and a hashchange navigation each await slow
+// API calls, and whichever resolves last used to win — so a refresh that started
+// on the parent page could resolve after the navigation to a child run and paint
+// the parent view back over it (the header pill had already flipped to the
+// child's Live, because vRun sets the badge while its slow fetches are still
+// running). A render owns the page only if the hash is unchanged since it
+// started and no newer render has begun; otherwise it returns without touching
+// the DOM. A navigation also drops the API cache, so the new page never paints
+// from another run's cached responses.
+let RENDER_SEQ = 0;
 async function render(top = true) {
+  const seq = ++RENDER_SEQ;
+  const h0 = location.hash;
+  if (top) for (const k in cache) delete cache[k];
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: '', gym: '', train: '', machines: '', compute: '', overview: '', run: '', field: 'field', start: 'start', docs: 'start' }[a] ?? '';
+  const tab = { evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: '', gym: '', train: '', machines: '', compute: '', overview: '', run: '', story: '', field: 'field', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;
@@ -426,18 +439,20 @@ async function render(top = true) {
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
     else if (a === 'field') html = await nxFieldStatus();
+    else if (a === 'story') html = await nxStory();
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : '<div class="empty">Not found</div>';
     else if (a === 'run') html = await vRun(rest[0]);
     else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : '<div class="empty">Not found</div>';
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
+    if (location.hash !== h0 || seq !== RENDER_SEQ) return;   // superseded: a newer navigation or refresh owns the page now
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
     const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
     const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
     if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind(); if (a === 'lab' && typeof labBind === 'function') labBind(); if (a === 'runs' && typeof runsBind === 'function') runsBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
-  } catch (e) { app.innerHTML = `<div class="empty" role="alert">Could not load the hub: ${esc(e.message)}. <button class="btn" onclick="location.reload()">Retry</button></div>`; }
+  } catch (e) { if (location.hash !== h0 || seq !== RENDER_SEQ) return; app.innerHTML = `<div class="empty" role="alert">Could not load the hub: ${esc(e.message)}. <button class="btn" onclick="location.reload()">Retry</button></div>`; }
 }
 addEventListener('hashchange', () => render(true));
 // Boot watchdog: if the first render has not replaced the compact loader within 10 s

@@ -147,6 +147,24 @@ function v4Recipe(r) {
   return `<section class="v4-sec v4-two"><div class="v4-sh"><h2>What is new in this run</h2><p>Changes since the last full run, in the order they act.</p></div><ol class="v4-steps">${L.map(x => `<li>${v4Esc(x)}</li>`).join('')}</ol></section>`;
 }
 
+function v4LearnedSoFar(D) {   // 03 · What we learned, while the run is still going: the twin race and the
+  // scorecard slope only exist after patrol posts, so on a live run home had no 03
+  // section at all. What tonight has already learned, from the same race series
+  // the hero draws — best validation score so far, epochs scored, hearing and
+  // patrol state — honestly labelled "so far", never a final number.
+  const { det, aud, pat } = D;
+  const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), best = v50.length ? Math.max(...v50.map(p => p[1])) : null;
+  const eps = det?.config?.epochs, f1 = rpSer(aud, 'val/macro_f1').at(-1)?.[1];
+  const vl = rpSer(pat, 'val/learned').at(-1)?.[1], vr = rpSer(pat, 'val/rule').at(-1)?.[1];
+  const row = (k, v, s) => `<div class="rp-kpi"><b>${v}</b><span>${k} — ${s}</span></div>`;
+  const tiles = [
+    best != null ? row('Sees, best so far', best.toFixed(3), `validation mAP50, best of ${v50.length} epoch${v50.length === 1 ? '' : 's'}${eps ? ` of ${eps}` : ''} — the final exam comes at the end`) : row('Sees', '–', 'the detector has not scored an epoch yet'),
+    f1 != null ? row('Hears, so far', f1.toFixed(2), 'sound-event F1, latest epoch — hearing trains after the detector') : row('Hears', '–', 'trains after the detector is exported'),
+    vl != null ? row('Patrols, so far', Math.round(vl * 100) + '%', `intruders found on held-out sites${vr != null ? `, against ${Math.round(vr * 100)}% for the rule` : ''}`) : row('Patrols', '–', 'trains last, after hearing'),
+  ].join('');
+  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">03 · What we learned</span><h2>What tonight has learned so far</h2><p>Live numbers from the races above, not final scores: the twin race and the run-against-run slope appear here once patrol posts.</p></div><div class="rp-kpis">${tiles}</div></section>`;
+}
+
 function v4Slope(D) {   // what came out: every scorecard row, last run to this run
   const rows = (D.S.scorecard?.layers || []).flatMap(l => (l.rows || []).filter(x => typeof x.value === 'number' && typeof x.before === 'number' && x.value <= 1.5 && x.before <= 1.5).map(x => ({ ...x, layer: l.layer }))).slice(0, 10);
   if (!rows.length) return '';

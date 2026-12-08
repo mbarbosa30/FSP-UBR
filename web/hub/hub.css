@@ -1444,6 +1444,9 @@ a.nx-model.link:hover{border-color:var(--sig)}
 .rn-pager{display:flex;gap:var(--sp-4);align-items:center;justify-content:space-between;margin-top:var(--sp-4)}
 .rn-pager .btn[disabled]{opacity:.4;cursor:default}
 .ml-bars{width:100%;height:auto;display:block}
+.ml-bar{fill:var(--sig)}
+.ml-bar-ci{stroke:var(--ink);stroke-width:2.5}
+.ml-bar-ci-cap{stroke:var(--ink);stroke-width:2}
 .ml-bar-name{font:500 12px var(--f);fill:var(--ink)}
 .ml-bar-sub{font:400 10.5px var(--fm);fill:var(--dim)}
 .ml-bar-val{font:500 12px var(--fm);fill:var(--ink)}

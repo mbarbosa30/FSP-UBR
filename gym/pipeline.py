@@ -105,6 +105,50 @@ def heartbeat(st, stage_name):
         print(f"[full] heartbeat skipped: {e}")
 
 
+def stage_progress(st, stage_name, frac):
+    """Overall pipeline progress (0..1) for a child beat `frac` of the way through
+    stage_name: finished stages before it, plus its fraction of this stage. A child
+    beat is the only honest progress inside a long stage — the stage-boundary
+    heartbeat above can only report the stage count, which does not move for hours."""
+    order = STAGES
+    idx = order.index(stage_name) if stage_name in order else 0
+    done = sum(1 for k in order[:idx] if (st.get("stages", {}).get(k) or {}).get("status") in ("done", "skipped"))
+    frac = 0.0 if frac is None else max(0.0, min(1.0, float(frac)))
+    return (done + frac) / max(1, len(order))
+
+
+_FORWARD_LAST = {}   # parent run id -> time of the last forwarded child beat (throttle: 60 s)
+
+
+def forward_heartbeat(d, stage_name, frac=None, metrics=None, log_tail=None, epoch=None, iters=None, iters_total=None, force=False):
+    """Forward a child run's beat to the parent pipeline run, so the hub shows the
+    parent Live — with the child's epoch/iteration, metrics and log line — through a
+    long stage instead of Stalled. The child (detector, patrol) heartbeats its own
+    run every minute, but nothing heartbeats the parent between stage boundaries,
+    so a healthy multi-hour train stage looked dead (v7 run-ad1c2a5f: parent stalled
+    ~20 min while its detector child trained epoch 3, GPU 89%). Throttled to one
+    post per 60 s per parent run; never raises and never blocks the child run.
+    With frac None the beat is liveness only — the Worker keeps the previous
+    progress — which is what post-stage beats (zoo, twin race) want."""
+    st = read(d)
+    run_id = st.get("run_id")
+    h = hub()
+    if not h or not run_id:
+        return False
+    now = time.time()
+    if not force and now - _FORWARD_LAST.get(run_id, 0) < 60:
+        return False
+    _FORWARD_LAST[run_id] = now
+    try:
+        h.heartbeat(run_id, stage=stage_name, epoch=epoch, iter=iters, iters_total=iters_total,
+                    progress=None if frac is None else stage_progress(st, stage_name, frac),
+                    metrics=metrics, log_tail=log_tail)
+    except Exception as e:
+        print(f"[full] parent heartbeat skipped: {e}")
+        return False
+    return True
+
+
 def init(d, name=None):
     st = read(d)
     if not st.get("created"):

@@ -203,6 +203,23 @@ def main():
                "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label, **({"previous_best": prev_best} if prev_best else {})}, open(os.path.join(out, "config.json"), "w"), indent=1)
 
     run = smp = hb = None
+    PIPE_DIR = os.environ.get("FSP_PIPELINE")   # full run: forward each beat to the parent pipeline run too (gym/pipeline.py)
+    _pipe = {"mod": None}
+
+    def forward_parent(stage, frac, metrics, log_tail, epoch=None):
+        # The parent pipeline run gets no heartbeat between stage boundaries, so a
+        # healthy multi-hour train stage read Stalled on the hub while this child
+        # trained. Forward the same beat, throttled to 60 s inside pipeline.py;
+        # never raises, never blocks training.
+        if not PIPE_DIR:
+            return
+        try:
+            if _pipe["mod"] is None:
+                import pipeline as _p
+                _pipe["mod"] = _p
+            _pipe["mod"].forward_heartbeat(PIPE_DIR, stage, frac, metrics=metrics, log_tail=log_tail, epoch=epoch)
+        except Exception as e:
+            print(f"[gym] parent heartbeat skipped: {e}")
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         from hj import Hub, Heartbeat
         hub = Hub()
@@ -291,6 +308,11 @@ def main():
                 hb.beat(stage="train", epoch=ep, progress=(ep + 1) / max(1, a.epochs) if a.epochs else None,
                         metrics={k: vals[k] for k in ("val/map50", "val/map", "train/loss") if vals.get(k) is not None} | {"best_map50": best["map50"]},
                         log_tail=f"epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}")
+            # The parent pipeline run shows this training live: same epoch, metrics
+            # and log line, with progress as the pipeline's share of the whole night.
+            forward_parent("train", (ep + 1) / max(1, a.epochs) if a.epochs else None,
+                           metrics={k: vals[k] for k in ("val/map50", "val/map", "train/loss") if vals.get(k) is not None} | {"best_map50": best["map50"]},
+                           log_tail=f"epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}", epoch=ep)
             sent.add(ep)
             if smp and (ep + 1) % smp["every"] == 0:
                 smp_q.put(ep)
