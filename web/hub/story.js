@@ -405,3 +405,18 @@ function storyMorph(app, html) {
 }
 
 // ---- entry point on the overview and the Runs page: a calm card that says where the latest full run is
+
+// The in-hub story page (#/story): the current full run told as six chapters
+// (vFullRun). It was dead code — no route called it, the nav Story link left the
+// hub for the main site, and #/story rendered "Not found". The nav now points
+// here, so the story lives inside the hub.
+async function nxStory() {
+  const d = await api('/summary'); setMode(d);
+  const pipes = (d.runs || []).filter(r => r.kind === 'pipeline');
+  const cur = pipes.find(r => r.status === 'running') || pipes[0];
+  if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
+  const r = (await api('/runs/' + cur.id)).run;
+  const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
+  if (typeof setRunBadge === 'function') setRunBadge(ls, r.heartbeat_age_s);
+  return vFullRun(r);
+}

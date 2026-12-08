@@ -325,12 +325,33 @@ def main():
         except Exception as e:
             print("[hub] not reporting:", e); hub = None
     hb = hj.Heartbeat(hub, run.id) if hub and run else None   # live liveness: the hub derives running/stalled from this, not from stage ends
+    _PIPE = {"mod": None, "dir": os.environ.get("FSP_PIPELINE")}
+
+    def _forward_parent(stage, frac=None, metrics=None, log_tail=None, iters=None, iters_total=None, force=False):
+        # Same gap as the detector: the parent pipeline run gets no heartbeat
+        # between stage boundaries, so a healthy multi-hour patrol stage read
+        # Stalled on the hub while this child trained (v6 stalled in patrol).
+        # Forward the same beat, throttled to 60 s inside pipeline.py; never
+        # raises, never blocks training. Post-stage beats (zoo, twin race) are
+        # liveness only (frac None): the Worker keeps the previous progress.
+        if not _PIPE["dir"]:
+            return
+        try:
+            if _PIPE["mod"] is None:
+                sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym"))
+                import pipeline as _p
+                _PIPE["mod"] = _p
+            _PIPE["mod"].forward_heartbeat(_PIPE["dir"], stage, frac, metrics=metrics, log_tail=log_tail, iters=iters, iters_total=iters_total, force=force)
+        except Exception as e:
+            print("[patrol] parent heartbeat skipped:", e)
+
     def _hb(stage, log_tail, force=False, progress=None, metrics=None):
         # heartbeat from the long post-PPO stages (twin race, final eval, zoo, suite, listening,
         # telemetry, provenance, post): v6 went silent here for over an hour and the hub kept
         # saying "running". Never raises; a dropped heartbeat never stops the run.
         if hb:
             hb.beat(stage=stage, progress=progress, force=force, log_tail=log_tail, metrics=metrics or {})
+        _forward_parent("patrol", None, metrics=metrics, log_tail=log_tail)
     # 1. behaviour cloning from the ground-station baseline
     data = []; trs = []
     for tr, _ in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
@@ -477,6 +498,11 @@ def main():
             hb.beat(stage="patrol", iter=it, iters_total=a.iters, progress=(it + 1) / max(1, a.iters),
                     metrics={k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward", "replay_buffer") if h.get(k) is not None},
                     log_tail=json.dumps(h))
+        # The parent pipeline run shows this training live: same iteration,
+        # metrics and log line, with progress as the pipeline's share of the night.
+        _forward_parent("patrol", (it + 1) / max(1, a.iters),
+                        metrics={k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward", "replay_buffer") if h.get(k) is not None},
+                        log_tail=json.dumps(h), iters=it, iters_total=a.iters)
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
         if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
@@ -492,6 +518,12 @@ def main():
                         metrics={"val_detect_rate": v["detect_rate"], "val_stranded": v["stranded_per_6h"], "rule_detect_rate": vr["detect_rate"],
                                  **{k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward") if h.get(k) is not None}},
                         log_tail=f"validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})")
+            # The parent pipeline run hears about the validation immediately too.
+            _forward_parent("patrol", (it + 1) / max(1, a.iters), force=True,
+                            metrics={"val_detect_rate": v["detect_rate"], "val_stranded": v["stranded_per_6h"], "rule_detect_rate": vr["detect_rate"],
+                                     **{k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward") if h.get(k) is not None}},
+                            log_tail=f"validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})",
+                            iters=it, iters_total=a.iters)
             if PG.gained(score, sig[0], MIN_GAIN):
                 sig = (score, it)
             elif PG.should_stop_early(it, sig[1], a.iters, MIN_ITERS, PATIENCE, VAL_EVERY):

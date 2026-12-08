@@ -116,6 +116,13 @@ async function nxRun(id) {
       ${v4Lines([{ name: 'found', pts: series, color: V4.cob, w: 2.2 }], { w: 320, h: 140, r: 60, xname: 'epoch', yfmt: v => String(Math.round(v)), y0: 0, y1: last.gt.length, aria: 'objects found in this frame per epoch' })}
       <p class="v4-key"><span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>${whose === 'tonight' ? '' : '<p class="v4-foot">Tonight\'s detector replaces this after its first epochs.</p>'}</div></div>` : '';
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
+  // 03 · What we learned is two conditional sections — the twin race (needs
+  // patrol's twin) and the run-against-run slope (needs a posted scorecard) —
+  // so on a live run, before patrol posts, home had no 03 section at all. When
+  // neither exists yet, say what tonight has already learned, from the live
+  // race series; when either exists it renders instead, as before.
+  const twin03 = nxTwin(D.pat), slope03 = v4Slope(D);
+  const learned03 = (twin03 || slope03) ? twin03 + slope03 : (typeof v4LearnedSoFar === 'function' ? v4LearnedSoFar(D) : '');
   const prog = eps ? Math.min(1, ep / eps) : 0, onTrain = running?.[0] === 'train', onPat = running?.[0] === 'patrol';
   const big = stalled ? (onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·') : !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = stalled ? `stalled${onTrain && eps ? ` at epoch ${ep || 1} of ${eps}` : onPat ? ` at iteration ${it || 1}` : ''}` : !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? (it === 1 ? 'iteration' : 'iterations') : (running ? running[1].toLowerCase() : 'between stages');
   const dial = nxDial(D, big, sub);
@@ -140,7 +147,7 @@ async function nxRun(id) {
     ${nxParts(r)}
     ${film ? `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">02 · What happened</span><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
     <section class="v4-sec"><span class="sec-eyebrow">02 · What happened</span><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
-    ${nxTwin(D.pat)}${v4Slope(D)}
+    ${learned03}
     ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}
     ${nxModels(D)}
     ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}

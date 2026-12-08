@@ -129,7 +129,17 @@ const rpAge = s => s == null ? '–' : s < 60 ? `${s} s` : s < 3600 ? `${Math.fl
 function rpLive(D) {
   const { r, pat, det, live } = D;
   const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
-  const lm = { ...(r.live_metrics || {}), ...((pat && pat.live_metrics) || {}) };   // patrol's live numbers are the ones that move minute to minute
+  // Live numbers come from whichever child is moving minute to minute — patrol's
+  // during patrol, the detector's during train. The parent's own live_metrics
+  // carry the forwarded child beat (gym/pipeline.py forward_heartbeat); the
+  // child's own live_metrics are merged as well, so the section shows real
+  // numbers even if a forward was dropped. The tiles follow the live stage:
+  // detector numbers during train, patrol numbers otherwise — a patrol tile
+  // during train would be a row of dashes, and a stale detector tile during
+  // patrol would read as live.
+  const lm = { ...(r.live_metrics || {}), ...((det && det.live_metrics) || {}), ...((pat && pat.live_metrics) || {}) };
+  const curStage = r.live_stage || live?.live_stage || null;
+  const isTrain = curStage === 'train';
   // A finished/failed run that never reported anything live gets no section at all —
   // not an empty "Live" section full of dashes. A run that did report keeps its last report.
   if ((ls === 'finished' || ls === 'failed') && !live && r.last_heartbeat_at == null && Object.keys(lm).length === 0) return '';
@@ -138,17 +148,29 @@ function rpLive(D) {
   const prog = live?.live_progress ?? r.live_progress;
   const bar = prog != null ? `<div class="rp-prog" role="img" aria-label="progress ${Math.round(prog * 100)} percent"><i style="width:${Math.round(prog * 100)}%"></i></div><span class="rp-val">${Math.round(prog * 100)}%</span>` : '<span class="rp-val">no progress reported yet</span>';
   const m = (k, fmt) => lm[k] == null ? '–' : fmt(lm[k]);
-  const tiles = [
+  // Detector tiles while the eyes train (epoch is 0-based on the wire, so the
+  // tile counts from 1); patrol tiles otherwise, as before.
+  const ep = r.live_epoch ?? det?.live_epoch ?? null, eps = det?.config?.epochs ?? null;
+  const detTiles = [
+    ['Epoch', ep != null ? `${ep + 1}${eps ? ' of ' + eps : ''}` : '–', 'training epoch, this run'],
+    ['Validation mAP50', m('val/map50', v => (+v).toFixed(3)), 'on held-out validation images — the final exam comes at the end'],
+    ['Best so far', m('best_map50', v => (+v).toFixed(3)), 'best validation mAP50 in this run'],
+    ['Training loss', m('train/loss', v => (+v).toFixed(2)), 'how wrong the model still is on its training images'],
+  ];
+  const patTiles = [
     ['Detecting', m('detect_rate', v => rpPct(v, 0)) + (lm.val_detect_rate != null ? ` <span class="rp-unit">(validation ${rpPct(lm.val_detect_rate, 0)})</span>` : ''), 'share of intruders found, latest patrol iteration'],
     ['Stale', m('stale_share', v => rpPct(v, 0)), 'share of the fence nobody has looked at recently'],
     ['False alerts', m('false_alerts_per_h', v => rpNum(v, 1)) + ' /h', 'unconfirmed alerts per hour'],
     ['Time to detect', m('ttd_median_s', v => rpNum(v, 0)) + ' s', 'median seconds from intrusion to detection'],
     ['Reward', m('reward', v => rpNum(v, 1)), 'patrol training reward, latest iteration'],
-  ].map(([t, v, s]) => `<div class="rp-kpi"><b>${v}</b><span>${t} — ${s}</span></div>`).join('');
+  ];
+  const tiles = (isTrain ? detTiles : patTiles).map(([t, v, s]) => `<div class="rp-kpi"><b>${v}</b><span>${t} — ${s}</span></div>`).join('');
   const chart = series.length > 1 ? rpLines([{ name: 'progress', pts: series.map(p => [(p.t - series[0].t) / 60, p.progress]), color: RPC.cob, dots: false }],
       { w: 520, h: 120, r: 60, yfmt: v => Math.round(v * 100) + '%', xfmt: v => Math.round(v) + ' min', xname: 'minute', ymin: 0, ymax: 1, aria: 'run progress over time', empty: 'Waiting for the first heartbeat' })
     : `<div class="rp-wait">${ls === 'stalled' ? 'No heartbeat points yet — the runner has gone quiet' : ls === 'failed' || ls === 'finished' ? 'No heartbeat points were ever reported' : 'Waiting for the first heartbeat'}</div>`;
-  const tail = [r.log_tail, pat?.log_tail].filter(Boolean).join('\n');
+  const tail = [...new Set([r.log_tail, det?.log_tail, pat?.log_tail].filter(Boolean))].join('\n');   // the parent's forwarded line and the child's own are the same line: show it once
+  const childLink = isTrain && det ? `<p class="rp-foot"><a href="#/run/${rpEsc(det.id)}">Eyes detector training &rarr;</a> live curves, architecture, data and lineage for this stage.</p>`
+    : curStage === 'patrol' && pat ? `<p class="rp-foot"><a href="#/run/${rpEsc(pat.id)}">Patrol training &rarr;</a> live curves and validation for this stage.</p>` : '';
   const stale = ls === 'stalled' ? `<div class="rp-stale" role="alert"><b>Stalled.</b> No heartbeat for ${rpAge(r.heartbeat_age_s)} — the runner may have died mid-stage, or the DGX lost its connection. The numbers below are the last thing it reported; do not read them as live. Check the DGX process and <span class="mono">full.log</span> before starting another run in the same folder.</div>`
     : ls === 'failed' ? `<div class="rp-stale rp-failed" role="alert"><b>Failed.</b> The run stopped in the ${rpEsc(r.live_stage || '—')} stage. The numbers below are the last thing it reported; do not read them as live. The failure is in the terminal log on the training machine.</div>` : '';
   // Age wording: a run that never sent a heartbeat must say so with its real start
@@ -161,13 +183,14 @@ function rpLive(D) {
   const stateSub = isLive ? 'What the runner last reported, and how long ago. A run is only "running" while its heartbeat is fresh.'
     : ls === 'failed' ? 'The run failed. What it last reported before it stopped — not live data.'
     : 'The run finished. Its final report — not live data.';
-  const hasMetrics = ['detect_rate', 'stale_share', 'false_alerts_per_h', 'ttd_median_s', 'reward'].some(k => lm[k] != null);
+  const hasMetrics = ['detect_rate', 'stale_share', 'false_alerts_per_h', 'ttd_median_s', 'reward', 'val/map50', 'best_map50', 'train/loss'].some(k => lm[k] != null);
   return rpSection('live', stateTitle, stateSub,
     `${stale}<div class="rp-card"><div class="rp-ch"><h3>${ls === 'running' ? 'Live now' : ls === 'stalled' ? 'Stalled' : ls === 'finished' ? 'Finished' : 'Failed'}</h3><span class="rp-tags"><span class="rp-tag ${ls === 'running' ? 'sim' : 'ass'}">${rpEsc(ls)}</span></span></div>
      <p class="rp-cs">${rpEsc(age)}${r.live_stage ? ` · stage: ${rpEsc(r.live_stage)}` : ''}${r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''}${ls === 'running' ? ' · page refreshes every 20 s while live' : ''}</p>
      <div class="rp-livebar">${bar}</div>
      ${isLive || hasMetrics ? `<div class="rp-kpis" style="margin-top:14px">${tiles}</div>` : '<p class="rp-cs" style="margin-top:14px">No live metrics were ever reported — the run stopped before patrol reported anything.</p>'}
      <div style="margin-top:14px">${chart}</div>
+     ${childLink}
      ${tail ? `<pre class="rp-log" aria-label="last reported log lines">${rpEsc(tail.slice(-2000))}</pre>` : '<p class="rp-foot">No log lines reported yet.</p>'}
      <p class="rp-foot">Heartbeat: at least every 60 s while the run is alive, from the runner on the DGX. Stalled means no heartbeat for over 5 minutes. Only counts and log lines are posted here — no raw video, no telemetry, no private runs.</p></div>`);
 }

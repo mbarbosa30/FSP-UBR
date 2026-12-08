@@ -23,10 +23,12 @@ ok('home still renders the live section', nextJs.includes('${rpLive(D)}'));
 ok('home still renders the live race charts', nextJs.includes('${v4Races(D)}'));
 
 // Narrative order on home: races (live charts) before the frame, the timeline,
-// the twin and the slope — the current run's charts come first.
+// the twin/slope (or the learned-so-far fallback when neither exists yet) and
+// the models — the current run's charts come first.
 const at = s => nextJs.indexOf(s);
 ok('races come before the detector frame', at('${v4Races(D)}') < at('What the detector sees right now') && at('What the detector sees right now') > 0);
-ok('races come before the twin and the slope', at('${v4Races(D)}') < at('${nxTwin(D.pat)}') && at('${nxTwin(D.pat)}') < at('${v4Slope(D)}'));
+ok('races come before what was learned, which comes before the models', at('${v4Races(D)}') < at('${learned03}') && at('${learned03}') < at('${nxModels(D)}'));
+ok('learned section is twin plus slope when they exist', nextJs.includes('const twin03 = nxTwin(D.pat), slope03 = v4Slope(D);') && nextJs.includes('twin03 + slope03'));
 ok('models section comes after the slope', at('${v4Slope(D)}') < at('${nxModels(D)}'));
 ok('previous-runs strip is last on home', at('${nxModels(D)}') < at('nx-prev-list'));
 
@@ -82,7 +84,7 @@ const bars = labModelBars([
 ok('bars render as SVG with one bar per model', bars.includes('<svg class="ml-bars"') && (bars.match(/class="ml-bar"/g) || []).length === 2);
 ok('bars show the scores as text', bars.includes('90.7%') && bars.includes('41.9%'));
 ok('better model has a wider bar', bars.indexOf('90.7%') < bars.indexOf('41.9%') && (() => { const w = [...bars.matchAll(/<rect class="ml-bar"[^>]*width="([\d.]+)"/g)].map(m => +m[1]); return w.length === 2 && w[0] > w[1]; })());
-ok('CI whisker only on the model that stored one', (bars.match(/stroke="var\(--ink\)"/g) || []).length === 3);
+ok('CI whisker only on the model that stored one', (bars.match(/class="ml-bar-ci"/g) || []).length === 1 && (bars.match(/class="ml-bar-ci-cap"/g) || []).length === 2);
 ok('bars show latency and test set, not invented data', bars.includes('21.5 ms HOST') && bars.includes('test 35b657f8') && bars.includes('scorer v3') && bars.includes('scorer not recorded'));
 ok('bars link to each model', bars.includes('#/item/model/m-a') && bars.includes('#/item/model/m-b'));
 ok('empty model list is one honest line', labModelBars([]).includes('No scored models match these filters.'));
