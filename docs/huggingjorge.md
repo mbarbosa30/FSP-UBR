@@ -151,3 +151,17 @@ Every model is scored on held-out data it never trained on, and every number is 
 - `gym/post_run.py <run folder>` posts a run trained without the token (or what older scripts did not send). No D1
   migration is needed: evals live in the existing `blobs` table.
 - Everything on this public hub is SIM. Field or partner models are compared only in the members-only viewer, never here.
+
+
+## Model Lab and architecture status
+
+The dashboard's `#/lab` page is the architecture and model-selection view. The catalog at `web/hub/architectures.json` distinguishes:
+- detector architectures with current training entrypoints (RF-DETR variants),
+- comparison-only adapters (for example an externally trained YOLO model),
+- deployment runtimes (ONNX Runtime and target-specific TensorRT),
+- separately trained FSP components (audio and high-level patrol policy),
+- research plans that are not yet runnable recipes (change detection, thermal anomaly and VLM event writing).
+
+Do not select a model from mAP50 alone. Direct plots require the same test-set fingerprint, scorer version and class set. The model card and training run should preserve architecture ID, model size/parameter count, input resolution, seed, effective batch, learning rate, checkpoint lineage and dataset fingerprints. Latency is labelled by measurement host; DGX numbers are not robot numbers.
+
+Robot onboarding uses `edge/robot-capabilities.example.json` and `python3 -m edge.preflight`. Static compatibility is a candidate status only. READY requires measured on-device latency, memory, kill-switch and disconnect-recovery tests for the exact device and a robot-owner approval.
