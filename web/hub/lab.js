@@ -1,6 +1,14 @@
 'use strict';
 // Model Lab: compact architecture inventory and evidence-first comparisons.
 // All numeric marks are sourced from the hub cards. No fabricated training curves or robot latencies.
+const LAB_F = { sha: '', scorer: '', label: '', family: '', maxLat: '', sort: 'map', limit: 10 };   // Lab filters, kept across the 20 s refresh
+function labBind() {
+  const q = s => document.querySelector(s);
+  const bind = (id, key) => { const el = q(id); if (el) el.onchange = e => { LAB_F[key] = e.target.value; LAB_F.limit = 10; render(false); }; };
+  bind('#lf-sha', 'sha'); bind('#lf-scorer', 'scorer'); bind('#lf-label', 'label'); bind('#lf-family', 'family'); bind('#lf-sort', 'sort');
+  const lat = q('#lf-lat'); if (lat) lat.onchange = e => { LAB_F.maxLat = e.target.value; LAB_F.limit = 10; render(false); };
+  const more = q('#lab-more'); if (more) more.onclick = () => { LAB_F.limit += 10; render(false); };
+}
 async function nxLab() {
   const [registryRes, modelRes, dataRes, runsRes] = await Promise.all([
     fetch('/hub/architectures.json').then(r => r.ok ? r.json() : null).catch(() => null),
@@ -24,14 +32,20 @@ async function nxLab() {
       fingerprint:ev.test_set_fingerprint || (ev.inference || {}).test_set_fingerprint,
       label:ev.label || card.label || 'unknown'};
   });
+  const fams = [...new Set(models.map(m => m.arch.family || m.arch.id).filter(Boolean))].sort();
+  const shas = [...new Set(models.map(m => m.sha).filter(Boolean))].sort();
+  const scorers = [...new Set(models.map(m => m.scorer).filter(v => v != null))].sort((a, b) => a - b);
+  const labels = [...new Set(models.map(m => m.label).filter(Boolean))].sort();
+  const hasParams = models.some(m => number(m.arch.params) != null);
+  const filtered = models.filter(m => (!LAB_F.sha || m.sha === LAB_F.sha) && (LAB_F.scorer === '' || String(m.scorer) === LAB_F.scorer) && (!LAB_F.label || m.label === LAB_F.label) && (!LAB_F.family || (m.arch.family || m.arch.id) === LAB_F.family) && (LAB_F.maxLat === '' || (m.latency != null && m.latency <= +LAB_F.maxLat)));
   const comparableGroups = new Map();
-  for (const m of models) {
+  for (const m of filtered) {
     if (m.map50 == null || m.latency == null || !m.sha || m.scorer == null || !m.classes.length) continue;
-    const k = [m.sha,m.scorer,m.classes.join('|')].join('::');
-    if (!comparableGroups.has(k)) comparableGroups.set(k,[]);
+    const k = [m.sha, m.scorer, m.classes.join('|')].join('::');
+    if (!comparableGroups.has(k)) comparableGroups.set(k, []);
     comparableGroups.get(k).push(m);
   }
-  const pareto = [...comparableGroups.values()].sort((a,b)=>b.length-a.length)[0] || [];
+  const pareto = [...comparableGroups.values()].sort((a, b) => b.length - a.length)[0] || [];
   const sim = datasets.filter(d => {
     const s = String(cardOf(d).label || cardOf(d).source || '').toUpperCase();
     return s.startsWith('SIM') || s === 'SYNTHETIC';
@@ -82,14 +96,25 @@ async function nxLab() {
     adapters:family('comparison_only').length + family('inference_runtime').length + family('target_specific').length,
     planned:family('planned').length
   };
-  const latest = runs.slice(0,5).map(x=>`<a class="ml-run" href="#/run/${encodeURIComponent(x.id)}"><span class="ml-run-dot ${esc0(x.status)}"></span><span><b>${esc0(x.name || x.id)}</b><small>${esc0(x.status || 'unknown')} · ${esc0(x.kind || 'run')}</small></span><i>${esc0(x.id)}</i></a>`).join('') || '<div class="ml-chart-empty">No runs are registered yet.</div>';
+  const latest = runs.slice(0, 10).map(x => `<a class="ml-run" href="#/run/${encodeURIComponent(x.id)}"><span class="ml-run-dot ${esc0(x.status)}"></span><span><b>${esc0(x.name || x.id)}</b><small>${esc0(x.status || 'unknown')} · ${esc0(x.kind || 'run')}</small></span><i>${esc0(x.id)}</i></a>`).join('') || '<div class="ml-chart-empty">No runs are registered yet.</div>';
   const datasetBar = totalImages ? `
     <div class="ml-stack"><span style="width:${pctBar}%"></span><i style="width:${100-pctBar}%"></i></div>
     <div class="ml-legend"><span><b></b> SIM ${fmtN(simImages)} images</span><span><b></b> FIELD ${fmtN(fieldImages)} images</span></div>
     <p class="ml-footnote">Counts come from registered dataset cards. FIELD remains private; this view shows only aggregate card counts.</p>
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
-  const activeModels = models.filter(m=>m.map50!=null);
-  const modelRows = activeModels.slice(0,5).map(m=>`<a class="ml-model-row" href="#/item/model/${encodeURIComponent(m.id)}"><span><b>${esc0(m.name)}</b><small>${esc0(m.arch.id || m.arch.family || 'architecture not declared')}</small><small>${m.sha ? 'test ' + esc0(String(m.sha).slice(0, 8)) + (m.scorer != null ? ' · scorer v' + esc0(m.scorer) : '') : 'test set unknown — not comparable'}</small></span><strong>${(m.map50*100).toFixed(1)}%</strong><em>${m.latency == null ? 'latency n/a' : m.latency.toFixed(1)+' ms HOST'}</em></a>`).join('') || '<div class="ml-chart-empty">Model cards will appear after scored model runs are published.</div>';
+  const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params) ?? 1e18) - (number(b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
+  const shown = activeModels.slice(0, LAB_F.limit);
+  const modelRows = shown.map(m => `<a class="ml-model-row" href="#/item/model/${encodeURIComponent(m.id)}"><span><b>${esc0(m.name)}</b><small>${esc0(m.arch.id || m.arch.family || 'architecture not declared')}${number(m.arch.params) != null ? ' · ' + fmtN(m.arch.params) + ' params' : ''}</small><small>${m.sha ? 'test ' + esc0(String(m.sha).slice(0, 8)) + (m.scorer != null ? ' · scorer v' + esc0(m.scorer) : '') : 'test set unknown — not comparable'}</small></span><strong>${(m.map50 * 100).toFixed(1)}%</strong><em>${m.latency == null ? 'latency n/a' : m.latency.toFixed(1) + ' ms HOST'}</em></a>`).join('') || '<div class="ml-chart-empty">No scored models match these filters.</div>';
+  const sel = (id, label, cur, opts) => `<label>${label} <select id="${id}" aria-label="${label}"><option value="">all</option>${opts.map(o => `<option value="${esc0(o.v)}"${String(o.v) === String(cur) ? ' selected' : ''}>${esc0(o.t)}</option>`).join('')}</select></label>`;
+  const labFilters = `<div class="flt" role="search" aria-label="Filter scored models">
+    ${sel('lf-sha', 'Test set', LAB_F.sha, shas.map(s => ({ v: s, t: s.slice(0, 10) })))}
+    ${sel('lf-scorer', 'Scorer', LAB_F.scorer, scorers.map(s => ({ v: s, t: 'v' + s })))}
+    ${sel('lf-label', 'Source', LAB_F.label, labels.map(s => ({ v: s, t: s })))}
+    ${sel('lf-family', 'Family', LAB_F.family, fams.map(s => ({ v: s, t: s })))}
+    <label>Max latency (ms) <input id="lf-lat" type="number" min="0" step="1" inputmode="decimal" value="${esc0(LAB_F.maxLat)}" placeholder="any" aria-label="Maximum HOST latency in milliseconds"></label>
+    ${sel('lf-sort', 'Sort by', LAB_F.sort, [{ v: 'map', t: 'mAP50, high first' }, { v: 'lat', t: 'latency, low first' }, { v: 'name', t: 'name A–Z' }, ...(hasParams ? [{ v: 'params', t: 'parameters, low first' }] : [])])}
+  </div>`;
+  const modelCount = `<p class="ml-footnote">Showing ${shown.length} of ${activeModels.length} scored models matching the filters.</p>${activeModels.length > LAB_F.limit ? `<button class="btn" id="lab-more" type="button">Show more (${activeModels.length - LAB_F.limit} remaining)</button>` : ''}`;
   return `
     <section class="ml-hero">
       <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Choose models by evidence,<br>not by architecture hype.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
@@ -120,11 +145,13 @@ async function nxLab() {
       <article class="ml-panel ml-wide-chart">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${pareto.length} comparable models</span></div>
         ${scatter}
-        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted. Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
+        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
       </article>
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>
+        ${labFilters}
         <div class="ml-model-list">${modelRows}</div>
+        ${modelCount}
       </article>
     </section>
     <section class="ml-method">
@@ -138,5 +165,21 @@ async function nxLab() {
         <div><i>05</i><b>Prove target runtime</b><small>ONNX parity, then target-specific TensorRT, latency, memory, power and thermal tests</small></div>
       </div>
       <p>Current release policy: no model package is created unless the required ONNX parity check passes on the frozen labels+pixels test set. Real-robot readiness still needs measured on-device validation and robot-owner approval.</p>
+      <figure class="ml-flow" role="img" aria-label="How a score is made: held-out test frames are matched at IoU 0.5 or better, per-class average precision is computed, and the mean over classes is mAP50. Recall is read at confidence 0.35. Intervals are Clopper-Pearson for one rate and Newcombe for a change. Two scores may be compared only when they share the same test-set fingerprint, scorer version and class map. All scores shown here are SIM; FIELD scores are not published.">
+        <svg viewBox="0 0 720 196" class="ml-flow-svg">
+          <g font-size="12" text-anchor="middle">
+            <rect x="8" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="83" y="36" font-weight="600">Held-out test frames</text><text x="83" y="54" fill="var(--mut)">frozen set, never trained on</text>
+            <rect x="192" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="267" y="36" font-weight="600">Match at IoU ≥ 0.5</text><text x="267" y="54" fill="var(--mut)">a hit is half-overlapping truth</text>
+            <rect x="376" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="451" y="36" font-weight="600">Per-class AP</text><text x="451" y="54" fill="var(--mut)">one score per class</text>
+            <rect x="560" y="14" width="152" height="52" rx="8" fill="#e8f2ff" stroke="#376ee6"/><text x="636" y="36" font-weight="600">mAP50</text><text x="636" y="54" fill="var(--mut)">mean over classes</text>
+          </g>
+          <g stroke="#66717b" stroke-width="1.6" fill="none"><path d="M158 40h34M342 40h34M526 40h34"/></g>
+          <g font-size="12" fill="var(--mut)"><text x="8" y="96">Recall is read at confidence 0.35. Intervals: Clopper-Pearson for one rate, Newcombe for a change between two.</text>
+          <text x="8" y="118">Comparable only when all three match: same test-set fingerprint · same scorer version · same class map.</text></g>
+          <rect x="8" y="134" width="704" height="46" rx="8" fill="#fff4e5" stroke="#d99a3d"/>
+          <g font-size="12"><text x="24" y="154" font-weight="600">SIM only.</text><text x="24" y="172" fill="var(--mut)">Every score on this page was measured on rendered frames. FIELD scores from real robots are not published here.</text></g>
+        </svg>
+        <figcaption>How a score is made, and when two scores may be compared.</figcaption>
+      </figure>
     </section>`;
 }

@@ -158,31 +158,6 @@ function v4Slope(D) {   // what came out: every scorecard row, last run to this 
   return `<section class="v4-sec"><div class="v4-sh"><h2>What changed against the last run</h2><p>Each line is one score on the same test data: green rose, red fell.</p></div><svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px">${g}</svg></section>`;
 }
 
-async function v4Now() {
-  const d = await api('/summary'); setMode(d);
-  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
-  if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><p class="v4-lede">Start one from a GPU machine with one line.</p><a class="v4-btn" href="#/start">Start a run</a></section>`;
-  const r = (await api('/runs/' + cur.id)).run, D = await rpData(r), track = v4NightTrack(D);
-  const st = r.summary?.stages || {}, running = V4_LANES.find(([k]) => st[k]?.status === 'running'), live = r.status === 'running';
-  const det = D.det, ep = rpSer(det, 'val/map50', 'val/ema_mAP_50').length, it = rpSer(D.pat, 'reward').length, eps = det?.config?.epochs;
-  const doing = !live ? (r.status === 'done' ? 'Finished' : 'Stopped') : running?.[0] === 'train' ? (ep ? `Training the eyes, epoch ${ep}${eps ? ' of ' + eps : ''}` : `Training the eyes, first of ${eps || 'its'} epochs`) : running?.[0] === 'patrol' ? `Training the patrol, iteration ${it || 1}` : running ? running[1] : 'Between stages';
-  const next = live ? V4_LANES.find(([k]) => !st[k] || st[k].status === 'pending') : null;
-  return `<section class="v4-hero">
-    <p class="v4-runline"><span class="v4-state ${live ? 'live' : r.status}">${live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}, started ${v4Day(rpSpan(r)[0])} ${v4Clock(rpSpan(r)[0])} <a href="#/run/${r.id}">full detail</a></p>
-    <h1>${v4Esc(doing)}.${D.eta ? ` <span>Done around ${v4Clock(D.eta)}.</span>` : ''}</h1>
-    ${next ? `<p class="v4-lede">Next: ${v4Esc(next[1].toLowerCase())}. Times are Lisbon time; dashed boxes are what the last run took.</p>` : ''}
-    ${track}</section>
-    ${v4Races(D)}${v4Slope(D)}${v4Recipe(r)}`;
-}
-
-// ------------------------------------------------------------------ Data
-const V4_CAMS = [   // generic camera profiles the detector trains on (gym/camera_profiles.json; heights in m, horizontal field of view in deg)
-  { id: 'ugv-a', label: 'Low wide camera, variant A', h: [0.19, 0.19], fov: [96, 110], c: V4.cob, dy: 16 },
-  { id: 'ugv-b', label: 'Low wide camera, variant B', h: [0.15, 0.25], fov: [85, 110], c: V4.rust, dy: -12 },
-  { id: 'sweep', label: 'Height sweep for robots not built yet', h: [0.10, 0.60], fov: [75, 110], c: V4.grn },
-  { id: 'quad-035', label: 'Quadruped head camera (next runs)', h: [0.30, 0.40], fov: [110, 125], c: V4.vio, soon: true },
-  { id: 'track-025-wide', label: 'Small tracked robot, pan-tilt (next runs)', h: [0.22, 0.27], fov: [140, 160], c: V4.ink, soon: true },
-];
 
 function v4CamSpace() {   // where the training cameras sit: height above ground against field of view
   const w = 1000, h = 320, m = { l: 56, r: 20, t: 16, b: 40 }, X = v => m.l + (w - m.l - m.r) * (v - 70) / (175 - 70), Y = v => h - m.b - (h - m.t - m.b) * v / 0.7;
@@ -198,19 +173,6 @@ function v4CamSpace() {   // where the training cameras sit: height above ground
   return `<div class="v4-scroll"><svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Training cameras by height and field of view">${g}</svg></div>`;
 }
 
-function v4RangeHeat(by) {   // person recall by distance band and light: a sequential cobalt ramp, the number in each cell
-  const P = (by || []).filter(x => x.class === 'person' && x.band !== '?'); if (!P.length) return '<div class="v4-empty">Appears once a detector is scored with distances</div>';
-  const bands = [...new Set(P.map(x => x.band))].sort((a, b) => parseFloat(a) - parseFloat(b)), tods = ['day', 'dusk', 'night'].filter(t => P.some(x => x.tod === t));
-  const w = v4W(760), cw = Math.min(84, (w - 90) / bands.length), ch = 44, h = 30 + tods.length * ch + 26; let g = '';
-  const ramp = v => { const a = [233, 238, 252], b = [26, 63, 168], t = Math.max(0, Math.min(1, v)); return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
-  bands.forEach((b, j) => g += `<text x="${90 + j * cw + cw / 2}" y="18" text-anchor="middle" class="v4-ax">${v4Esc(b)}</text>`);
-  tods.forEach((t, i) => { const y = 26 + i * ch; g += `<text x="80" y="${y + ch / 2 + 4}" text-anchor="end" class="v4-row">${t}</text>`;
-    bands.forEach((b, j) => { const c = P.find(x => x.band === b && x.tod === t); const x = 90 + j * cw;
-      if (!c || !c.trials) { g += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" fill="#fff" stroke="${V4.line}"/>`; return; }
-      const v = c.passes / c.trials; g += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="3" fill="${ramp(v)}" data-tip="People ${v4Esc(b)} away at ${t}: ${c.passes} of ${c.trials} found"/><text x="${x + cw / 2}" y="${y + ch / 2 + 5}" text-anchor="middle" style="font-size:13px;font-weight:600;fill:${v > .55 ? '#fff' : V4.ink}">${Math.round(v * 100)}%</text>`; }); });
-  g += `<text x="90" y="${h - 4}" class="v4-ax">distance from the camera</text>`;
-  return `<svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Share of people found by distance and light">${g}</svg>`;
-}
 
 function v4PxCurve(px) {   // measured: recall by a person's pixel height, with the fitted curve the patrol sim uses
   if (!px?.bins?.length) return '<div class="v4-empty">Measured from the v4 run on: how tall a person must be, in pixels, to be found. The patrol simulator takes its camera model from this curve.</div>';
@@ -233,31 +195,6 @@ function v4Dumbbell(pc) {   // hearing per class: recall against precision, the 
   return `<svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Hearing by sound: found against alerts that are real">${g}</svg><p class="v4-key"><span><i style="background:${V4.cob};border-radius:50%;width:10px;height:10px"></i>share of these sounds it finds</span><span><i style="border:2px solid ${V4.rust};border-radius:50%;background:#fff;width:10px;height:10px"></i>share of its alerts that are real</span></p>`;
 }
 
-async function v4Data() {
-  const d = await api('/summary'); setMode(d);
-  const models = d.items.filter(i => i.type === 'model'), det = models.filter(m => m.card?.eval?.map50 != null).sort((a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0))[0];
-  const evs = det?.card?.eval?.run_id ? (await api('/evals?run=' + encodeURIComponent(det.card.eval.run_id) + '&full=1').catch(() => ({ evals: [] }))).evals || [] : [];
-  const E = (evs.find(e => e.eval?.by_range) || evs[0])?.eval || det?.card?.eval || {};
-  const runs = (await api('/runs').catch(() => ({ runs: [] }))).runs || [];
-  const audRun = runs.filter(x => x.summary?.kind === 'audio' && x.summary?.audio?.per_class).sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
-  const aud = models.find(m => m.card?.family === 'audio'), A = audRun?.summary?.audio || aud?.card?.eval || {};
-  const ds = d.items.filter(i => i.type === 'dataset'), img = ds.find(x => x.card?.camera_profiles) || ds.find(x => x.card?.frames), snd = ds.find(x => x.card?.kind === 'audio');
-  return `<section class="v4-hero v4-hero-d"><p class="v4-runline">Data, all simulated unless marked field</p>
-    <h1>The detector trains on ${img?.card?.frames ? Number(img.card.frames).toLocaleString('en-GB') : 'rendered'} images from cameras at knee height or lower.</h1>
-    <p class="v4-lede">Low cameras see people against the sky but lose them behind grass and over crests. Each box is one camera family the renderer draws from; dashed ones join in the next runs.</p>
-    ${v4CamSpace()}</section>
-    <section class="v4-sec"><div class="v4-sh"><h2>How far it sees a person</h2><p>${E.images ? `${E.images} held-out test images, ` : ''}share of people found at the working threshold, by distance and light. Darker is better.</p></div>${v4RangeHeat(E.by_range)}</section>
-    <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>How tall a person must be, in pixels</h2><p>The number that decides camera reach on any robot: distance follows from the lens.</p></div>${v4PxCurve(E.person_px)}</div>
-      <div><div class="v4-sh"><h2>What it hears, and how often it is wrong</h2><p>${snd?.card?.array ? v4Esc(snd.card.array) + '. ' : ''}A wide gap means many false alarms for that sound.</p></div>${v4Dumbbell(A.per_class)}</div></section>`;
-}
-
-// ------------------------------------------------------------------ Robots
-const V4_BOTS = [   // side view at scale: body box, camera height, what it is; maker figures where published (see the spec sweep for sources)
-  { k: 'ref', name: 'Reference rover (sim default)', cam: 1.0, len: .9, body: [.2, .6], kind: 'wheels', c: V4.ink },
-  { k: 'go2', name: 'Unitree Go2', cam: .35, len: .7, body: [.22, .38], kind: 'legs', c: V4.vio },
-  { k: 'beast', name: 'Waveshare UGV Beast', cam: .25, len: .23, body: [.03, .14], kind: 'tracks', c: V4.rust },
-  { k: 'low', name: 'Low wide rover', cam: .19, len: .6, body: [.06, .2], kind: 'wheels', c: V4.cob },
-];
 
 function v4SideView() {   // one strip per robot: its camera, a person 20 m out, and how close 50 cm grass may stand before it hides the person's head
   const w = 1040, stripH = 108, gap = 18, lw = 190, H = V4_BOTS.length * (stripH + gap) + 24, D = 20, head = 1.6, grass = .5, maxH = 1.8;
@@ -279,14 +216,3 @@ function v4SideView() {   // one strip per robot: its camera, a person 20 m out,
   return `<div class="v4-scroll"><svg class="v4-svg" viewBox="0 0 ${w} ${H}" style="max-width:${w}px" role="img" aria-label="Each robot's sightline to a person 20 m away over 50 cm grass">${g}</svg></div>`;
 }
 
-async function v4Robots() {
-  const d = await api('/summary'); setMode(d);
-  const runs = (await api('/runs')).runs || [], sp = runs.filter(r => r.name === 'hardware and software spec sweep' && r.status === 'done').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
-  let X = null; for (const r of sp.slice(0, 3)) { const full = (await api('/runs/' + r.id).catch(() => null))?.run; if (full?.summary?.specs) { X = full.summary.specs; if ((X.rows || []).some(x => x.spec === 'platform')) break; } }
-  const plat = X && typeof platformFig === 'function' ? platformFig(X) : '', torn = X && typeof specTornado === 'function' ? specTornado(X, v4W(1040)) : '';
-  return `<section class="v4-hero"><p class="v4-runline">Robots, simulated on the same sites, intruders and patrol rule</p>
-    <h1>The lower the camera, the farther grass reaches into its view.</h1>
-    <p class="v4-lede">Each strip follows one robot's line of sight to the head of a person 20 m away. Red is where 50 cm grass, standing anywhere in it, hides that person.</p>${v4SideView()}</section>
-    <section class="v4-sec"><div class="v4-sh"><h2>Whole fleets, side by side</h2><p>Three robots of one kind on the same simulated sites. Body figures are the makers' where published; walking power, camera reach and stuck chances are assumed.</p></div>${plat || '<div class="v4-empty">Appears when tonight\'s spec sweep posts (it runs beside the patrol stage).</div>'}</section>
-    <section class="v4-sec"><div class="v4-sh"><h2>Upgrades to one rover</h2><p>Each row is one change, worst and best option, in points of intruders found against the rover as it is.</p></div>${torn || '<div class="v4-empty">Appears when a spec sweep has run.</div>'}</section>`;
-}

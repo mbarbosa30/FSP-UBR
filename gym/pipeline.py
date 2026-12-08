@@ -187,14 +187,22 @@ def _sig(att):
     return "signed" if att.get("signed") else "hashed" if att.get("manifest_sha256") else "none"
 
 
-def previous_best(ev, runs_root):
-    """The best other eval.json on the same test set (same sha256) under runs_root, for before/after. None if there is none."""
+def previous_best(ev, runs_root, size=None):
+    """The best other eval.json on the same test set (same sha256) under runs_root, for before/after. None if there is none.
+    Only evals scored by the current shared scorer (detscore.SCORER_VERSION) count: a missing version is unknown, never
+    "v1", so scores from different scorer versions can never be compared. With size set, only evals recorded at that
+    input resolution count (deploy_package passes the package size: a 640 score must not beat a 512 one)."""
+    from detscore import SCORER_VERSION
+    if (ev.get("scorer") or {}).get("version") != SCORER_VERSION:
+        return None
     sha, best = ev.get("test_set_sha256"), None
     for p in glob.glob(os.path.join(runs_root, "*", "eval.json")) + glob.glob(os.path.join(runs_root, "*", "baseline-*", "eval.json")) + glob.glob(os.path.join(runs_root, "*", "fixed-eval", "eval.json")):
         e = load(p)
         if not e or e.get("test_set_sha256") != sha or e.get("checkpoint_sha256") == ev.get("checkpoint_sha256") or e.get("map50") is None:
             continue
-        if (e.get("scorer") or {}).get("version", 1) != (ev.get("scorer") or {}).get("version", 1):
+        if (e.get("scorer") or {}).get("version") != SCORER_VERSION:
+            continue
+        if size is not None and e.get("resolution") != size:
             continue
         if not best or e["map50"] > best[1]["map50"]:
             best = (p, e)

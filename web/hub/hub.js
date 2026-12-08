@@ -130,10 +130,6 @@ function runResult(r) {   // the one number that says how a run went, by kind
   if (S.best_map50 != null && S.epochs_done !== 0) return `val mAP50 ${m50(S.best_map50)}`;
   return '–';
 }
-function runsTable(runs, d) {
-  const took = r => { const ms = (r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started); return r.ended && ms < 60e3 ? '–' : dur(r.started, r.ended); };
-  return `<div class="tw"><table class="runs"><tr><th>Run</th><th>Status</th><th>Result</th><th>Started</th><th>Took</th></tr>${runs.map(r => `<tr class="row" onclick="location.hash='#/run/${r.id}'"><td><a href="#/run/${r.id}" class="rn">${esc(r.name)}</a><div class="dim mono" style="font-size:12px">${esc(r.id)}</div></td><td>${statusEl(r.status)}</td><td class="mono">${runResult(r)}</td><td class="mut">${ago(r.started)}</td><td class="mono mut">${took(r)}</td></tr>`).join('')}</table></div>`;
-}
 function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
   if (!tel.length) return `<div class="empty">No machine is reporting right now.</div>`;
   const series = nodes.map((n, i) => ({ name: n.name || n.id, color: C[i + 1], pts: tel.filter(s => s.node === n.id && s[key] != null).map(s => [Date.parse(s.t), s[key]]) }));
@@ -176,36 +172,6 @@ async function latestReplay(models) {
   const m = models.find(x => x.card?.replay); if (!m) return null;
   try { const r = await fetch('/api/blob/' + m.card.replay); if (!r.ok) return null; return { model: m, man: await r.json() }; } catch { return null; }
 }
-async function vDashboard(pipe = '') {
-  const d = await api('/summary'); setMode(d);
-  const byNew = (a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0);
-  const models = d.items.filter(i => i.type === 'model').sort(byNew);
-  const dets = models.filter(m => m.card?.eval?.map50 != null);   // detectors only: the audio model has its own scores
-  const evm = d.runs.map(r => dets.find(m => m.card.eval.run_id === r.id)).find(Boolean) || dets[0]; const ev = evm?.card?.eval;
-  const recall = ev?.recall ? Object.entries(ev.recall).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.replace('_', ' '), v, v >= .9 ? 'var(--ok)' : v >= .6 ? C[0] : 'var(--bad)']) : [];
-  const rc = ev?.range_check ? Object.entries(ev.range_check) : [];
-  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
-  let hero = `<section class="hero"><div class="hero-top"><div><p class="hero-k">No full run yet</p><h1>Where everything stands</h1><p class="hero-meta">Start one from a GPU machine with one line.</p></div><a class="btn pri" href="#/start">Start a run</a></div></section>`;
-  if (cur && typeof rpData === 'function') {
-    const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); rpTimeline(D);   // the timeline works out the expected finish
-    const live = r.status === 'running', [t0, t1] = rpSpan(r), st = r.summary?.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
-    const now = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
-    hero = `<section class="hero"><div class="hero-top"><div>
-        <p class="hero-k"><span class="rp-state ${live ? 'live' : r.status}">${live ? 'Training now' : r.status === 'done' ? 'Finished' : esc(r.status)}</span></p>
-        <h1>${esc(r.name)}</h1>
-        <p class="hero-meta">${done} of ${order.length} stages${now ? ` · now ${esc((RP_STAGES[now] || now).toLowerCase())}` : ''} · ${rpDur(t1 - t0)} so far${D.eta ? ` · done around ${rpTime(D.eta)} UTC` : ''}</p></div>
-      <a class="btn pri" href="#/run/${r.id}">Open the run</a></div>${rpInstruments(D)}</section>`;
-  }
-  return `${hero}
-  <section class="sec"><div class="sec-h"><h2>The path every model takes</h2><p>From simulator images to a robot in the field. Each step links to its detail.</p></div>${pipe}</section>
-  <section class="sec"><div class="sec-h"><h2>The latest detector</h2><p>${ev ? `${esc(evm.id)}, scored on ${ev.images} simulated test images (mAP50 ${m50(ev.map50)}).` : 'Appears once a model is scored.'} <a href="#/evaluate">All results</a></p></div>
-  <div class="grid g12">
-    ${panel('s6', 'What it finds', 'Share of objects found in the test images, by kind. Green from 90 %, amber from 60 %.', recall.length ? barsH(recall, { w: 520, fmt: v => pct(v, 0) }) : '<div class="empty">Appears after a run is scored</div>')}
-    ${panel('s6', 'How far it sees', 'Found against tried at the robot\'s claimed ranges (30 m by day, 15 m at night, assumed until measured). Bars: the 95 % range of the true rate.', rc.length ? ciRows(rc.map(([k, v]) => ({ label: k, k: v.passes, n: v.trials }))) : '<div class="empty">Appears after a run is scored</div>')}
-  </div></section>
-  <section class="sec"><div class="sec-h"><h2>Recent runs</h2><p>Every training or test run, newest first. <a href="#/gym">All runs</a></p></div>${runsTable(d.runs.slice(0, 6))}</section>
-  <section class="sec"><div class="sec-h"><h2>Machine load</h2><p>How busy each GPU machine was over the last 72 hours; shaded bands are runs. <a href="#/machines">Machines</a></p></div><div class="panel">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 200, 1150)}</div></section>`;
-}
 function ciRows(rows, target = .95) {   // [{label, k, n}] → bar per row: dot = measured rate, band = 95 % range
   const w = MOB() ? MW() : 640, lw = MOB() ? 150 : 210, rowh = 34, X = scale(0, 1, lw, w - 110); let g = '';
   for (const v of [0, .5, .9, 1]) g += `<line class="gd" x1="${X(v)}" x2="${X(v)}" y1="0" y2="${rows.length * rowh}"/><text x="${X(v)}" y="${rows.length * rowh + 14}" text-anchor="middle">${v * 100}%</text>`;
@@ -214,19 +180,12 @@ function ciRows(rows, target = .95) {   // [{label, k, n}] → bar per row: dot 
     g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text><line x1="${X(lo)}" x2="${X(hi)}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="7" stroke-linecap="round" opacity=".35"/><circle cx="${X(p)}" cy="${y}" r="5" fill="${col}" data-tip="${r.k} of ${r.n} found · ${pct(p)} · 95% range ${pct(lo)}–${pct(hi)}"/><text x="${w - 96}" y="${y + 4}">${r.k}/${r.n}</text>`; });
   return `<svg class="ch" viewBox="0 0 ${w} ${rows.length * rowh + 20}">${g}</svg>`;
 }
-function overlay(f, { labels = false } = {}) {   // boxes over a replay frame: green found, red dashed missed, amber false alarm
+function overlay(f, { labels = false, minConf = 0 } = {}) {   // boxes over a replay frame: green found, red dashed missed, amber false alarm; preds below minConf are hidden, never re-scored
   const W = f.w || 800, H = f.h || 500; let g = '';
   const R = (b, col, dash, txt) => `<rect x="${b[0] * W}" y="${b[1] * H}" width="${(b[2] - b[0]) * W}" height="${(b[3] - b[1]) * H}" fill="none" stroke="${col}" stroke-width="${labels ? 2.5 : 3}" ${dash ? 'stroke-dasharray="7 5"' : ''}/>` + (labels && txt ? `<text x="${b[0] * W + 2}" y="${Math.max(12, b[1] * H - 4)}" style="fill:${col};font:600 12px var(--fm)">${esc(txt)}</text>` : '');
   for (const gt of f.gt || []) if (!gt[6]) g += R(gt.slice(1, 5), '#b8453a', true, `missed ${gt[0]}${gt[5] != null ? ' · ' + gt[5] + ' m' : ''}`);
-  for (const p of f.pred || []) g += R(p.slice(1, 5), p[6] ? '#2e7d4f' : '#b7791f', false, `${p[6] ? '' : 'false alarm: '}${p[0]} ${Math.round(p[5] * 100)}%`);
+  for (const p of f.pred || []) if (p[5] == null || p[5] >= minConf) g += R(p.slice(1, 5), p[6] ? '#2e7d4f' : '#b7791f', false, `${p[6] ? '' : 'false alarm: '}${p[0]} ${Math.round(p[5] * 100)}%`);
   return `<svg class="ov" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>`;
-}
-async function vExplore(type) {
-  const d = await api('/items'); setMode(d); const q = (sessionStorage.getItem('hjq') || '').toLowerCase();
-  const list = d.items.filter(i => (!type || i.type === type) && (!q || (i.name + i.id + (i.summary || '')).toLowerCase().includes(q)));
-  return `<div class="eb">Explore</div><h1>${type ? TYPES[type] : 'Everything on the hub'}</h1><p class="sub">Cards describe each piece in a standard way, so a model can be matched to a robot, trained on a dataset and tested against a suite.</p>
-  <div class="seg"><a href="#/explore" class="${!type ? 'on' : ''}">All · ${d.items.length}</a>${Object.entries(TYPES).map(([k, v]) => `<a href="#/explore/${k}" class="${type === k ? 'on' : ''}">${v} · ${d.items.filter(i => i.type === k).length}</a>`).join('')}</div>
-  <input class="q" id="q" placeholder="Search cards…" value="${esc(q)}"><div class="cards">${list.map(x => card(x.type, x)).join('') || '<div class="empty">Nothing matches</div>'}</div>`;
 }
 async function vItem(type, id) {
   const d = await api(`/items/${type}/${encodeURIComponent(id)}`); setMode(d); const x = d.item, c = x.card || {}; let extra = '';
@@ -269,38 +228,6 @@ function ciBars(res, w = 640) {
     g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.model_id.split('/')[1])}</text><line x1="${X(lo)}" x2="${X(hi)}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="6" stroke-linecap="round" opacity=".35"/><circle cx="${X(p)}" cy="${y}" r="5" fill="${col}" data-tip="${r.passes}/${r.trials} · ${pct(p)} · CI ${pct(lo)}–${pct(hi)}"/><text x="${X(hi) + 10}" y="${y + 4}">${r.trials} trials</text>`; });
   return `<svg class="ch" viewBox="0 0 ${w} ${res.length * rowh + 20}">${g}</svg>`;
 }
-async function vRuns() { const d = await api('/runs'); setMode(d); return `<div class="eb">Runs</div><h1>Training, evaluation and render runs</h1><p class="sub">Each run records its config, its curves, the node it ran on and what it produced.</p><div class="panel">${runsTable(d.runs)}</div>`; }
-// vRun (the run page) and vCompare live in analytics.js
-// fsp/patrol-sim: every sensor probability, false-alarm rate, speed and stuck risk in fsp_patrol/env.py is assumed, unless a
-// run says which values came from a measured SIM detector run (config.param_sources). The label says so wherever it shows.
-const ASSUMED_TAG = '<span class="lab warn" title="Patrol simulator: sensor values, speeds, energy and stuck risk are assumed (fsp_patrol/env.py), except where a run lists a value fed from a SIM detector run">assumed sensor parameters (SIM)</span>';
-const ASSUMED_NOTE = `<p class="how" style="margin:-4px 0 14px">${ASSUMED_TAG} Synthetic sites. The camera detection rate can come from a SIM detector run (shown on each run page); radar, lidar, microphones, false alarms, speeds and stuck risk are assumed until field logs replace them.</p>`;
-async function vBench(suite) {
-  const d = await api('/results?suite=' + encodeURIComponent(suite)); setMode(d); const res = d.results; const scen = (await api('/items?type=scenario')).items; const suites = (await api('/items?type=suite')).items; const me = suites.find(x => x.id === suite);
-  const models = [...new Set(res.map(r => r.model_id))]; const sids = [...new Set(res.map(r => r.scenario_id))]; const nm = id => (scen.find(s => s.id === id) || {}).name || id, known = id => scen.some(s => s.id === id);
-  const cell = (s, m) => { const r = res.filter(x => x.scenario_id === s && x.model_id === m).at(-1); if (!r) return '<td class="dim">–</td>'; const p = r.passes / r.trials, [lo, hi] = cp(r.passes, r.trials), [v, col] = verdict(r.passes, r.trials, .95);
-    return `<td data-tip="${r.passes}/${r.trials} · CI ${pct(lo)}–${pct(hi)} · ${v}"><div style="display:flex;align-items:center;gap:8px"><span class="mono" style="color:${col};min-width:46px">${pct(p, 0)}</span><div class="meter" style="width:80px"><b style="width:${p * 100}%;background:${col};opacity:.8"></b></div><span class="dim mono" style="font-size:11.5px">n=${r.trials}</span></div></td>`; };
-  const agree = res.filter(r => r.extra?.field_rate != null).map((r, i) => ({ x: r.passes / r.trials, y: r.extra.field_rate, r: 6, label: '', tip: `${nm(r.scenario_id)} · ${r.model_id.split('/')[1]}<br>twin ${pct(r.passes / r.trials)} · field ${pct(r.extra.field_rate)}`, color: C[models.indexOf(r.model_id)] }));
-  const ttd = res.filter(r => r.extra?.ttd_s_p50 && r.model_id === models.at(-1)).map(r => [nm(r.scenario_id).split(' · ')[0], r.extra.ttd_s_p50]);
-  return `<div class="eb">Benchmark · ${esc(suite)}</div><h1>${esc(me ? me.name : 'Leaderboard')}</h1>${suites.length > 1 ? `<div class="chips" style="margin:6px 0 10px">${suites.map(x => `<a class="chip${x.id === suite ? ' on' : ''}" href="#/evaluate/${x.id}">${esc(x.name)}</a>`).join(' ')}</div>` : ''}<p class="sub">${esc(me?.summary || '')} Each cell is found ÷ tried, with its 95 % range. <b style="color:var(--ok)">Green</b>: proven above 95 % even on a cautious estimate. <b style="color:var(--amb)">Amber</b>: not enough tries yet to tell. <b style="color:var(--bad)">Red</b>: clearly below 95 %. Hover a cell for the numbers.</p>${suite === 'fsp/patrol-sim' ? ASSUMED_NOTE : ''}
-  <div class="grid g12"><div class="panel s12"><div class="tw"><table><tr><th>Scenario</th>${models.map(m => `<th>${esc(m.split('/')[1])}</th>`).join('')}</tr>${sids.map(s => `<tr><td>${known(s) ? `<a href="#/item/scenario/${encodeURIComponent(s)}">${esc(nm(s))}</a>` : `<span>${esc(nice(s))}</span>`}</td>${models.map(m => cell(s, m)).join('')}</tr>`).join('')}</table></div></div>
-  <div class="panel s6"><div class="hd"><h2>Twin vs field agreement</h2><span class="mono">same scenario, same model</span></div>${scatter(agree, { xlab: 'pass rate in twin', ylab: 'pass rate in field', xfmt: v => pct(v, 0), yfmt: v => pct(v, 0), diag: true, h: 260 })}<div class="note">Points below the diagonal: the twin is optimistic. A twin metric only gates releases once it ranks models the way the field does.</div></div>
-  <div class="panel s6"><div class="hd"><h2>Time to detect</h2><span class="mono">median seconds · ${esc(models.at(-1) || '')}</span></div>${barsH(ttd, { fmt: v => v + ' s', color: C[4] })}</div></div>`;
-}
-async function vCompute() {
-  const d = await api('/telemetry'); setMode(d); const runs = (await api('/runs')).runs;
-  const last = n => d.samples.filter(s => s.node === n.id).at(-1) || {}; const r0 = v => v == null ? '–' : Math.round(v);
-  const HOW = { gpu_util: ['GPU busy', 'Share of time the GPU was computing. Near 100 % during training is good; low means it waited on data.'],
-    mem_gb: ['Memory in use', 'Memory the machine is using, in GB. The machine shares its memory between CPU and GPU.'],
-    power_w: ['Power draw', 'Electrical power in watts. Multiply by hours for energy.'], temp_c: ['Temperature', 'GPU temperature in °C. Sustained readings above about 85 °C would slow it down.'] };
-  const hrs = runs.filter(r => r.started && r.kind !== 'pipeline').map(r => [r.name + (runs.filter(q => q.name === r.name).length > 1 ? ' ' + r.id.slice(4, 8) : ''), +(((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started)) / 3600e3).toFixed(2), r.status === 'failed' ? 'var(--bad)' : C[0]]).filter(x => x[1] >= 0.05).slice(0, 16);   // the parts of a full run, not the full run itself; posted-at-end runs (no real duration) left out
-  const kwh = n => { const xs = d.samples.filter(x => x.node === n.id && Date.parse(x.t) > Date.now() - 864e5).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); let e = 0;
-    for (let i = 1; i < xs.length; i++) { const dt = Math.min(300, (Date.parse(xs[i].t) - Date.parse(xs[i - 1].t)) / 1000); e += (xs[i].power_w || 0) * dt; } return e / 3.6e6; };
-  return `<div class="eb">Compute</div><h1>Machines and load</h1><p class="sub">Each GPU machine reports how busy it is while it trains (about every 40 s during a run). Shaded bands show which run was using it. A gap in a line means nothing was reporting then, not that the machine was idle. Times are your local clock.</p>
-  <div class="grid g12">${d.nodes.length ? d.nodes.map(n => { const l = last(n); return panel('s6', esc(n.name || n.id), `Last report ${l.t ? ago(l.t) : '–'}.`, `<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:0"><div class="kpi"><b>${r0(l.gpu_util)}%</b><span>GPU busy</span></div><div class="kpi"><b>${r0(l.mem_gb)}</b><span>GB of ${n.mem_total_gb || '?'}</span></div><div class="kpi"><b>${r0(l.power_w)} W</b><span>power</span></div><div class="kpi"><b>${r0(l.temp_c)}°</b><span>temperature</span></div></div><div class="note" style="margin-top:12px">Energy in the last 24 h while reporting: <b>${kwh(n).toFixed(2)} kWh</b> (GPU board only) · status: ${l.t && Date.now() - Date.parse(l.t) < 15 * 60e3 ? '<span style="color:var(--ok)">working</span>' : 'idle or offline'}</div>`, esc(n.hw || '')); }).join('') : panel('s12', 'No machine reporting', 'Machines report while a run is going. Start one with the one-line command on the Connect page.', '')}
-  ${Object.entries(HOW).map(([k, [t, how]]) => panel('s6', t, how, computeTimeline(d.samples, d.nodes, runs, k, 180), '72 h')).join('')}
-  ${panel('s12', 'Time per run', 'Hours each training or test run held a machine, newest first (red: it failed). Runs that post only their result are left out.', hrs.length ? barsH(hrs, { w: 1000, fmt: v => v + ' h' }) : '<div class="empty">No runs yet</div>')}</div>`;
-}
 function vDocs() {
   return `<div class="eb">Start</div><h1>Start training, connect a machine, publish a card</h1><p class="sub">A runner on your own hardware posts cards, run curves, results and machine load. Raw data, confidential twins and weights never leave it.</p>
   <div class="grid g12">${panel('s12', 'Start training on a GPU machine: one line', 'Run this in a terminal on the machine, inside tmux so it keeps going if you disconnect. It downloads the scripts, renders training images from the simulator, trains a patrol detector, scores it and saves everything in ~/fsp-runs/. With the two export lines, curves and scores appear here live; without them everything stays on the machine.', `<pre>tmux new -s gym
@@ -323,13 +250,7 @@ run.finish(summary={"best_map50": best})</pre></div>
 export HJ_RUNNER_TOKEN=…        # from your secret store
 python3 runner/hj_agent.py --node dgx-a \\
         --jobs runner/jobs.json  # only these job types run</pre><div class="note">The agent calls out to the hub; nothing on the machine is exposed. It runs only the commands listed in jobs.json.</div></div>
-  <div class="panel s12"><div class="hd"><h2>Card types</h2><span class="mono">docs/huggingjorge.md</span></div><div class="tw"><table><tr><th>Type</th><th>Key fields</th></tr>
-  <tr><td>robot</td><td class="mut" style="white-space:normal">form, size, speeds, slope limit, sensors with mount heights and fields of view, compute board, radio, battery</td></tr>
-  <tr><td>twin</td><td class="mut" style="white-space:normal">renderers, frame, layers, data sources and licences, classification, fingerprint</td></tr>
-  <tr><td>scenario</td><td class="mut" style="white-space:normal">fsp.scenario schema, placement by network reference, conditions, expected finding, pass criterion</td></tr>
-  <tr><td>dataset</td><td class="mut" style="white-space:normal">source (synthetic / real), renderer, frames, classes, conditions coverage grid, labels, licence, seeds</td></tr>
-  <tr><td>model</td><td class="mut" style="white-space:normal">family, base, adapter or quantisation, training data, scores, on-robot latency and power</td></tr>
-  <tr><td>suite</td><td class="mut" style="white-space:normal">scenarios, metrics, evidence targets, gate rules</td></tr></table></div></div></div>`;
+  <div class="panel s12"><div class="hd"><h2>Card types</h2><span class="mono">docs/huggingjorge.md</span></div><div class="cards">${[['robot', 'form, size, speeds, slope limit, sensors with mount heights and fields of view, compute board, radio, battery'], ['twin', 'renderers, frame, layers, data sources and licences, classification, fingerprint'], ['scenario', 'fsp.scenario schema, placement by network reference, conditions, expected finding, pass criterion'], ['dataset', 'source (synthetic / real), renderer, frames, classes, conditions coverage grid, labels, licence, seeds'], ['model', 'family, base, adapter or quantisation, training data, scores, on-robot latency and power'], ['suite', 'scenarios, metrics, evidence targets, gate rules']].map(([t, f]) => `<div class="card" style="cursor:default"><span class="ty">${t}</span><h3 style="margin:6px 0">${t}</h3><div class="chips">${f.split(', ').map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div>`).join('')}</div></div></div>`;
 }
 
 
@@ -339,26 +260,30 @@ async function vWatch(id) {
   if (!id) id = withRp[0]?.id;
   if (!id) return `<div class="eb">Watch</div><h1>Watch the model</h1><p class="sub">Sample frames from the robot camera with the model's detections drawn on top. They appear here after a run is scored.</p><div class="empty">No scored model with sample frames yet</div>`;
   const m = (await api('/items/model/' + id)).item; const man = await (await fetch('/api/blob/' + m.card.replay)).json();
-  WATCH.frames = man.frames; WATCH.i = 0; WATCH.filter = 'all';
+  WATCH.frames = man.frames; WATCH.i = 0; WATCH.filter = 'all'; WATCH.conf = man.conf ?? 0.35; WATCH.cls = 'all';
   const ev = m.card.eval || {};
-  return `<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:#2e7d4f">Green</b> = found, <b style="color:#b8453a">red dashed</b> = missed, <b style="color:#b7791f">amber</b> = false alarm. Confidence threshold ${Math.round(man.conf * 100)} %.</p>
+  const classes = [...new Set(man.frames.flatMap(f => [...(f.gt || []).map(g => g[0]), ...(f.pred || []).map(p => p[0])]))].sort();
+  return `<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:#2e7d4f">Green</b> = found, <b style="color:#b8453a">red dashed</b> = missed, <b style="color:#b7791f">amber</b> = false alarm. The slider below re-draws the boxes at a higher confidence; it never re-scores the model.</p>
   ${withRp.length > 1 ? `<div class="chips" style="margin:-10px 0 16px">${withRp.map(x => `<a class="chip${x.id === id ? ' on' : ''}" href="#/evaluate/watch/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(' ')}</div>` : ''}
   <div class="grid g12"><div class="panel s8"><div class="player" id="pl"></div>
-    <div class="pctl"><button class="btn" id="pv" aria-label="Previous frame">◀</button><button class="btn a" id="pp" aria-label="Play or pause">▶ Play</button><button class="btn" id="nx" aria-label="Next frame">▶︎▶︎</button><input type="range" id="sl" min="0" value="0"><span class="mono" id="pn"></span>
-    <select id="pf" class="btn"><option value="all">all frames</option><option value="err">with mistakes</option><option value="miss">with misses</option><option value="fa">with false alarms</option><option value="person">with people</option><option value="fence_damage">with fence damage</option><option value="night">night or dusk</option></select></div></div>
+    <div class="pctl"><button class="btn" id="pv" aria-label="Previous frame">◀</button><button class="btn a" id="pp" aria-label="Play or pause">▶ Play</button><button class="btn" id="nx" aria-label="Next frame">▶︎▶︎</button><input type="range" id="sl" min="0" value="0" aria-label="Frame"><span class="mono" id="pn"></span>
+    <select id="pf" class="btn" aria-label="Filter frames"><option value="all">all frames</option><option value="err">with mistakes</option><option value="miss">with misses</option><option value="fa">with false alarms</option><option value="person">with people</option><option value="fence_damage">with fence damage</option><option value="night">night or dusk</option></select>
+    <label class="wctl">confidence ≥ <output id="cfv" for="cf">${Math.round(WATCH.conf * 100)}%</output><input type="range" id="cf" min="0" max="100" step="5" value="${Math.round(WATCH.conf * 100)}" aria-label="Minimum confidence for shown detections"></label>
+    <select id="pc" class="btn" aria-label="Show only frames containing this class"><option value="all">all classes</option>${classes.map(c => `<option value="${esc(c)}">${esc(c.replace('_', ' '))}</option>`).join('')}</select></div></div>
     <div class="panel s4"><div class="hd"><h2>This frame</h2></div><div id="pi"></div></div>
     ${panel('s12', 'Model at a glance', 'Overall numbers for this model on the whole test set.', `<dl class="kv"><dt>synthetic test mAP50</dt><dd>${m50(ev.map50)} ${pendingTag(ev)}</dd><dt>test images</dt><dd>${ev.images ?? '–'} · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 8)) || 'older script'}</span> · scorer v${scorerV(ev)}</dd><dt>speed (HOST)</dt><dd>${ev.ms_per_image ?? '–'} ms per image</dd><dt>found, by class</dt><dd style="white-space:normal">${Object.entries(ev.recall || {}).filter(([, v]) => v != null).map(([k, v]) => `${esc(k.replace('_', ' '))} ${pct(v, 0)}`).join(' · ')}</dd></dl>${ev.run_id ? `<a class="btn" href="#/run/${ev.run_id}" style="margin-top:10px">Training run →</a>` : ''}`)}</div>`;
 }
-const WATCH = { frames: [], i: 0, filter: 'all', timer: null };
-function watchList() { const f = WATCH.filter, F = WATCH.frames; return F.map((x, i) => [x, i]).filter(([x]) => f === 'all' || (f === 'err' && (x.misses || x.false_alarms)) || (f === 'miss' && x.misses) || (f === 'fa' && x.false_alarms) || (f === 'night' && ['night', 'dusk'].includes(x.cond?.tod)) || ((f === 'person' || f === 'fence_damage') && x.gt.some(g => g[0] === f))).map(([, i]) => i); }
+const WATCH = { frames: [], i: 0, filter: 'all', conf: 0.35, cls: 'all', timer: null };
+function watchList() { const f = WATCH.filter, F = WATCH.frames, cls = WATCH.cls; return F.map((x, i) => [x, i]).filter(([x]) => (cls === 'all' || x.gt.some(g => g[0] === cls) || x.pred.some(p => p[0] === cls)) && (f === 'all' || (f === 'err' && (x.misses || x.false_alarms)) || (f === 'miss' && x.misses) || (f === 'fa' && x.false_alarms) || (f === 'night' && ['night', 'dusk'].includes(x.cond?.tod)) || ((f === 'person' || f === 'fence_damage') && x.gt.some(g => g[0] === f)))).map(([, i]) => i); }
 function watchShow() {
   const L = watchList(), pl = $('#pl'); if (!pl) return; const sl = $('#sl'); sl.max = Math.max(0, L.length - 1);
   if (!L.length) { pl.innerHTML = '<div class="empty">No frames match</div>'; $('#pi').innerHTML = ''; $('#pn').textContent = '0 / 0'; return; }
   WATCH.i = Math.min(WATCH.i, L.length - 1); sl.value = WATCH.i; const f = WATCH.frames[L[WATCH.i]];
-  pl.innerHTML = `<img src="/api/blob/${esc(f.key)}" alt="Simulated robot camera frame: ${f.gt.length} objects, ${f.gt.filter(g => g[6]).length} found, ${f.false_alarms} false alarms">${overlay(f, { labels: true })}`; $('#pn').textContent = `${WATCH.i + 1} / ${L.length}`;
+  const visFA = f.pred.filter(p => !p[6] && (p[5] ?? 1) >= WATCH.conf).length;
+  pl.innerHTML = `<img src="/api/blob/${esc(f.key)}" alt="Simulated robot camera frame: ${f.gt.length} objects, ${f.gt.filter(g => g[6]).length} found, ${visFA} false alarms shown at ${Math.round(WATCH.conf * 100)}% confidence">${overlay(f, { labels: true, minConf: WATCH.conf })}`; $('#pn').textContent = `${WATCH.i + 1} / ${L.length}`;
   const c = f.cond || {}; const found = f.gt.filter(g => g[6]).length;
-  $('#pi').innerHTML = `<dl class="kv"><dt>site</dt><dd>${esc(c.site || '–')}</dd><dt>light</dt><dd>${esc(c.tod || '–')}</dd><dt>weather</dt><dd>${esc(c.weather || '–')}</dd><dt>found</dt><dd>${found} of ${f.gt.length}</dd><dt>false alarms</dt><dd>${f.false_alarms}</dd></dl>
-    <div class="flist">${f.gt.map(g => `<div><i style="background:${g[6] ? '#2e7d4f' : '#b8453a'}"></i>${esc(g[0].replace('_', ' '))}${g[5] != null ? ` <span class="dim">${g[5]} m</span>` : ''} <span class="dim">${g[6] ? 'found' : 'missed'}</span></div>`).join('')}${f.pred.filter(p => !p[6]).map(p => `<div><i style="background:#b7791f"></i>${esc(p[0].replace('_', ' '))} <span class="dim">false alarm · ${Math.round(p[5] * 100)}%</span></div>`).join('')}</div>`;
+  $('#pi').innerHTML = `<dl class="kv"><dt>site</dt><dd>${esc(c.site || '–')}</dd><dt>light</dt><dd>${esc(c.tod || '–')}</dd><dt>weather</dt><dd>${esc(c.weather || '–')}</dd><dt>found</dt><dd>${found} of ${f.gt.length}</dd><dt>false alarms</dt><dd>${visFA}${visFA !== f.false_alarms ? ` <span class="dim">(${f.false_alarms} at the scored threshold)</span>` : ''}</dd></dl>
+    <div class="flist">${f.gt.map(g => `<div><i style="background:${g[6] ? '#2e7d4f' : '#b8453a'}"></i>${esc(g[0].replace('_', ' '))}${g[5] != null ? ` <span class="dim">${g[5]} m</span>` : ''} <span class="dim">${g[6] ? 'found' : 'missed'}</span></div>`).join('')}${f.pred.filter(p => !p[6] && (p[5] ?? 1) >= WATCH.conf).map(p => `<div><i style="background:#b7791f"></i>${esc(p[0].replace('_', ' '))} <span class="dim">false alarm · ${Math.round(p[5] * 100)}%</span></div>`).join('')}</div>`;
 }
 function watchBind() {
   if (!$('#pl')) return; const step = k => { const n = watchList().length; if (!n) return; WATCH.i = (WATCH.i + k + n) % n; watchShow(); };
@@ -367,6 +292,8 @@ function watchBind() {
   $('#pp').onclick = () => { if (WATCH.timer) return stop(); WATCH.timer = setInterval(() => { if (!$('#pl')) return stop(); step(1); }, 1400); $('#pp').textContent = '❚❚ Pause'; };
   $('#sl').oninput = e => { stop(); WATCH.i = +e.target.value; watchShow(); };
   $('#pf').onchange = e => { stop(); WATCH.filter = e.target.value; WATCH.i = 0; watchShow(); };
+  $('#cf').oninput = e => { WATCH.conf = +e.target.value / 100; $('#cfv').textContent = e.target.value + '%'; watchShow(); };
+  $('#pc').onchange = e => { stop(); WATCH.cls = e.target.value; WATCH.i = 0; watchShow(); };
   watchShow();
 }
 
@@ -420,29 +347,7 @@ function archFlow(r) {   // the model as a pipeline, input to sighting
 const recStatus = s => `<span class="mono" style="font-size:11.5px;color:${s === 'ready' ? 'var(--ok)' : s === 'planned' ? 'var(--dim)' : 'var(--amb)'}">● ${s}</span>`;
 function recipeCard(r) { return `<a class="card" href="#/gym/recipe/${r.id}" style="border-top:2px solid ${FAM[r.family]}"><div class="t"><b>${esc(r.name)}</b>${recStatus(r.status)}</div><div class="mut" style="font-size:12px;margin:4px 0 8px">${esc(r.arch)}</div><div class="mono" style="font-size:11.5px;color:var(--dim)">${esc(r.data)} · ${esc(r.time)}</div></a>`; }
 
-async function vPipeline({ story = true } = {}) {   // the strip on the overview: where each stage stands, and what to do next
-  const d = await api('/summary'); const ds = d.items.filter(i => i.type === 'dataset'), ms = d.items.filter(i => i.type === 'model');
-  const frames = ds.reduce((a, x) => a + (x.card?.frames || 0), 0), running = d.runs.filter(r => r.status === 'running'), tested = d.results.length;
-  const live = d.nodes.filter(n => d.telemetry.some(x => x.node === n.id && Date.now() - Date.parse(x.t) < 15 * 60e3)).length || (running.length ? 1 : 0);
-  const onRobot = ms.filter(m => m.card?.jetson).length;
-  const scored = ms.filter(m => m.card?.eval?.map50 != null), sets = new Set(scored.map(m => m.card.eval.test_set_sha256).filter(Boolean)).size;
-  const st = [['Data', fmtN(frames), 'SIM frames rendered', '#/explore/dataset', frames > 0], ['Train', running.length ? running.length + ' live' : d.runs.length, running.length ? 'running now' : 'runs', '#/gym', d.runs.length > 0], ['Evaluate', scored.length, `models scored on ${sets || '?'} SIM test set${sets === 1 ? '' : 's'}`, '#/evaluate', scored.length > 0], ['Machines', live, 'reporting now', '#/machines', live > 0], ['On the robot', onRobot, 'builds measured', '#/explore/model', onRobot > 0]];
-  const next = !frames ? 'Render training images: Start → one line on a GPU machine.' : running.length ? `Training “${running[0].name}”: follow it under Runs.` : !tested ? 'Score the latest model: Evaluate.' : !onRobot ? 'Next: export the best model to the robot computer and measure latency and watts.' : 'Next: field trials.';
-  return (story ? storyEntry(d.runs) : '') + `<div class="pipe">${st.map(([a, v, l, h, ok], i) => `<a href="${h}" class="${ok ? 'ok' : ''}"><i>${i + 1}</i><span class="k3">${a}</span><b>${v}</b><span class="dim">${l}</span></a>`).join('')}</div><p class="note" style="margin:-8px 0 22px">${esc(next)}</p>`;
-}
 
-async function vTrain() {
-  const d = await api('/runs'); setMode(d);
-  const ok = r => !['cancelled', 'failed'].includes(r.status), full = d.runs.filter(r => r.kind === 'pipeline' && ok(r)).slice(0, 4);
-  const rest = d.runs.filter(r => r.kind !== 'pipeline'), live = rest.filter(ok), off = rest.filter(r => !ok(r));
-  const fullCard = r => { const st = Object.values(r.summary?.stages || {}), done = st.filter(x => ['done', 'skipped'].includes(x.status)).length, n = (r.config?.stages || st).length || 8;
-    return `<a class="fr" href="#/run/${r.id}"><span>${statusEl(r.status)}</span><b>${esc(r.name)}</b><span class="mut">${done} of ${n} stages · started ${ago(r.started)}</span><i style="--p:${Math.round(100 * done / n)}%"></i></a>`; };
-  return `<header class="ph"><h1>Runs</h1><p class="lead">Every training and test run on the GPU machines, newest first. A full run is one night: it trains the robot to see, hear and patrol, then checks the results. <a href="#/start">Start a run</a></p></header>
-  ${full.length ? `<section class="sec first"><div class="sec-h"><h2>Full runs</h2><p>Open one for its stages, scores and what changed since the run before.</p></div><div class="frs">${full.map(fullCard).join('')}</div></section>` : ''}
-  <section class="sec"><div class="sec-h"><h2>Training and test runs</h2><p>The parts of each full run and any run started on its own. Open one for its curves, settings and machine load.</p></div>${runsTable(live)}
-  ${off.length ? fold(`${off.length} cancelled or failed`, 'restarted runs and runs that stopped early', runsTable(off)) : ''}</section>
-  <section class="sec"><div class="sec-h"><h2>Recipes</h2><p>A recipe is a model, its data, its compute budget and the tests it must pass. Ready ones run with one line on a GPU machine; planned ones show where the stack goes next.</p></div><div class="cards">${RECIPES.map(recipeCard).join('')}</div></section>`;
-}
 async function vRecipe(id) {
   const r = RECIPES.find(x => x.id === id); if (!r) return '<div class="empty">No such recipe</div>';
   const ms = (await api('/items?type=model')).items.filter(m => (m.card?.recipe === r.id) || (r.family === 'detector' && m.card?.architecture?.family === 'RF-DETR' && (m.card?.architecture?.size || '').length && r.arch.toLowerCase().includes(m.card.architecture.size)));
@@ -454,39 +359,6 @@ async function vRecipe(id) {
   ${panel('s6', 'Tests it must pass', 'Every model from this recipe is scored the same way, so results line up on the leaderboards.', `<ul class="plain">${r.evals.map(e => `<li>${esc(e)}</li>`).join('')}</ul><a class="btn" href="#/evaluate" style="margin-top:8px">Leaderboards →</a>`)}
   ${ms.length ? panel('s12', 'Models from this recipe', '', `<div class="cards">${ms.map(m => card('model', m)).join('')}</div>`) : ''}</div>`;
 }
-function howWeEvaluate(models) {
-  const sets = {}; for (const m of models) { const e = m.card?.eval; if (e?.test_set_sha256) { const s = (sets[e.test_set_sha256] ||= { n: e.images, m: [] }); s.m.push(m.name); } }
-  const rows = Object.entries(sets).map(([h, s]) => `<tr><td class="mono">${esc(h.slice(0, 8))}</td><td class="mono">${fmtN(s.n)}</td><td>${esc(s.m.join(', '))}</td></tr>`).join('');
-  const miss = [['1', 'Field set', 'Real, labelled frames from a robot camera, one camera profile at a time. Nothing a simulator score says can replace it. Waiting on frames and labels from a robot owner.'], ['2', 'Unseen site', 'Train on some sites, test on one held out whole (make_dataset --test-site). The gym supports it; no run yet.'], ['3', 'Latency on the Jetson', 'Every time per image here is HOST (the training machine). The robot computer needs its own number: TensorRT or ONNX on a Jetson-class board.'], ['4', 'False alarms per hour', 'Stored per image and condition today. Needs hours of empty patrol footage to turn into alerts per hour.'], ['5', 'Calibration', 'Expected calibration error exists over all predictions. Missing: per class, and on field frames, where it matters.'], ['6', 'Weather and night', 'Conditions are scored, but several cells have under 30 objects. Needs more renders per cell, then field night footage.'], ['7', 'Interval for mAP', 'Recall has exact intervals; mAP50 has none. Needs a per-image bootstrap, stored with each score.']];
-  return fold('How we evaluate', 'what is scored, how, and what is still missing', `<div class="grid g12">
-    ${panel('s6', 'What exists today ' + SIMB, 'Every number on this hub is SIM (rendered frames with exact labels). FIELD results are not published here.', `<dl class="kv"><dt>SIM test split</dt><dd style="white-space:normal">Held-out captures, chosen by sha1 of the capture name (10 % of captures), so frames of one scene never straddle train and test. Identified by a test-set fingerprint (sha256 of its annotation file).</dd><dt>slices</dt><dd style="white-space:normal">per class, camera profile, lens-height bin, time of day and weather, distance band</dd><dt>FIELD</dt><dd><b>none yet</b></dd></dl>${rows ? `<div class="tw" style="margin-top:12px"><table><tr><th>test set</th><th>images</th><th>models scored on it</th></tr>${rows}</table></div><p class="how" style="margin-top:8px">Scores on different test sets are never compared.</p>` : ''}`)}
-    ${panel('s6', 'The scorer ' + SIMB, 'One file for every score: gym/detscore.py (version 3). v3 matches valid-size ground truth before ignoring small boxes, so scores from v1/v2 are not comparable and are marked pending rescore. The model comparison and the hub use the same code, so the same boxes always give the same number.', `<dl class="kv"><dt>hit</dt><dd style="white-space:normal">same class, IoU of 0.5 or more, each true box used once, highest confidence first</dd><dt>too small</dt><dd style="white-space:normal">true boxes shorter than 12 px are neither a miss nor a way to hit</dd><dt>mAP50</dt><dd style="white-space:normal">all-point average precision per class, averaged over classes that have true boxes</dd><dt>found, false alarms</dt><dd style="white-space:normal">at one working confidence (0.35)</dd><dt>guard</dt><dd style="white-space:normal">a score outside 0 to 1 stops the run from posting</dd><dt>intervals</dt><dd style="white-space:normal">Clopper-Pearson for a rate, Newcombe for a change between two rates, both tested against scipy and statsmodels</dd></dl>`)}
-    ${panel('s12', 'What is missing, in the order we would add it', 'Field first: a simulator win says little about a real site until a field set confirms it.', `<div class="tw"><table><tr><th>#</th><th>test</th><th>why and what it needs</th></tr>${miss.map(([n, t, w]) => `<tr><td class="mono">${n}</td><td><b style="font-weight:500">${t}</b></td><td style="white-space:normal;min-width:260px">${w}</td></tr>`).join('')}</table></div><p class="how" style="margin-top:10px">Details and the reasoning: docs/evals.md in the repository.</p>`)}</div>`, true);
-}
-async function vEvaluate() {
-  const suites = (await api('/items?type=suite')); setMode(suites); const res = (await api('/results')).results; const models = (await api('/items?type=model')).items;
-  const lv = [['Per frame', 'Did it find each object? By class, light and weather.', 'fsp/detector-conditions-v0', true], ['Distance', 'How far away does it still see? Checked against the robot\'s claimed ranges.', 'fsp/detector-range-v0', true], ['Unseen site', 'Does it work at a site it never trained on? Recipe: Unseen site.', null, true], ['Closed loop', 'Patrol scenarios T1–T7 in the simulator: did the fleet catch it, how fast, how many false alarms?', 'fsp/threat-suite-v0', false], ['Field', 'The same scenarios staged on a real site; the only numbers that decide deployment.', null, false]];
-  const n = sid => res.filter(r => r.suite_id === sid).reduce((a, r) => a + r.trials, 0);
-  const rp = models.filter(m => m.card?.replay);
-  return `<div class="eb">Evaluate</div><h1>Tests, leaderboards and replays.</h1><p class="sub">Models climb five levels of testing, each harder to pass and closer to the real world. Every cell shows found ÷ tried with its 95 % range, so a small test can never look like proof.</p>
-  <div class="grid g12"><div class="s12" id="how-we-evaluate">${howWeEvaluate(models)}</div>${panel('s12', 'Five levels of evidence', 'Green dots have results; grey are set up but waiting for a model or a site.', `<div class="levels5">${lv.map(([a, b, sid, on], i) => `<a ${sid ? `href="#/evaluate/${sid}"` : i === 2 ? 'href="#/gym/recipe/unseen"' : ''} class="${on && sid && n(sid) ? 'on' : ''}"><i>${i + 1}</i><b>${a}</b><span>${b}</span>${sid ? `<em>${fmtN(n(sid))} tries, all models</em>` : ''}</a>`).join('')}</div>`)}
-  ${panel('s7', 'Leaderboards', 'One per test suite. Open one to compare models row by row.', `<div class="cards">${suites.items.map(x => card('suite', x).replace('href="#/item/suite/' + encodeURIComponent(x.id) + '"', 'href="#/evaluate/' + x.id + '"')).join('')}</div>`)}
-  ${panel('s12', 'Learning from data', 'Each dot is a scored model: how much its test score rose with more training images. Where the dots flatten, more of the same data stops helping and new kinds of data are needed.', scaling(models))}
-  ${panel('s5', 'Watch a model', 'Test frames with the model\'s boxes: green found, red missed, amber false alarm.', rp.length ? rp.map(m => `<a class="btn" href="#/evaluate/watch/${encodeURIComponent(m.id)}" style="margin:0 6px 6px 0">${esc(m.name)}</a>`).join('') : '<div class="empty">Appears after a run is scored</div>')}</div>`;
-}
-
-// ---------- one page for results, one for machines
-const RES_TABS = [['evaluate', 'Scores'], ['compare', 'Compare models'], ['explore', 'Models and data']];
-function resShell(cur, inner) {
-  return `<header class="ph"><h1>Results</h1><p class="lead">What each model and patrol policy achieves, on which test set, and how sure we can be. Every number is simulated unless it says field.</p>
-    <nav class="seg" aria-label="Results">${RES_TABS.map(([k, t]) => `<a href="#/${k}"${k === cur ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav></header><div class="sub-body">${inner}</div>`;
-}
-async function vMachines() {
-  const [body, J] = await Promise.all([vCompute(), api('/jobs').catch(() => ({ jobs: [] }))]); const jobs = J.jobs || [];
-  return `<header class="ph"><h1>Machines</h1><p class="lead">The GPU machines that train and test, how busy they are, and the work waiting for them. <a href="#/start">Start a run or connect a machine</a></p></header><div class="sub-body">${body}</div>` +
-    (jobs.length ? `<section class="sec"><div class="sec-h"><h2>Job queue</h2><p>Work waiting for a GPU machine. Machines only take job types they have approved.</p></div><div class="tw"><table><tr><th>Job</th><th>Type</th><th>Status</th><th>Node</th><th>Created</th></tr>${jobs.map(j => `<tr><td class="mono">${esc(j.id)}</td><td>${esc(j.type)}</td><td>${statusEl(j.status)}</td><td class="mono mut">${esc(j.node || 'any')}</td><td class="mut">${ago(j.created)}</td></tr>`).join('')}</table></div></section>` : '');
-}
-// charts are drawn for a width (their viewBox); never blow one up past it, so chart text stays the size of the page's text
 function fitCharts(root) {
   root.querySelectorAll('svg.ch, svg.vz, svg.rp-svg, .rp-card svg[viewBox], .panel svg[viewBox]').forEach(s => {
     if (s.classList.contains('ov') || s.classList.contains('ill') || s.closest('.thumb')) return;
@@ -503,8 +375,9 @@ async function render(top = true) {
     let html;
     // one structure: Run (tonight and any run's page), Evidence (every number, one way), Runs (every run, one table). Older
     // addresses land on the page that now holds their content. Canonical routes are #/evidence, #/lab, #/runs, #/field
-    // and #/run/<id>; the pre-redesign views (vCompare, vBench, vEvaluate, vMachines, vExplore, vTrain, vDashboard)
-    // are unreachable behind R below and are candidates for deletion in a follow-up with browser testing.
+    // and #/run/<id>. The pre-redesign views (vCompare, vBench, vEvaluate, vMachines, vExplore, vTrain, vDashboard,
+    // vRuns, vCompute, vPipeline, howWeEvaluate, resShell, runsTable) were deleted in the hub visual overhaul; their
+    // routes still redirect below, so old links and bookmarks keep working.
     const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
     if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
     if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
@@ -513,23 +386,19 @@ async function render(top = true) {
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
     else if (a === 'field') html = await nxFieldStatus();
-    else if (a === 'overview') html = await vDashboard(await vPipeline({ story: false }));
-    else if (a === 'explore') html = resShell('explore', await vExplore(rest[0]));
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
-    else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : await vTrain();
+    else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : '<div class="empty">Not found</div>';
     else if (a === 'run') html = await vRun(rest[0]);
-    else if (a === 'compare') html = resShell('compare', await vCompare(rest[0]));
-    else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : rest.length ? await vBench(rest.join('/')) : resShell('evaluate', await vEvaluate());
-    else if (a === 'machines') html = await vMachines();
+    else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : '<div class="empty">Not found</div>';
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
     if (WATCH.timer) { clearInterval(WATCH.timer); WATCH.timer = null; }
     const openF = top ? null : [...app.querySelectorAll('details.fold')].map(d => d.open);   // keep folds as the reader left them on a refresh
     const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
-    if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind();
+    if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind(); if (a === 'lab' && typeof labBind === 'function') labBind(); if (a === 'runs' && typeof runsBind === 'function') runsBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
   } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
 }
 addEventListener('hashchange', () => render(true)); render(true);
 let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s
-setInterval(() => { TICK++; const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/machines' || location.hash === '#/gym'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);
+setInterval(() => { TICK++; const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/runs'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);

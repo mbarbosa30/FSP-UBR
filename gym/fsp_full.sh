@@ -144,9 +144,10 @@ if done_ export; then say "export already done (skipping)"; else
 fi
 
 # Always recompute parity when resuming. ONNX is required for a shadow package.
+# PARITY_N=0 runs the whole frozen test split; a smaller N only samples its first images and can hide a regression.
 PARITY_OK=0
 PARITY_RESOLVED="${PARITY_RES:-${DEPLOY_SIZE:-512}}"
-if "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "$PARITY_RESOLVED" --limit "${PARITY_N:-400}" --require-backend onnx \
+if "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "$PARITY_RESOLVED" --limit "${PARITY_N:-0}" --require-backend onnx \
    && python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if p.get("verdict")=="PASS" and p.get("complete") is True else 1)' "$DET/export/parity.json"; then
   PARITY_OK=1
   P stage "$FULL_DIR" export done --note "ONNX parity passed on the frozen test set"

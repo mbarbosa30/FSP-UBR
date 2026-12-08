@@ -8,11 +8,14 @@ the run's own input size). Prints the chosen run folder on stdout and the reason
 """
 import glob, json, os, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from detscore import SCORER_VERSION   # scores are only comparable when both were made by the current shared scorer
+
 
 def _map50(path):
     try:
         d = json.load(open(path))
-        return d.get("map50"), d.get("test_set_sha256"), (d.get("scorer") or {}).get("version", 1)
+        return d.get("map50"), d.get("test_set_sha256"), (d.get("scorer") or {}).get("version")
     except (OSError, ValueError):
         return None, None, None
 
@@ -37,10 +40,12 @@ def pick(runs, pattern="*det-b-cams*", fallback="*det-b-synth-long*"):
         parent_ckpt = None
     parent = os.path.dirname(parent_ckpt) if parent_ckpt and parent_ckpt != "coco" else None
     for kind, own, base in (("corrected", "fixed-eval", "fixed-baseline-*"), ("posted", ".", "baseline-*")):
-        m_c, sha_c, _ = _map50(os.path.join(cams, own, "eval.json"))
+        m_c, sha_c, v_c = _map50(os.path.join(cams, own, "eval.json"))
         bases = sorted(glob.glob(os.path.join(cams, base, "eval.json")))
-        m_p, sha_p, _ = _map50(bases[-1]) if bases else (None, None, None)
-        if m_c is not None and m_p is not None and sha_c == sha_p:
+        m_p, sha_p, v_p = _map50(bases[-1]) if bases else (None, None, None)
+        # comparable only when both scores come from the current shared scorer: a missing version is unknown, never
+        # "v1", and scores from different scorer versions (the 0.907 vs 0.856 split of 4 Dec) must never pick a start.
+        if m_c is not None and m_p is not None and sha_c == sha_p and v_c == SCORER_VERSION and v_p == SCORER_VERSION:
             if m_c >= m_p or not (parent and os.path.isdir(parent) and has_ckpt(parent)):
                 return cams, f"{os.path.basename(cams)} scored {m_c:.3f} against its parent's {m_p:.3f} on the same test split ({kind} scores)"
             return parent, f"the parent {os.path.basename(parent)} scored {m_p:.3f}, above {os.path.basename(cams)} at {m_c:.3f}, on the same test split ({kind} scores)"

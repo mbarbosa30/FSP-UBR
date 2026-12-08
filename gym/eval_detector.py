@@ -430,7 +430,7 @@ def card_eval(out, run_id):
     return {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
             "indicators": out.get("indicators"), "map50": out.get("map50"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
             "range_check": out.get("range_check"), "run_id": run_id, "resolution": out.get("resolution"), "size": out.get("size"), "label": "SIM",
-            "scorer_version": (out.get("scorer") or {}).get("version", 1), "inference": out.get("inference"),
+            "scorer_version": (out.get("scorer") or {}).get("version"), "inference": out.get("inference"),   # None when the eval predates the shared scorer: unknown, never silently "v1"
             "attestation": {k: (out.get("attestation") or {}).get(k) for k in ("signed", "key_id", "manifest_sha256")} if out.get("attestation") else None,
             "by_camera": {k: {v_: {"map50": x["map50"], "recall": x["recall_all"]["recall"], "ci95": x["recall_all"]["ci95"], "images": x["images"]} for v_, x in d_.items()}
                           for k, d_ in by_camera.items() if k in ("profile", "hbin")}}

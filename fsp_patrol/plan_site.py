@@ -55,16 +55,17 @@ class PlanSite(E.Site):
 
     def __init__(self, plan, cfg=E.CFG):   # noqa: super().__init__ is replaced, the helper methods are reused
         self.cfg = cfg; self.seed, self.layout = plan.get("sha256", "plan")[:12], "plan"
-        cm = cfg["cell_m"]; W = plan["map"]["width_m"]; G = int(math.ceil(W / cm)); self.G = G
-        wall = np.zeros((G, G), bool)
+        cm = cfg["cell_m"]; W = plan["map"]["width_m"]; H = plan["map"].get("height_m", W)
+        GX, GY = int(math.ceil(W / cm)), int(math.ceil(H / cm)); self.GX, self.GY = GX, GY; self.G = GX
+        wall = np.zeros((GY, GX), bool)
         for k in plan["map"].get("blocked", []):
-            if 0 <= k < G * G:
-                wall[k // G, k % G] = True
+            if 0 <= k < GX * GY:
+                wall[k // GX, k % GX] = True
         poly = plan["perimeter"]
-        inside = np.array([[_inside((x + .5) * cm, (y + .5) * cm, poly) for x in range(G)] for y in range(G)])
+        inside = np.array([[_inside((x + .5) * cm, (y + .5) * cm, poly) for x in range(GX)] for y in range(GY)])
         ground = plan.get("ground", "paving"); ground = ground if ground in E.SURF else "paving"
-        self.surf = np.full((G, G), E.SURF.index(ground)); self.obst = wall | ~inside; self.wall = wall
-        step = 3; pts = [(y, x) for y in range(1, G, step) for x in range(1, G, step) if not self.obst[y, x]]
+        self.surf = np.full((GY, GX), E.SURF.index(ground)); self.obst = wall | ~inside; self.wall = wall
+        step = 3; pts = [(y, x) for y in range(1, GY, step) for x in range(1, GX, step) if not self.obst[y, x]]
         self.nodes = np.array(pts); idx = {p: i for i, p in enumerate(pts)}
         self.nbr = [[] for _ in pts]; self.edge = {}
         for i, (y, x) in enumerate(pts):
@@ -78,7 +79,7 @@ class PlanSite(E.Site):
                         continue
                     self.nbr[i].append(j); self.edge[(i, j)] = self._edge_cost(line)
         self._keep_largest()
-        to_cell = lambda xm, ym: (min(G - 1, max(0, int(ym // cm))), min(G - 1, max(0, int(xm // cm))))
+        to_cell = lambda xm, ym: (min(GY - 1, max(0, int(ym // cm))), min(GX - 1, max(0, int(xm // cm))))
         segs = []
         for i, p in enumerate(poly):   # fence points every 20 m, like the planner and the generated sites
             q = poly[(i + 1) % len(poly)]; n = max(1, round(math.dist(p, q) / 20.0))
@@ -86,9 +87,12 @@ class PlanSite(E.Site):
         self.segs = np.array(segs)
         self.vis_seg = self._visibility(self.segs, cfg["see_m"])
         near = lambda c: int(np.argmin(np.linalg.norm(self.nodes - np.array(c), axis=1)))
-        self.chargers = sorted({near(to_cell(d["x_m"], d["y_m"])) for d in plan.get("docks", [])}) or [near((G // 2, G // 2))]
+        self.chargers = sorted({near(to_cell(d["x_m"], d["y_m"])) for d in plan.get("docks", [])}) or [near((GY // 2, GX // 2))]
         self.key_spots = plan.get("key_spots", [])
-        self.keys = np.array([to_cell(k["x_m"], k["y_m"]) for k in self.key_spots]) if self.key_spots else self.nodes[:1].copy()
+        # No key spots means no key spots: before, the loader invented one at the first node, so a plan with nothing
+        # to protect still reported a key spot (and a patrol that "watched" it). env.Patrol handles zero keys
+        # (key_seen is empty; key stats stay zero).
+        self.keys = np.array([to_cell(k["x_m"], k["y_m"]) for k in self.key_spots], dtype=int) if self.key_spots else np.zeros((0, 2), dtype=int)
         self.vis_key = self._visibility(self.keys, cfg["key_m"])
         self.hear_seg = self._within(self.segs, cfg["mic_m"])
         self.cover = {k: (self._visibility(self.segs, v["range"]) if v["los"] else self._within(self.segs, v["range"])) for k, v in cfg["sensors"].items()}

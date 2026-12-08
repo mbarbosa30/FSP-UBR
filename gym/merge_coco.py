@@ -5,7 +5,9 @@
 
 Images, categories, annotations, conditions, distances and _manifest.jsonl are remapped together.
 A missing provenance row or source/target filename collision is fatal. FIELD/confidentiality and
-permission metadata propagate to the combined dataset. No split is ever reassigned here.
+permission metadata propagate to the combined dataset. No split is ever reassigned here: a scene identity
+(site|seed|scenario, or a session/clip) that would occur in two splits of the merged dataset is fatal too.
+Writes are atomic (temp file + rename), including the manifest and the copied images.
 """
 import argparse
 import hashlib
@@ -44,6 +46,28 @@ def write_json(path, value):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(value, f, indent=1)
     os.replace(tmp, path)
+
+
+def write_manifest(path, rows):
+    """Atomic like write_json: a crash mid-merge must not leave a half-written manifest behind."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        for row in rows:
+            f.write(json.dumps(row, sort_keys=True) + "\n")
+    os.replace(tmp, path)
+
+
+def _condition_for(row, src_cond):
+    """The _conditions.json entry for a merged image, in the same shape as the entries already there
+    (site, seed, tod, weather, profile, cam_h, hbin, pitch_deg, hfov, lens, look). Before, a missing source entry
+    fell back to the manifest row's bare conditions {site, seed, tod, weather}, silently dropping the camera fields
+    the eval and audit code reads from _conditions.json."""
+    if isinstance(src_cond, dict) and src_cond:
+        return src_cond
+    cond = dict(row.get("conditions") or {})
+    cam = row.get("camera") or {}
+    cond.update({k: cam[k] for k in ("profile", "cam_h", "hbin", "pitch_deg", "hfov", "lens", "look") if k in cam})
+    return cond
 
 
 def sha256(path):
@@ -98,6 +122,22 @@ def merge(dest, src, prefix):
                 raise SystemExit(f"[merge] {split}: source image is missing: {fn}")
         prepared[split] = (D, S, dman, sman)
 
+    # Cross-split scene check on the MERGED result: neither input may put one scene (site|seed|scenario, or a
+    # session/clip identity) in two splits, and the merge itself must not create such a leak either (e.g. the source's
+    # train scene is the destination's test scene). Before, merge checked filenames only, so a merged dataset could
+    # train on its own test scenes. No split is ever reassigned here: a leak is fatal.
+    from dataset_audit import scene_key
+    scene_to_splits = {}
+    for split, (_D, _S, dman, sman) in prepared.items():
+        for row in list(dman.values()) + list(sman.values()):
+            sc = scene_key(row)
+            if sc:
+                scene_to_splits.setdefault(sc, set()).add(split)
+    leaks = {k: sorted(v) for k, v in scene_to_splits.items() if len(v) > 1}
+    if leaks:
+        raise SystemExit(f"[merge] {len(leaks)} scene identities occur across multiple splits in the merged dataset: " +
+                         ", ".join(f"{k} in {v}" for k, v in list(leaks.items())[:5]))
+
     for split, (D, S, dman, sman) in prepared.items():
         dd, sd = os.path.join(dest, split), os.path.join(src, split)
         D = json.loads(json.dumps(D))
@@ -130,7 +170,9 @@ def merge(dest, src, prefix):
             used.add(new)
             old_path = os.path.join(sd, old)
             new_path = os.path.join(dd, new)
-            shutil.copyfile(old_path, new_path)
+            tmp_path = new_path + ".tmp"
+            shutil.copyfile(old_path, tmp_path)
+            os.replace(tmp_path, new_path)   # atomic: a half-copied image must never stand as the merged file
             digest = sha256(new_path)
             row = dict(sman[old])
             if row.get("sha256") and row["sha256"] != digest:
@@ -140,7 +182,7 @@ def merge(dest, src, prefix):
             row["merged_from"] = (src_card.get("dataset_id") or src_card.get("name") or os.path.basename(src))
             imap[im["id"]] = next_img
             D.setdefault("images", []).append({**im, "id": next_img, "file_name": new})
-            d_conditions[new] = s_conditions.get(old, row.get("conditions", {}))
+            d_conditions[new] = _condition_for(row, s_conditions.get(old))
             next_img += 1
             merged_manifest.append(row)
 
@@ -156,9 +198,7 @@ def merge(dest, src, prefix):
         write_json(os.path.join(dd, "_annotations.coco.json"), D)
         write_json(os.path.join(dd, "_conditions.json"), d_conditions)
         write_json(os.path.join(dd, "_distances.json"), d_dist)
-        with open(os.path.join(dd, "_manifest.jsonl"), "w", encoding="utf-8") as f:
-            for row in merged_manifest:
-                f.write(json.dumps(row, sort_keys=True) + "\n")
+        write_manifest(os.path.join(dd, "_manifest.jsonl"), merged_manifest)
         totals[split] = {"images": len(D["images"]), "annotations": len(D["annotations"]), "manifest_rows": len(merged_manifest)}
 
     # Build an auditable merged card without publishing local filesystem paths.

@@ -59,6 +59,26 @@ def test_unsigned_without_key(tmp_path):
     assert att["signed"] is False and att["manifest_sha256"]
 
 
+def test_attest_refuses_a_missing_artefact_instead_of_dropping_it(tmp_path):
+    (tmp_path / "a.json").write_text("{}")
+    import pytest
+    with pytest.raises(ValueError, match="missing artefact"):
+        provenance.attest(str(tmp_path), "eval", [str(tmp_path / "a.json"), str(tmp_path / "gone.pth")],
+                          [str(tmp_path / "gone.json")])
+    assert not (tmp_path / "fsp-manifest-eval.json").exists()   # no manifest that omits the missing files
+
+
+def test_verify_dir_checks_materials_and_the_chain(tmp_path, fsp_home):
+    import json as _json
+    mat = tmp_path / "train.json"; mat.write_text("{}")
+    prod = tmp_path / "eval.json"; prod.write_text("{}")
+    provenance.attest(str(tmp_path), "eval", [str(prod)], [str(mat)])
+    ok, lines = provenance.verify_dir(str(tmp_path)); assert ok, lines
+    assert any("hash chain" in l for l in lines)
+    mat.write_text('{"changed": true}')   # a material swapped after attesting
+    ok, lines = provenance.verify_dir(str(tmp_path)); assert not ok and any("TAMPERED material" in l for l in lines)
+
+
 def test_hash_chain_links_and_detects_edits(tmp_path):
     for i in range(3):
         (tmp_path / f"f{i}").write_text(str(i))

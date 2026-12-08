@@ -49,7 +49,7 @@ def main():
     ap.add_argument("--run", required=True)
     ap.add_argument("--data", required=True)
     ap.add_argument("--res", type=int, default=512)
-    ap.add_argument("--limit", type=int, default=400)
+    ap.add_argument("--limit", type=int, default=0, help="score only the first N images (0 = the whole test split; a sample can hide a backend regression)")
     ap.add_argument("--split", default="test")
     ap.add_argument("--require-backend", action="append", default=None,
                     choices=["onnx", "trt_fp16"], help="backend that must pass (default: onnx; repeatable)")
@@ -115,8 +115,10 @@ def main():
     for name, model in rows.items():
         score = model.get("common") or {}
         delta = None if score.get("map50") is None else round(score["map50"] - base, 4)
+        # two-sided: an export that scores ABOVE PyTorch by more than the tolerance is also a failure, not a win —
+        # it means the two backends are not running the same model (different weights, preprocessing or class map).
         verdict = "reference" if name == "pytorch" else (
-            "pass" if delta is not None and delta >= -TOL else "fail"
+            "pass" if delta is not None and -TOL <= delta <= TOL else "fail"
         )
         backends[name] = {
             "map50": score.get("map50"), "recall": score.get("recall"),
@@ -134,8 +136,9 @@ def main():
         "failing_backends": failing, "test_set_sha256": expected_sha,
         "test_fingerprint": fingerprint_kind, "scorer_version": SCORER_VERSION,
         "images_compared": comparison.get("images"), "test_split": a.split,
-        "input": a.res, "tolerance_map50": TOL, "backends": backends,
+        "input": a.res, "tolerance_map50": TOL, "tolerance_two_sided": True, "backends": backends,
         "note": "DGX runtime parity only. This does not establish Jetson compatibility or on-robot latency."
+                + (" The comparison ran on the whole test split." if not a.limit else f" The comparison ran on the first {a.limit} test images only; re-run without --limit for the full split.")
     }
     write_json(report_path, report)
     for name, row in backends.items():

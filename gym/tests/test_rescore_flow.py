@@ -63,7 +63,7 @@ def test_rescore_marks_old_superseded_and_posts_new(tmp_path, fsp_home):
                                                  "init": str(parent / "checkpoint_best_total.pth"), "parent_run": "run-par", "data": str(tmp_path / "coco")}))
     (run / "summary.json").write_text(json.dumps({"run_id": "run-new", "ok": True, "epochs_done": 15}))
     (run / "eval.json").write_text(json.dumps(ev(0.9071)))
-    for sub, e in (("fixed-eval", ev(0.9012, version=2)), (f"fixed-baseline-{parent.name}", ev(0.8539, version=2))):
+    for sub, e in (("fixed-eval", ev(0.9012, version=3)), (f"fixed-baseline-{parent.name}", ev(0.8539, version=3))):
         (run / sub).mkdir(); (run / sub / "eval.json").write_text(json.dumps(e))
     # what the hub holds from the first posting
     hub.runs["run-new"] = {"id": "run-new", "status": "done", "ended": "2026-12-04T18:05:00.000Z", "summary": {"test_map50": 0.9071, "best_epoch": 14}, "series": {}}
@@ -76,12 +76,12 @@ def test_rescore_marks_old_superseded_and_posts_new(tmp_path, fsp_home):
     old, n_old = hub.blobs[f"evals/run-new/{SHA[:12]}.json"]
     assert old["map50"] == 0.9071 and old["superseded_by"]["map50"] == 0.9012 and old["superseded_by"]["key"].endswith("-s2.json")   # kept, marked, not overwritten
     new, n_new = hub.blobs[f"evals/run-new/{SHA[:12]}-s2.json"]
-    assert new["map50"] == 0.9012 and new["role"] == "final" and new["scorer"]["version"] == 2 and new["supersedes"][0]["map50"] == 0.9071
+    assert new["map50"] == 0.9012 and new["role"] == "final" and new["scorer"]["version"] == 3 and new["supersedes"][0]["map50"] == 0.9071
     assert n_new > n_old                                                       # the new one is the newest, so the hub's headline uses it
     b_old, _ = hub.blobs[f"evals/run-par/{SHA[:12]}.json"]; b_new, _ = hub.blobs[f"evals/run-par/{SHA[:12]}-s2.json"]
     assert b_old["superseded_by"] and b_new["role"] == "baseline" and b_new["for_run"] == "run-new" and b_new["map50"] == 0.8539
     card = hub.items[("model", "hj/patrol-det-b-cams")]["card"]["eval"]
-    assert card["map50"] == 0.9012 and card["previous"]["map50"] == 0.9071 and card["scorer_version"] == 2
+    assert card["map50"] == 0.9012 and card["previous"]["map50"] == 0.9071 and card["scorer_version"] == 3
     end = [p for p in hub.posts if p["kind"] == "run_end"][-1]
     assert end["summary"]["test_map50"] == 0.9012 and end["summary"]["test_map50_superseded"]["value"] == 0.9071 and end["summary"]["best_epoch"] == 14
     assert end["summary"]["delta_vs_parent_map50"] == pytest.approx(0.0473, abs=1e-4)
@@ -121,7 +121,7 @@ def test_pick_init_prefers_the_better_start(tmp_path):
         d = cams / dirname; d.mkdir(exist_ok=True); (d / "eval.json").write_text(json.dumps(dict(ev(m, version))))
     (cams / "eval.json").write_text(json.dumps(ev(0.907))); put("baseline-20261203-2310-det-b-synth-long", 0.854)
     assert pick_init.pick(str(runs))[0] == str(cams)
-    put("fixed-eval", 0.84, 2); put("fixed-baseline-20261203-2310-det-b-synth-long", 0.854, 2)   # the corrected scores say the parent is better
+    put("fixed-eval", 0.84, 3); put("fixed-baseline-20261203-2310-det-b-synth-long", 0.854, 3)   # the corrected scores say the parent is better
     d, why = pick_init.pick(str(runs))
     assert d == str(par) and "corrected" in why
     assert pick_init.pick(str(tmp_path / "nothing"))[0] is None

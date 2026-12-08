@@ -159,15 +159,73 @@ function rnResult(r) {   // the headline number with its interval and baseline, 
   if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), dn = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return `${dn} of ${st.length} stages${S.scorecard ? ' <small>scorecard posted</small>' : ''}`; }
   return typeof runResult === 'function' ? runResult(r) : '–';
 }
+const RUNS_F = { status: '', part: '', node: '', a: '', b: '', cmp: '' };   // Runs filters and the last compare result, kept across the 20 s refresh
 async function nxRuns() {
   const d = await api('/summary'); setMode(d);
   const runs = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).filter(r => r.status !== 'cancelled' || r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
   const parts = ['full', 'eyes', 'ears', 'ground', 'patrol', 'specs'], label = { full: 'Full runs', eyes: 'Eyes', ears: 'Ears', ground: 'Ground', patrol: 'Patrol', specs: 'Robot specs' };
   const dur = r => { const ms = (r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started); return ms < 60e3 ? '–' : ms < 3600e3 ? Math.round(ms / 60e3) + ' min' : (ms / 3600e3).toFixed(1) + ' h'; };
   const row = r => `<a class="rn-row" href="#/run/${v4Esc(r.id)}"><span class="rn-name">${v4Esc(r.name)}<small>${v4Esc(r.id)}</small></span><span class="rn-st ${v4Esc(r.status)}">${v4Esc(r.status)}</span><span class="rn-res">${rnResult(r)}</span><span class="rn-when">${new Date(r.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="rn-dur">${dur(r)}</span></a>`;
-  const groups = parts.map(k => { const rs = runs.filter(r => rnPart(r)[1] === k).slice(0, k === 'full' ? 8 : 6); return rs.length ? `<section class="v4-sec"><div class="v4-sh"><h2>${label[k]}</h2><p>${rs.length} most recent. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${rs.map(row).join('')}</div></section>` : ''; }).join('');
+  const opt = (v, cur) => `<option value="${v4Esc(v)}"${v === cur ? ' selected' : ''}>${v4Esc(v)}</option>`;
+  const statuses = [...new Set(runs.map(r => r.status))].sort(), nodes = [...new Set(runs.map(r => r.node).filter(Boolean))].sort();
+  const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!RUNS_F.node || r.node === RUNS_F.node));
+  const scored = runs.filter(r => r.summary?.test_map50 != null);
+  const groups = parts.map(k => { const rs = fr.filter(r => rnPart(r)[1] === k).slice(0, k === 'full' ? 8 : 6); return rs.length ? `<section class="v4-sec"><div class="v4-sh"><h2>${label[k]}</h2><p>${rs.length} most recent${fr.length !== runs.length ? ` of ${runs.filter(r => rnPart(r)[1] === k).length} matching the filters` : ''}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${rs.map(row).join('')}</div></section>` : ''; }).join('');
   const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${groups}${machine}`;
+  const filters = `<section class="v4-sec"><div class="flt" role="search" aria-label="Filter runs">
+    <label>Status <select id="rf-status" aria-label="Filter by status"><option value="">all statuses</option>${statuses.map(s => opt(s, RUNS_F.status)).join('')}</select></label>
+    <label>Part <select id="rf-part" aria-label="Filter by part of the robot"><option value="">all parts</option>${parts.map(k => opt(k, RUNS_F.part)).join('')}</select></label>
+    <label>Node <select id="rf-node" aria-label="Filter by node"><option value="">all nodes</option>${nodes.map(n => opt(n, RUNS_F.node)).join('')}</select></label>
+    <button class="btn" id="rf-clear" type="button">Clear filters</button>
+    <span class="dim">${fr.length} of ${runs.length} runs</span></div>
+    <div class="cmp"><h2>Compare two detector runs</h2><p class="how">Only runs with a posted test score can be compared, and only on the same test set, scorer version and class map. Anything else is a warning, not a comparison.</p>
+    <label>First <select id="cmp-a" aria-label="First run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.a)).join('')}</select></label>
+    <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
+    <button class="btn" id="cmp-go" type="button">Compare</button>
+    <div id="cmp-out" aria-live="polite"></div></div></section>`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${filters}${groups}${machine}`;
+}
+function runsBind() {
+  const q = s => document.querySelector(s);
+  const bind = (id, key) => { const el = q(id); if (el) el.onchange = e => { RUNS_F[key] = e.target.value; render(false); }; };
+  bind('#rf-status', 'status'); bind('#rf-part', 'part'); bind('#rf-node', 'node');
+  const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = RUNS_F.node = ''; render(false); };
+  const ca = q('#cmp-a'), cb = q('#cmp-b');
+  if (ca) ca.onchange = e => { RUNS_F.a = e.target.value; };
+  if (cb) cb.onchange = e => { RUNS_F.b = e.target.value; };
+  const go = q('#cmp-go'); if (go) go.onclick = () => runsCompare();
+  const out = q('#cmp-out'); if (out && RUNS_F.cmp) out.innerHTML = RUNS_F.cmp;
+}
+async function runsCompare() {   // compare only on identical test fingerprint + scorer version + class map, with a warning otherwise
+  const out = document.querySelector('#cmp-out'); if (!out) return;
+  const a = document.querySelector('#cmp-a')?.value, b = document.querySelector('#cmp-b')?.value;
+  if (!a || !b) { out.innerHTML = '<p class="hub-note">Pick two runs to compare.</p>'; return; }
+  if (a === b) { const h = '<p class="hub-note"><b>Pick two different runs.</b> Comparing a run with itself proves nothing.</p>'; out.innerHTML = h; RUNS_F.cmp = h; return; }
+  out.innerHTML = '<p class="dim">Loading both scores…</p>';
+  try {
+    const [ea, eb] = await Promise.all([api('/evals?run=' + encodeURIComponent(a) + '&full=1'), api('/evals?run=' + encodeURIComponent(b) + '&full=1')]);
+    const ra = ea.at(-1), rb = eb.at(-1), A = ra?.eval, B = rb?.eval;
+    if (!A || !B) { const h = `<p class="hub-note"><b>No score found for the ${!A ? 'first' : 'second'} run.</b> Only runs with a posted detector score can be compared.</p>`; out.innerHTML = h; RUNS_F.cmp = h; return; }
+    const shaA = A.test_set_sha256 || '', shaB = B.test_set_sha256 || '';
+    const scA = scorerV(A), scB = scorerV(B);
+    const clsA = Object.keys(A.ap50 || A.by_class || {}).sort(), clsB = Object.keys(B.ap50 || B.by_class || {}).sort();
+    const bad = [];
+    if (shaA !== shaB) bad.push(`test set ${shaA.slice(0, 10) || '–'} vs ${shaB.slice(0, 10) || '–'}`);
+    if (scA !== scB) bad.push(`scorer v${scA} vs v${scB}`);
+    if (JSON.stringify(clsA) !== JSON.stringify(clsB)) bad.push(`classes ${clsA.join(', ') || '–'} vs ${clsB.join(', ') || '–'}`);
+    if (bad.length) { const h = `<p class="hub-note"><b>Not comparable.</b> These two runs were scored differently, so any difference could be the test, not the model: ${esc(bad.join(' · '))}. Compare only runs on the same test set, scorer version and class map.</p>`; out.innerHTML = h; RUNS_F.cmp = h; return; }
+    const nm = [ra.run.name, rb.run.name];
+    const cr = classRecall(A), rcr = classRecall(B);
+    const classes = [...new Set([...Object.keys(A.ap50 || {}), ...Object.keys(B.ap50 || {})])];
+    const recRows = classes.filter(c => cr[c]?.[1]).map(c => { const [p, t] = cr[c], rr = rcr[c]; const dd = rr?.[1] ? newcombe(p, t, rr[0], rr[1]) : null; return { label: c.replace('_', ' '), a: ciRow(p, t), b: rr?.[1] ? ciRow(rr[0], rr[1]) : null, note: dd ? `${pts(dd[2])} [${pts(dd[0])}, ${pts(dd[1])}]` : `${p}/${t}`, noteCol: dd ? sigCol(dd) : null }; });
+    const IA = A.indicators || {}, IB = B.indicators || {};
+    const tile = (n, x, y, f) => `<div class="ind"><b>${f(x)} <span class="dim">vs ${f(y)}</span></b><span class="n">${n}</span></div>`;
+    const h = `<p class="how mono">Same test set <span class="mono">${esc(shaA.slice(0, 10))}</span> · scorer v${scA} · classes ${esc(clsA.join(', '))}</p>
+      <div class="inds">${tile('mAP50', A.map50, B.map50, v => v == null ? '–' : v.toFixed(3))}${tile('calibration error', IA.calibration_error, IB.calibration_error, v => v == null ? '–' : v.toFixed(3))}${tile('robustness', IA.robustness, IB.robustness, v => v == null ? '–' : pct(v, 0))}${tile('ms per image', A.ms_per_image, B.ms_per_image, v => v == null ? '–' : v + ' ms')}</div>
+      <div class="grid g12" style="margin-top:12px">${panel('s6', 'Found per class, with 95% intervals', 'Share of objects found; the right column is the change with its Newcombe interval, green or red only when the interval excludes zero.', alt(forest(recRows, { names: nm }), 'Recall per class, two runs compared'))}
+      ${panel('s6', 'Score per class (AP50)', 'Average precision at IoU 0.5. Pale ghost bar: the second run on the same images.', ghostBars(classes.map(c => ({ label: c.replace('_', ' '), a: A.ap50?.[c], b: B.ap50?.[c] })), { names: nm, label: 'AP50 per class' }))}</div>`;
+    out.innerHTML = h; RUNS_F.cmp = h;
+  } catch (e) { out.innerHTML = `<p class="hub-note">Could not load the scores: ${esc(e.message)}</p>`; }
 }
 
 // the pictures behind the eyes' and the patrol's numbers (what the old Data and Robots pages showed), in the same blocks
@@ -205,13 +263,16 @@ async function nxFieldStatus() {
   const clipbars = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="fs-bar"><span>${v4Esc(k.replace('_', ' '))}</span><i style="width:${(v / rmx * 100).toFixed(1)}%"></i><b>${v}</b></div>`).join('');
   const hrs = ses.reduce((a, s) => a + (s.hours || 0), 0), km = ses.reduce((a, s) => a + (s.km || 0), 0), walks = ses.reduce((a, s) => a + (s.walk_ins || 0), 0);
   const dv = ses.reduce((a, s) => { const x = s.divergence || {}; ['both', 'ours_only', 'theirs_only', 'neither'].forEach(k => a[k] = (a[k] || 0) + (x[k] || 0)); return a; }, {});
-  const rows = ses.map(s => { const x = s.divergence || {};
-    return `<tr><td>${v4Esc(String(s.started || '').slice(0, 16).replace('T', ' '))}</td><td>${v4Esc(s.robot || '')}</td><td class="num">${s.hours ?? '–'} h</td><td class="num">${s.km ?? '–'} km</td><td class="num">${s.walk_ins ?? 0}</td>
-      <td class="num">${s.clips?.kept ?? 0}</td><td class="num">${mb(Object.values(s.streams_bytes || {}).reduce((a, b) => a + b, 0))}</td><td>${s.manifest_ok ? 'verified' : '<b class="bad">hash mismatch</b>'}</td>
-      <td class="num">${x.walk_ins ? `${x.both}/${x.ours_only}/${x.theirs_only}/${x.neither}` : '–'}</td><td class="mut">${v4Esc((s.missing || []).join(', '))}</td></tr>`; }).join('');
+  const cards2 = ses.map(s => { const x = s.divergence || {}, tot2 = (x.both || 0) + (x.ours_only || 0) + (x.theirs_only || 0) + (x.neither || 0);
+    const seg = (v, cls) => tot2 ? `<i class="fs-seg ${cls}" style="width:${(v / tot2 * 100).toFixed(1)}%" title="${cls.replace('_', ' ')}: ${v}"></i>` : '';
+    return `<div class="fs-scard${s.manifest_ok ? '' : ' bad'}"><div class="fs-top"><b>${v4Esc(String(s.started || '').slice(0, 16).replace('T', ' '))}</b><span>${v4Esc(s.robot || '')} · ${s.hours ?? '–'} h · ${s.km ?? '–'} km</span></div>
+      <div class="fs-kv"><span>walk-ins tagged</span><b>${s.walk_ins ?? 0}</b><small>${s.clips?.kept ?? 0} clips kept · ${mb(Object.values(s.streams_bytes || {}).reduce((a, b) => a + b, 0))}</small></div>
+      <div class="fs-kv"><span>hashes</span><b>${s.manifest_ok ? 'verified' : 'hash mismatch'}</b></div>
+      ${x.walk_ins ? `<div class="fs-kv"><span>walk-ins found</span><b>${x.both}/${x.ours_only}/${x.theirs_only}/${x.neither}</b><small>both / ours only / theirs only / neither</small></div><div class="fs-div" role="img" aria-label="Walk-ins found by both ${x.both}, ours only ${x.ours_only}, theirs only ${x.theirs_only}, neither ${x.neither}">${seg(x.both, 'both')}${seg(x.ours_only, 'ours')}${seg(x.theirs_only, 'theirs')}${seg(x.neither, 'neither')}</div>` : ''}
+      ${(s.missing || []).length ? `<div class="fs-kv"><span>missing</span><b class="bad">${v4Esc(s.missing.join(', '))}</b></div>` : ''}</div>`; }).join('');
   return head + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div><div class="fs-cards">${cards}</div></section>` : '') +
     (ses.length ? `<section class="v4-sec"><div class="fs-tot"><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(2)}</b><span>km driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div><div><b>${dv.both || 0} / ${dv.ours_only || 0} / ${dv.theirs_only || 0} / ${dv.neither || 0}</b><span>walk-ins found by both / ours only / theirs only / neither</span></div></div></section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>By kind of data</h2><p>Bytes on the DGX, all sessions.</p></div>${kinds || '<div class="v4-empty">Nothing yet.</div>'}</div>
       <div><div class="v4-sh"><h2>Clips, by why they were kept</h2><p>Random clips are the unbiased base rate.</p></div>${clipbars || '<div class="v4-empty">No clips yet.</div>'}</div></section>
-    <section class="v4-sec"><div class="v4-sh"><h2>Sessions</h2><p>Found by both / ours only / theirs only / neither, per tagged walk-in.</p></div><div class="tw"><table class="fs-tbl"><tr><th>started</th><th>rover</th><th>length</th><th>driven</th><th>walk-ins</th><th>clips</th><th>size</th><th>hashes</th><th>walk-ins found</th><th>missing</th></tr>${rows}</table></div></section>` : '');
+    <section class="v4-sec"><div class="v4-sh"><h2>Sessions</h2><p>Found by both / ours only / theirs only / neither, per tagged walk-in.</p></div><div class="fs-cards">${cards2}</div></section>` : '');
 }

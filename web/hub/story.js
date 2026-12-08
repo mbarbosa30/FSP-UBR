@@ -172,7 +172,7 @@ async function vFullRun(r) {
     const nums = [fin?.map50 != null || perc?.value != null ? kn(sNum(perc?.value ?? fin?.map50), 'test mAP50, whole test set', tagsOf('SIM'), perc?.before != null ? `best earlier model on the same test set: ${sNum(perc.before)}` : '') : '', worst ? kn(((worst[1] - clean) * 100).toFixed(1) + '<small> pts</small>', `worst case: ${esc(worst[0].replace('_', ' '))}`, tagsOf('SIM', 'ASSUMED')) : ''].join('');
     const oc = fin?.operating_points ? opCurve(fin.operating_points) : '';
     body.push({ hero: L, nums, learned: cor?.by && worst ? `Clean mAP50 ${sNum(clean)} on the subset. The worst effect was ${esc(worst[0].replace('_', ' '))} at ${sNum(worst[1])}, ${((clean - worst[1]) * 100).toFixed(1)} pts lower (SIM, assumed strengths).` : '',
-      details: oc ? [sdet('c3-more', 'Operating points', 'recall per class at 1, 5 and 10 false positives per 1,000 frames', fig('Recall at a false-positive budget', tagsOf('SIM'), oc, 'Per hour needs the field frame rate, so it is not converted here.', { read: `Left to right: how many false alarms we allow per 1,000 frames. Up: the share of real objects found (${gl('recall')}). Bars: ${gl('Clopper-Pearson')} 95% ranges. The dashed line is the ${gl('operating point')}.`, means: 'Allowing a few more false alarms buys more finds; the gap between lines shows which objects are hardest.' }) + opPanel(fin))] : [] }); }
+      details: oc ? [sdet('c3-more', 'Operating points', 'recall per class at 1, 5 and 10 false positives per 1,000 frames', fig('Recall at a false-positive budget', tagsOf('SIM'), oc, 'Per hour needs the field frame rate, so it is not converted here.', { read: `Left to right: how many false alarms we allow per 1,000 frames. Up: the share of real objects found (${gl('recall')}). Bars: ${gl('Clopper-Pearson')} 95% ranges. The dashed line is the ${gl('operating point')}.`, means: 'Allowing a few more false alarms buys more finds; the gap between lines shows which objects are hardest.' }) + '<p class="hub-note"><b>False alarms per hour: not available for the detector.</b> The scorer stores false alarms per image and per 1,000 frames; turning that into per hour needs the patrol frame rate, which is not recorded. Patrol false alerts per rover-hour are on the patrol run page.</p>')] : [] }); }
   // 4 speed
   { const ls = edge ? latencyStrip(edge) : '';
     const ring = typeof budgetRing === 'function' && edge ? budgetRing(edge) : '';
@@ -226,18 +226,19 @@ async function vFullRun(r) {
   body.push(typeof trustChapter === 'function' ? trustChapter(patT, S, patT?.summary?._study ? (study.summary?.attestation ? await signBadge(study.summary.attestation, 'strategy study') : '') : pat?.summary?.attestation ? await signBadge(pat.summary.attestation, 'patrol policy') : '') : { hero: '', nums: '', learned: '', details: [] });
   // 6 proof
   { const sc = S.scorecard, ledger = [];
-    const add = (name, row, f = v => sNum(v), extra = '') => { if (row?.value != null) ledger.push(`<tr><td>${name}</td><td>${tagFor(row.label)} ${extra}</td><td class="mono">${f(row.value)}</td><td class="mono dim">${row.before != null ? f(row.before) + (row.before_name ? ' ' + esc(row.before_name) : '') : '–'}</td></tr>`); };
+    const add = (name, row, note = '') => { if (row?.value != null) ledger.push({ name, label: row.label || 'SIM', value: row.value, before: row.before, before_name: row.before_name, ci95: row.ci95, n: row.n, note: [row.note, note].filter(Boolean).join(' · ') }); };
     add('Detector mAP50, held-out test', scRow(S, 'perception', /^mAP50 \(all/));
-    add('Weakest class recall at 5 false positives per 1,000 frames', (sc?.layers?.find(l => l.layer === 'perception')?.rows || []).filter(x => /<= 5 FP/.test(x.name) && x.value != null).sort((a, b) => a.value - b.value)[0], v => pct(v, 0));
-    { const e = (sc?.layers?.find(l => l.layer === 'edge')?.rows || []).filter(x => x.value != null && /trt_fp16|onnx/.test(x.name)).at(-1); if (e) ledger.push(`<tr><td>Speed, ${esc(e.name.split(':')[0].replace(/^(\w+) @/, (m, k) => (ENGINES[k] || k) + ' @'))}</td><td>${tagFor('DGX')}</td><td class="mono nw">p50 ${sNum(e.value, 1)} ms, p95 ${sNum(e.p95, 1)} ms</td><td class="mono dim">–</td></tr>`); }
-    add('Intruders found by the learned patrol policy', patr, v => pct(v, 0), tagFor('ASSUMED'));
-    add('Fence coverage', scRow(S, 'patrol', /^fence coverage/), v => pct(v, 0), tagFor('ASSUMED'));
-    add('Attack windows a watching attacker finds', scRow(S, 'trust', /^attack window/), v => pct(v, 0), tagFor('ASSUMED'));
-    add('Route unpredictability, bits per decision', scRow(S, 'trust', /^route unpredictability/), v => sNum(v, 2));
-    add('Energy per km driven', scRow(S, 'trust', /^energy per km/), v => sNum(v, 0) + ' Wh', tagFor('ASSUMED'));
-    { const e = (sc?.layers?.find(l => l.layer === 'edge')?.rows || []).find(x => /accuracy vs PyTorch/.test(x.name) && x.value != null); if (e) ledger.push(`<tr><td>Exported engine against PyTorch, mAP50 difference</td><td>${tagFor('DGX')}</td><td class="mono">${(e.value >= 0 ? '+' : '') + sNum(e.value, 3)}</td><td class="mono dim">${esc(e.note || '')}</td></tr>`); }
+    add('Weakest class recall at 5 false positives per 1,000 frames', (sc?.layers?.find(l => l.layer === 'perception')?.rows || []).filter(x => /<= 5 FP/.test(x.name) && x.value != null).sort((a, b) => a.value - b.value)[0]);
+    { const e = (sc?.layers?.find(l => l.layer === 'edge')?.rows || []).filter(x => x.value != null && /trt_fp16|onnx/.test(x.name)).at(-1); if (e) ledger.push({ name: `Speed, ${e.name.split(':')[0].replace(/^(\w+) @/, (m, k) => (ENGINES[k] || k) + ' @')}`, label: 'DGX', value: e.value, p95: e.p95, fps: e.fps, note: 'p50 ms per frame, batch 1' }); }
+    add('Intruders found by the learned patrol policy', patr, 'assumed sensor values');
+    add('Fence coverage', scRow(S, 'patrol', /^fence coverage/), 'assumed sensor values');
+    add('Attack windows a watching attacker finds', scRow(S, 'trust', /^attack window/), 'assumed sensor values');
+    add('Route unpredictability, bits per decision', scRow(S, 'trust', /^route unpredictability/));
+    add('Energy per km driven', scRow(S, 'trust', /^energy per km/), 'assumed energy draw');
+    { const e = (sc?.layers?.find(l => l.layer === 'edge')?.rows || []).find(x => /accuracy vs PyTorch/.test(x.name) && x.value != null); if (e) ledger.push({ name: 'Exported engine against PyTorch, mAP50 difference', label: 'DGX', value: e.value, note: e.note }); }
     const ff = sc?.layers?.find(l => l.layer === 'field false alarms');
-    const L = hero('The night in one tally', '', ledger.length ? `<div class="tw"><table class="ledger"><tr><th>Indicator</th><th>Label</th><th>Value</th><th>Before</th></tr>${ledger.join('')}${ff?.rows?.length ? '' : '<tr><td>Anything measured on real robots or footage</td><td><span class="lab field" title="Measured on real footage">FIELD</span></td><td class="mono">none yet</td><td class="mono dim">–</td></tr>'}</table></div>` : wait(state[CHI('c6')] === 'now' ? 'Posting. The tally is written when the run posts (last stage).' : 'Written when the run posts (last stage).'));
+    if (!ff?.rows?.length) ledger.push({ name: 'Anything measured on real robots or footage', label: 'FIELD', value: null, note: 'none yet' });
+    const L = hero('The night in one tally', '', ledger.length ? (typeof scoreRowsVisual === 'function' ? scoreRowsVisual(ledger) : '') : wait(state[CHI('c6')] === 'now' ? 'Posting. The tally is written when the run posts (last stage).' : 'Written when the run posts (last stage).'));
     twoHtml = `<div class="two2"><div><h3>Shown tonight</h3><ul class="pills ok">${SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div><h3>Not shown yet</h3><ul class="pills no">${NOT_SHOWS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>`;
     const learn = (S.learnings || []).length ? `<ul class="learn">${S.learnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="dim">Written when the run posts: what changed against the previous best on the same test set.</p>';
     const dets = [sdet('c6-learn', 'What changed since the last run', 'plain sentences written by the gym', learn, (S.learnings || []).length > 0 && posted), sdet('c6-card', 'Full scorecard', 'every indicator with its label, interval and the previous best', scorecardTable(sc), false)];
@@ -402,10 +403,3 @@ function storyMorph(app, html) {
 }
 
 // ---- entry point on the overview and the Runs page: a calm card that says where the latest full run is
-function storyEntry(runs) {
-  const full = runs.find(r => r.kind === 'pipeline' && r.status !== 'cancelled' && !r.summary?.superseded_by) || runs.find(r => r.kind === 'pipeline'); if (!full) return '';
-  const order = full.config?.stages || Object.keys(STAGE_NAMES), st = chapterState(order, full.summary?.stages || {}, full.status), i = st.indexOf('now');
-  const done = st.filter(x => x === 'done' || x === 'skipped').length, fin = full.status === 'done' || st.every(x => x === 'done' || x === 'skipped');
-  const head = fin ? 'The latest full run is finished' : i >= 0 ? `Now in chapter ${i + 1} of ${CHAPTERS.length}: ${CHAPTERS[i].title}` : st.includes('failed') ? 'A stage stopped; paste the same line to resume' : 'The next full run is starting';
-  return `<a class="story-entry" href="#/run/${esc(full.id)}"><div class="se-t"><span class="eb">${fin ? 'Latest full run' : 'Full run in progress'}</span><b>${esc(head)}</b><span class="se-s">Follow it as a story: seeing, weather, speed, hearing, patrol, and what it proves. ${tagFor('SIM')}</span></div><ol class="se-d" aria-hidden="true">${st.map(x => `<li class="${x}"></li>`).join('')}</ol><span class="se-go">Follow the story &rarr;</span></a>`;
-}
