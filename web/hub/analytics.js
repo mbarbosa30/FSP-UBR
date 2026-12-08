@@ -114,8 +114,8 @@ const camRow = x => x?.recall_all?.trials ? [x.recall_all.recall, x.recall_all.c
 const scorerV = e => +(e?.scorer?.version ?? e?.scorer_version ?? 1);
 const isSim = e => String(e?.label || 'SIM').toUpperCase() !== 'FIELD';
 // An eval made before gym/detscore.py (5c0be90) used the older scorer. Its numbers stay visible but are marked until the rescore replaces them.
-const PENDING_WHY = 'Scored with the first scorer (v1, before the shared gym/detscore.py). The re-score with scorer v2 (FIX_SCORES=1 on the gym machine) will replace this number. Treat it as provisional until then.';
-const pendingTag = e => e && isSim(e) && scorerV(e) < 2 ? `<span class="lab warn" title="${esc(PENDING_WHY)}">pending rescore</span>` : '';
+const PENDING_WHY = 'Scored with scorer v1 or v2, before gym/detscore.py v3 (which matches valid-size ground truth before ignoring small boxes). The re-score with scorer v3 (FIX_SCORES=1 on the gym machine) will replace this number. Treat it as provisional until then.';
+const pendingTag = e => e && isSim(e) && scorerV(e) < 3 ? `<span class="lab warn" title="${esc(PENDING_WHY)}">pending rescore</span>` : '';
 const fold = (title, hint, body, open = false) => `<details class="fold"${open ? ' open' : ''}><summary><span>${title}</span><em>${hint}</em></summary><div class="fb">${body}</div></details>`;
 const more = (n, body) => `<details class="more"><summary>Show all ${n}</summary>${body}</details>`;
 function ghostBars(rows, { fmt = v => v.toFixed(2), names = ['this run', 'parent'], label = 'values' } = {}) {   // small sorted bars, worst first; the parent is a pale ghost behind
@@ -303,8 +303,8 @@ async function vRun(id) {
   const arch = await archPanel(r, model, dataset, chain);
   const noScore = panel('s12', 'Test score ' + SIMB, 'Scored on the held-out test split when training ends (per class, per camera profile and lens height with 95% intervals, robustness, calibration, range, energy).', `<div class="empty">${r.status === 'running' ? 'Appears a few minutes after training ends.' : 'No test score posted for this run yet.'}</div>`);
   const pend = fin ? pendingTag(fin) : '';
-  return `<a class="back" href="#/gym">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${pend} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:12.5px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
-  <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/compare${fin?.test_set_sha256 ? '/' + fin.test_set_sha256.slice(0, 12) : ''}" style="color:var(--amb)">compare models &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
+  return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${pend} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:12.5px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
+  <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/lab" style="color:var(--amb)">compare models in the Lab &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
   ${pend ? `<p class="hub-note"><b>Provisional score.</b> ${esc(PENDING_WHY)}</p>` : ''}
   ${trio}
   <div class="folds">

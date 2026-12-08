@@ -100,8 +100,8 @@
   "cfg": "fsp_patrol/env.py CFG (same values)",
   "sources": {
    "surfaces.*.speed": "R planning 1.0 m/s on asphalt; M 0.22 m/s median on rough test ground; others A",
-   "surfaces.*.draw_w and stuck risk": "A",
-   "battery_wh": "A",
+   "surfaces.*.draw_w and stuck risk": "R: UBR rough-ground runs, 4 Dec (fsp_patrol/env.py CFG)",
+   "battery_wh": "R: two 6 Ah 3S packs in parallel, 133 Wh (fsp_patrol/env.py CFG; fsp_patrol/specs.py sweep base)",
    "charge_w": "A",
    "idle_w": "A",
    "reserve": "A",
@@ -231,16 +231,16 @@
   "horizon_s": 3600,
   "overall": {
    "robots": 4,
-   "detect_rate": 0.667,
+   "detect_rate": 0.722,
    "detect_ci95": [
-    0.437,
-    0.837
+    0.491,
+    0.875
    ],
-   "perimeter_recent_share": 0.801,
-   "key_over_share": 0.118,
-   "wh_per_h": 170.447,
-   "wh_per_km2_h": 3775.629,
-   "false_alerts_per_h": 8,
+   "perimeter_recent_share": 0.851,
+   "key_over_share": 0.056,
+   "wh_per_h": 113.889,
+   "wh_per_km2_h": 2522.794,
+   "false_alerts_per_h": 7.75,
    "stranded": 0
   },
   "families": {
@@ -253,7 +253,7 @@
     "perimeter_recent_share": 0.942,
     "key_over_share": 0,
     "key_gap_max_s": 685,
-    "wh_per_h": 198.856,
+    "wh_per_h": 123.505,
     "false_alerts_per_h": 10,
     "stranded": 0,
     "stuck": 0
@@ -270,7 +270,7 @@
     "perimeter_recent_share": 0.945,
     "key_over_share": 0,
     "key_gap_max_s": 744,
-    "wh_per_h": 194.679,
+    "wh_per_h": 121.054,
     "false_alerts_per_h": 6.5,
     "stranded": 0,
     "stuck": 1
@@ -284,7 +284,7 @@
     "perimeter_recent_share": 0.761,
     "key_over_share": 0,
     "key_gap_max_s": 1352,
-    "wh_per_h": 228.011,
+    "wh_per_h": 142.373,
     "false_alerts_per_h": 9.5,
     "stranded": 0,
     "stuck": 1
@@ -301,7 +301,7 @@
     "perimeter_recent_share": 0.944,
     "key_over_share": 0,
     "key_gap_max_s": 685,
-    "wh_per_h": 198.802,
+    "wh_per_h": 123.473,
     "false_alerts_per_h": 5.5,
     "stranded": 0,
     "stuck": 0
@@ -318,7 +318,7 @@
     "perimeter_recent_share": 0.944,
     "key_over_share": 0,
     "key_gap_max_s": 685,
-    "wh_per_h": 194.931,
+    "wh_per_h": 121.201,
     "false_alerts_per_h": 8.5,
     "stranded": 0,
     "stuck": 1,
@@ -330,18 +330,18 @@
    },
    "low_battery": {
     "episodes": 2,
-    "detect_rate": 0,
+    "detect_rate": 0.167,
     "detect_ci95": [
-     0,
-     0.39
+     0.03,
+     0.564
     ],
     "intruders": 6,
-    "ttd_median_s": null,
-    "perimeter_recent_share": 0.267,
-    "key_over_share": 0.709,
-    "key_gap_max_s": 3600,
-    "wh_per_h": 7.402,
-    "false_alerts_per_h": 8,
+    "ttd_median_s": 116,
+    "perimeter_recent_share": 0.569,
+    "key_over_share": 0.336,
+    "key_gap_max_s": 2331,
+    "wh_per_h": 51.727,
+    "false_alerts_per_h": 6.5,
     "stranded": 0,
     "stuck": 0
    }
@@ -357,11 +357,11 @@
       0.058,
       0.392
      ],
-     "perimeter_recent_share": 0.361,
-     "key_over_share": 0.284,
-     "wh_per_h": 53.402,
-     "wh_per_km2_h": 1182.926,
-     "false_alerts_per_h": 1.917,
+     "perimeter_recent_share": 0.377,
+     "key_over_share": 0.234,
+     "wh_per_h": 35.135,
+     "wh_per_km2_h": 778.287,
+     "false_alerts_per_h": 2,
      "stranded": 0
     }
    },
@@ -375,11 +375,11 @@
       0.437,
       0.837
      ],
-     "perimeter_recent_share": 0.672,
-     "key_over_share": 0.208,
-     "wh_per_h": 112.398,
-     "wh_per_km2_h": 2489.766,
-     "false_alerts_per_h": 3.667,
+     "perimeter_recent_share": 0.703,
+     "key_over_share": 0.152,
+     "wh_per_h": 70.854,
+     "wh_per_km2_h": 1569.511,
+     "false_alerts_per_h": 4,
      "stranded": 0
     }
    },
@@ -388,20 +388,20 @@
     "label": "3 rovers + 1 overwatch",
     "overall": {
      "robots": 4,
-     "detect_rate": 0.667,
+     "detect_rate": 0.722,
      "detect_ci95": [
-      0.437,
-      0.837
+      0.491,
+      0.875
      ],
-     "perimeter_recent_share": 0.801,
-     "key_over_share": 0.118,
-     "wh_per_h": 170.447,
-     "wh_per_km2_h": 3775.629,
-     "false_alerts_per_h": 8,
+     "perimeter_recent_share": 0.851,
+     "key_over_share": 0.056,
+     "wh_per_h": 113.889,
+     "wh_per_km2_h": 2522.794,
+     "false_alerts_per_h": 7.75,
      "stranded": 0
     }
    }
   ]
  },
- "sha256": "376f448c2f6911800e11c75147db2bedd8029b94c44d1c30db83a582d18f2043"
+ "sha256": "2f8a52bd7b0eb764b388e2af8d57b49c7be23da2f9d3beffa8c9be8198f5f838"
 }

@@ -58,10 +58,34 @@ await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-
 await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-clear', model_id: 'm/b', run_id: 'run-sim1', trials: 5, passes: 5 } });
 let [, rs] = await call('/api/results?suite=s1');
 ok(rs.results.length === 2 && rs.results.find(x => x.model_id === 'm/a').trials === 22, 're-posted result cell counts once, latest post wins');
+// results must not leak a FIELD run stored public before the FIELD rules existed, and an orphan result
+// (no run) is private unless its model is explicitly public
+await post({ kind: 'result', result: { suite_id: 's2', scenario_id: 'old-field', model_id: 'm/a', run_id: 'run-old', trials: 3, passes: 3 } });
+await post({ kind: 'result', result: { suite_id: 's2', scenario_id: 'orphan', model_id: 'm/orphan', run_id: null, trials: 4, passes: 4 } });
+let [, rs2] = await call('/api/results?suite=s2');
+ok(rs2.results.length === 0, 'results of a FIELD run stored public, and orphan results, are hidden from the public');
+let [, rs2m] = await call('/api/results?suite=s2', null, 'runner-t');
+ok(rs2m.results.length === 2, 'runner still sees those results');
+await post({ kind: 'item', item: { type: 'model', id: 'm/orphan', name: 'orphan model', visibility: 'public', card: {} } });
+await post({ kind: 'result', result: { suite_id: 's3', scenario_id: 'orphan-public-model', model_id: 'm/orphan', run_id: null, trials: 2, passes: 2 } });
+// a fresh suite id: anonymous /api reads are cached 15 s, so re-reading s2 here would return the stale empty reply
+let [, rs3] = await call('/api/results?suite=s3');
+ok(rs3.results.length === 1 && rs3.results[0].scenario_id === 'orphan-public-model', 'orphan result with an explicitly public model stays public');
 // private/ blobs: the field calibration the GPU machine reads; never public, no shared cache
 await post({ kind: 'blob', blob: { key: 'private/field/ugv-001-3.json', ctype: 'application/json', b64: b64('{"params":[]}') } });
 ok((await call('/api/blob/private/field/ugv-001-3.json'))[0] === 404, 'private blob hidden from the public');
 let [ps, pb] = await call('/api/blob/private/field/ugv-001-3.json', null, 'runner-t'); ok(ps === 200 && Array.isArray(pb.params), 'runner reads the private blob');
+// a FIELD tag inside a JSON blob payload is refused, and an unscoped blob key is not public by default
+[st] = await post({ kind: 'blob', blob: { key: 'data/x.json', ctype: 'application/json', b64: b64(JSON.stringify({ label: 'FIELD', v: 1 })) } });
+ok(st === 403, 'JSON blob with a FIELD label inside is refused');
+[st] = await post({ kind: 'blob', blob: { key: 'data/y.json', ctype: 'application/json', b64: b64(JSON.stringify({ label: 'SIM', v: 1 })) } });
+ok(st === 200 && (await call('/api/blob/data/y.json'))[0] === 404, 'SIM JSON blob without a run is stored but not publicly readable');
+// replay frames are public only via their manifest's run: no manifest, no public read
+ok((await call('/api/blob/replays/m/f001.jpg'))[0] === 404, 'replay frame with no manifest is not publicly readable');
+await post({ kind: 'blob', blob: { key: 'replays/m/manifest.json', ctype: 'application/json', b64: b64(JSON.stringify({ schema: 'hj.replay/0.1', label: 'SIM', run_id: 'run-sim1', frames: [] })) } });
+ok((await call('/api/blob/replays/m/f001.jpg'))[0] === 200, 'replay frame is public once its manifest names a public run');
+await post({ kind: 'blob', blob: { key: 'samples/run-sim1/f.jpg', ctype: 'image/jpeg', b64: b64('jpg') } });
+ok((await call('/api/blob/samples/run-sim1/f.jpg'))[0] === 200, 'sample frame under a public run is publicly readable');
 await post({ kind: 'run_start', run: { id: 'run-fc1', name: 'sim against the field', visibility: 'private', config: { recipe: 'field-check', pipeline_run_ref: 'run-pipe1' } } });
 let [, side] = await call('/api/runs?pipeline=run-pipe1'); ok(side.runs.length === 0 && side.members_only === 1, 'public sees that a members-only result exists beside the run, not the result');
 [, side] = await call('/api/runs?pipeline=run-pipe1', null, 'runner-t'); ok(side.runs.length === 1, 'members see it');

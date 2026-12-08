@@ -105,7 +105,7 @@ function rpHeader(D) {
   const st = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
   const cur = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
   return `<header class="rp-head">
-    <div class="rp-id"><a href="#/gym" class="rp-back">Runs</a><h1>${rpEsc(r.name)}</h1>
+    <div class="rp-id"><a href="#/runs" class="rp-back">Runs</a><h1>${rpEsc(r.name)}</h1>
       <div class="rp-meta"><span class="rp-state ${live ? 'live' : r.status}">${live ? 'Training now' : r.status === 'done' ? 'Finished' : rpEsc(r.status)}</span>
       <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}</div></div>
     <p class="rp-lede">One night on the DGX: render worlds, teach the robot to see and hear, train its patrol, then check every result against the run before and against what the real robot does.</p>

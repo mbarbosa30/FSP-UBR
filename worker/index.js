@@ -98,14 +98,24 @@ async function getRun(env, demo, r, id) {
 }
 async function getResults(env, demo, suite, r = 'public') {
   if (demo) return DEMO.RESULTS.filter(x => !suite || x.suite_id === suite);
-  const sql = `SELECT res.* FROM results res LEFT JOIN runs u ON u.id = res.run_id LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
+  // Public results need a run (or, with no run, an explicitly public model) that is public and not FIELD.
+  // The run's config/summary are checked too: a row stored public before the FIELD rules existed (summary
+  // {"label":"FIELD"}) must not leak its results the way /api/runs already hides the run itself.
+  const sql = `SELECT res.*, u.visibility AS run_visibility, u.config AS run_config, u.summary AS run_summary,
+    i.visibility AS model_visibility, i.card AS model_card FROM results res
+    LEFT JOIN runs u ON u.id = res.run_id LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
     WHERE (? = 1 OR ((u.visibility IS NULL OR u.visibility = 'public') AND (i.visibility IS NULL OR i.visibility = 'public')))${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
   const q = suite ? env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0, suite) : env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0);
   const { results } = await q.all();
+  const visible = canSeePrivate(r) ? results : results.filter(x => {
+    if (x.run_id) return x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary })
+      && (x.model_visibility == null || (x.model_visibility === 'public' && !fieldRow(parse(x.model_card, {}))));
+    return x.model_visibility === 'public' && !fieldRow(parse(x.model_card, {}));
+  });
   // The same cell (suite, scenario, model) is posted again whenever a run is re-scored or backfilled, and the table only ever appends.
   // Rows come oldest first, so the latest post wins; counting both would double the trials and mix two different test sets.
-  const latest = new Map(); for (const x of results) latest.set(x.suite_id + '\u0001' + x.scenario_id + '\u0001' + x.model_id, x);
-  return [...latest.values()].map(x => ({ ...x, extra: parse(x.extra) }));
+  const latest = new Map(); for (const x of visible) latest.set(x.suite_id + '\u0001' + x.scenario_id + '\u0001' + x.model_id, x);
+  return [...latest.values()].map(({ run_visibility, run_config, run_summary, model_visibility, model_card, ...x }) => ({ ...x, extra: parse(x.extra) }));
 }
 async function getTelemetry(env, demo, hours, r = 'public') {
   if (!canSeePrivate(r)) {   // public: same data, machine ids replaced by aliases
@@ -260,14 +270,19 @@ async function ingest(env, body) {
     if (!['image/jpeg', 'image/png', 'application/json'].includes(b.ctype)) return err(400, 'ctype must be image/jpeg, image/png or application/json');
     if (typeof b.b64 !== 'string' || b.b64.length > 1_500_000) return err(413, 'blob too large (1 MB max)');
     // FIELD: frames never come here. An image or replay tagged FIELD, or filed under a FIELD run, is refused; a FIELD score makes its run private.
-    if (b.ctype !== 'application/json' || b.key.startsWith('replays/')) {
+    // The check runs for every blob except eval blobs (handled below: a FIELD eval is stored and flips its run private,
+    // and is never served publicly). A FIELD tag inside a JSON payload counts too, not just a top-level label.
+    const ek = b.key.match(EVAL_KEY);
+    if (!ek) {
       if (isField(b)) return err(403, 'FIELD data: frames and replays are not accepted, only metrics');
+      if (b.ctype === 'application/json') {
+        try { const inner = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.b64), c => c.charCodeAt(0)))); if (isField(inner)) return err(403, 'FIELD data: frames and replays are not accepted, only metrics'); } catch { /* not JSON: stored as is */ }
+      }
       for (const seg of b.key.split('/').filter(z => /^run-[\w.-]{1,60}$/.test(z))) {
         const ru = await db.prepare('SELECT config, summary FROM runs WHERE id = ?').bind(seg).first();
         if (ru && fieldRow(ru)) return err(403, 'FIELD run: frames and replays are not accepted, only metrics');
       }
     }
-    const ek = b.key.match(EVAL_KEY);
     if (ek && b.ctype === 'application/json') {
       let e = null; try { e = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.b64), c => c.charCodeAt(0)))); } catch { /* not JSON: stored as is */ }
       if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(ek[1]).run();
@@ -277,6 +292,21 @@ async function ingest(env, body) {
     return json({ ok: true, key: b.key });
   }
   return err(400, 'unknown kind');
+}
+
+// Which run a blob key belongs to, for the public read gate: a run-<id> segment, samples/<run_id>/,
+// or a replay's sibling manifest.json (hj.replay/0.1, which carries run_id). Returns the run row or null.
+async function runForBlob(env, key) {
+  const seg = key.split('/').find(z => /^run-[\w.-]{1,60}$/.test(z));
+  const id = seg || (key.match(/^samples\/([\w.-]+)\//) || [])[1];
+  if (id) return env.DB.prepare('SELECT visibility, config, summary FROM runs WHERE id = ?').bind(id).first();
+  if (key.startsWith('replays/')) {
+    const manKey = key.endsWith('manifest.json') ? key : key.slice(0, key.lastIndexOf('/') + 1) + 'manifest.json';
+    const man = await env.DB.prepare('SELECT b64 FROM blobs WHERE key = ?').bind(manKey).first();
+    if (!man) return null;
+    try { const m = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(man.b64), c => c.charCodeAt(0)))); if (!m.run_id) return null; return env.DB.prepare('SELECT visibility, config, summary FROM runs WHERE id = ?').bind(m.run_id).first(); } catch { return null; }
+  }
+  return null;
 }
 
 async function route(req, env, url) {
@@ -364,16 +394,15 @@ async function route(req, env, url) {
     if (!row) return err(404, 'not found');
     const ek = mt[1].match(EVAL_KEY);
     if (ek) { const ev = (await getEvals(env, demo, r, { run: ek[1], full: true })).find(x => x.key === mt[1]); return ev ? json(ev.eval) : err(404, 'not found'); }
-    const rid = (mt[1].match(/(?:^|\/)(run-[a-z0-9]+)(?:\/|$)/) || [])[1];   // a run's files follow the run's visibility
-    let pub = true;
+    // A blob's files follow its run's visibility, and the default is private: a key with no run, or whose run
+    // row is gone, is not public. (Eval keys were gated above via getEvals.)
+    let pub = false;
     if (mt[1].startsWith('private/')) {   // private/...: members, the runner and admin only (field calibrations the GPU machines read)
       if (!canSeePrivate(r)) return err(404, 'not found');
-      pub = false;
-    }
-    if (rid) {
-      const run = await env.DB.prepare('SELECT visibility FROM runs WHERE id = ?').bind(rid).first();
-      pub = !run || run.visibility === 'public';
-      if (!pub && !canSeePrivate(r)) return err(404, 'not found');
+    } else if (!canSeePrivate(r)) {
+      const run = await runForBlob(env, mt[1]);
+      if (!run || run.visibility !== 'public' || fieldRow(run)) return err(404, 'not found');
+      pub = true;
     }
     const bin = Uint8Array.from(atob(row.b64), c => c.charCodeAt(0));
     return new Response(bin, { headers: { 'content-type': row.ctype, 'cache-control': pub ? 'public, max-age=86400' : 'private, no-store' } });
