@@ -49,7 +49,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="feaef20b9c6422d2450af2c72640fc0974332630f243349405c3e2850217bc22"
+GYM_SHA256="4058a5181c7b9a3766928e9c8ca9abce8a95d725e23c506e273e1b41e2c0e5b8"
 export GYM_SHA256   # the data card names the exact bundle a run used
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
