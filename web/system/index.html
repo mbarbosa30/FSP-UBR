@@ -12,7 +12,7 @@ eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(
 de=6.918e-3-.399912*Math.cos(g)+.070257*Math.sin(g)-6.758e-3*Math.cos(2*g)+9.07e-4*Math.sin(2*g),r=Math.PI/180,lat=38.72,lon=-9.14,
 ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de))/r,mid=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),
 rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();window.FSP_SUN={rise:rise,set:set};
-if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
+if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme='night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
 <style>
@@ -45,7 +45,8 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <a class="skip" href="#main">Skip to content</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
-  <nav aria-label="Sections"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <nav aria-label="Sections"><a href="/hub/">Run</a><a href="/hub/#/evidence">Results</a><a href="/field/">Field</a><span class="sep" aria-hidden="true"></span><a href="/hub/#/evaluate/watch">Watch</a><a href="/">Story</a><a href="/system/" aria-current="page">System</a><a href="/sim/">Twin</a></nav>
+  <a class="live-pill" href="/hub/"><i aria-hidden="true"></i>Live</a>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 
@@ -142,7 +143,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 
 <footer class="ff"><div class="in">
   <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
-  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <nav aria-label="More"><a href="/hub/">Run</a><a href="/hub/#/evidence">Results</a><a href="/field/">Field</a><a href="/hub/#/evaluate/watch">Watch</a><a href="/">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a></nav>
 </div></footer>
 
 <script>

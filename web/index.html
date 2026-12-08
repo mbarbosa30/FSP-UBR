@@ -11,7 +11,7 @@ eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(
 de=6.918e-3-.399912*Math.cos(g)+.070257*Math.sin(g)-6.758e-3*Math.cos(2*g)+9.07e-4*Math.sin(2*g),r=Math.PI/180,lat=38.72,lon=-9.14,
 ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de))/r,mid=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),
 rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();window.FSP_SUN={rise:rise,set:set};
-if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
+if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme='night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
@@ -57,12 +57,13 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .tn .n small{font-size:18px;font-weight:400;letter-spacing:0;color:var(--mut)}
 .tn h3{font-size:var(--t-h3);font-weight:300;font-stretch:108%;margin-top:22px;letter-spacing:-.01em}
 .stg{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}.stg span{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:7px}
+.tn .n.stalled{color:var(--sig)}.tn .n.stalled small{color:var(--mut)}
 .stg i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--faint)}.stg .done i{background:var(--ink);border-color:var(--ink)}.stg .running i{background:var(--sig);border-color:var(--sig);box-shadow:0 0 0 4px var(--sig-soft)}.stg .running{color:var(--ink)}.stg .stalled i{background:transparent;border-color:var(--sig)}.stg .stalled{color:var(--ink)}
 #tn-curve{margin-top:clamp(40px,5vw,64px)}
 @media (max-width:920px){.tn{grid-template-columns:1fr}}
 
-/* chapter numerals, cut by a rule */
-.cn{display:block;font-size:clamp(64px,7.5vw,112px);font-weight:720;font-stretch:118%;letter-spacing:-.04em;line-height:1;height:.62em;overflow:hidden;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:28px}
+/* chapter numerals, full height above the rule — the old .62em clip cut the digits off */
+.cn{display:block;font-size:clamp(64px,7.5vw,112px);font-weight:720;font-stretch:118%;letter-spacing:-.04em;line-height:1.02;height:auto;overflow:visible;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:28px;padding-bottom:10px}
 .center .cn{margin-left:auto;margin-right:auto;width:max-content;padding:0 .1em}
 /* isometric layers */
 #iso .pl{transform:translateY(calc(var(--k) * -26px));opacity:.2;transition:transform 1.2s var(--ease),opacity 1s;transition-delay:calc(var(--k) * 90ms)}#iso.on .pl{transform:none;opacity:1}#iso{max-width:560px}
@@ -97,7 +98,8 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <a class="skip" href="#main">Skip to content</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
-  <nav aria-label="Sections"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <nav aria-label="Sections"><a href="/hub/">Run</a><a href="/hub/#/evidence">Results</a><a href="/field/">Field</a><span class="sep" aria-hidden="true"></span><a href="/hub/#/evaluate/watch">Watch</a><a href="/" aria-current="page">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a></nav>
+  <a class="live-pill" href="/hub/"><i aria-hidden="true"></i>Live</a>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 
@@ -207,7 +209,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 
 <footer class="ff"><div class="in">
   <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
-  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <nav aria-label="More"><a href="/hub/">Run</a><a href="/hub/#/evidence">Results</a><a href="/field/">Field</a><a href="/hub/#/evaluate/watch">Watch</a><a href="/">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a></nav>
 </div></footer>
 
 <script src="/assets/fsp.js"></script>
