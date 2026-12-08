@@ -51,6 +51,62 @@ def test_ap_guard_rejects_impossible_values():
     assert ap([], 3) == 0.0 and ap([(0.5, False)], 0) is None
 
 
+# ------------------------------------------------------------------ the mAP50 bootstrap interval and per-class calibration
+
+def _image_rows(hit, n_images=1):
+    """n_images identical images, each with one person box; hit -> the prediction lands on it, else a false alarm."""
+    gts = [(0, [10, 10, 40, 40], 30)]
+    preds = [(0, [10, 10, 40, 40], 0.9)] if hit else [(0, [200, 200, 230, 230], 0.9)]
+    acc = Acc()
+    for _ in range(n_images):
+        acc.add(score_image(gts, preds, 0.35))
+    return acc
+
+
+def test_bootstrap_interval_contains_the_point_estimate_and_is_deterministic():
+    mixed = Acc()
+    for hit in [True, True, True, False, True, False, True, True]:
+        mixed.add(score_image([(0, [10, 10, 40, 40], 30)],
+                              [(0, [10, 10, 40, 40], 0.9)] if hit else [(0, [200, 200, 230, 230], 0.9)], 0.35))
+    point = mixed.map50([0])
+    boot = mixed.bootstrap_map50([0])
+    assert boot is not None and boot["lo"] <= point <= boot["hi"] and boot["lo"] <= boot["median"] <= boot["hi"]
+    assert boot["n_boot"] == detscore.BOOTSTRAP_N and boot["seed"] == detscore.BOOTSTRAP_SEED
+    assert mixed.bootstrap_map50([0]) == boot   # one fixed seed: the same rows always give the same interval
+    assert len(mixed.per_image) == 8 and mixed.per_image[0] == {"tps": {0: [[0.9, 1]]}, "n_gt": {0: 1}}
+
+
+def test_bootstrap_perfect_predictions_have_a_point_interval_and_empty_has_none():
+    boot = _image_rows(True, 6).bootstrap_map50([0])
+    assert boot["lo"] == boot["hi"] == boot["median"] == 1.0
+    assert boot["n_boot"] == detscore.BOOTSTRAP_N and boot["seed"] == detscore.BOOTSTRAP_SEED and boot["method"]
+    assert detscore.bootstrap_map50([], [0]) is None
+    assert detscore.bootstrap_map50([{"tps": {}, "n_gt": {}}], [0]) is None
+    assert detscore.bootstrap_map50([{"tps": {0: [[0.9, 0]]}, "n_gt": {0: 0}}], [0]) is None
+
+
+def test_bootstrap_interval_narrows_with_more_images():
+    few = _image_rows(True, 2)
+    few.add(score_image([(0, [10, 10, 40, 40], 30)], [(0, [200, 200, 230, 230], 0.9)], 0.35))
+    few.add(score_image([(0, [10, 10, 40, 40], 30)], [(0, [200, 200, 230, 230], 0.9)], 0.35))
+    many = _image_rows(True, 50)
+    for _ in range(50):
+        many.add(score_image([(0, [10, 10, 40, 40], 30)], [(0, [200, 200, 230, 230], 0.9)], 0.35))
+    b_few, b_many = few.bootstrap_map50([0]), many.bootstrap_map50([0])
+    assert (b_few["hi"] - b_few["lo"]) > (b_many["hi"] - b_many["lo"])
+
+
+def test_calibration_bins_match_the_overall_curve_and_split_by_class():
+    from detscore import calibration_bins
+    assert calibration_bins([]) == (0.0, [])
+    ece, bins = calibration_bins([(0.9, True)] * 10)   # says 90%, right always: underconfident by 0.1
+    assert ece == pytest.approx(0.1) and bins == [[0.9, 0.9, 1.0, 10]]
+    ece, bins = calibration_bins([(0.9, False)] * 10)   # says 90%, right never: 0.9 out
+    assert ece == pytest.approx(0.9) and bins == [[0.9, 0.9, 0.0, 10]]
+    ece, bins = calibration_bins([(0.9, True)] * 5 + [(0.2, False)] * 5)   # one class honest, one overconfident
+    assert ece == pytest.approx(0.5 * 0.1 + 0.5 * 0.2) and len(bins) == 2
+
+
 # ------------------------------------------------------------------ eval_detector and compare agree
 
 def make_split(root):

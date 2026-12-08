@@ -49,8 +49,12 @@ this: both tools now give 0.9071 at 640 for cams and 0.8534 at 512 for the paren
 * caveats shown on the page: objects are counted as independent (objects in one image are correlated, so intervals are a little too
   narrow) and the two models as unpaired (they were scored on the same objects, so a paired interval would be narrower, so ours is
   cautious)
-* **mAP50 has no interval.** It needs per-image scores. The headline "better than its parent" therefore uses the interval on found
-  at confidence 0.35 and prints the mAP50 change next to it without one
+* **mAP50 has a bootstrap interval when the score stored per-image scores.** `gym/detscore.py` `bootstrap_map50` resamples
+  the test images with replacement (2,000 resamples, fixed seed), recomputes per-class AP and their mean each time, and
+  stores the 2.5th/97.5th percentiles as `map50_ci95` with the score, plus the rows it came from as `per_image_scores`.
+  The hub draws it on the run page, the Lab scatter and model rows, and the compare view. A score posted before the
+  per-image rows existed has no interval, and the hub says so instead of inventing one. Same caveat as the other
+  intervals: objects in one image are correlated, so it is a little too narrow.
 
 ## 3. What is missing, in the order we would add it
 
@@ -62,13 +66,20 @@ this: both tools now give 0.9071 at 640 for cams and 0.8534 at 512 for the paren
 3. **Latency and power on the Jetson.** Every `time per image` on the hub is HOST (the training machine). Export (TensorRT or ONNX)
    and measure on a Jetson-class board with the real camera size. Needs coordination with the robot owner; nothing is run on
    their robots without it.
-4. **False alarms per hour.** The eval stores false alarms per image per condition. Alerts per hour needs hours of empty patrol
-   footage (field) and the alert rule on top (for example two frames in a row).
-5. **Calibration.** Expected calibration error exists, over all predictions. Missing: per class, after temperature scaling, and on
-   field frames, which is where a stated 80 % has to mean 80 %.
+4. **False alarms per hour.** The SIM eval stores false alarms per image per condition, which cannot become per hour on
+   its own: it needs hours of empty patrol footage, the alert rule on top (for example two frames in a row), and the
+   patrol frame rate. The FIELD side exists: `gym/field_fa.py` measures alerts per hour with Poisson 95% intervals from
+   real footage hours, `gym/post_run.py --field-fa` posts it as a private field-fa run, and the hub draws it on that
+   run's page (dot-and-whisker per class, absent classes marked as false alarms). What is still missing is the footage
+   itself: hours of empty patrol footage from a real site.
+5. **Calibration.** Expected calibration error exists, over all predictions — and now per class too
+   (`indicators.calibration_by_class`: one ECE and one bin curve per class, same binning as the overall curve), drawn
+   on the run page. Still missing: after temperature scaling, and on field frames, which is where a stated 80 % has to
+   mean 80 %.
 6. **Weather and night.** Conditions are scored, but several cells have under 30 objects, so their intervals are wide. Needs more
    renders per cell, then field night footage.
-7. **Interval for mAP.** A per-image bootstrap stored with each score, so the headline change gets an interval too.
+7. **Interval for mAP.** Done for new scores: a per-image bootstrap stored with each score (see Intervals above), so
+   the headline change gets an interval too. Scores posted before the per-image rows existed still have none.
 8. **Paired changes.** Store per-object hit flags so the change between two models uses a paired interval (McNemar or paired bootstrap).
 
 The order puts field data first because it is the only item that changes what we are allowed to claim. The unseen-site test is next

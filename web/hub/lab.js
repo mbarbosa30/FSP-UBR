@@ -27,7 +27,7 @@ async function nxLab() {
     const card = cardOf(x), ev = card.eval || {}, arch = card.architecture || {};
     const classes = (arch.classes || ev.classes || []).slice().sort();
     return {id:x.id, name:x.name || x.id, card, ev, arch, classes,
-      map50:number(ev.map50), latency:number(ev.ms_per_image),
+      map50:number(ev.map50), ci:Array.isArray(ev.map50_ci95) ? ev.map50_ci95 : null, latency:number(ev.ms_per_image),
       sha:ev.test_set_sha256, scorer:ev.scorer_version,
       fingerprint:ev.test_set_fingerprint || (ev.inference || {}).test_set_fingerprint,
       label:ev.label || card.label || 'unknown'};
@@ -87,7 +87,8 @@ async function nxLab() {
     for(let i=0;i<=4;i++){const x=xmin+(xmax-xmin)*i/4;g+=`<text x="${X(x)}" y="${H-B+22}" text-anchor="middle" class="ml-axis-text">${x.toFixed(0)}</text>`;}
     const points=pareto.map((m,i)=>{
       const x=X(m.latency),y=Y(m.map50*100), colour=['#ef6a3a','#376ee6','#168a80','#8860c8','#a77b2a'][i%5];
-      return `<g><circle cx="${x}" cy="${y}" r="8" fill="${colour}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}% · HOST latency ${m.latency.toFixed(1)} ms · test ${esc0(String(m.sha || '').slice(0, 8))} · scorer v${esc0(m.scorer)}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
+      const whisker=m.ci ? `<line x1="${x}" x2="${x}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[1]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[0]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/>` : '';
+      return `<g>${whisker}<circle cx="${x}" cy="${y}" r="8" fill="${colour}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}%${m.ci ? ` (95% bootstrap CI ${(m.ci[0]*100).toFixed(1)}–${(m.ci[1]*100).toFixed(1)}%)` : ' (no interval stored with this score)'} · HOST latency ${m.latency.toFixed(1)} ms · test ${esc0(String(m.sha || '').slice(0, 8))} · scorer v${esc0(m.scorer)}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
     }).join('');
     scatter=`<svg class="ml-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparable model accuracy versus host latency">${g}<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" class="ml-axis"/>${points}<text x="${(L+W-R)/2}" y="${H-10}" text-anchor="middle" class="ml-axis-title">HOST inference latency · ms / image</text><text x="16" y="${(T+H-B)/2}" transform="rotate(-90 16 ${(T+H-B)/2})" text-anchor="middle" class="ml-axis-title">mAP50 · shared class set</text></svg>`;
   }
@@ -104,7 +105,7 @@ async function nxLab() {
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
   const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params) ?? 1e18) - (number(b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
   const shown = activeModels.slice(0, LAB_F.limit);
-  const modelRows = shown.map(m => `<a class="ml-model-row" href="#/item/model/${encodeURIComponent(m.id)}"><span><b>${esc0(m.name)}</b><small>${esc0(m.arch.id || m.arch.family || 'architecture not declared')}${number(m.arch.params) != null ? ' · ' + fmtN(m.arch.params) + ' params' : ''}</small><small>${m.sha ? 'test ' + esc0(String(m.sha).slice(0, 8)) + (m.scorer != null ? ' · scorer v' + esc0(m.scorer) : '') : 'test set unknown — not comparable'}</small></span><strong>${(m.map50 * 100).toFixed(1)}%</strong><em>${m.latency == null ? 'latency n/a' : m.latency.toFixed(1) + ' ms HOST'}</em></a>`).join('') || '<div class="ml-chart-empty">No scored models match these filters.</div>';
+  const modelRows = shown.map(m => `<a class="ml-model-row" href="#/item/model/${encodeURIComponent(m.id)}"><span><b>${esc0(m.name)}</b><small>${esc0(m.arch.id || m.arch.family || 'architecture not declared')}${number(m.arch.params) != null ? ' · ' + fmtN(m.arch.params) + ' params' : ''}</small><small>${m.sha ? 'test ' + esc0(String(m.sha).slice(0, 8)) + (m.scorer != null ? ' · scorer v' + esc0(m.scorer) : '') : 'test set unknown — not comparable'}${m.ci ? ' · 95% CI ' + (m.ci[0] * 100).toFixed(1) + '–' + (m.ci[1] * 100).toFixed(1) + '%' : ' · no mAP interval stored'}</small></span><strong>${(m.map50 * 100).toFixed(1)}%</strong><em>${m.latency == null ? 'latency n/a' : m.latency.toFixed(1) + ' ms HOST'}</em></a>`).join('') || '<div class="ml-chart-empty">No scored models match these filters.</div>';
   const sel = (id, label, cur, opts) => `<label>${label} <select id="${id}" aria-label="${label}"><option value="">all</option>${opts.map(o => `<option value="${esc0(o.v)}"${String(o.v) === String(cur) ? ' selected' : ''}>${esc0(o.t)}</option>`).join('')}</select></label>`;
   const labFilters = `<div class="flt" role="search" aria-label="Filter scored models">
     ${sel('lf-sha', 'Test set', LAB_F.sha, shas.map(s => ({ v: s, t: s.slice(0, 10) })))}
@@ -165,7 +166,7 @@ async function nxLab() {
         <div><i>05</i><b>Prove target runtime</b><small>ONNX parity, then target-specific TensorRT, latency, memory, power and thermal tests</small></div>
       </div>
       <p>Current release policy: no model package is created unless the required ONNX parity check passes on the frozen labels+pixels test set. Real-robot readiness still needs measured on-device validation and robot-owner approval.</p>
-      <figure class="ml-flow" role="img" aria-label="How a score is made: held-out test frames are matched at IoU 0.5 or better, per-class average precision is computed, and the mean over classes is mAP50. Recall is read at confidence 0.35. Intervals are Clopper-Pearson for one rate and Newcombe for a change. Two scores may be compared only when they share the same test-set fingerprint, scorer version and class map. All scores shown here are SIM; FIELD scores are not published.">
+      <figure class="ml-flow" role="img" aria-label="How a score is made: held-out test frames are matched at IoU 0.5 or better, per-class average precision is computed, and the mean over classes is mAP50. Recall is read at confidence 0.35. Intervals are Clopper-Pearson for one rate, Newcombe for a change, and a per-image bootstrap for mAP50 when the score stored per-image rows; older scores carry no mAP50 interval. Two scores may be compared only when they share the same test-set fingerprint, scorer version and class map. All scores shown here are SIM; FIELD scores are not published.">
         <svg viewBox="0 0 720 196" class="ml-flow-svg">
           <g font-size="12" text-anchor="middle">
             <rect x="8" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="83" y="36" font-weight="600">Held-out test frames</text><text x="83" y="54" fill="var(--mut)">frozen set, never trained on</text>
@@ -174,7 +175,7 @@ async function nxLab() {
             <rect x="560" y="14" width="152" height="52" rx="8" fill="#e8f2ff" stroke="#376ee6"/><text x="636" y="36" font-weight="600">mAP50</text><text x="636" y="54" fill="var(--mut)">mean over classes</text>
           </g>
           <g stroke="#66717b" stroke-width="1.6" fill="none"><path d="M158 40h34M342 40h34M526 40h34"/></g>
-          <g font-size="12" fill="var(--mut)"><text x="8" y="96">Recall is read at confidence 0.35. Intervals: Clopper-Pearson for one rate, Newcombe for a change between two.</text>
+          <g font-size="12" fill="var(--mut)"><text x="8" y="96">Recall is read at confidence 0.35. Intervals: Clopper-Pearson for one rate, Newcombe for a change between two, per-image bootstrap for mAP50.</text>
           <text x="8" y="118">Comparable only when all three match: same test-set fingerprint · same scorer version · same class map.</text></g>
           <rect x="8" y="134" width="704" height="46" rx="8" fill="#fff4e5" stroke="#d99a3d"/>
           <g font-size="12"><text x="24" y="154" font-weight="600">SIM only.</text><text x="24" y="172" fill="var(--mut)">Every score on this page was measured on rendered frames. FIELD scores from real robots are not published here.</text></g>

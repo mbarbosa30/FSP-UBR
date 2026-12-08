@@ -149,9 +149,10 @@ function qParent(fin, ref, refName, r) {
   if (!r.parent_id && !ref) return { word: 'No parent', cls: '', body: `Trained from ${esc(r.config?.init && r.config.init !== 'coco' ? r.config.init : 'COCO pre-trained weights')}, so there is nothing to compare with. Test mAP50 <b>${(+fin.map50).toFixed(3)}</b> on ${fmtN(fin.images)} test images. ${tag}` };
   if (!ref) return { word: 'Unknown', cls: '', body: `The parent was not scored on the same test images, so a fair change cannot be shown. Test mAP50 <b>${(+fin.map50).toFixed(3)}</b> on ${fmtN(fin.images)} images. ${tag}` };
   const [k, n] = overall(fin), [rk, rn] = overall(ref), d = newcombe(k, n, rk, rn), dm = fin.map50 - ref.map50;
+  const ci = fin.map50_ci95, ciTxt = ci ? ` 95% CI ${(+ci[0]).toFixed(3)} to ${(+ci[1]).toFixed(3)} (per-image bootstrap, ${fmtN(fin.images)} images)` : ' No interval was stored with this score: re-score with the current gym scorer to add the per-image bootstrap interval.';
   const word = !d ? 'Unknown' : d[0] > 0 && dm >= 0 ? 'Yes' : d[1] < 0 && dm <= 0 ? 'No' : d[0] > 0 || d[1] < 0 ? 'Mixed' : 'Not clearly';
   const verdictTxt = !d ? '' : d[0] > 0 ? 'The interval is above zero, so the gain is not noise.' : d[1] < 0 ? 'The interval is below zero, so it got worse.' : 'The interval includes zero, so this test cannot tell the two apart.';
-  return { word, cls: word === 'Yes' ? 'ok' : word === 'No' ? 'bad' : 'mid', body: `mAP50 <b>${(+fin.map50).toFixed(3)}</b> against ${(+ref.map50).toFixed(3)} for ${esc(refName)}: <b>${pts(dm)} pts</b>. mAP has no interval yet.</p><p style="margin-top:8px">Found at confidence ${fin.conf ?? ''}: ${pct(k / n)} against ${pct(rk / rn)}, <b>${pts(d[2])} pts</b>, 95% CI ${pts(d[0])} to ${pts(d[1])}. ${verdictTxt}</p><p class="dim" style="margin-top:8px;font-size:12.5px">${SIMB} ${fmtN(fin.images)} test images, ${fmtN(n)} objects. The interval treats the two models as independent, so it is cautious. ${pendingTag(fin)}` };
+  return { word, cls: word === 'Yes' ? 'ok' : word === 'No' ? 'bad' : 'mid', body: `mAP50 <b>${(+fin.map50).toFixed(3)}</b> against ${(+ref.map50).toFixed(3)} for ${esc(refName)}: <b>${pts(dm)} pts</b>.${ciTxt}</p><p style="margin-top:8px">Found at confidence ${fin.conf ?? ''}: ${pct(k / n)} against ${pct(rk / rn)}, <b>${pts(d[2])} pts</b>, 95% CI ${pts(d[0])} to ${pts(d[1])}. ${verdictTxt}</p><p class="dim" style="margin-top:8px;font-size:12.5px">${SIMB} ${fmtN(fin.images)} test images, ${fmtN(n)} objects. The interval treats the two models as independent, so it is cautious. ${pendingTag(fin)}` };
 }
 // Q3: did the machine behave? one line, with a verdict colour
 function qMachine(r, samp, t0, t1, epDone) {
@@ -173,12 +174,21 @@ function qMachine(r, samp, t0, t1, epDone) {
 }
 
 // ---------- eval detail (an eval is the eval.json eval_detector.py writes), against the parent on the same images when there is one
+function calibrationPanel(I) {   // overall curve, then one small curve per class when the eval stored them
+  const byClass = I.calibration_by_class || {};
+  const entries = Object.entries(byClass).filter(([, v]) => v?.bins?.length).sort((a, b) => (b[1].ece ?? 0) - (a[1].ece ?? 0));
+  const perClass = !entries.length ? `<p class="how" style="margin-top:10px"><b>Per-class calibration: not stored in this eval.</b> The scorer now stores one calibration curve per class alongside the overall curve (gym/eval_detector.py); this eval was posted before that, so a class the model is overconfident about cannot be seen separately. Re-score with the current gym scorer to add it.</p>`
+    : `<p class="how" style="margin-top:10px">Per class, worst calibration gap first. A class can be honest overall and overconfident on its own — that is what these curves are for.</p><div class="grid g12">${entries.map(([c, v]) => { const n = v.bins.reduce((x, b) => x + (b[3] || 0), 0);
+      return `<div class="s6"><div class="mono" style="font-size:12.5px;margin-bottom:2px">${esc(c.replace('_', ' '))} · ECE ${(v.ece * 100).toFixed(1)} pts · ${fmtN(n)} predictions</div>${reliability(v.bins, MOB() ? MW() : 280)}</div>`; }).join('')}</div>`;
+  return panel('s6', 'Calibration', 'Each dot: predictions grouped by stated confidence. On the dashed line, 80% sure means right 80% of the time. Below it: overconfident.', reliability(I.calibration_bins) + perClass);
+}
 function evalDetail(ev, ref, refName) {
   const same = ref && ref.test_set_sha256 && ref.test_set_sha256 === ev.test_set_sha256; const R = same ? ref : null; const nm = ['this model', refName || 'parent'];
   const I = ev.indicators || {}, [k, n] = overall(ev), [rk, rn] = R ? overall(R) : [0, 0];
   const dOver = R && rn ? newcombe(k, n, rk, rn) : null;
+  const ciTxt = ev.map50_ci95 ? `95% CI ${(+ev.map50_ci95[0]).toFixed(3)} to ${(+ev.map50_ci95[1]).toFixed(3)} (bootstrap)` : 'no interval stored';
   const tiles = [
-    ['test mAP50', (+ev.map50).toFixed(3), R ? `${pts(ev.map50 - R.map50)} pts vs ${esc(nm[1])} (no interval)` : `${fmtN(ev.images)} test images`, R ? (ev.map50 >= R.map50 ? 'var(--ok)' : 'var(--bad)') : null],
+    ['test mAP50', (+ev.map50).toFixed(3), R ? `${pts(ev.map50 - R.map50)} pts vs ${esc(nm[1])} · ${ciTxt}` : `${fmtN(ev.images)} test images · ${ciTxt}`, R ? (ev.map50 >= R.map50 ? 'var(--ok)' : 'var(--bad)') : null],
     ['found at conf ' + (ev.conf ?? ''), n ? pct(k / n) : '–', dOver ? `${pts(dOver[2])} pts, 95% CI ${pts(dOver[0])} to ${pts(dOver[1])}: ${sig(dOver)}` : `${k} of ${n} objects`, dOver ? sigCol(dOver) : null],
     ['calibration gap', I.calibration_error != null ? (I.calibration_error * 100).toFixed(1) + ' pts' : '–', (R?.indicators?.calibration_error != null ? `${esc(nm[1])}: ${(R.indicators.calibration_error * 100).toFixed(1)} pts · ` : '') + 'expected calibration error over all predictions; lower is more honest'],
     ['robustness', I.robustness != null ? pct(I.robustness, 0) : '–', (I.worst_condition ? `worst ${esc(I.worst_condition)}${R?.indicators?.robustness != null ? ` · ${esc(nm[1])} ${pct(R.indicators.robustness, 0)}` : ''} · ` : '') + 'worst over best condition recall; noisy when a condition has few objects'],
@@ -200,7 +210,7 @@ function evalDetail(ev, ref, refName) {
   const rc = Object.entries(ev.range_check || {}).map(([lab, v]) => { const r = R?.range_check?.[lab]; return { label: lab, a: v.trials ? ciRow(v.passes, v.trials) : null, b: r?.trials ? ciRow(r.passes, r.trials) : null, note: `${v.passes}/${v.trials}` }; });
   const r50 = Object.entries(I.range50 || {});
   const scope = `${fmtN(ev.images)} held-out ${esc(ev.split || 'test')} images · test set <span class="mono">${esc(String(ev.test_set_sha256 || '').slice(0, 10))}</span> · scorer v${scorerV(ev)}${same ? ` · ${esc(nm[1])} scored on the same images` : ref ? ' · the parent was scored on a different test set, so no deltas' : ''}`;
-  const method = '<p class="how">Intervals: Clopper-Pearson (exact) for one rate, Newcombe hybrid-score for the change between two rates. Objects are counted as independent and the two models as unpaired, so changes are cautious and every interval is a little too narrow for objects that share an image.</p><p class="hub-note"><b>mAP50 interval: not available.</b> The scorer stores per-class average precision, not per-image scores, so no bootstrap interval exists for mAP50. Showing a made-up interval would be worse than showing none; a scorer change (gym/detscore.py) would have to store per-image scores first.</p>';
+  const method = '<p class="how">Intervals: Clopper-Pearson (exact) for one rate, Newcombe hybrid-score for the change between two rates. Objects are counted as independent and the two models as unpaired, so changes are cautious and every interval is a little too narrow for objects that share an image.</p>' + (ev.map50_ci95 ? `<p class="hub-note"><b>mAP50 interval: ${(+ev.map50_ci95[0]).toFixed(3)} to ${(+ev.map50_ci95[1]).toFixed(3)}.</b> Per-image bootstrap (${esc(String(ev.map50_bootstrap?.n_boot || 2000))} resamples of ${fmtN(ev.images)} test images, seed ${esc(String(ev.map50_bootstrap?.seed ?? ''))}): each resample draws images with replacement and recomputes mAP50, so the interval is about the headline score. It is a little too narrow for the same reason — objects in one image are correlated.</p>` : '<p class="hub-note"><b>mAP50 interval: not stored with this score.</b> The scorer now stores per-image scores with each eval and bootstraps them (gym/detscore.py <span class="mono">bootstrap_map50</span>); this eval was posted before that, so no interval exists for it. Showing a made-up interval would be worse than showing none — re-score with the current gym scorer to add it.</p>');
   const f1 = fold('Test score in detail ' + labTag(ev), 'tiles, score per class, found per class', `<p class="how mono">${scope}</p><div class="inds">${tiles}</div>${method}<div class="grid g12" style="margin-top:14px">
     ${panel('s6', 'Score per class (AP50), worst first', `Average precision at IoU 0.5${R ? `. Pale ghost bar: ${esc(nm[1])} on the same images; the number is the change in points` : ''}.`, ghostBars(classes.map(c => ({ label: c.replace('_', ' '), a: ev.ap50?.[c], b: R?.ap50?.[c] })), { names: nm, label: 'AP50 per class' }))}
     ${panel('s6', 'Found per class, with 95% intervals', `Share of objects found at confidence ${ev.conf ?? ''}; bars are Clopper-Pearson.${R ? ' Right column: change in points with its Newcombe interval; green or red only when the interval excludes zero.' : ''}`, alt(forest(recRows, { names: nm }), 'Recall per class with confidence intervals'))}</div>`);
@@ -211,7 +221,7 @@ function evalDetail(ev, ref, refName) {
     ${phR.length ? panel('s12', 'Profile x lens height', 'mAP50 in each cell where both exist; hover for images and recall. Empty cells: that camera never sits at that height.', alt(grid2(phR, phC, (r, c) => ph[r + '|' + c]?.map50 ?? null, { tip: (r, c) => { const x = ph[r + '|' + c]; return x ? ` · ${x.images} images · recall ${pct(x.recall_all?.recall)} (n=${x.recall_all?.trials})` : ''; } }), 'mAP50 by camera profile and lens height')) : ''}</div>`) : '';
   const f3 = fold('Conditions, range and calibration ' + labTag(ev), 'weather and light, distance, honesty of confidence', `<div class="grid g12">
     ${condRows.length ? panel('s6', 'Robustness by condition', `Recall per time of day and weather, worst first. ${R ? 'Only conditions that changed clearly are drawn first; ' : ''}Robustness = worst / best = ${I.robustness != null ? pct(I.robustness, 0) : '–'}.`, sliceBlock(condRows, nm, !!R, { alt: 'Recall by condition' })) : ''}
-    ${panel('s6', 'Calibration', 'Each dot: predictions grouped by stated confidence. On the dashed line, 80% sure means right 80% of the time. Below it: overconfident.', reliability(I.calibration_bins) + `<p class="how" style="margin-top:10px"><b>Per-class calibration: not stored.</b> The scorer keeps one overall calibration curve (above); per-class bins would need a scorer change. Until then, a class the model is overconfident about cannot be seen separately.</p>`)}
+    ${calibrationPanel(I)}
     ${rc.length || r50.length ? panel('s6', 'Range', 'Found inside the robot\'s claimed ranges (claims assumed until measured), and the distance where recall first drops below one in two.', (rc.length ? alt(forest(rc, { names: nm, lw: MOB() ? 150 : 220 }), 'Recall within claimed ranges') : '') + (r50.length ? pairBars(r50.map(([k, v]) => ({ label: k.replace('_', ' '), a: parseFloat(v), b: R ? parseFloat(R.indicators?.range50?.[k]) : null })).filter(r => r.a != null || r.b != null), { names: nm, fmt: v => v.toFixed(0) + ' m' }) : '')) : ''}</div>`);
   return f1 + f2 + f3;
 }
@@ -250,12 +260,14 @@ async function vRun(id) {
   let [model, dataset, evs] = await Promise.all([r.model_id ? api('/items/model/' + r.model_id).then(x => x.item).catch(() => null) : null, r.dataset_id ? api('/items/dataset/' + r.dataset_id).then(x => x.item).catch(() => null) : null, api(`/evals?run=${encodeURIComponent(id)}&full=1`).then(x => x.evals).catch(() => [])]);
   const chain = [r]; for (let p = r.parent_id, i = 0; p && i < 5; i++) { const x = await api('/runs/' + p).then(y => y.run).catch(() => null); if (!x) break; chain.push(x); p = x.parent_id; }
   const sup = evs.filter(x => x.eval.superseded_by && x.eval.role !== 'baseline'); evs = evs.filter(x => !x.eval.superseded_by);   // a replaced score is kept, listed below, and never used for the headline
-  const fin = (evs.filter(x => x.eval.role === 'final').at(-1) || evs.filter(x => x.eval.role !== 'baseline').at(-1))?.eval || (model?.card?.eval?.run_id === id ? model.card.eval : null);
+  const fin = (evs.filter(x => x.eval.role === 'final').at(-1) || evs.filter(x => x.eval.role !== 'baseline' && x.eval.role !== 'field-fa').at(-1))?.eval || (model?.card?.eval?.run_id === id ? model.card.eval : null);
   let ref = null, refName = chain[1]?.name || 'parent';
   if (fin?.test_set_sha256) { const same = await api(`/evals?sha=${fin.test_set_sha256.slice(0, 12)}&full=1`).then(x => x.evals.filter(y => !y.eval.superseded_by)).catch(() => []);
     const pick = same.find(x => x.run_id === r.parent_id) || same.find(x => x.eval.role === 'baseline' && x.eval.for_run === id) || same.find(x => x.eval.role === 'baseline' && x.run_id === id);
     if (pick) { ref = pick.eval; refName = pick.run_id === id ? 'parent (baseline)' : pick.run.name; } }
   const R = ref && fin && ref.test_set_sha256 === fin.test_set_sha256 ? ref : null;
+  const faEv = evs.find(x => x.eval.role === 'field-fa');
+  if (faEv && !fin) return fieldFaRun(r, faEv.eval);   // a field-fa run has no detector score: its own page, not NaN tiles
   // curves and derived numbers
   const v50 = s['val/map50'] || s['val/ema_mAP_50'] || [], vmap = s['val/map'] || s['val/ema_mAP_50_95'] || [], v75 = s['val/ema_mAP_75'] || s['val/mAP_75'] || [], loss = s['train/loss'] || [];
   const best = v50.length ? v50.reduce((a, b) => b[1] > a[1] ? b : a) : null, last = v50.at(-1);
@@ -311,6 +323,7 @@ async function vRun(id) {
   ${fin ? evalDetail(fin, ref, refName) : `<div class="grid g12">${noScore}</div>`}
   ${fin?.corruptions?.by ? fold('Weather and lens effects ' + SIMB + ' ' + ASSB, 'the same test images with fog, lens raindrops and dusk glare', `<div class="grid g12">${corruptionPanel(fin.corruptions)}</div>`) : ''}
   ${fin?.operating_points || r.summary?.edge ? fold('Operating points and speed', 'recall at a false-alarm budget (SIM), latency after export (DGX)', `<div class="grid g12">${opPanel(fin)}${edgePanel(r.summary?.edge)}</div>`) : ''}
+  ${faEv ? fold('Field false alarms ' + labTag(faEv.eval), 'alerts per hour on real empty footage, private', `<div class="grid g12">${fieldFaPanel(faEv.eval)}</div>`) : ''}
   ${patrolCurves(r)}
   ${r.summary?.telemetry?.summary ? fold('Simulated sensor telemetry ' + SIMB + ' ' + ASSB, 'detections per sensor, DoA bearings, battery, slip events', telemetryView({ ...r.summary.telemetry.summary, sha256: r.summary.telemetry.sha256 })) : ''}
   ${r.summary?.data_card ? fold('Data card ' + SIMB, 'simulator build, dataset version, sites and seeds, camera profiles, streams', `<div class="grid g12">${dataCardPanel(r.summary.data_card, r.summary.telemetry)}</div>`) : ''}
@@ -369,7 +382,33 @@ function scorecardTable(sc) {
 }
 function opPanel(ev) {   // recall at a fixed false-positive budget, from gym/detscore.operating_points: the curve, not the table
   const op = ev?.operating_points; if (!op?.by_class) return '';
-  return panel('s12', 'Recall at a fixed false-alarm budget ' + SIMB, esc(op.metric || '') + '. Bars: 95% Clopper-Pearson intervals. Synthetic frames only; field false alarms are measured separately on real footage.', (typeof opCurve === 'function' ? opCurve(op) : '') + `<p class="how" style="margin-top:10px"><b>False alarms per hour: not available for the detector.</b> The scorer stores false alarms per image and per 1,000 frames; turning that into per hour needs the patrol frame rate, which is not recorded. Patrol false alerts per rover-hour are on the patrol run page; audio false alarms per hour are on the hearing run page.</p>`);
+  return panel('s12', 'Recall at a fixed false-alarm budget ' + SIMB, esc(op.metric || '') + '. Bars: 95% Clopper-Pearson intervals. Synthetic frames only; field false alarms are measured separately on real footage.', (typeof opCurve === 'function' ? opCurve(op) : '') + `<p class="how" style="margin-top:10px"><b>False alarms per hour: not measurable from this score.</b> The scorer stores false alarms per image and per condition, but per hour needs hours of empty patrol footage, the alert rule (for example 2 detections in 5 frames), and the patrol frame rate — none of which this eval records. False alarms per hour on real footage are measured by gym/field_fa.py and shown on its own (private) field-fa run page; patrol false alerts per rover-hour are on the patrol run page; audio false alarms per hour are on the hearing run page.</p>`);
+}
+function fieldFaPanel(ev) {   // a field-fa eval (gym/field_fa.py, posted by post_run.py --field-fa): alerts per hour on real footage
+  const models = ev.models || [];
+  if (!models.length) return '<div class="empty">No model was scored on this footage.</div>';
+  const rule = ev.alert_rule, hours = ev.hours;
+  const head = `<p class="how">${hours != null ? `<b>${(+hours).toFixed(2)} h</b> of real footage in ${ev.clips ?? '–'} clips` : 'Real footage'} · alert = ${rule ? `${rule.k} detections in ${rule.n} ${esc(rule.unit || 'consecutive frames')}` : 'alert rule not recorded'}${ev.absent?.length ? ` · classes absent from the footage (every alert on them is a false alarm): ${ev.absent.map(x => esc(String(x).replace('_', ' '))).join(', ')}` : ''}. No labels: only absent classes give false-alarm numbers; the rest are detection rates.</p>`;
+  const perModel = models.map(m => {
+    const rows = Object.entries(m.classes || {}).map(([c, r]) => {
+      const fa = r.false_alarms, ci = fa?.alerts_per_hour_ci95 || r.alerts_per_hour_ci95;
+      return { label: c.replace('_', ' ') + (fa ? ' · absent' : ''), a: [fa ? fa.alerts_per_hour : r.alerts_per_hour, ci?.[0], ci?.[1], fa ? fa.alerts : r.alerts],
+        note: `${r.alerts ?? '–'} alerts · ${r.detections ?? '–'} detections${fa ? ' · all false alarms' : ' · detection rate, not false alarms'}` };
+    }).filter(r => r.a[0] != null).sort((a, b) => (b.a[0] ?? 0) - (a.a[0] ?? 0));
+    const hi = Math.max(1, ...rows.flatMap(r => [r.a[2] ?? r.a[0] ?? 0]));
+    return panel('s12', `${esc(m.name)} · false alarms per hour ` + '<span class="lab field" title="Measured on field data">FIELD</span>',
+      `Thresholds: deployed ${m.deployed_conf ? Object.entries(m.deployed_conf).map(([c, v]) => `${esc(c.replace('_', ' '))} ${v}`).join(', ') : 'default ' + (m.conf_default ?? '')} · median latency ${m.latency_ms_median ?? '–'} ms (${esc(m.latency_label || '')}). Dots with 95% Poisson intervals; hours come from the video frame count and fps, not from kept frames.`,
+      rows.length ? alt(forest(rows, { lo: 0, hi, fmt: v => (+v).toFixed(1) + ' /h', names: ['alerts per hour'] }), 'False alarm alerts per hour by class') : '<div class="empty">No classes scored for this model.</div>');
+  }).join('');
+  const notes = (ev.notes || []).map(n => `<p class="how">${esc(n)}</p>`).join('');
+  return head + perModel + notes;
+}
+async function fieldFaRun(r, ev) {   // a run whose only eval is a field-fa one: no detector score to show, so no NaN tiles
+  const sig = await signBadge(ev.attestation, 'field false alarms');
+  return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">eval run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(ev)} ${sig}</h1>
+  <p class="sub">${statusEl(r.status)} · started ${ago(r.started)}${r.ended ? ' · took ' + dur(r.started, r.ended) : ''} · private FIELD run — metrics only, no frames or crops leave the gym machine</p>
+  <div class="grid g12">${fieldFaPanel(ev)}</div>
+  <div class="folds">${fold('Settings', 'exactly what this run used', `<pre>${esc(JSON.stringify(r.config || {}, null, 2))}</pre>`)}</div>`;
 }
 function edgePanel(e) {   // speed after export: the latency strip, not the table
   if (!e?.by_input) return '';
