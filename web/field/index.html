@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field · FSP</title>
+<meta name="description" content="The field pilot: what the rovers record, how it reaches the training runs, and which simulated assumptions each night replaces with measurements.">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<script>(function(){var t=null;try{t=localStorage.getItem('fsp-theme')}catch(e){}
+var d=new Date(),N=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5),g=2*Math.PI/365*(N-1),
+eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(2*g)-4.0849e-2*Math.sin(2*g)),
+de=6.918e-3-.399912*Math.cos(g)+.070257*Math.sin(g)-6.758e-3*Math.cos(2*g)+9.07e-4*Math.sin(2*g),r=Math.PI/180,lat=38.72,lon=-9.14,
+ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de))/r,mid=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),
+rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();window.FSP_SUN={rise:rise,set:set};
+if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
+<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fsp.css">
+<style>
+.flow{width:100%;height:auto;display:block;overflow:visible}
+.flow text{font-family:var(--f);fill:var(--mut);font-size:12.5px}.flow .t{fill:var(--ink);font-weight:560;font-size:15px}
+.tbl{width:100%;border-collapse:collapse;font-size:14.5px}
+.tbl th{font-size:12px;font-stretch:125%;font-weight:500;color:var(--mut);text-align:left;padding:0 14px 10px 0;border-bottom:1px solid var(--ink)}
+.tbl td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);vertical-align:top;color:var(--body);line-height:1.45}
+.tbl td:first-child{color:var(--ink);font-weight:500}
+.tbl .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:9px;font-weight:500;letter-spacing:.02em}
+.chip.a{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}.chip.f{background:#2f9e6a;color:#fff}.chip.s{background:var(--sig);color:#fff}
+.tree{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.65;color:var(--body);background:var(--bg2);border-radius:10px;padding:22px 26px;overflow:auto;white-space:pre}
+.tree b{color:var(--ink);font-weight:600}.tree i{font-style:normal;color:var(--mut)}
+.cmd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.7;background:var(--bg2);border-radius:10px;padding:18px 22px;overflow:auto;white-space:pre;color:var(--ink)}
+.cmd i{font-style:normal;color:var(--mut)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px}
+.steps>div{border-top:1px solid var(--ink);padding-top:18px;position:relative}
+.steps>div::before{content:"";position:absolute;top:-5px;left:0;width:9px;height:9px;border-radius:50%;background:var(--sig)}
+.steps h3{font-size:16px;font-weight:600;margin:0 0 10px}.steps ul{margin:0;padding-left:18px;color:var(--body);font-size:14.5px;line-height:1.55}.steps li{margin:4px 0}
+@media (max-width:900px){.steps{grid-template-columns:1fr;row-gap:28px}}
+.prio{display:grid;gap:4px}
+.prio>div{display:grid;grid-template-columns:56px 1fr 200px;gap:16px;align-items:center;font-size:14.5px;padding:7px 0;border-bottom:1px solid var(--line)}
+.prio .bar{height:8px;border-radius:4px;background:var(--sig)}.prio span{color:var(--mut);font-size:13px}
+@media (max-width:760px){.prio>div{grid-template-columns:44px 1fr}.prio span{grid-column:2}}
+.need{width:100%;height:auto;display:block}
+.need text{font-family:var(--f);fill:var(--mut);font-size:12px}.need .t{fill:var(--ink);font-weight:520;font-size:13.5px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(32px,5vw,72px)}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+.note{border-left:2px solid var(--sig);padding:4px 0 4px 16px;color:var(--body);font-size:15px;line-height:1.55;max-width:62ch}
+h2.h2{margin:0 0 18px}.sec p.body{max-width:62ch}.sec p.body+p.body,.sec p.body+p.note{margin-top:16px}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
+  <nav aria-label="Sections"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <button class="theme" type="button" aria-label="Switch theme"></button>
+</div></header>
+
+<main id="main">
+
+<section class="sec first"><div class="in split">
+  <div>
+    <span class="kick">Field pilot · site S01 · from 9 December 2026</span>
+    <h1 class="h1">Every night it patrols, the simulator learns.</h1>
+    <p class="lede">The rovers start patrolling a real site tomorrow. Each night they record what they sensed and did, keep the moments worth learning from, and send them to the DGX while they charge. There the measurements replace values the simulator only assumed, and the next training run starts from a world that is a little more true.</p>
+    <p class="foot">The site is named by code only. Its data stays on UBR's machines; only aggregate numbers reach the hub, marked FIELD and private.</p>
+  </div>
+  <svg class="flow" id="loop" viewBox="0 0 620 560" role="img" aria-label="The loop: the rover records, a gate uploads while charging on Wi-Fi, the DGX checks and measures, the simulator is calibrated, the models train, the evidence is scored, and the result goes back to the rover in shadow mode first"></svg>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">01 · What the simulator assumes today</span>
+  <h2 class="h2">Most of the world it trains in is still a guess.</h2>
+  <div class="two">
+    <p class="body">Every patrol number on the Evidence page rests on parameters somebody chose: how fast a rover crosses grass, how much it draws climbing, how often it gets stuck, how far its camera finds a person at night, how often its sensors cry wolf. The pilot measures them. Each row below is one assumption, the stream that measures it, and how much field data it takes before the measurement is tight enough to trust.</p>
+    <p class="note">The counts use the rule of three: when nothing fails in <i>n</i> tries, the failure rate is below 3/<i>n</i> with 95% confidence. They are the same gates as in the integration spec: 59 clean walk-ins for a detection rate of at least 95%, about 300 km for fewer than one incident per 100 km, six clean nights for at most 0.5 false alerts per night.</p>
+  </div>
+  <div style="overflow:auto;margin-top:36px"><table class="tbl">
+    <tr><th>Assumed now</th><th>Value in the simulator</th><th>Measured from</th><th>Enough data</th><th>Likely by</th></tr>
+    <tr><td>Pace and energy per surface</td><td class="num">0.25 to 1.0 m/s; 17 to 41 W above idle <span class="chip a">ASSUMED</span></td><td>spine: odometry, commanded speed, battery V×I, per 15 m stretch, tagged by surface</td><td class="num">about 35 stretches per surface (±10%)</td><td>night 1 to 2</td></tr>
+    <tr><td>Slope cost and tipping limit</td><td class="num">60 kg, 55% efficient, 42% grade wall <span class="chip a">ASSUMED</span></td><td>spine: IMU pitch against energy and speed</td><td class="num">a few hundred stretches over the site's relief</td><td>week 1</td></tr>
+    <tr><td>Stuck and slip rates</td><td class="num">0.1% to 25% per 100 m by surface <span class="chip a">ASSUMED</span></td><td>stall clips, IMU jolts, <code>stuck</code> tags, wheel against odometry</td><td class="num">slips: tens of km; stucks below 1 per 100 km: about 300 km</td><td>slips week 1; stucks months</td></tr>
+    <tr><td>Person found by the camera, day and night</td><td class="num">from rendered frames <span class="chip s">SIM</span></td><td>walk-in clips (<code>intruder_start</code> … <code>_end</code>) with the robot's alerts</td><td class="num">59 clean walk-ins for ≥95%</td><td>about 8 nights at 8 walk-ins</td></tr>
+    <tr><td>Camera reach in pixels</td><td class="num">from rendered frames <span class="chip s">SIM</span></td><td>walk-ins at known distances (tag the distance)</td><td class="num">10 or more per distance band and light</td><td>week 1 to 2</td></tr>
+    <tr><td>False alerts per hour</td><td class="num">0.2 to 1.0 per sensor <span class="chip a">ASSUMED</span></td><td>the robot's events against random clips and <code>false_alarm</code> tags</td><td class="num">6 clean nights for ≤0.5 a night</td><td>week 1 to 2</td></tr>
+    <tr><td>Radar and lidar hits by range</td><td class="num">70% to 10 m; 55% to 15 m <span class="chip a">ASSUMED</span></td><td>walk-in clips with the point clouds and radar range</td><td class="num">tens of walk-ins per range band</td><td>week 2</td></tr>
+    <tr><td>Hearing: range, direction error, false cues</td><td class="num">45 m, 12° <span class="chip a">ASSUMED</span></td><td>sound clips, sync claps at known bearings (only with microphones)</td><td class="num">a session of tagged claps; nights for false cues</td><td>when the array is fitted</td></tr>
+    <tr><td>Battery: Wh per km, idle draw, charge time</td><td class="num">133 Wh pack, 15 W idle (UBR) <span class="chip f">FIELD</span> · charge 150 W <span class="chip a">ASSUMED</span></td><td>spine: battery state over whole nights and docking</td><td class="num">2 or 3 full cycles</td><td>night 1 to 3</td></tr>
+    <tr><td>Link drops</td><td class="num">3% per decision, LoRa recovers 40% <span class="chip a">ASSUMED</span></td><td>link-drop clips with position</td><td class="num">every night adds a map of where it drops</td><td>week 1</td></tr>
+  </table></div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">02 · What the rover records</span>
+  <h2 class="h2">The cheap data always, the heavy data when it matters.</h2>
+  <div class="two">
+    <div>
+      <p class="body">An eight-hour night of everything is 30 to 40 GB, mostly frames of nothing happening, on a Jetson with little disk. So the recorder splits the streams. The <b>spine</b> (motion, energy, state, position, health) is small and recorded continuously at full rate: every metre driven is in it. Camera, point clouds and microphones live in a <b>90-second ring in RAM</b> and reach the disk only as <b>clips</b>, 20 s before a moment to 10 s after, with the reason saved.</p>
+      <p class="body">One clip about every ten minutes is taken at random, whatever is happening. Every other clip is chosen by a trigger, and numbers from chosen clips alone flatter whatever chose them; the random clips are the base rate that keeps the statistics honest. Moments the hourly budget could not keep are still logged, so what was dropped is known.</p>
+      <p class="foot">It is read-only: it subscribes to ROS 2 topics and copies the camera's MJPEG stream; it never publishes, never opens the camera device, never commands. Nothing is re-encoded, and the recorder runs at lower CPU priority.</p>
+    </div>
+    <div>
+      <p class="lab" style="margin-bottom:12px">What becomes a clip, by priority</p>
+      <div class="prio" id="prio"></div>
+    </div>
+  </div>
+  <div class="two" style="margin-top:56px">
+    <div>
+      <p class="lab" style="margin-bottom:12px">One session on disk: <code>fsp.field-session/2</code></p>
+<div class="tree"><b>ugv-001-3-20261209-213000/</b>
+  session.json        <i>robot, site code, times, clocks</i>
+  <b>spine/</b>              <i>ROS 2 bag, MCAP + zstd, 5 min files</i>
+  <b>clips/</b>
+    20261209T221412Z-tag/
+      clip.json       <i>window, priority, every reason</i>
+      video/*.mkv     <i>camera, MJPEG stream copy</i>
+      heavy/*.mcap    <i>point clouds, images from ROS</i>
+      audio/*.wav     <i>all mic channels, 16 kHz</i>
+  clips.jsonl         <i>every moment, kept or not</i>
+  events.jsonl        <i>operator tags, robot clock</i>
+  robot_events.jsonl  <i>the robot's own alerts</i>
+  system.jsonl        <i>load, GPU, heat, disk, 10 s</i>
+  MANIFEST.sha256     <i>a hash for every file</i>
+  CLOSED · UPLOADED</div>
+    </div>
+    <div>
+      <p class="lab" style="margin-bottom:12px">Which topics go where (picked by message type)</p>
+      <table class="tbl">
+        <tr><th>Spine, continuous</th><th>Why it matters</th></tr>
+        <tr><td>Odometry, wheel states, commanded speed</td><td>pace and slip per stretch: the ground costs</td></tr>
+        <tr><td>IMU</td><td>slope, jolts, tilt: rough ground and kerbs</td></tr>
+        <tr><td>Battery, vehicle state</td><td>Wh per stretch, idle draw, charging</td></tr>
+        <tr><td>tf, radar range, GNSS, diagnostics, logs</td><td>geometry, near range, position, faults</td></tr>
+        <tr><th style="padding-top:22px">Ring, saved as clips</th><th style="padding-top:22px"></th></tr>
+        <tr><td>Camera stream (MJPEG <code>/clean</code>)</td><td>frames to label; detection by light and distance</td></tr>
+        <tr><td>Point clouds, compressed images</td><td>lidar and depth hits on walk-ins</td></tr>
+        <tr><td>Microphones, all raw channels</td><td>sound events and direction</td></tr>
+      </table>
+      <p class="foot">About 0.5 GB an hour for the spine; clips up to 1.5 GB an hour, spent by priority (tags always kept). A night comes to 2 to 16 GB instead of 30 to 40.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">03 · When it moves, and in what order</span>
+  <h2 class="h2">Uploads wait for the dock, the most valuable first.</h2>
+  <div class="steps" style="margin-top:12px">
+    <div><h3>When</h3><ul><li>A check runs every 5 minutes; it sends only while the rover is charging and on Wi-Fi or a wired dock.</li><li>On a cellular or metered link only the small metadata goes, so the DGX knows what is waiting.</li><li>Never while a session records; at the lowest CPU and disk priority.</li></ul></div>
+    <div><h3>In what order</h3><ul><li>Tags, the clip index, health and the session summary.</li><li>Clips from the highest priority down: tags, uncertain detections, the robot's alerts, stalls, jolts, sounds, random.</li><li>Then the spine. Unplugged or off Wi-Fi between batches: it stops and resumes there.</li></ul></div>
+    <div><h3>How it is kept</h3><ul><li>Over Tailscale to the DGX, resumable, bandwidth-limited.</li><li>The DGX checks every hash before the rover marks a session uploaded.</li><li>Deleted from the rover 7 days after a verified upload; never kept more than 30.</li></ul></div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">04 · From a night to a training run</span>
+  <h2 class="h2">What each night feeds.</h2>
+  <div style="overflow:auto"><table class="tbl">
+    <tr><th>Stage</th><th>Field data it takes</th><th>What changes</th><th>Status</th></tr>
+    <tr><td>Check and summarise</td><td>every session: <code>gym/field_session.py</code></td><td>manifest verified, topic rates and gaps, km driven, clips by reason, what is missing</td><td>built</td></tr>
+    <tr><td>Ground costs (navigation)</td><td><code>nav_obs.jsonl</code>: time, metres, Wh, slip, pitch per 15 m stretch, with the surface tag</td><td>the learned ground costs are fitted and scored against field stretches instead of simulated ones; the simulator's surface table is replaced</td><td>data out built; fitting on field rows next</td></tr>
+    <tr><td>Eyes (detector)</td><td>frames from walk-in, uncertain and random clips, labelled</td><td>fine-tunes on real frames; a field test set that is never trained on; recall by light and distance becomes FIELD</td><td>frame extraction built (<code>gym/ingest_robot.py</code>); labelling per batch</td></tr>
+    <tr><td>False alarms</td><td>the robot's alerts against tags and random clips</td><td>false alerts per hour, measured; the patrol simulator's rates replaced</td><td>built (<code>FIELD_FA_DATA</code>)</td></tr>
+    <tr><td>Ears (hearing)</td><td>sound clips and sync claps at known bearings</td><td>noise floor, range and direction error measured</td><td>analysis built (<code>fieldkit/audio_analyze.py</code>); needs the array fitted</td></tr>
+    <tr><td>Patrol</td><td>all of the above as simulator parameters, and the site twin</td><td>the patrol trains in a world with measured parameters; the gap between simulated and field coverage is itself a number</td><td>runs every full run; parameters switch as each is measured</td></tr>
+  </table></div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">05 · The night, step by step</span>
+  <h2 class="h2">The pilot protocol.</h2>
+  <div class="steps">
+    <div><h3>Before the patrol</h3><ul><li><code>fsp-check</code>: topics, camera stream, microphones, disk, upload target.</li><li>Clock synchronised (the check shows it).</li><li><code>fsp-record start --site S01 --note "night 1"</code>.</li><li>A sync clap in view of the camera: <code>fsp-tag sync</code>.</li></ul></div>
+    <div><h3>During</h3><ul><li>8 walk-ins a night, varied: distance (tag it), light, route, walking and crouching. <code>fsp-tag intruder_start 20m-north</code> … <code>fsp-tag intruder_end</code>.</li><li>Tag what the robot gets wrong: <code>false_alarm</code>, <code>missed</code>, <code>stuck</code>, <code>freed</code>.</li><li>Tag ground and weather changes: <code>surface tall_grass</code>, <code>weather rain</code>.</li></ul></div>
+    <div><h3>After</h3><ul><li>A second sync clap, then <code>fsp-record stop</code>.</li><li>Dock the rover: the upload starts by itself once it charges on Wi-Fi.</li><li>On the DGX next morning: <code>python3 gym/field_session.py --all /data/shared/field/incoming</code>.</li><li>Each new measurement goes on the Evidence page as a FIELD row.</li></ul></div>
+  </div>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">06 · Commands</span>
+  <h2 class="h2">Install once, then three words a night.</h2>
+  <div class="two">
+<div class="cmd"><i># on each rover, once</i>
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo bash
+sudo nano /etc/fsp-rover.env   <i># FSP_ROBOT, FSP_UPLOAD_DEST</i>
+fsp-check                      <i># prints the upload key for the DGX</i>
+
+<i># each night</i>
+fsp-record start --site S01 --note "night 1"
+fsp-tag sync
+fsp-tag intruder_start 20m-north
+fsp-tag intruder_end
+fsp-record stop
+fsp-record status</div>
+<div class="cmd"><i># the DGX, once: accept the rover's key</i>
+mkdir -p /data/shared/field/incoming
+cat rover_key.pub >> ~/.ssh/authorized_keys
+
+<i># each morning</i>
+pip install rosbags
+python3 gym/field_session.py --all /data/shared/field/incoming
+
+<i># settings worth knowing (/etc/fsp-rover.env)</i>
+FSP_MODE=clips            <i># full on calibration days</i>
+FSP_CLIP_GB_PER_H=1.5     <i># clip budget, spent by priority</i>
+FSP_RANDOM_MIN=10         <i># the unconditioned base rate</i>
+FSP_UPLOAD_WHEN=charging+wifi</div>
+  </div>
+  <p class="foot">The scripts, the format and the reasons behind them: <code>fieldkit/rover/README.md</code> and <code>gym/field_session.py</code> in the repository.</p>
+</div></section>
+
+<section class="sec"><div class="in">
+  <span class="kick">07 · What the loop can learn, and how fast</span>
+  <h2 class="h2">Measurement compounds; claims need patience.</h2>
+  <div class="two">
+    <div>
+      <p class="body">Some assumptions fall in the first nights: pace, energy and slope per surface need tens of stretches, and a night drives hundreds. Others take weeks: a detection rate of at least 95% needs 59 clean walk-ins. And some are claims for months: fewer than one stuck per 100 km needs about 300 km without one. The chart puts each against the nights it needs, at the pilot's pace of 8 walk-ins and about 5 km per rover a night (an estimate from the simulator; the first nights will measure it).</p>
+      <p class="body">The gain is not only better numbers. Each measured parameter shrinks the space the simulator can be wrong in, so a policy trained there transfers better, and the gap between simulated and field results becomes something we measure every week instead of something we hope is small. The navigation stage already learns ground costs from driving in simulation; fed real stretches, it learns the site's ground itself, and routes around what the map cannot show.</p>
+      <p class="note">What this will not prove quickly: rare-event safety. A week of clean nights says the false-alert rate is low, not that nothing can go wrong. Those claims stay simulated, and say so, until the kilometres are there.</p>
+    </div>
+    <svg class="need" id="need" viewBox="0 0 560 380" role="img" aria-label="Nights of pilot data each measurement needs before it is tight enough to trust"></svg>
+  </div>
+</div></section>
+
+</main>
+
+<footer class="ff"><div class="in">
+  <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
+  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+</div></footer>
+
+<script>
+(() => {
+const SIG = 'var(--sig)', INK = 'var(--fence)';
+// the loop: seven stations on one ring, field data coming in at the top and leaving as a better model at the bottom
+(() => { const s = document.getElementById('loop'), cx = 310, cy = 280, R = 200;
+  const st = [['Rover', 'records spine and clips'], ['Dock', 'uploads while charging on Wi-Fi'], ['DGX', 'checks hashes, measures'], ['Calibrate', 'assumed becomes field'],
+              ['Train', 'ground, eyes, ears, patrol'], ['Evidence', 'scored, sim against field'], ['Shadow', 'back on the rover, watching first']];
+  let g = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-dasharray="1 6" stroke-linecap="round" stroke-width="1.6"/>`;
+  g += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${SIG}" stroke-width="2.2" stroke-dasharray="80 ${2 * Math.PI * R - 80}" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="14s" repeatCount="indefinite"/></circle>`;
+  st.forEach(([n, d], i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / st.length, x = cx + R * Math.cos(a), y = cy + R * Math.sin(a), an = Math.cos(a) > .25 ? 'start' : Math.cos(a) < -.25 ? 'end' : 'middle';
+    const tx = cx + (R + 22) * Math.cos(a), ty = cy + (R + 22) * Math.sin(a) + (Math.sin(a) < -.6 ? -24 : Math.sin(a) > .6 ? 16 : -6);
+    g += `<circle cx="${x}" cy="${y}" r="${i === 0 ? 11 : 8}" fill="${i === 0 ? SIG : 'var(--bg)'}" stroke="${i === 0 ? SIG : INK}" stroke-width="1.6"/>`;
+    g += `<text x="${tx}" y="${ty}" text-anchor="${an}" class="t">${n}</text><text x="${tx}" y="${ty + 17}" text-anchor="${an}">${d}</text>`; });
+  g += `<text x="${cx}" y="${cy - 8}" text-anchor="middle" class="t" style="font-size:44px;font-weight:200">1</text><text x="${cx}" y="${cy + 20}" text-anchor="middle">night per turn</text>`;
+  s.innerHTML = g; })();
+// clip priorities
+(() => { const P = [[1.0, 'operator tag', 'walk-ins, misses, false alarms, stucks'], [0.95, 'uncertain detection', 'score between 0.25 and 0.60'], [0.9, "the robot's own alert", 'its event log'],
+    [0.8, 'detection', 'any, at most one clip per 20 s'], [0.8, 'stall', 'told to move, not moving for 2 s'], [0.7, 'jolt or tilt', 'IMU spike, or beyond 15°'], [0.6, 'sound', 'well above the noise floor; with mics'],
+    [0.5, 'link drop', 'the DGX stops answering'], [0.4, 'battery', 'voltage sag, 30% and 15%'], [0.3, 'random', 'about every 10 min: the base rate']];
+  document.getElementById('prio').innerHTML = P.map(([p, n, d]) => `<div><div class="bar" style="width:${p * 100}%;opacity:${(.35 + .65 * p).toFixed(2)}"></div><b style="font-weight:500">${n}</b><span>${d}</span></div>`).join(''); })();
+// nights each measurement needs (estimates from the counts above at 8 walk-ins and ~5 km per rover a night, 3 rovers)
+(() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
+    ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];
+  const L = 210, W = 540, X = n => L + (W - L) * Math.log(n) / Math.log(64), H = 34; let g = '';
+  [1, 2, 4, 8, 16, 32, 64].forEach(n => { g += `<line x1="${X(n)}" x2="${X(n)}" y1="8" y2="${M.length * H + 8}" stroke="var(--line)"/><text x="${X(n)}" y="${M.length * H + 26}" text-anchor="middle">${n}</text>`; });
+  g += `<text x="${(L + W) / 2}" y="${M.length * H + 46}" text-anchor="middle">nights of pilot data (log scale)</text>`;
+  M.forEach(([n, a, b], i) => { const y = 8 + i * H + H / 2;
+    g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" class="t">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
+  s.innerHTML = g; })();
+})();
+</script>
+<script src="/assets/fsp.js"></script>
+</body>
+</html>
