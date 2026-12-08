@@ -378,3 +378,12 @@ Tested on a laptop (`python -m pytest edge/tests`): every trigger rule and coold
 | OTA bundles, slots, health, rollback | `edge/ota.py` |
 | Tests | `edge/tests/` |
 | Demo | `edge/demo_sim.sh` |
+
+
+## OTA safety status (8 December 2026)
+
+**OTA install is deliberately disabled from the CLI.** The previous implementation treated the existence of a persistent local marker file as proof of docked-and-idle. That is not a valid interlock: it can be stale and does not prove that the robot has no active order. The robot repository does not document a trusted live docked-and-idle signal. The CLI now fails closed until UBR supplies a fresh, authenticated, robot-originated signal and the adapter is reviewed.
+
+The activation command is mandatory; a no-op can no longer make an install appear activated. The default health probe also requires the running sidecar status to report the exact `release_version` and `model_sha256` expected by the staged slot, in addition to fresh status, FPS, latency and restart limits. The activation service must load those values from that slot's `release.json` into `FSP_RELEASE_VERSION` and `FSP_MODEL_SHA256` for the process. A status file updated by the old process is not sufficient.
+
+This hardening does **not** make OTA production-ready. Keep OTA off until UBR has supplied and reviewed the live interlock; the activation service is version/hash-bound and tested on the bench; rollback and power-loss recovery are tested on the exact Jetson SKU/L4T/TensorRT combination; and UBR has explicitly approved the maintenance window. No robot was contacted or changed by this repository update.
