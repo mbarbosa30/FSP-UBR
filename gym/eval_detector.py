@@ -35,7 +35,7 @@ BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
 band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
 
 
-from detscore import iou, match, ap, pr_curve, score_image, operating_points, FP_PER_1K, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
+from detscore import iou, match, ap, pr_curve, score_image, operating_points, calibration_bins, bootstrap_map50, FP_PER_1K, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
 
 
 def _binom_cdf(k, n, p):
@@ -219,6 +219,8 @@ def main():
         print(f"[eval] predicted class ids are shifted by {off} from the dataset's; corrected")
 
     trials, passes, fa, n_img, tps, n_gt = defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(list), defaultdict(int)
+    per_image_scores = []   # one compact row per image (predictions that feed AP + ground-truth counts, by class):
+    # the bootstrap interval for mAP50 is computed from these and stored with the score, so the hub can draw it.
     rtrials, rpasses, frames_out = defaultdict(int), defaultdict(int), []
     PX_EDGES = [16, 20, 25, 32, 40, 50, 64, 80, 100, 128, 160, 200, 260, 10 ** 6]; px_tr, px_pa, px_sum = defaultdict(int), defaultdict(int), defaultdict(float)
     cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
@@ -261,6 +263,12 @@ def main():
             for ck_ in cam_keys(cd):
                 cam_tr[(ck_, names.get(c, str(c)))] += 1; cam_pa[(ck_, names.get(c, str(c)))] += used[i]
         fa[ck] += r["fa"]
+        pi_tps, pi_ngt = defaultdict(list), defaultdict(int)   # this image's rows for the mAP50 bootstrap (see detscore)
+        for c, s, ok in r["ap"]:
+            pi_tps[names.get(c, str(c))].append([round(float(s), 3), 1 if ok else 0])
+        for c, _ in r["big"]:
+            pi_ngt[names.get(c, str(c))] += 1
+        per_image_scores.append({"tps": dict(pi_tps), "n_gt": dict(pi_ngt)})
         W, H = im["width"], im["height"]; nb = lambda b: [round(b[0] / W, 4), round(b[1] / H, 4), round(b[2] / W, 4), round(b[3] / H, 4)]
         shown = sorted((x for x in p if x[2] >= a.conf), key=lambda q: -q[2])   # r["work"] is in this same order
         frames_out.append({"file": im["file_name"], "cond": cd,
@@ -275,6 +283,10 @@ def main():
     except ScoreError as e:
         sys.exit(f"[eval] refusing to publish: {e}")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
+    boot = bootstrap_map50(per_image_scores, list(names.values()))   # 95% interval for mAP50, stored with the score
+    map50_ci95 = [boot["lo"], boot["hi"]] if boot else None
+    if boot:
+        print(f"[eval] mAP50 {map50:.3f} (95% bootstrap CI {boot['lo']:.3f}-{boot['hi']:.3f}, {boot['n_boot']} resamples of {len(per_image_scores)} images)")
     op_points = {"label": label, "budgets_fp_per_1k_frames": list(FP_PER_1K),
                  "metric": "recall at IoU 0.5 when the threshold is set so false positives on frames without that class stay at or under the budget",
                  "by_class": {names.get(c, str(c)): operating_points(tps[c], n_gt[c], neg_scores[c], n_neg[c], ci=clopper_pearson) for c in names if n_gt[c] or neg_scores[c]}}
@@ -327,13 +339,13 @@ def main():
                    "fence damage within 15 m": within("fence_damage", ("day", "dusk", "night", "any"), 15)}
     # ---- indicators beyond mAP
     allp = [(sc_, ok) for c in tps for sc_, ok in tps[c]]   # calibration: does 80 % confidence mean right 80 % of the time?
-    ece, bins = 0.0, []
-    for b in range(10):
-        lo_, hi_ = b / 10, (b + 1) / 10
-        xs = [(sc_, ok) for sc_, ok in allp if lo_ <= sc_ < hi_ or (b == 9 and sc_ == 1.0)]
+    ece, bins = calibration_bins(allp)   # overall curve (detscore.calibration_bins); per class below, same binning
+    cal_by_class = {}
+    for c in names:
+        xs = tps[c]
         if xs:
-            conf_, acc_ = sum(x[0] for x in xs) / len(xs), sum(x[1] for x in xs) / len(xs)
-            ece += len(xs) / len(allp) * abs(conf_ - acc_); bins.append([round(lo_, 1), round(conf_, 3), round(acc_, 3), len(xs)])
+            e_, b_ = calibration_bins(xs)
+            cal_by_class[names.get(c, str(c))] = {"ece": round(e_, 3), "bins": b_}
     cond = defaultdict(lambda: [0, 0])   # robustness: worst condition against best, over conditions with enough objects
     for r in rows:
         cond[r["condition"]][0] += r["trials"]; cond[r["condition"]][1] += r["passes"]
@@ -359,7 +371,7 @@ def main():
     avg_w = round(sum(watts) / len(watts), 1) if watts else None
     tr_json = os.path.join(a.data, "train", "_annotations.coco.json")
     train_images = len(json.load(open(tr_json))["images"]) if os.path.exists(tr_json) else None
-    indicators = {"calibration_error": round(ece, 3), "calibration_bins": bins, "robustness": robust, "worst_condition": worst, "best_condition": best,
+    indicators = {"calibration_error": round(ece, 3), "calibration_bins": bins, "calibration_by_class": cal_by_class, "robustness": robust, "worst_condition": worst, "best_condition": best,
                   "range50": range50, "avg_power_w": avg_w, "joules_per_image": round(avg_w * ms / 1000, 2) if avg_w else None, "train_images": train_images}
     print(f"[eval] calibration error {ece:.3f} · robustness {robust} (worst {worst}) · range50 {range50} · {avg_w} W")
     ckpt_sha = sha256(ckpt)
@@ -400,6 +412,7 @@ def main():
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "test_set_fingerprint": test_fp, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "person_px": person_px, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
            "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
+           "map50_ci95": map50_ci95, "map50_bootstrap": boot, "per_image_scores": per_image_scores,
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows,
            "pr_curve": {"label": label, "iou": 0.5, "columns": ["recall", "precision", "score"], "note": "raw precision/recall over every prediction that feeds AP, highest score first; at most 41 rows per class",
                         "by_class": {names.get(c, str(c)): pr_curve(tps[c], n_gt[c]) for c in names if n_gt[c]}},
@@ -428,7 +441,7 @@ def card_eval(out, run_id):
     """The model card's eval block for one eval.json (headline numbers, per camera, scorer version and input size)."""
     by_camera = out.get("by_camera") or {}
     return {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
-            "indicators": out.get("indicators"), "map50": out.get("map50"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
+            "indicators": out.get("indicators"), "map50": out.get("map50"), "map50_ci95": out.get("map50_ci95"), "recall": out.get("recall"), "ms_per_image": out.get("ms_per_image"), "images": out.get("images"),
             "range_check": out.get("range_check"), "run_id": run_id, "resolution": out.get("resolution"), "size": out.get("size"), "label": "SIM",
             "scorer_version": (out.get("scorer") or {}).get("version"), "inference": out.get("inference"),   # None when the eval predates the shared scorer: unknown, never silently "v1"
             "attestation": {k: (out.get("attestation") or {}).get(k) for k in ("signed", "key_id", "manifest_sha256")} if out.get("attestation") else None,

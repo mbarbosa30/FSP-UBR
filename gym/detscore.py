@@ -13,12 +13,22 @@ Rules (all of them live here, nowhere else):
 
 Guard: ap() raises ScoreError when a class has more true positives than ground-truth boxes, or when the result is outside
 0..1. A scorer that can produce such a number is broken, and a broken number must never reach the hub or a report.
+
+Per-image scores: Acc.add() keeps one compact row per image (the predictions that feed AP, grouped by class, plus the
+ground-truth count per class), so bootstrap_map50() can resample images and put a 95% interval on mAP50. eval_detector.py
+stores those rows with each score as `per_image_scores`, plus the interval as `map50_ci95`. An eval without them (posted
+before this change) has no mAP50 interval, and the hub says so instead of inventing one.
 """
 import math
+import random
 from collections import defaultdict
 
 SCORER_VERSION = 3   # 1 = the scorers as they were before 4 Dec evening (separate copies in eval_detector.py and compare.py)
+# Version 3 still: the bootstrap interval and per-class calibration bins added in Dec 2026 change no AP value, so they
+# do not bump the version; a score is "pending rescore" only when its AP math predates v3.
 EPS = 1e-9
+BOOTSTRAP_N = 2000
+BOOTSTRAP_SEED = 20261208
 
 
 class ScoreError(ValueError):
@@ -84,6 +94,73 @@ def pr_curve(tps, n_gt, points=41):
     return rows
 
 
+def calibration_bins(tps, n_bins=10):
+    """(expected calibration error, bins) for one list of (score, is_tp) predictions.
+
+    Bins are tenths of stated confidence; each bin is [bin_low, mean_confidence, observed_accuracy, n_predictions].
+    The same binning eval_detector.py used inline for the overall curve, so the overall curve and the per-class curves
+    built from this helper describe the same predictions. Empty bins are dropped; no predictions -> (0.0, [])."""
+    tps = list(tps)
+    if not tps:
+        return 0.0, []
+    ece, bins = 0.0, []
+    for b in range(n_bins):
+        lo_, hi_ = b / n_bins, (b + 1) / n_bins
+        xs = [(sc_, ok) for sc_, ok in tps if lo_ <= sc_ < hi_ or (b == n_bins - 1 and sc_ == 1.0)]
+        if xs:
+            conf_, acc_ = sum(x[0] for x in xs) / len(xs), sum(x[1] for x in xs) / len(xs)
+            ece += len(xs) / len(tps) * abs(conf_ - acc_)
+            bins.append([round(lo_, 1), round(conf_, 3), round(acc_, 3), len(xs)])
+    return ece, bins
+
+
+def bootstrap_map50(per_image, classes, n_boot=BOOTSTRAP_N, seed=BOOTSTRAP_SEED):
+    """95% interval for mAP50 by per-image bootstrap.
+
+    per_image  one compact row per scored image: {"tps": {class: [[score, 0/1], ...]}, "n_gt": {class: count}}
+               (what Acc.add() keeps, and what eval_detector.py stores as `per_image_scores`)
+    classes    class names to average over (a class with no ground truth in a resample is left out of that mean)
+    Each resample draws len(per_image) images with replacement, pools their predictions per class, recomputes AP per
+    class with ap() and takes the mean — the same AP the headline mAP50 is, so the interval is about that number, not
+    about a per-image AP (which would be 0/1 on most images and mean something else). Deterministic: one fixed seed.
+    -> {"lo", "hi", "median", "n_boot", "seed", "method"} (2.5th / 97.5th percentiles, linearly interpolated), or None
+    when there are no images or no class has ground truth. Resampling can never break the AP guard: each image's true
+    positives are bounded by its own ground-truth count, so the pooled count is too.
+    """
+    rows = list(per_image or [])
+    classes = [c for c in classes if any((r.get("n_gt") or {}).get(c, 0) for r in rows)]
+    if not rows or not classes:
+        return None
+    rng = random.Random(seed)
+    n = len(rows)
+    vals = []
+    for _ in range(n_boot):
+        tps = {c: [] for c in classes}
+        n_gt = {c: 0 for c in classes}
+        for r in (rows[rng.randrange(n)] for _ in range(n)):
+            for c, xs in (r.get("tps") or {}).items():
+                if c in tps:
+                    tps[c].extend((s, bool(ok)) for s, ok in xs)
+            for c, k in (r.get("n_gt") or {}).items():
+                if c in n_gt:
+                    n_gt[c] += k
+        have = [ap(tps[c], n_gt[c]) for c in classes]
+        have = [v for v in have if v is not None]
+        if have:
+            vals.append(sum(have) / len(have))
+    if not vals:
+        return None
+    vals.sort()
+
+    def pct(p):
+        x = p * (len(vals) - 1)
+        lo, hi = int(x), min(len(vals) - 1, int(x) + 1)
+        return vals[lo] + (vals[hi] - vals[lo]) * (x - lo)
+    return {"lo": round(pct(0.025), 4), "hi": round(pct(0.975), 4), "median": round(pct(0.5), 4),
+            "n_boot": n_boot, "seed": seed,
+            "method": "per-image bootstrap: resample images with replacement, recompute per-class AP and their mean"}
+
+
 def check_unit(values, what="AP"):
     """Raise ScoreError for any value outside 0..1 (used on finished reports, a second line of defence)."""
     bad = {k: v for k, v in values.items() if v is not None and not (-EPS <= v <= 1 + EPS)}
@@ -130,10 +207,14 @@ def score_image(gts, preds, conf, iou_thr=0.5, min_px=12, classes=None):
 
 
 class Acc:
-    """Adds up score_image() results for any group of images (all, a condition, a camera profile, a class subset)."""
+    """Adds up score_image() results for any group of images (all, a condition, a camera profile, a class subset).
+
+    Also keeps one compact row per image (predictions that feed AP, grouped by class, plus the ground-truth count per
+    class) in `per_image`, so bootstrap_map50() can put an interval on the mAP of exactly these images."""
 
     def __init__(self):
         self.tps, self.n_gt, self.hit, self.fa, self.images = defaultdict(list), defaultdict(int), defaultdict(int), 0, 0
+        self.per_image = []
 
     def add(self, r):
         self.images += 1
@@ -142,7 +223,17 @@ class Acc:
         for (c, _), u in zip(r["big"], r["used"]):
             self.n_gt[c] += 1; self.hit[c] += u
         self.fa += r["fa"]
+        pi_tps, pi_ngt = defaultdict(list), defaultdict(int)
+        for c, s, ok in r["ap"]:
+            pi_tps[c].append([round(float(s), 3), 1 if ok else 0])
+        for c, _ in r["big"]:
+            pi_ngt[c] += 1
+        self.per_image.append({"tps": dict(pi_tps), "n_gt": dict(pi_ngt)})
         return self
+
+    def bootstrap_map50(self, classes, n_boot=BOOTSTRAP_N, seed=BOOTSTRAP_SEED):
+        """95% bootstrap interval for this accumulator's mAP50 (see bootstrap_map50); None when it cannot be computed."""
+        return bootstrap_map50(self.per_image, classes, n_boot=n_boot, seed=seed)
 
     def aps(self, classes):
         """{class: AP or None} for the given classes; raises ScoreError on an impossible value."""

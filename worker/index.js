@@ -151,7 +151,9 @@ function publicEval(e) {   // public-safe copy: generic camera names only, no lo
   delete out.checkpoint_path; delete out.data; return out;
 }
 function compactEval(e) {
-  const { rows, by_range, ...rest } = e; const I = { ...(e.indicators || {}) }; delete I.calibration_bins;
+  const { rows, by_range, per_image_scores, ...rest } = e;   // per-image rows stay in the full eval only: they exist so
+  // the mAP50 bootstrap interval can be recomputed, and would bloat every list view (map50_ci95 already carries it)
+  const I = { ...(e.indicators || {}) }; delete I.calibration_bins;
   const cond = {}; for (const r of rows || []) { const c = (cond[r.condition] ||= { trials: 0, passes: 0 }); c.trials += r.trials; c.passes += r.passes; }
   const cls = {}; for (const r of rows || []) { const c = (cls[r.class] ||= { trials: 0, passes: 0 }); c.trials += r.trials; c.passes += r.passes; }
   const bc = {}; for (const [k, v] of Object.entries(e.by_camera || {})) bc[k] = Object.fromEntries(Object.entries(v || {}).map(([b, x]) => [b, { images: x.images, map50: x.map50, recall_all: x.recall_all }]));

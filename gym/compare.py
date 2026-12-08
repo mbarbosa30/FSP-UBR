@@ -531,7 +531,9 @@ def score(recs, preds_by_id, classes, conf, iou_thr, min_px):
     for c in classes:
         l, u = clopper_pearson(hit[c], trials[c])
         per[c] = {"ap50": r4(aps[c]), "n_gt": trials[c], "recall": r4(hit[c] / trials[c]) if trials[c] else None, "passes": hit[c], "trials": trials[c], "ci95": [r4(l), r4(u)]}
-    return {"label": LABEL, "images": n_img, "map50": r4(sum(have) / len(have)) if have else None, "classes": list(classes),
+    boot = acc.bootstrap_map50(classes)
+    return {"label": LABEL, "images": n_img, "map50": r4(sum(have) / len(have)) if have else None,
+            "map50_ci95": [boot["lo"], boot["hi"]] if boot else None, "classes": list(classes),
             "recall": r4(K / N) if N else None, "passes": K, "trials": N, "ci95": [r4(lo), r4(hi)],
             "false_alarms_per_image": r4(acc.fa / n_img) if n_img else None, "by_class": per}
 

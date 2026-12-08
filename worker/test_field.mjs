@@ -89,4 +89,10 @@ ok((await call('/api/blob/samples/run-sim1/f.jpg'))[0] === 200, 'sample frame un
 await post({ kind: 'run_start', run: { id: 'run-fc1', name: 'sim against the field', visibility: 'private', config: { recipe: 'field-check', pipeline_run_ref: 'run-pipe1' } } });
 let [, side] = await call('/api/runs?pipeline=run-pipe1'); ok(side.runs.length === 0 && side.members_only === 1, 'public sees that a members-only result exists beside the run, not the result');
 [, side] = await call('/api/runs?pipeline=run-pipe1', null, 'runner-t'); ok(side.runs.length === 1, 'members see it');
+// per-image bootstrap rows travel with the full eval only: the compact eval keeps the interval, not the rows
+await post({ kind: 'blob', blob: { key: 'evals/run-sim1/aaaa11112222.json', ctype: 'application/json', b64: b64(JSON.stringify({ label: 'SIM', source: 'synthetic', map50: 0.9, map50_ci95: [0.85, 0.93], map50_bootstrap: { lo: 0.85, hi: 0.93, n_boot: 2000 }, per_image_scores: [{ tps: { person: [[0.9, 1]] }, n_gt: { person: 1 } }], rows: [{ class: 'person', condition: 'day-clear', trials: 1, passes: 1 }] })) } });
+let [, evc] = await call('/api/evals?run=run-sim1');
+ok(evc.evals.length === 1 && evc.evals[0].eval.map50_ci95?.[0] === 0.85 && !('per_image_scores' in evc.evals[0].eval) && !('rows' in evc.evals[0].eval), 'compact eval keeps the mAP50 interval, drops per-image rows and rows');
+let [, evf] = await call('/api/evals?run=run-sim1&full=1');
+ok(evf.evals.length === 1 && Array.isArray(evf.evals[0].eval.per_image_scores) && evf.evals[0].eval.per_image_scores.length === 1, 'full eval keeps the per-image rows the interval came from');
 process.exit(bad ? 1 : 0);
