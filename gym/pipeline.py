@@ -89,6 +89,22 @@ def push(st, status="running"):
     h.ingest({"kind": "run_end", "run_id": st["run_id"], "status": status, "summary": public_summary(st)})
 
 
+def heartbeat(st, stage_name):
+    """Live liveness for the pipeline run itself: the hub derives running/stalled from this
+    heartbeat, not from stage boundaries (v6: patrol finished, the hub still said 'running').
+    Never raises and never blocks the run — a failed post is logged by hj and dropped."""
+    h = hub()
+    if not h or not st.get("run_id"):
+        return
+    try:
+        order = STAGES
+        done = sum(1 for k in order if (st.get("stages", {}).get(k) or {}).get("status") in ("done", "skipped"))
+        h.heartbeat(st["run_id"], stage=stage_name, progress=done / max(1, len(order)),
+                    metrics={"stages_done": done, "stages_total": len(order)})
+    except Exception as e:
+        print(f"[full] heartbeat skipped: {e}")
+
+
 def init(d, name=None):
     st = read(d)
     if not st.get("created"):
@@ -124,7 +140,7 @@ def stage(d, name, status, note=None):
             refresh_cards(st)
         except Exception as e:
             print(f"[full] data card skipped: {e}")
-    write(d, st); push(st)
+    write(d, st); push(st); heartbeat(st, name)
 
 
 def link(d, key, value, **extra):

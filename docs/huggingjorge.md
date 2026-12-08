@@ -76,11 +76,13 @@ Get the machine owner's approval before running the agent with jobs on shared ha
 | GET | `/api/health` | none | status, whether D1 is bound |
 | GET | `/api/summary` | none | counts, recent runs, jobs, nodes, telemetry, results, items |
 | GET | `/api/items?type=` · `/api/items/:type/:id` | none | cards (private ones only for Access members or tokens) |
-| GET | `/api/runs` · `/api/runs/:id` | none | runs; one run with its metric series and `step_t` (when each epoch was logged) |
+| GET | `/api/runs` · `/api/runs/:id` | none | runs; one run with its metric series and `step_t` (when each epoch was logged), plus live fields (`live_status`, `last_heartbeat_at`, `heartbeat_age_s`, `live_stage`, `live_iter`, `live_progress`, `live_metrics`, `log_tail`) — a `running` run with no heartbeat for > 300 s reads `stalled`, a finished run never does |
 | GET | `/api/runs/:id/telemetry` | none | machine load for one run: samples tagged with it, or from its node inside its time window |
 | GET | `/api/evals?run=&sha=&full=1` | none | scored tests (eval.json) per run and test set; compact unless `full=1`; SIM only for the public, FIELD never public |
 | GET | `/api/results?suite=` · `/api/telemetry?hours=` · `/api/jobs` | none | evidence, machine load, queue |
 | POST | `/api/ingest` | runner | `kind`: `item`, `run_start`, `metrics`, `run_end` (merges the summary; optional `ended`, `parent_id` fills a missing link), `telemetry`, `result`, `blob` (evals go to `evals/<run_id>/<test-set-sha12>.json`) |
+| POST | `/api/runs/:id/heartbeat` | runner | live heartbeat: `{run_id?, stage?, iter?, iters_total?, epoch?, progress?, metrics?, log_tail?, ts?}`; log_tail ≤ 2 KB, metrics ≤ 4 KB, body ≤ 64 KB; run must already exist, never changes its status; a FIELD heartbeat flips the run private |
+| GET | `/api/runs/:id/live` | none | lightweight live status: `live_status` (running · stalled · finished · failed), `last_heartbeat_at`, `heartbeat_age_s`, `live_stage`, `live_iter`, `live_progress`, `live_metrics`, `log_tail`, `live_series` (last 200 points); never cached; FIELD/private runs 404 for the public |
 | POST | `/api/jobs` | admin | queue a job of an allowed type |
 | POST | `/api/jobs/next` · `/api/jobs/:id/status` | runner | claim a job; report its status |
 | POST | `/api/admin/seed-catalog` | admin | copy the public robot/twin/scenario/suite cards into D1 |

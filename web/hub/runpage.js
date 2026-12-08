@@ -29,6 +29,7 @@ async function rpData(r) {
   const specs = await full(side.find(y => y.summary?.kind === 'specs' && y.summary?.specs) || null);
   const field = await full(side.find(y => y.summary?.kind === 'field_check' && y.summary?.field_check) || null);
   const study = await full(side.find(y => y.summary?.zoo) || null);
+  const live = await api('/runs/' + encodeURIComponent(r.id) + '/live').catch(() => null);   // uncached on the Worker; the hub's 20 s refresh re-fetches it
   if (!RP.memo[r.id]) RP.memo[r.id] = (async () => {   // the previous full run: ghost curves and typical stage times (fetched once per page)
     const all = await api('/runs').then(x => x.runs || []).catch(() => []);
     const prev = all.filter(x => x.kind === 'pipeline' && x.id !== r.id && Date.parse(x.started) < Date.parse(r.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
@@ -39,7 +40,7 @@ async function rpData(r) {
     return { prev: p, pd, pa, pp };
   })();
   const ref = await RP.memo[r.id].catch(() => ({ prev: null }));
-  return { r, S, det, aud, pat, specs, field, study, tel, ...ref };
+  return { r, S, det, aud, pat, specs, field, study, tel, live, ...ref };
 }
 const rpSer = (run, ...keys) => { const s = run?.series || {}; for (const k of keys) if ((s[k] || []).length) return s[k]; return []; };
 const rpRow = (S, layer, re) => ((S.scorecard?.layers || []).find(l => l.layer === layer)?.rows || []).find(x => re.test(x.name)) || null;
@@ -101,15 +102,56 @@ function rpSpan(r) {   // the run's real start and end: the earliest stage start
   return [t0, t1];
 }
 function rpHeader(D) {
-  const { r, S } = D, live = r.status === 'running', [t0, t1] = rpSpan(r);
+  const { r, S } = D, live = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
+  const [t0, t1] = rpSpan(r);
   const st = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
   const cur = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
+  const stateTxt = live === 'running' ? 'Training now' : live === 'stalled' ? `Stalled — no heartbeat for ${rpAge(r.heartbeat_age_s)}` : live === 'finished' ? 'Finished' : live === 'failed' ? 'Failed' : rpEsc(r.status);
   return `<header class="rp-head">
     <div class="rp-id"><a href="#/runs" class="rp-back">Runs</a><h1>${rpEsc(r.name)}</h1>
-      <div class="rp-meta"><span class="rp-state ${live ? 'live' : r.status}">${live ? 'Training now' : r.status === 'done' ? 'Finished' : rpEsc(r.status)}</span>
-      <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}</div></div>
+      <div class="rp-meta"><span class="rp-state ${live === 'running' ? 'live' : live === 'finished' ? 'done' : live === 'failed' ? 'failed' : live === 'stalled' ? 'stalled' : r.status}">${stateTxt}</span>
+      <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}${r.heartbeat_age_s != null && live === 'running' ? `<span>heartbeat ${rpAge(r.heartbeat_age_s)} ago</span>` : ''}</div></div>
     <p class="rp-lede">One night on the DGX: render worlds, teach the robot to see and hear, train its patrol, then check every result against the run before and against what the real robot does.</p>
   </header>`;
+}
+
+// ---------------------------------------------------------------- live
+// The living part of the page: what the runner last reported, how long ago, and whether it is
+// still alive. The runner posts a heartbeat at least every 60 s while a run is going; the Worker
+// marks a run stalled after 300 s without one (v6: patrol finished, the hub still said 'running').
+// The hub already re-renders this page every 20 s while a run is live, so this section refreshes
+// with it. Nothing here is invented: without a heartbeat the page says so, explicitly.
+const rpAge = s => s == null ? '–' : s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
+function rpLive(D) {
+  const { r, pat, det, live } = D;
+  const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
+  if (ls !== 'running' && ls !== 'stalled' && r.live_status == null && !live) return '';
+  const lm = { ...(r.live_metrics || {}), ...((pat && pat.live_metrics) || {}) };   // patrol's live numbers are the ones that move minute to minute
+  const series = (live?.live_series || []).filter(p => p.progress != null);
+  const prog = live?.live_progress ?? r.live_progress;
+  const bar = prog != null ? `<div class="rp-prog" role="img" aria-label="progress ${Math.round(prog * 100)} percent"><i style="width:${Math.round(prog * 100)}%"></i></div><span class="rp-val">${Math.round(prog * 100)}%</span>` : '<span class="rp-val">no progress reported yet</span>';
+  const m = (k, fmt) => lm[k] == null ? '–' : fmt(lm[k]);
+  const tiles = [
+    ['Detecting', m('detect_rate', v => rpPct(v, 0)) + (lm.val_detect_rate != null ? ` <span class="rp-unit">(validation ${rpPct(lm.val_detect_rate, 0)})</span>` : ''), 'share of intruders found, latest patrol iteration'],
+    ['Stale', m('stale_share', v => rpPct(v, 0)), 'share of the fence nobody has looked at recently'],
+    ['False alerts', m('false_alerts_per_h', v => rpNum(v, 1)) + ' /h', 'unconfirmed alerts per hour'],
+    ['Time to detect', m('ttd_median_s', v => rpNum(v, 0)) + ' s', 'median seconds from intrusion to detection'],
+    ['Reward', m('reward', v => rpNum(v, 1)), 'patrol training reward, latest iteration'],
+  ].map(([t, v, s]) => `<div class="rp-kpi"><b>${v}</b><span>${t} — ${s}</span></div>`).join('');
+  const chart = series.length > 1 ? rpLines([{ name: 'progress', pts: series.map(p => [(p.t - series[0].t) / 60, p.progress]), color: RPC.cob, dots: false }],
+      { w: 520, h: 120, r: 60, yfmt: v => Math.round(v * 100) + '%', xfmt: v => Math.round(v) + ' min', xname: 'minute', ymin: 0, ymax: 1, aria: 'run progress over time', empty: 'Waiting for the first heartbeat' })
+    : `<div class="rp-wait">${ls === 'stalled' ? 'No heartbeat points yet — the runner has gone quiet' : 'Waiting for the first heartbeat'}</div>`;
+  const tail = [r.log_tail, pat?.log_tail].filter(Boolean).join('\n');
+  const stale = ls === 'stalled' ? `<div class="rp-stale" role="alert"><b>Stalled.</b> No heartbeat for ${rpAge(r.heartbeat_age_s)} — the runner may have died mid-stage, or the DGX lost its connection. The numbers below are the last thing it reported; do not read them as live. Check the DGX process and <span class="mono">full.log</span> before starting another run in the same folder.</div>` : '';
+  const age = r.heartbeat_age_s != null ? `heartbeat ${rpAge(r.heartbeat_age_s)} ago` : 'no heartbeat yet — judged by its start time';
+  return rpSection('live', 'Live', 'What the runner last reported, and how long ago. A run is only "running" while its heartbeat is fresh.',
+    `${stale}<div class="rp-card"><div class="rp-ch"><h3>${ls === 'running' ? 'Live now' : ls === 'stalled' ? 'Stalled' : ls === 'finished' ? 'Finished' : 'Failed'}</h3><span class="rp-tags"><span class="rp-tag ${ls === 'running' ? 'sim' : 'ass'}">${rpEsc(ls)}</span></span></div>
+     <p class="rp-cs">${rpEsc(age)}${r.live_stage ? ` · stage: ${rpEsc(r.live_stage)}` : ''}${r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''} · page refreshes every 20 s while live</p>
+     <div class="rp-livebar">${bar}</div>
+     <div class="rp-kpis" style="margin-top:14px">${tiles}</div>
+     <div style="margin-top:14px">${chart}</div>
+     ${tail ? `<pre class="rp-log" aria-label="last reported log lines">${rpEsc(tail.slice(-2000))}</pre>` : '<p class="rp-foot">No log lines reported yet.</p>'}
+     <p class="rp-foot">Heartbeat: at least every 60 s while the run is alive, from the runner on the DGX. Stalled means no heartbeat for over 5 minutes. Only counts and log lines are posted here — no raw video, no telemetry, no private runs.</p></div>`);
 }
 
 // stage timeline: tonight's bars, the previous run's durations as hairlines underneath, "now" when live
@@ -342,9 +384,9 @@ async function vRunPage(r) {
   const D = await rpData(r);
   LIVE = r.status === 'running';
   const tl = rpTimeline(D);
-  const nav = [['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
+  const nav = [['live', 'Live'], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}
     <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
-    ${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${rpCompute(D)}
+    ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${rpCompute(D)}
     <p class="rp-colophon">Every number is simulated unless tagged field. Raw robot data never leaves its owner's machines; only metrics are posted here.</p></div>`;
 }

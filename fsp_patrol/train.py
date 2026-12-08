@@ -324,6 +324,7 @@ def main():
                     print("[patrol] pipeline link skipped:", e)
         except Exception as e:
             print("[hub] not reporting:", e); hub = None
+    hb = hj.Heartbeat(hub, run.id) if hub and run else None   # live liveness: the hub derives running/stalled from this, not from stage ends
     # 1. behaviour cloning from the ground-station baseline
     data = []; trs = []
     for tr, _ in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
@@ -466,6 +467,10 @@ def main():
             last_post = time.time()
             try: run.log(it, {k: v for k, v in h.items() if k not in ("iter", "min") and v is not None})
             except Exception: pass
+        if hb:   # live heartbeat (throttled to 60 s inside Heartbeat): iter, detect, stale, false alarms, reward, replay buffer
+            hb.beat(stage="patrol", iter=it, iters_total=a.iters, progress=(it + 1) / max(1, a.iters),
+                    metrics={k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward", "replay_buffer") if h.get(k) is not None},
+                    log_tail=json.dumps(h))
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
         if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
@@ -476,6 +481,11 @@ def main():
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = vmode; torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
             print(f"[patrol] validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
             post_val(it, v)
+            if hb:   # validation is the moment the hub should know about immediately, not at the next 60 s tick
+                hb.beat(stage="patrol", iter=it, iters_total=a.iters, progress=(it + 1) / max(1, a.iters), force=True,
+                        metrics={"val_detect_rate": v["detect_rate"], "val_stranded": v["stranded_per_6h"], "rule_detect_rate": vr["detect_rate"],
+                                 **{k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward") if h.get(k) is not None}},
+                        log_tail=f"validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})")
             if PG.gained(score, sig[0], MIN_GAIN):
                 sig = (score, it)
             elif PG.should_stop_early(it, sig[1], a.iters, MIN_ITERS, PATIENCE, VAL_EVERY):

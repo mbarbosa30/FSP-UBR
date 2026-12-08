@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
 const W = (await import('./index.js')).default;
 const raw = new sqlite.DatabaseSync(':memory:');
-for (const f of ['0001_init.sql', '0002_blobs.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
 class Stmt {
   constructor(sql, args = []) { this.sql = sql; this.args = args; }
   bind(...a) { return new Stmt(this.sql, a); }
@@ -95,4 +95,59 @@ let [, evc] = await call('/api/evals?run=run-sim1');
 ok(evc.evals.length === 1 && evc.evals[0].eval.map50_ci95?.[0] === 0.85 && !('per_image_scores' in evc.evals[0].eval) && !('rows' in evc.evals[0].eval), 'compact eval keeps the mAP50 interval, drops per-image rows and rows');
 let [, evf] = await call('/api/evals?run=run-sim1&full=1');
 ok(evf.evals.length === 1 && Array.isArray(evf.evals[0].eval.per_image_scores) && evf.evals[0].eval.per_image_scores.length === 1, 'full eval keeps the per-image rows the interval came from');
+// ---- live heartbeats: POST /api/runs/<id>/heartbeat, GET .../live, staleness at 300 s
+const hb = (id, body, token = 'runner-t') => call('/api/runs/' + id + '/heartbeat', body, token);
+await post({ kind: 'run_start', run: { id: 'run-live1', name: 'live sim', visibility: 'public', config: { source: 'synthetic' } } });
+await post({ kind: 'run_start', run: { id: 'run-live2', name: 'live stale', visibility: 'public', config: { source: 'synthetic' } } });
+await post({ kind: 'run_start', run: { id: 'run-fld2', name: 'live field', visibility: 'public', config: { label: 'FIELD' } } });
+await post({ kind: 'run_start', run: { id: 'run-live3', name: 'live field tag', visibility: 'public', config: {} } });
+ok((await hb('run-live1', { run_id: 'run-live1', stage: 'patrol', iter: 1 }, null))[0] === 401, 'heartbeat without a token is refused');
+ok((await hb('run-live1', { stage: 'patrol' }, 'wrong-t'))[0] === 401, 'heartbeat with a wrong token is refused');
+ok((await hb('run-nope', { stage: 'patrol' }))[0] === 404, 'heartbeat for an unknown run is 404');
+ok((await hb('run-live1', { run_id: 'run-live2', stage: 'patrol' }))[0] === 400, 'heartbeat run_id must match the URL');
+ok((await hb('run-live1', { stage: 'patrol', log_tail: 'x'.repeat(2049) }))[0] === 413, 'heartbeat log_tail over 2 KB is refused');
+ok((await hb('run-live1', { stage: 'patrol', metrics: Object.fromEntries(Array.from({ length: 33 }, (_, i) => ['m' + i, i])) }))[0] === 400, 'heartbeat with more than 32 metrics is refused');
+ok((await hb('run-live1', { stage: 'patrol', ts: 'not-a-time' }))[0] === 400, 'heartbeat with an unusable ts is refused');
+let [hs, hb1] = await hb('run-live1', { run_id: 'run-live1', stage: 'patrol', iter: 42, iters_total: 99, epoch: 3, progress: 0.42, metrics: { 'train/loss': 0.5 }, log_tail: 'iter 42 ok', ts: new Date().toISOString() });
+ok(hs === 200 && hb1.live_status === 'running' && hb1.heartbeat_age_s <= 5, 'heartbeat stored, run live and fresh');
+let [, live1] = await call('/api/runs/run-live1/live');
+ok(live1.live_status === 'running' && live1.live_iter === 42 && live1.live_iters_total === 99 && live1.live_progress === 0.42 && live1.live_metrics['train/loss'] === 0.5 && live1.log_tail === 'iter 42 ok' && live1.live_series.length === 1 && live1.live_series[0].iter === 42, 'public /live shows the heartbeat fields and one series point');
+let [, run1] = await call('/api/runs/run-live1');
+ok(run1.run.live_status === 'running' && run1.run.live_iter === 42 && run1.run.log_tail === 'iter 42 ok' && !('live_series' in run1.run), 'public GET run carries the live fields, series only on /live');
+await hb('run-live1', { iter: 43 });
+let [, run1b] = await call('/api/runs/run-live1', null, 'runner-t');
+ok(run1b.run.live_iter === 43 && run1b.run.live_stage === 'patrol' && run1b.run.log_tail === 'iter 42 ok', 'a heartbeat with omitted fields keeps the previous stage and log_tail');
+await hb('run-live1', { log_tail: 'wrote /home/marco/runs/x.log' });
+let [, run1c] = await call('/api/runs/run-live1', null, 'runner-t');
+ok(run1c.run.log_tail === 'wrote x.log', 'a home-folder path in log_tail is stripped before storage');
+// staleness: a heartbeat 400 s old reads stalled, and ending the run never re-labels it stalled
+await hb('run-live2', { stage: 'patrol', iter: 10, iters_total: 99, progress: 0.1, ts: new Date(Date.now() - 400e3).toISOString() });
+let [, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
+ok(live2.live_status === 'stalled' && live2.heartbeat_age_s >= 300, 'no heartbeat for >300 s reads stalled');
+await post({ kind: 'run_end', run_id: 'run-live2', status: 'done', summary: { best_map50: 0.7 } });
+[, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
+ok(live2.live_status === 'finished', 'a finished run is never re-labelled stalled by an old heartbeat');
+// the v6 case: a run still 'running' that never sent a heartbeat is judged by its start time
+raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, started, status) VALUES ('run-live-old', 'old no heartbeat', 'train', 'public', '{}', '{}', '2026-01-01T00:00:00.000Z', 'running')").run();
+let [, liveOld] = await call('/api/runs/run-live-old/live', null, 'runner-t');
+ok(liveOld.live_status === 'stalled', 'a running run that never sent a heartbeat and started >300 s ago reads stalled');
+await post({ kind: 'run_start', run: { id: 'run-live-fresh', name: 'fresh', visibility: 'public', config: {} } });
+let [, liveFresh] = await call('/api/runs/run-live-fresh/live', null, 'runner-t');
+ok(liveFresh.live_status === 'running', 'a freshly started run with no heartbeat yet reads running, not stalled');
+// FIELD privacy: a FIELD run's heartbeat is stored, but never served to the public
+await hb('run-fld2', { stage: 'patrol', iter: 7, metrics: { 'train/loss': 0.1 }, log_tail: 'field secret note' });
+ok((await call('/api/runs/run-fld2'))[0] === 404, 'FIELD run heartbeat does not leak through the public run endpoint');
+ok((await call('/api/runs/run-fld2/live'))[0] === 404, '... nor through the public /live endpoint');
+ok(raw.prepare("SELECT live_log_tail FROM runs WHERE id='run-fld2'").get().live_log_tail === 'field secret note', 'FIELD heartbeat is stored, just never served publicly');
+let [, liveFld] = await call('/api/runs/run-fld2/live', null, 'runner-t');
+ok(liveFld.live_status === 'running' && liveFld.log_tail === 'field secret note', 'runner still sees the FIELD run live fields');
+// a heartbeat that declares itself FIELD flips its run private, like run_end and eval blobs
+await hb('run-live3', { stage: 'patrol', label: 'FIELD', log_tail: 'x' });
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-live3'").get().visibility === 'private', 'a heartbeat declaring FIELD flips its run private');
+ok((await call('/api/runs/run-live3/live'))[0] === 404, '... and its live endpoint goes dark for the public');
+// the series is bounded: 205 heartbeats keep only the last 200 points
+await post({ kind: 'run_start', run: { id: 'run-cap', name: 'cap', visibility: 'public', config: {} } });
+for (let i = 0; i < 205; i++) await hb('run-cap', { stage: 'patrol', iter: i, progress: i / 204 });
+let [, liveCap] = await call('/api/runs/run-cap/live', null, 'runner-t');
+ok(liveCap.live_series.length === 200 && liveCap.live_series[0].iter === 5 && liveCap.live_series[199].iter === 204, 'live series keeps only the last 200 heartbeat points');
 process.exit(bad ? 1 : 0);

@@ -48,6 +48,52 @@ function publicNodes(env, nodes) {   // generic names, no hardware model, no rea
 }
 const parse = (s, d = {}) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 
+// ---------- live heartbeats (v7 reporting)
+// A runner posts a heartbeat while a run is going; the hub derives running / stalled / finished /
+// failed from the run's stored status plus the age of the last heartbeat. A run whose status is
+// still 'running' but which has not been heard from for >300 s is stalled — it is not silently
+// 'running' forever when the runner dies mid-patrol (v6 run-97f98328: patrol done, hub still
+// 'running'). A finished/failed run is never re-labelled stalled by an old heartbeat, and a run
+// that never sent a heartbeat is judged by its start time, with the same 300 s grace.
+const STALE_AFTER_S = 300;
+const LIVE_SERIES_MAX = 200;        // recent heartbeat points kept per run, for charts
+const HEARTBEAT_MAX_BYTES = 65536;  // whole heartbeat body
+const LOG_TAIL_MAX = 2048;          // log_tail characters
+const LIVE_METRICS_MAX_BYTES = 4096;
+const asObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : parse(v, {});
+const asArr = v => Array.isArray(v) ? v : parse(v, []);
+function parseTs(v) {   // ISO string, or epoch seconds (< 1e12) / milliseconds; null when unusable
+  if (v == null) return null;
+  if (typeof v === 'number' && Number.isFinite(v)) return v < 1e12 ? Math.round(v * 1000) : Math.round(v);
+  if (typeof v === 'string') { const ms = Date.parse(v); return Number.isFinite(ms) ? ms : null; }
+  return null;
+}
+function liveOf(row, nowMs = Date.now()) {
+  const lastMs = row.last_heartbeat_at ? Date.parse(row.last_heartbeat_at) : NaN;
+  const last = Number.isFinite(lastMs) ? new Date(lastMs).toISOString() : null;
+  const age = last ? Math.max(0, Math.floor((nowMs - lastMs) / 1000)) : null;
+  const startedMs = row.started ? Date.parse(row.started) : NaN;
+  const silentFor = last ? age : (Number.isFinite(startedMs) ? Math.max(0, Math.floor((nowMs - startedMs) / 1000)) : null);
+  let live_status;
+  if (row.status === 'done') live_status = 'finished';
+  else if (row.status === 'failed' || row.status === 'cancelled') live_status = 'failed';
+  else live_status = silentFor != null && silentFor > STALE_AFTER_S ? 'stalled' : 'running';
+  return { live_status, last_heartbeat_at: last, heartbeat_age_s: age };
+}
+const LIVE_COLS = ['last_heartbeat_at', 'live_stage', 'live_iter', 'live_iters_total', 'live_epoch', 'live_progress', 'live_metrics', 'live_log_tail', 'live_series'];
+const stripLive = x => { const o = { ...x }; for (const c of LIVE_COLS) delete o[c]; return o; };
+function liveDetail(row) {   // full live fields for one run (live_series is attached separately by getRun)
+  return { ...liveOf(row),
+    live_stage: row.live_stage ?? null,
+    live_iter: row.live_iter ?? null,
+    live_iters_total: row.live_iters_total ?? null,
+    live_epoch: row.live_epoch ?? null,
+    live_progress: row.live_progress ?? null,
+    live_metrics: asObj(row.live_metrics),
+    log_tail: row.live_log_tail ? String(row.live_log_tail) : null };
+}
+const liveSummary = row => { const b = liveOf(row); return { ...b, live_stage: row.live_stage ?? null, live_iter: row.live_iter ?? null, live_progress: row.live_progress ?? null }; };
+
 // ---------- data source
 async function source(env) {
   if (!env.DB) return { demo: true };
@@ -83,18 +129,18 @@ async function getItemRaw(env, demo, r, type, id) {
 }
 async function listRuns(env, demo, r) {
   const pub = x => canSeePrivate(r) ? x : aliasRow(env, x);
-  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub(x));
+  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub({ ...stripLive(x), ...liveSummary(x) }));
   const { results } = await env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 500').all();
-  return vis(results.map(x => ({ ...x, config: parse(x.config), summary: parse(x.summary) })), r).map(pub);
+  return vis(results.map(x => ({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r).map(pub);
 }
 async function getRun(env, demo, r, id) {
   const pub = x => x && !canSeePrivate(r) ? aliasRow(env, x) : x;
-  if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? pub(x) : null; }
+  if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? pub({ ...stripLive(x), ...liveDetail(x), live_series: asArr(x.live_series) }) : null; }
   const x = await env.DB.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first();
   if (!x || !vis([x], r)[0]) return null;
   const { results } = await env.DB.prepare('SELECT key, step, value, t FROM metrics WHERE run_id = ? ORDER BY key, step').bind(id).all();
   const series = {}, step_t = {}; for (const m of results) { (series[m.key] ||= []).push([m.step, m.value]); if (m.t != null && step_t[m.step] == null) step_t[m.step] = m.t; }
-  return pub({ ...x, config: parse(x.config), summary: parse(x.summary), series, step_t });   // step_t: unix seconds each epoch was logged
+  return pub({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), series, step_t, ...liveDetail(x), live_series: asArr(x.live_series) });   // step_t: unix seconds each epoch was logged
 }
 async function getResults(env, demo, suite, r = 'public') {
   if (demo) return DEMO.RESULTS.filter(x => !suite || x.suite_id === suite);
@@ -296,6 +342,56 @@ async function ingest(env, body) {
   return err(400, 'unknown kind');
 }
 
+// ---------- live heartbeat: POST /api/runs/<id>/heartbeat (runner or admin token, same as /api/ingest)
+// Body: { run_id?, stage?, iter?, iters_total?, epoch?, progress?, metrics?, log_tail?, ts? }.
+// The run must already exist (run_start first); a heartbeat never creates a run and never changes
+// its status — it only records liveness. Omitted fields keep their previous value. Bounds are
+// rejected, not silently truncated: log_tail > 2 KB, metrics > 4 KB, body > 64 KB → 413.
+// A heartbeat that declares itself FIELD flips the run private, like run_end and eval blobs do;
+// FIELD runs are hidden from the public by getRun's vis() gate, so their heartbeat never leaks.
+async function heartbeat(env, id, body) {
+  const db = env.DB;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return err(400, 'heartbeat needs a JSON object');
+  if (JSON.stringify(body).length > HEARTBEAT_MAX_BYTES) return err(413, 'heartbeat too large (64 KB max)');
+  if (typeof body.run_id === 'string' && body.run_id !== id) return err(400, 'run_id does not match the URL');
+  if (body.stage !== undefined && (typeof body.stage !== 'string' || body.stage.length > 80)) return err(400, 'stage must be a string of at most 80 characters');
+  let badMsg = null;
+  const checkNum = (v, name, min) => { if (v !== undefined && v !== null && (typeof v !== 'number' || !Number.isFinite(v) || v < min)) badMsg ||= `${name} must be a number >= ${min}`; };
+  checkNum(body.iter, 'iter', 0); checkNum(body.iters_total, 'iters_total', 1); checkNum(body.epoch, 'epoch', 0); checkNum(body.progress, 'progress', 0);
+  if (badMsg) return err(400, badMsg);
+  const nowMs = Date.now();
+  const tsMs = body.ts === undefined ? nowMs : parseTs(body.ts);
+  if (body.ts !== undefined && tsMs == null) return err(400, 'ts must be an ISO time or epoch seconds/milliseconds');
+  const atMs = Math.min(tsMs, nowMs);   // a runner clock ahead of the hub cannot fake freshness
+  let metrics = null;
+  if (body.metrics !== undefined && body.metrics !== null) {
+    if (typeof body.metrics !== 'object' || Array.isArray(body.metrics)) return err(400, 'metrics must be an object of numbers');
+    if (Object.keys(body.metrics).length > 32) return err(400, 'at most 32 metrics');
+    if (Object.keys(body.metrics).some(k => k.length > 64)) return err(400, 'metric names must be at most 64 characters');
+    metrics = Object.fromEntries(Object.entries(body.metrics).filter(([, v]) => Number.isFinite(v)));
+    if (JSON.stringify(metrics).length > LIVE_METRICS_MAX_BYTES) return err(413, 'metrics too large (4 KB max)');
+  }
+  let logTail = null;
+  if (body.log_tail !== undefined && body.log_tail !== null) {
+    if (typeof body.log_tail !== 'string') return err(400, 'log_tail must be a string');
+    if (body.log_tail.length > LOG_TAIL_MAX) return err(413, 'log_tail too large (2 KB max)');
+    logTail = noPaths(body.log_tail);   // a home-folder path (and the username in it) never reaches the database
+  }
+  const run = await db.prepare('SELECT id, status, live_series FROM runs WHERE id = ?').bind(id).first();
+  if (!run) return err(404, 'no such run');
+  const stage = body.stage === undefined ? null : body.stage;
+  const iter = body.iter ?? null, itersTotal = body.iters_total ?? null, epoch = body.epoch ?? null;
+  const progress = body.progress == null ? null : Math.min(1, Math.max(0, body.progress));
+  const point = { t: Math.floor(atMs / 1000), iter, progress };
+  if (stage) point.stage = stage;
+  const series = asArr(run.live_series); series.push(point);
+  const at = new Date(atMs).toISOString();
+  await db.prepare('UPDATE runs SET last_heartbeat_at = ?, live_stage = COALESCE(?, live_stage), live_iter = COALESCE(?, live_iter), live_iters_total = COALESCE(?, live_iters_total), live_epoch = COALESCE(?, live_epoch), live_progress = COALESCE(?, live_progress), live_metrics = COALESCE(?, live_metrics), live_log_tail = COALESCE(?, live_log_tail), live_series = ? WHERE id = ?')
+    .bind(at, stage, iter, itersTotal, epoch, progress, metrics == null ? null : JSON.stringify(metrics), logTail, JSON.stringify(series.slice(-LIVE_SERIES_MAX)), id).run();
+  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(id).run();
+  return json({ ok: true, run_id: id, ...liveOf({ status: run.status, last_heartbeat_at: at }) });
+}
+
 // Which run a blob key belongs to, for the public read gate: a run-<id> segment, samples/<run_id>/,
 // or a replay's sibling manifest.json (hj.replay/0.1, which carries run_id). Returns the run row or null.
 async function runForBlob(env, key) {
@@ -322,11 +418,13 @@ async function route(req, env, url) {
     const rows = TYPES.flatMap(ty => DEMO.ITEMS[ty].filter(x => (x.visibility || 'public') === 'public' && ['robot', 'twin', 'scenario', 'suite'].includes(ty)).map(x => stmt.bind(ty, x.id, x.name, 'public', x.summary || '', JSON.stringify(x.card || {}), t)));
     await env.DB.batch(rows); return json({ ok: true, items: rows.length });
   }
-  const writes = p === '/api/ingest' || p.startsWith('/api/jobs/') || (p === '/api/jobs' && m === 'POST');
+  const writes = p === '/api/ingest' || p.startsWith('/api/jobs/') || (p === '/api/jobs' && m === 'POST') || /^\/api\/runs\/[\w.-]+\/heartbeat$/.test(p);
   if (writes) {
     if (!env.DB) return err(503, 'no D1 database bound: see docs/huggingjorge.md');
     if (r !== 'runner' && r !== 'admin') return err(401, 'runner or admin token required');
     let body = {}; if (m === 'POST') { const len = +(req.headers.get('content-length') || 0); if (len > 2_000_000) return err(413, 'body too large (2 MB max)'); try { const txt = await req.text(); if (txt.length > 2_000_000) return err(413, 'body too large (2 MB max)'); body = JSON.parse(txt); } catch { return err(400, 'invalid JSON'); } }
+    const hm = p.match(/^\/api\/runs\/([\w.-]+)\/heartbeat$/);
+    if (hm && m === 'POST') return heartbeat(env, hm[1], body);
     if (p === '/api/ingest' && m === 'POST') return ingest(env, body);
     if (p === '/api/jobs' && m === 'POST') {
       if (r !== 'admin') return err(403, 'admin token required to queue jobs');
@@ -378,9 +476,15 @@ async function route(req, env, url) {
   }
   mt = p.match(/^\/api\/runs\/([\w.-]+)\/telemetry$/);
   if (mt) { const x = await getRunTelemetry(env, demo, r, mt[1]); return x ? json({ ...meta, ...x }) : err(404, 'not found'); }
+  mt = p.match(/^\/api\/runs\/([\w.-]+)\/live$/);   // lightweight live status, never served from the anonymous cache (see fetch)
+  if (mt) {
+    const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found');
+    const { live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail, live_series } = run;
+    return json({ ...meta, run_id: mt[1], status: run.status, live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail, live_series });
+  }
   if (p === '/api/evals') return json({ ...meta, evals: await getEvals(env, demo, r, { run: (url.searchParams.get('run') || '').replace(/[^\w.-]/g, ''), sha: (url.searchParams.get('sha') || '').replace(/[^0-9a-f]/g, ''), full: url.searchParams.get('full') === '1' }) });
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
-  if (mt) { const run = await getRun(env, demo, r, mt[1]); return run ? json({ ...meta, run }) : err(404, 'not found'); }
+  if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; return json({ ...meta, run: rest }); }   // live_series lives on /live only
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
   if (p === '/api/home') {   // small public payload for the landing page: counts and the latest run, no machine names
@@ -426,8 +530,9 @@ export default {
     }
     if (url.pathname.startsWith('/api/')) {
       // anonymous reads are served from a short in-memory cache per isolate: every open run page polls every 20 s, and
-      // each poll would otherwise read every run and metric row again (7 Dec: the free daily D1 read quota ran out)
-      const anon = req.method === 'GET' && !req.headers.get('authorization') && !req.headers.get('cf-access-jwt-assertion') && !(req.headers.get('cookie') || '').includes('CF_Authorization');
+      // each poll would otherwise read every run and metric row again (7 Dec: the free daily D1 read quota ran out).
+      // /live is never cached: it is the endpoint run pages poll for fresh staleness.
+      const anon = req.method === 'GET' && !url.pathname.endsWith('/live') && !req.headers.get('authorization') && !req.headers.get('cf-access-jwt-assertion') && !(req.headers.get('cookie') || '').includes('CF_Authorization');
       if (anon) {
         const k = url.pathname + url.search, hit = API_CACHE.get(k), now = Date.now();
         if (hit && hit.exp > now) return new Response(hit.body, { status: 200, headers: hit.headers });

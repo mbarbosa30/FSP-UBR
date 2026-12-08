@@ -202,9 +202,9 @@ def main():
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
                "rfdetr": getattr(rfdetr, "__version__", None), "source": source, "label": label, **({"previous_best": prev_best} if prev_best else {})}, open(os.path.join(out, "config.json"), "w"), indent=1)
 
-    run = smp = None
+    run = smp = hb = None
     if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
-        from hj import Hub
+        from hj import Hub, Heartbeat
         hub = Hub()
         cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
                "family": "RF-DETR", "architecture_id": architecture["id"], "architecture": architecture,
@@ -227,6 +227,7 @@ def main():
         run = hub.start_run(a.name, kind="train", run_id=run_id, model_id=a.model_id, dataset_id=a.dataset_id, config=cfg, visibility="public" if a.public else "private", source=label,
                             **({"parent_id": parent_run} if parent_run else {}))
         print(f"[gym] logging to huggingJorge as {run.id}")
+        hb = Heartbeat(hub, run.id)   # live liveness: epoch/mAP heartbeat, throttled to 60 s
         if smp:
             try:
                 hub.blob(smp["key"], smp.pop("jpg"), "image/jpeg")
@@ -286,6 +287,10 @@ def main():
             if run:
                 key = ("val/map50", "val/map", "train/loss", "time/epoch_min", "time/elapsed_min")   # headline keys first: the hub keeps 64 per epoch
                 run.log(ep, dict(([(k, vals[k]) for k in key if k in vals] + [(k, v) for k, v in vals.items() if k not in key])[:60]))
+            if hb:   # live heartbeat (throttled to 60 s): epoch, mAP50, loss, best mAP50 — the hub derives running/stalled from this
+                hb.beat(stage="train", epoch=ep, progress=(ep + 1) / max(1, a.epochs) if a.epochs else None,
+                        metrics={k: vals[k] for k in ("val/map50", "val/map", "train/loss") if vals.get(k) is not None} | {"best_map50": best["map50"]},
+                        log_tail=f"epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}")
             sent.add(ep)
             if smp and (ep + 1) % smp["every"] == 0:
                 smp_q.put(ep)

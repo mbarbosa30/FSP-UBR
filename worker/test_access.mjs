@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
 const W = (await import('./index.js')).default;
 const raw = new sqlite.DatabaseSync(':memory:');
-for (const f of ['0001_init.sql', '0002_blobs.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
 class Stmt {
   constructor(sql, args = []) { this.sql = sql; this.args = args; }
   bind(...a) { return new Stmt(this.sql, a); }
@@ -29,4 +29,10 @@ await post({ kind: 'blob', blob: { key: 'replays/run-prv1/f000.jpg', ctype: 'ima
 let [st, cc] = await get('/api/blob/replays/run-pub1/f000.jpg'); ok(st === 200 && /public/.test(cc), 'public run file: served and cached publicly');
 [st] = await get('/api/blob/replays/run-prv1/f000.jpg'); ok(st === 404, 'private run file: hidden from the public');
 [st, cc] = await get('/api/blob/replays/run-prv1/f000.jpg', 'runner-t'); ok(st === 200 && /no-store/.test(cc), 'private run file: runner sees it, never cached');
+// live status follows run visibility: a private run's /live is 404 for the public, 200 for the runner
+await post({ kind: 'run_start', run: { id: 'run-prv2', name: 'prv live', visibility: 'private', config: { source: 'synthetic' } } });
+const hb2 = await W.fetch(new Request('https://x.test/api/runs/run-prv2/heartbeat', { method: 'POST', body: JSON.stringify({ stage: 'patrol', iter: 1 }), headers: { 'content-type': 'application/json', authorization: 'Bearer runner-t' } }), env, {});
+ok(hb2.status === 200, 'heartbeat accepted for a private run');
+[st] = await get('/api/runs/run-prv2/live'); ok(st === 404, 'private run /live: hidden from the public');
+[st] = await get('/api/runs/run-prv2/live', 'runner-t'); ok(st === 200, 'private run /live: runner sees it');
 process.exit(bad ? 1 : 0);
