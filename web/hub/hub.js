@@ -112,6 +112,10 @@ function sensorMount(card, w = 900, h = 240) {
 }
 
 // ---------- pieces
+// fsp/patrol-sim: every sensor probability, false-alarm rate, speed and stuck risk in fsp_patrol/env.py is assumed, unless a
+// run says which values came from a measured SIM detector run (config.param_sources). The label says so wherever it shows.
+// (Restored: PR #3 deleted this const while leaving its use in chipsFor below.)
+const ASSUMED_TAG = '<span class="lab warn" title="Patrol simulator: sensor values, speeds, energy and stuck risk are assumed (fsp_patrol/env.py), except where a run lists a value fed from a SIM detector run">assumed sensor parameters (SIM)</span>';
 const card = (type, x) => `<a class="card" href="#/item/${type}/${encodeURIComponent(x.id)}"><span class="ty">${esc(type)}</span><h3>${esc(x.name)}</h3><span class="id">${esc(x.id)}</span><p>${esc(x.summary || '')}</p><div class="chips">${chipsFor(type, x).join('')}</div></a>`;
 function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility === 'private') o.push('<span class="chip priv">private</span>');
   const na = Object.values(c.provenance || {}).filter(l => l === 'assumed').length; if (na) o.push(`<span class="chip" style="color:#b7791f">${na} assumed</span>`);
@@ -138,11 +142,18 @@ function runResult(r) {   // the one number that says how a run went, by kind
 }
 function computeTimeline(tel, nodes, runs, key = 'gpu_util', h = 200, w = 640) {
   if (!tel.length) return `<div class="empty">No machine is reporting right now.</div>`;
-  const series = nodes.map((n, i) => ({ name: n.name || n.id, color: C[i + 1], pts: tel.filter(s => s.node === n.id && s[key] != null).map(s => [Date.parse(s.t), s[key]]) }));
+  // sort each series chronologically: the line, the gap breaks and the axis must agree, whatever
+  // order the API returns the samples in — an unsorted series draws a zigzag across the chart.
+  const series = nodes.map((n, i) => ({ name: n.name || n.id, color: C[i + 1], pts: tel.filter(s => s.node === n.id && s[key] != null).map(s => [Date.parse(s.t), s[key]]).sort((a, b) => a[0] - b[0]) }));
   const runCol = {}; runs.forEach((r, i) => runCol[r.id] = C[(i + 2) % C.length]);
   const bands = runs.filter(r => r.started).map(r => ({ x0: Date.parse(r.started), x1: r.ended ? Date.parse(r.ended) : Date.now(), color: runCol[r.id], label: `${r.name} on ${r.node}` }));
   const ts = tel.map(x => Date.parse(x.t)), span = ts.length ? Math.max(...ts) - Math.min(...ts) : 0;
-  const fmtT = v => { const d = new Date(v); return d.getHours().toString().padStart(2, '0') + ':' + (span < 6 * 3600e3 ? d.getMinutes().toString().padStart(2, '0') : '00'); };
+  // hour-only labels read out of order once the ticks cross midnight: the live span ticks at
+  // 06 Dec 09:40, 23:33, 07 Dec 13:26, 08 Dec 03:20, shown as "09:00, 23:00, 13:00, 03:00".
+  // Repeat the day on the first tick of each new day so the order is visible.
+  const multiDay = ts.length > 1 && new Date(Math.min(...ts)).toDateString() !== new Date(Math.max(...ts)).toDateString();
+  let lastDay = '';
+  const fmtT = v => { const d = new Date(v); const hhmm = d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); if (!multiDay) return hhmm; const day = d.getDate() + ' ' + d.toLocaleDateString('en-GB', { month: 'short' }); const pfx = day === lastDay ? '' : day + ' '; lastDay = day; return pfx + hhmm; };
   return lineChart({ series, h, w, xfmt: fmtT, yfmt: key === 'gpu_util' ? v => v + '%' : key === 'power_w' ? v => v + ' W' : key === 'mem_gb' ? v => v + ' GB' : v => v + '°', ylo: 0, yhi: key === 'gpu_util' ? 100 : undefined, bands, area: true, gap: 15 * 60e3 });
 }
 // every score says where it comes from; a value outside 0..1 is a scoring bug, never shown as a result
@@ -403,8 +414,14 @@ async function render(top = true) {
     const kept = !top && typeof storyMorph === 'function' && storyMorph(app, html);   // the story page swaps only what changed, so the 20 s refresh never jumps
     if (!kept) { app.innerHTML = html; if (typeof storyIntro === 'function') storyIntro(app); } fitCharts(app); if (!kept && openF) app.querySelectorAll('details.fold').forEach((d, i) => { if (openF[i] != null) d.open = openF[i]; }); if (top) { window.scrollTo(0, 0); app.classList.remove('fade'); void app.offsetWidth; app.classList.add('fade'); } if (a === 'evaluate' && rest[0] === 'watch') watchBind(); if (a === 'lab' && typeof labBind === 'function') labBind(); if (a === 'runs' && typeof runsBind === 'function') runsBind();
     const q = $('#q'); if (q) q.oninput = e => { sessionStorage.setItem('hjq', e.target.value); const pos = e.target.selectionStart; render(false).then(() => { const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); }); };
-  } catch (e) { app.innerHTML = `<div class="empty">Could not load: ${esc(e.message)}</div>`; }
+  } catch (e) { app.innerHTML = `<div class="empty" role="alert">Could not load the hub: ${esc(e.message)}. <button class="btn" onclick="location.reload()">Retry</button></div>`; }
 }
-addEventListener('hashchange', () => render(true)); render(true);
+addEventListener('hashchange', () => render(true));
+// Boot watchdog: if the first render has not replaced the compact loader within 10 s
+// (API unreachable, or a fetch that never settles), say so instead of spinning forever.
+// render()'s own catch handles a fast failure; this covers a hung one. A later
+// successful render replaces this message, so it never sticks around wrongly.
+setTimeout(() => { const b = document.querySelector('#boot'); if (b) b.outerHTML = `<div class="empty" role="alert">Could not reach the training machine — the hub API did not answer. Check the connection, then <button class="btn" onclick="location.reload()">retry</button>. The API itself is at <a href="/api/summary">/api/summary</a>.</div>`; }, 10000);
+render(true);
 let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s
 setInterval(() => { TICK++; const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/runs'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);

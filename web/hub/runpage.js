@@ -382,7 +382,7 @@ function rpSection(id, title, sub, body) {
 
 async function vRunPage(r) {
   const D = await rpData(r);
-  LIVE = r.status === 'running';
+  LIVE = r.live_status ? r.live_status === 'running' : r.status === 'running';
   const tl = rpTimeline(D);
   const nav = [['live', 'Live'], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}

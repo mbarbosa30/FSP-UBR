@@ -8,6 +8,13 @@ const pts = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1);
 const sig = ci => ci[0] > 0 ? 'better' : ci[1] < 0 ? 'worse' : 'no clear change';
 const sigCol = ci => ci[0] > 0 ? 'var(--ok)' : ci[1] < 0 ? 'var(--bad)' : 'var(--mut)';
 const SIMB = '<span class="lab sim" title="Simulated: held-out rendered frames, not field data">SIM</span>';
+// Restored (PR #3 deleted these three consts and num below while leaving their uses):
+// ASSB labels assumed sensor values, DGXB labels DGX-measured numbers, tagFor maps a
+// label to its badge (used by illus/viz/trust/story too), num formats a number or '–'.
+const DGXB = '<span class="lab dgx" title="Measured on the DGX training GPU, not the robot computer">DGX</span>';
+const ASSB = '<span class="lab warn" title="An assumed value: nobody has measured it yet">ASSUMED</span>';
+const tagFor = l => ({ SIM: SIMB, FIELD: '<span class="lab field" title="Measured on real footage">FIELD</span>', DGX: DGXB, ASSUMED: ASSB }[String(l || '').toUpperCase()] || '');
+const num = (v, d = 3) => v == null ? '–' : typeof v === 'number' ? String(+v.toFixed(d)) : esc(v);
 // signed / unsigned (gym/provenance.py + gym/sign.py): an ed25519 signature over a manifest of artefact hashes.
 // The browser re-checks it when the manifest and key came with it. A good signature says who holds the key, not that the
 // numbers are right; compare the key id with the one the gym machine prints (python gym/sign.py pubkey).
@@ -254,7 +261,10 @@ async function vRun(id) {
   if (r.kind === 'pipeline') return typeof nxRun === 'function' ? nxRun(r.id) : vRunPage(r);
   if ((r.summary?.kind === 'specs' || r.config?.recipe === 'specs') && typeof vSpecs === 'function') return vSpecs(r);   // spec sweep: web/hub/specs.js
   if ((r.summary?.kind === 'audio' || r.config?.recipe === 'audio') && typeof vAudioRun === 'function') return vAudioRun(r);   // fsp_audio runs: web/hub/audio.js
-  LIVE = r.status === 'running';
+  // Same source of truth as the pipeline hero (next.js) and rpLive: live_status, not
+  // r.status, which still says 'running' after the runner has gone quiet.
+  const ls = r.live_status || (r.status === 'running' ? 'running' : r.status);
+  LIVE = ls === 'running';
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
   let samp = []; try { samp = (await api(`/runs/${id}/telemetry`)).samples; } catch { const tel = await api('/telemetry'); samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3); }
   let [model, dataset, evs] = await Promise.all([r.model_id ? api('/items/model/' + r.model_id).then(x => x.item).catch(() => null) : null, r.dataset_id ? api('/items/dataset/' + r.dataset_id).then(x => x.item).catch(() => null) : null, api(`/evals?run=${encodeURIComponent(id)}&full=1`).then(x => x.evals).catch(() => [])]);
@@ -316,7 +326,7 @@ async function vRun(id) {
   const noScore = panel('s12', 'Test score ' + SIMB, 'Scored on the held-out test split when training ends (per class, per camera profile and lens height with 95% intervals, robustness, calibration, range, energy).', `<div class="empty">${r.status === 'running' ? 'Appears a few minutes after training ends.' : 'No test score posted for this run yet.'}</div>`);
   const pend = fin ? pendingTag(fin) : '';
   return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">${esc(r.kind)} run · ${esc(r.id)}</div><h1>${esc(r.name)} ${labTag(r.summary?.label ? r.summary : r.config)} ${pend} ${sigRun}${sigEval ? ` <span class="dim" style="font-size:12.5px;vertical-align:4px">test</span>${sigEval}` : ''}</h1>
-  <p class="sub">${statusEl(r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/lab" style="color:var(--amb)">compare models in the Lab &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
+  <p class="sub">${statusEl(ls === 'stalled' ? 'stalled' : r.status)}${ls === 'stalled' ? ` · no heartbeat for ${rpAge(r.heartbeat_age_s)}` : ''} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${r.parent_id ? ` · fine-tunes <a href="#/run/${esc(r.parent_id)}" style="color:var(--amb)">${esc(chain[1]?.name || r.parent_id)}</a>` : ''}${r.model_id ? ` · model <a href="#/item/model/${encodeURIComponent(r.model_id)}" style="color:var(--amb)">${esc(short(r.model_id))}</a>` : ''} · <a href="#/lab" style="color:var(--amb)">compare models in the Lab &rarr;</a>${c.backfilled ? ' · <span class="dim">posted after training (no live machine tags)</span>' : ''}</p>
   ${pend ? `<p class="hub-note"><b>Provisional score.</b> ${esc(PENDING_WHY)}</p>` : ''}
   ${trio}
   <div class="folds">

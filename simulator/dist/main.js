@@ -4983,9 +4983,65 @@ function renderControls() {
 function renderRead() {
   const rows = cur && cur.read ? cur.read() : null;
   readEl.hidden = !rows;
+  renderAnalytics(rows);
   if (!rows) return;
   if (readEl.childElementCount !== rows.length) { readEl.textContent = ''; rows.forEach(() => { const d = el('div'); d.appendChild(el('span', 'k')); d.appendChild(el('span', 'v')); readEl.appendChild(d); }); }
   rows.forEach(([k, v, bad], i) => { const d = readEl.children[i]; d.children[0].textContent = tr(k); d.children[1].textContent = tr(v); d.children[1].classList.toggle('bad', !!bad); });
+}
+/* ---------- live session analytics: only numbers the sim already computes ----------
+   Session totals come from the sim's own event bus (BUS: events, alerts, operator
+   labels, scenes run) and the sim clock. The stale-spot tile reuses the current
+   scene's own read() row when that scene tracks one (port: "Longest unvisited",
+   airbase: "Longest unwatched stretch of fence") and shows – elsewhere. The chart
+   is a 2-minute sparkline of events/alerts per second, drawn with the same plain
+   2D-canvas primitives (dpr-aware sizing, mint/coral palette) as the planner's
+   draw(). Nothing here is invented or assumed. */
+const anEl = $('#analytics'), anChart = $('#an-chart');
+const AN = { hist: [], lastT: -1 };   /* one sample per sim-second: {t, events, alerts}, last 120 s */
+function anSet(id, txt) { const e = document.getElementById(id); if (e && e.textContent !== txt) e.textContent = txt; }
+function anSample() {
+  if (simT - AN.lastT < 1) return;
+  AN.lastT = simT;
+  AN.hist.push({ t: simT, e: BUS.events, a: BUS.alerts });
+  if (AN.hist.length > 120) AN.hist.splice(0, AN.hist.length - 120);
+}
+function anDraw() {
+  if (!anChart || !anChart.clientWidth) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(anChart.clientWidth * dpr), H = Math.round(48 * dpr);
+  if (anChart.width !== W || anChart.height !== H) { anChart.width = W; anChart.height = H; }
+  const c = anChart.getContext('2d');
+  c.clearRect(0, 0, W, H);
+  const h = AN.hist;
+  if (h.length < 2) return;
+  const ev = [], al = [];
+  for (let i = 1; i < h.length; i++) { const dt = Math.max(1e-9, h[i].t - h[i - 1].t); ev.push((h[i].e - h[i - 1].e) / dt); al.push((h[i].a - h[i - 1].a) / dt); }
+  const mx = Math.max(1, ...ev, ...al), X = i => 2 * dpr + i / Math.max(1, ev.length - 1) * (W - 4 * dpr), Y = v => H - 4 * dpr - v / mx * (H - 10 * dpr);
+  c.strokeStyle = 'rgba(238,243,244,.14)'; c.lineWidth = dpr; c.beginPath(); c.moveTo(0, H - 4 * dpr); c.lineTo(W, H - 4 * dpr); c.stroke();
+  const line = (arr, col) => { c.strokeStyle = col; c.lineWidth = 1.6 * dpr; c.beginPath(); arr.forEach((v, i) => i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v))); c.stroke(); };
+  line(ev, '#8fe3cf'); line(al, '#ee4b0f');
+}
+function renderAnalytics(rows) {
+  if (!anEl) return;
+  anSample();
+  const mm = Math.floor(simT / 60), ss = Math.floor(simT % 60);
+  anSet('an-title', tr({ en: 'Live analytics', pt: 'Análise ao vivo' }));
+  anSet('an-time', mm + ':' + String(ss).padStart(2, '0'));
+  anSet('an-time-lbl', tr({ en: 'sim time', pt: 'tempo sim' }));
+  anSet('an-events', String(BUS.events));
+  anSet('an-events-lbl', tr({ en: 'events', pt: 'eventos' }));
+  anSet('an-alerts', String(BUS.alerts));
+  anSet('an-alerts-lbl', tr({ en: 'alerts', pt: 'alertas' }));
+  anSet('an-labels', String(BUS.labels));
+  anSet('an-labels-lbl', tr({ en: 'labels', pt: 'rótulos' }));
+  anSet('an-beats', String(BUS.beats));
+  anSet('an-beats-lbl', tr({ en: 'scenes run', pt: 'cenas corridas' }));
+  /* longest unwatched / unvisited: match on the scene's English key, so the tile
+     works in either language and stays silent on scenes that do not track it */
+  const stale = (rows || []).find(([k]) => /unvisited|unwatched/i.test(k && typeof k === 'object' ? (k.en || '') : String(k)));
+  anSet('an-stale', stale ? tr(stale[1]) : '–');
+  anSet('an-stale-lbl', stale ? tr(stale[0]) : tr({ en: 'Longest unwatched', pt: 'Mais tempo sem vigia' }));
+  anSet('an-note', tr({ en: 'Simulated session totals from the sim’s own event bus. Chart: events (mint) and alerts (coral) per second, last 2 minutes. Longest unwatched appears only on scenes that track it.', pt: 'Totais simulados da sessão, do próprio bus de eventos do simulador. Gráfico: eventos (verde) e alertas (coral) por segundo, últimos 2 minutos. O tempo sem vigia só aparece nas cenas que o medem.' }));
+  anDraw();
 }
 function renderCaption() {
   if (!cur) return;
