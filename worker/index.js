@@ -117,17 +117,19 @@ async function getTelemetry(env, demo, hours, r = 'public') {
 async function getTelemetryFull(env, demo, hours) {
   if (demo) return { nodes: DEMO.NODES, samples: DEMO.TELEMETRY };
   const since = new Date(Date.now() - hours * 3600e3).toISOString();
-  const { results } = await env.DB.prepare('SELECT * FROM telemetry WHERE t >= ? ORDER BY t').bind(since).all();
-  const ids = [...new Set(results.map(x => x.node))];
+  const { results } = await env.DB.prepare("SELECT t.*, r.visibility AS run_visibility, r.config AS run_config, r.summary AS run_summary FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE t.t >= ? ORDER BY t.t").bind(since).all();
+  const safe = results.filter(x => !x.run_id || (x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary })))
+    .map(({ run_visibility, run_config, run_summary, ...x }) => x);
+  const ids = [...new Set(safe.map(x => x.node))];
   const cfg = parse(env.NODES_JSON, []);
-  return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: results };
+  return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: safe };
 }
 async function getRunTelemetry(env, demo, r, id) {
   const run = await getRun(env, demo, r, id); if (!run) return null;
   if (demo) return { samples: [] };
   const raw = await env.DB.prepare('SELECT node, started, ended FROM runs WHERE id = ?').bind(id).first();
   const from = new Date(Date.parse(raw.started) - 120e3).toISOString(), to = new Date((raw.ended ? Date.parse(raw.ended) : Date.now()) + 120e3).toISOString();
-  const { results } = await env.DB.prepare('SELECT * FROM telemetry WHERE run_id = ? OR (node = ? AND t >= ? AND t <= ?) ORDER BY t LIMIT 5000').bind(id, raw.node || '', from, to).all();
+  const { results } = await env.DB.prepare('SELECT * FROM telemetry WHERE run_id = ? OR (run_id IS NULL AND node = ? AND t >= ? AND t <= ?) ORDER BY t LIMIT 5000').bind(id, raw.node || '', from, to).all();
   return { from, to, samples: canSeePrivate(r) ? results : results.map(x => aliasRow(env, x)) };
 }
 // Scores per (run, test set) live in blobs under evals/<run_id>/<test-set-sha12>.json: the full eval.json plus who made it.
@@ -215,8 +217,15 @@ async function ingest(env, body) {
   }
   if (k === 'run_start') {
     const r = body.run || {}; if (!r.id || !r.name) return err(400, 'run needs id and name');
+    // Dataset privacy is inherited. Unknown dataset IDs fail closed rather than becoming public by omission.
+    let datasetRestricted = false;
+    if (r.dataset_id) {
+      const ds = await db.prepare("SELECT visibility, summary, card FROM items WHERE type = 'dataset' AND id = ?").bind(r.dataset_id).first();
+      datasetRestricted = !ds || (ds.visibility || 'public') !== 'public' || fieldRow(ds);
+    }
+    const runVisibility = isField(r) || isField(r.config) || datasetRestricted ? 'private' : (r.visibility || 'private');
     const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(r.id, r.name, r.kind || 'train', isField(r) || isField(r.config) ? 'private' : (r.visibility || 'private'), r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', noPaths(JSON.stringify(r.config || {})), '{}', r.started || t).run().catch(e => ({ error: e }));
+      .bind(r.id, r.name, r.kind || 'train', runVisibility, r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', noPaths(JSON.stringify(r.config || {})), '{}', r.started || t).run().catch(e => ({ error: e }));
     if (ins.error) return err(409, 'a run with this id already exists');
     return json({ ok: true });
   }
