@@ -20,7 +20,14 @@ const link = (type, id, label) => `<a href="#/item/${type}/${encodeURIComponent(
 // ---------- api
 const cache = {};
 async function api(p) { if (cache[p]) return cache[p]; const r = await fetch('/api' + p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); const j = await r.json(); return (cache[p] = j); }
-function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge live'; b.textContent = 'Live'; b.title = 'Connected to the registry database'; } }
+function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge live'; b.textContent = 'Connected'; b.title = 'Connected to the registry database'; } }
+// The header badge used to say "Live" whenever the hub was connected to the registry,
+// even while the run on the page was stalled — so the header contradicted the section
+// below it. "Connected" is the connection state; the run's own state is written here by
+// the run views (nxRun, vRun, vRunPage) from live_status, the single source of truth.
+function setRunBadge(ls, age_s) { const b = $('#mode'); if (!b) return; const stalled = ls === 'stalled', live = ls === 'running';
+  b.className = 'badge' + (stalled ? ' stalled' : live ? ' live' : ''); b.textContent = stalled ? 'Stalled' : live ? 'Live' : ls === 'finished' ? 'Finished' : ls === 'failed' ? 'Failed' : 'Connected';
+  b.title = stalled ? 'No heartbeat' + (age_s != null ? ' for ' + Math.round(age_s / 60) + ' min' : ' for over 5 min') + ' — the runner has gone quiet' : live ? 'Run is reporting' : 'Connected to the registry database'; }
 
 // stats (Clopper-Pearson, Wilson, Newcombe, zero-failure) live in stats.js, loaded before this file
 

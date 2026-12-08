@@ -30,7 +30,7 @@ function nxFrame(f, cap, { focus = null, verdict = null } = {}) {   // one frame
 // the night as an instrument: one dotted ring per stage, an arc along it from its start to its end, a hand at "now"
 const NX_SHORT = { render: 'render', train: 'eyes', eval: 'exam', export: 'export', audio: 'ears', patrol: 'patrol', field_fa: 'field', posted: 'post' };
 function nxDial(D, big, sub) {
-  const rows = (D.rows || []).filter(x => NX_SHORT[x.k]), live = D.r.status === 'running', now = Date.now(), t0 = D.t0;
+  const rows = (D.rows || []).filter(x => NX_SHORT[x.k]), live = (D.r.live_status || D.r.status) === 'running', now = Date.now(), t0 = D.t0;
   if (!rows.length) return '';
   const end = Math.max(D.eta || 0, ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), live ? now : 0, t0 + 6 * 3600e3), span = 330;
   const C = 250, R0 = 190, dR = Math.min(30, 150 / rows.length), A = t => (-90 + span * Math.max(0, Math.min(1, (t - t0) / (end - t0)))) * Math.PI / 180;
@@ -49,7 +49,10 @@ function nxDial(D, big, sub) {
   });
   const h0 = Math.ceil(t0 / 3600e3) * 3600e3, step = (end - t0) > 9 * 3600e3 ? 3 : 2;
   for (let t = h0; t <= end; t += 3600e3) { const hr = +v4Clock(t).slice(0, 2); if (hr % step) continue; const [x0, y0] = P(t, R0 + 26), [x1, y1] = P(t, R0 + 33), [tx, ty] = P(t, R0 + 58); g += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--ink)" stroke-opacity=".5"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-dh">${String(hr).padStart(2, '0')}</text>`; }
-  g += `<line x1="${C}" y1="${C - R0 - 44}" x2="${C}" y2="${C + R0 + 44}" stroke="var(--sig)" stroke-width="1.4"/><circle cx="${C}" cy="${C - R0 - 44}" r="6" fill="var(--sig)"/><circle cx="${C}" cy="${C + R0 + 44}" r="6" fill="var(--sig)"/>`;
+  // No vertical axis line here: a full-height orange line with orange dots at its ends
+  // read on the page as a spine glued to the text (round 6 removed the CSS spine, but this
+  // SVG line was the one left drawing it in the hero dial). The hour ticks and the "now"
+  // hand already mark time; the line carried no data, so it is gone, not restyled.
   if (live) { const [nx, ny] = P(now, R0 + 26); g += `<line x1="${C}" y1="${C}" x2="${nx}" y2="${ny}" stroke="var(--ink)" stroke-width="1.2"/><circle cx="${nx}" cy="${ny}" r="7" fill="var(--ink)" stroke="var(--bg)" stroke-width="2.5" class="v4-pulse" data-tip="Now, ${v4Clock(now)}"/>`; }
   if (D.eta) { const [ex, ey] = P(D.eta, R0 + 26); g += `<circle cx="${ex}" cy="${ey}" r="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5" data-tip="Done around ${v4Clock(D.eta)}"/>`; }
   g += `<text x="${C}" y="${C + 22}" text-anchor="middle" class="nx-dn">${v4Esc(big)}</text><text x="${C}" y="${C + 46}" text-anchor="middle" class="nx-ds">${v4Esc(sub)}</text>`;
@@ -84,7 +87,13 @@ async function nxRun(id) {
   // runner has gone quiet, which is how the hero said Live while the section said Stalled.
   const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
   const live = ls === 'running', stalled = ls === 'stalled';
-  LIVE = live; D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
+  LIVE = live; if (typeof setRunBadge === 'function') setRunBadge(ls, r.heartbeat_age_s);
+  // A deep link must say which run this is: the hero used to show only the run's name,
+  // so #/run/<id> for the current run looked identical to the hub home and the id appeared
+  // nowhere. Show the id, start and node under the run line, and put the run in the title.
+  if (typeof document !== 'undefined') document.title = `${r.name} · Hub`;
+  const runIdLine = `<p class="nx-id mono">${v4Esc(r.id)} · started ${v4Esc(v4Day(Date.parse(r.started)))} ${v4Esc(v4Clock(Date.parse(r.started)))} · ${v4Esc(r.node || '—')} · ${v4Esc(ls)}</p>`;
+  D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
   if (rpSer(D.pp, 'val/learned').length < 3) {   // the last patrol with a real learning curve, when the last full run's patrol was cut short
     for (const x of D.hist.filter(h => /^patrol policy/.test(h.name || '') && h.id !== D.pat?.id).sort((a, b) => Date.parse(b.started) - Date.parse(a.started)).slice(0, 5)) {
       const f = (await api('/runs/' + x.id).catch(() => null))?.run; if (rpSer(f, 'val/learned').length >= 3) { D.pp = f; break; } } }
@@ -107,10 +116,11 @@ async function nxRun(id) {
     return `<a class="nx-hrow${p.id === r.id ? ' on' : ''}" href="#/run/${p.id}"><span class="nx-hn">${v4Esc(p.name)}</span><span class="nx-dots">${dots}</span><span class="nx-hs">${v4Esc(p.live_status === 'stalled' ? 'stalled' : p.status)}</span><span class="nx-ht">${rpDur(b - a)}</span></a>`; }).join('');
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
   const prog = eps ? Math.min(1, ep / eps) : 0, onTrain = running?.[0] === 'train', onPat = running?.[0] === 'patrol';
-  const big = stalled ? (onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·') : !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = stalled ? `stalled${onTrain && eps ? ` at epoch ${ep || 1} of ${eps}` : onPat ? ` at iteration ${it || 1}` : ''}` : !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? 'iterations' : (running ? running[1].toLowerCase() : 'between stages');
+  const big = stalled ? (onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·') : !live ? '✓' : onTrain ? String(ep || 1) : onPat ? String(it || 1) : '·', sub = stalled ? `stalled${onTrain && eps ? ` at epoch ${ep || 1} of ${eps}` : onPat ? ` at iteration ${it || 1}` : ''}` : !live ? (r.status === 'done' ? 'finished' : 'stopped') : onTrain ? `of ${eps || '?'} epochs` : onPat ? (it === 1 ? 'iteration' : 'iterations') : (running ? running[1].toLowerCase() : 'between stages');
   const dial = nxDial(D, big, sub);
   return `<section class="v4-hero nx-hero nx-top">
     <div class="nx-topl"><p class="v4-runline"><span class="v4-state ${stalled ? 'stalled' : live ? 'live' : r.status}">${stalled ? 'Stalled' : live ? 'Live' : v4Esc(r.status)}</span> ${v4Esc(r.name)}</p>
+      ${runIdLine}
       <div class="nx-numrow">${nxDots(onTrain ? prog : live ? 0 : 1)}<div class="nx-num">${v4Esc(big)}<small>${v4Esc(sub)}</small></div></div>
       <h1>${v4Esc(doing)}.</h1>
       ${D.eta && !stalled ? `<p class="nx-eta"><b>${v4Clock(D.eta)}</b> expected finish, Lisbon time</p>` : ''}

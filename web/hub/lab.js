@@ -160,7 +160,7 @@ async function nxLab() {
     <section class="ml-section-head"><div><span class="ml-eyebrow">01 / ARCHITECTURE MAP</span><h2>What actually exists in the stack</h2></div><p>Capability labels are explicit. An inference adapter is not a training recipe; a TensorRT engine is not a portable model family.</p></section>
     <section class="ml-families">${familyCards}</section>
     <section class="ml-grid-two">
-      <article class="ml-panel" style="align-self:start">
+      <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">02 / DATA MIX</span><h2>What the hub can currently see</h2></div><span class="ml-metric">${datasets.length} dataset cards</span></div>
         ${datasetBar}
       </article>
@@ -170,7 +170,7 @@ async function nxLab() {
       </article>
     </section>
     <section class="ml-grid-two ml-evidence">
-      <article class="ml-panel ml-wide-chart" style="align-self:start">
+      <article class="ml-panel ml-wide-chart">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${pareto.length} comparable models</span></div>
         ${scatter}
         <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. ${groupNote} ${notPlottedNote} Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
