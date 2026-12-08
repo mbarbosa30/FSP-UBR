@@ -15,8 +15,6 @@ rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();
 if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
-<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/fsp.css">
 <style>
 .flow,.need,.ill{width:100%;height:auto;display:block;overflow:visible}
 .ill .il text{font-family:var(--f);font-size:13px;fill:var(--mut)}
@@ -32,6 +30,11 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-top:8px}
 .grid4>div{background:var(--bg2);padding:20px 18px;border-radius:6px}.grid4 b{display:block;font-size:15px;font-weight:560;margin-bottom:6px}.grid4 span{font-size:14px;color:var(--body);line-height:1.45}
 .grid4 .k{border-top:3px solid var(--sig)}
+.pilot{background:var(--bg2);border-radius:12px;padding:20px 22px;margin:28px 0}
+.pilot h3{margin:0 0 8px;font-size:1.1rem}
+.pilot ul{margin:8px 0 0;padding-left:18px}
+.pilot li{margin:4px 0}
+.priv{font-size:14px;color:var(--body);margin:12px 0 0}
 @media (max-width:900px){.cmds,.three{grid-template-columns:1fr;row-gap:24px}.grid4{grid-template-columns:1fr 1fr}}
 .inst{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--mut);margin-top:28px;word-break:break-all}
 </style>
@@ -48,40 +51,34 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 
 <section class="sec first fh-hero"><div class="in split">
   <div>
-    <span class="kick">Field pilot · site S01 · from 9 December</span>
+    <span class="kick">Field pilot · site S01 · Santa Margarida · from 9 December</span>
     <h1 class="h1">The rovers teach the simulator.</h1>
     <p class="lede">Each night they patrol, record what really happened, and send it while they charge. By morning, a guess in the simulator has become a measurement.</p>
+    <p class="priv"><b>Members only.</b> Raw video never leaves UBR machines. Only aggregate FIELD numbers ever reach the private hub page.</p>
   </div>
   <svg class="ill" viewBox="0 0 640 440" role="img" aria-label="A rover patrols a fence at night, docks to charge and uploads, the DGX measures, the simulator updates, and a better model returns to the rover">
     <defs>
       <linearGradient id="cone" x1="0" x2="1"><stop offset="0" stop-color="var(--sig)" stop-opacity=".55"/><stop offset="1" stop-color="var(--sig)" stop-opacity="0"/></linearGradient>
       <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="var(--ink)" stroke-opacity=".18" stroke-width="1"/></pattern>
     </defs>
-    <!-- ground and fence -->
     <path d="M10 380 C 120 366, 220 392, 330 378 S 540 368, 630 382" fill="none" stroke="var(--ink)" stroke-opacity=".5" stroke-width="1.4"/>
     <path d="M10 396 C 140 384, 250 408, 360 396 S 560 388, 630 398" fill="none" stroke="var(--ink)" stroke-opacity=".18"/>
     <g stroke="var(--ink)" stroke-opacity=".45" stroke-width="1.2">
       <line x1="40" y1="336" x2="40" y2="378"/><line x1="96" y1="334" x2="96" y2="374"/><line x1="152" y1="336" x2="152" y2="377"/><line x1="208" y1="338" x2="208" y2="382"/>
       <path d="M40 342 L208 344 M40 358 L208 360" stroke-opacity=".25"/></g>
-    <!-- rover, camera cone -->
     <path d="M300 352 L420 318 L420 386 Z" fill="url(#cone)"/>
     <rect x="252" y="344" width="52" height="22" rx="6" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>
     <circle cx="262" cy="371" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="294" cy="371" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.6"/>
     <circle cx="300" cy="352" r="3" fill="var(--sig)"/>
-    <!-- dock -->
     <rect x="520" y="336" width="34" height="42" rx="4" fill="none" stroke="var(--ink)" stroke-width="1.6"/>
     <path d="M539 346 L532 358 H540 L534 370" fill="none" stroke="var(--sig)" stroke-width="1.8" stroke-linejoin="round"/>
-    <!-- DGX: three stacked plates -->
     <g fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5">
       <path d="M470 126 L540 96 L610 126 L540 156 Z"/><path d="M470 112 L540 82 L610 112 L540 142 Z"/><path d="M470 98 L540 68 L610 98 L540 128 Z"/></g>
     <circle cx="540" cy="98" r="3" fill="var(--sig)"/>
-    <!-- simulator: an isometric grid plane with a contour -->
     <g transform="translate(70 70) skewY(-14) scaleY(.82)"><rect width="200" height="120" fill="url(#grid)" stroke="var(--ink)" stroke-opacity=".5"/>
       <path d="M14 96 C 50 60, 90 104, 128 66 S 180 40, 192 24" fill="none" stroke="var(--sig)" stroke-width="1.8"/></g>
-    <!-- the loop: rover to dock, up to the DGX, across to the simulator, down to the rover -->
     <path id="loopp" d="M310 360 C 380 360, 470 362, 520 358 C 560 300, 560 210, 540 160 C 470 70, 330 60, 270 110 C 220 160, 240 260, 278 340" fill="none" stroke="var(--ink)" stroke-opacity=".35" stroke-width="1.3" stroke-dasharray="2 6" stroke-linecap="round"/>
     <circle r="4.5" fill="var(--sig)"><animateMotion dur="9s" repeatCount="indefinite" rotate="auto"><mpath href="#loopp"/></animateMotion></circle>
-    <!-- labels -->
     <g class="il">
       <text x="252" y="410">patrols, records</text>
       <text x="520" y="410">charges, uploads</text>
@@ -96,10 +93,20 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
   <span class="kick">To run it</span>
   <div class="cmds two2">
     <div><p class="lab">1 · On the DGX, once, by anyone with an account there</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code><p>It prepares the DGX to receive the rovers' data, checks it every 10 minutes, and prints the command for the rovers, already with your account in it.</p></div>
-    <div><p class="lab">2 · On each rover, once</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=&lt;you&gt;@&lt;dgx&gt; bash</code><p>The exact line, as step 1 printed it. It asks for your DGX password once. From then on the rover records by itself whenever it patrols, and sends its data while it charges on Wi-Fi.</p></div>
+    <div><p class="lab">2 · On each rover, once</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash</code><p>The exact line, as step 1 printed it. It asks for your DGX password once. From then on the rover records by itself whenever it patrols, and sends its data while it charges on Wi-Fi.</p></div>
   </div>
-  <p class="foot" style="margin-top:20px">Optional, during a patrol, to label what happened: <code>fsp tag intruder_start</code>, <code>intruder_end</code>, <code>false_alarm</code>, <code>missed</code>, <code>stuck</code>.</p>
-  <p class="lede" style="margin-top:28px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status of each rover and its data</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline, for engineers</a></p>
+  <div class="pilot">
+    <h3>During the Santa Margarida pilot</h3>
+    <ul>
+      <li><code>fsp-record start --site S01 --note "Santa Margarida pilot"</code></li>
+      <li>Tag every walk-in: <code>fsp-tag intruder_start</code> / <code>fsp-tag intruder_end</code></li>
+      <li>Tag false alarms, misses, stucks, surfaces and weather</li>
+      <li>Do a sync clap in camera view at start and end</li>
+      <li>Plug in; upload happens automatically when charging + on Wi-Fi</li>
+    </ul>
+    <p class="priv">A rover appears on the live status page about 5 minutes after install, once it can reach the DGX. Until then “No rover has reported yet” is expected.</p>
+  </div>
+  <p class="lede" style="margin-top:28px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status of each rover and its data</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline, for engineers</a> · <a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/santa-margarida-pilot.md" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Full pilot checklist</a></p>
 </div></section>
 
 <section class="sec"><div class="in">
@@ -144,7 +151,6 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <script>
 (() => {
 const SIG = 'var(--sig)', INK = 'var(--fence)';
-// nights each measurement needs (estimates from the counts above at 8 walk-ins and ~5 km per rover a night, 3 rovers)
 (() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
     ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];
   const L = 210, W = 540, X = n => L + (W - L) * Math.log(n) / Math.log(64), H = 34; let g = '';
