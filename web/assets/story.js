@@ -29,7 +29,7 @@ const N = 160, STALE = 15, LAP = 72;
 let g = '';
 for (let k = 0; k < 9; k++) g += `<path class="d" d="${contour(-2.4 + k * .55)}" fill="none" stroke="var(${k % 3 ? '--terrain2' : '--terrain'})" stroke-width="${k % 3 ? 1 : 1.3}"/>`;
 g += `<path class="d" d="M${P.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L')}Z" fill="none" stroke="var(--fence)" stroke-opacity=".25" stroke-width="1" stroke-dasharray="2 5"/>`;
-g += `<g id="fz" style="opacity:0;transition:opacity 1.2s var(--ease) 1.1s">`;
+g += `<defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g id="fz" filter="url(#glow)" style="opacity:0;transition:opacity 1.2s var(--ease) 1.1s">`;
 for (let k = 0; k < N; k++) { const a = along(k / N), b = along((k + .78) / N); g += `<line id="f${k}" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke-width="4" stroke-linecap="round"/>`; }
 g += `</g>`;
 const gate = along(.62), dock = [1090, 480];
@@ -74,14 +74,19 @@ if (reduce) { for (let k = 0; k < 3000; k++) step(.1); draw(); }
 else { let last = performance.now(), vis = true; new IntersectionObserver(e => { vis = e[0].isIntersecting; }).observe(map);
   (function loop(now) { const dt = Math.min(1.5, 3 * (now - last) / 1000); last = now; if (vis && !document.hidden) { step(dt); draw(); } requestAnimationFrame(loop); })(last); }
 
-// ---- layers: five rings, people at the centre, robots circling on their rings
-(() => { const s = document.getElementById('layers'), c = 260; const R = [['fixed cameras', 232], ['rovers', 186], ['quadrupeds', 140], ['drones', 94], ['people', 44]];
-  let g = ''; R.forEach(([nm, r], i) => { const p = i === R.length - 1;
-    g += `<circle class="d" cx="${c}" cy="${c}" r="${r}" fill="${p ? 'var(--sig-soft)' : 'none'}" stroke="${p ? 'var(--sig)' : 'var(--fence)'}" stroke-opacity="${p ? 1 : .35}" stroke-width="${p ? 1.6 : 1.2}"/>`;
-    g += `<text x="${p ? c : c + 10}" y="${c - r + (p ? 48 : 18)}" text-anchor="${p ? 'middle' : 'start'}" class="${p ? 't' : ''}" style="font-size:${p ? 15 : 12.5}px">${nm}</text>`; });
-  if (!reduce) [[186, 25], [186, 145], [186, 265], [140, 80], [140, 210], [94, 330]].forEach(([r, d]) => { const a = d * Math.PI / 180; g += `<circle cx="${c + r * Math.cos(a)}" cy="${c + r * Math.sin(a)}" r="5.5" fill="var(--fence)"><animateTransform attributeName="transform" type="rotate" from="0 ${c} ${c}" to="${r === 94 ? -360 : 360} ${c} ${c}" dur="${Math.round(r * .4)}s" repeatCount="indefinite"/></circle>`; });
-  g += `<line x1="${c}" y1="6" x2="${c}" y2="514" stroke="var(--sig)" stroke-width="1"/><circle cx="${c}" cy="6" r="4" fill="var(--sig)"/><circle cx="${c}" cy="514" r="4" fill="var(--sig)"/>`;
-  s.innerHTML = g; s.querySelectorAll('.d').forEach(x => { try { x.style.setProperty('--len', Math.ceil(x.getTotalLength()) + 2); } catch (e) {} }); })();
+// ---- layers: five isometric planes, people on top, drawing apart when they come into view
+(() => { const s = document.getElementById('iso'); if (!s) return;
+  const L = [['People', 'decide anything that matters'], ['Drones', 'short sorties over the whole ring'], ['Quadrupeds', 'behind buildings, through scrub'], ['Rovers', 'rounds just inside the fence'], ['Fixed cameras', 'gates and long straight stretches']];
+  const cx = 230, w = 170, h = 64, y0 = 86, gap = 82;
+  let g = `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="var(--mut)" stroke-width="1.4"/></marker></defs>`;
+  L.slice().reverse().forEach(([nm, sub], ri) => { const k = L.length - 1 - ri, y = y0 + k * gap, top = k === 0;
+    const pts = `${cx},${y - h} ${cx + w},${y} ${cx},${y + h} ${cx - w},${y}`;
+    g += `<g class="pl" style="--k:${k}"><polygon points="${pts}" fill="${top ? 'var(--ink)' : 'var(--bg)'}" fill-opacity="${top ? 1 : .86}" stroke="var(--ink)" stroke-opacity="${top ? 1 : .55}" stroke-width="1.2"/>`;
+    if (k === 0) g += `<circle cx="${cx}" cy="${y}" r="7" fill="var(--sig)"/>`;
+    g += `<line x1="${cx + w + 10}" y1="${y}" x2="${cx + w + 34}" y2="${y}" stroke="var(--mut)" stroke-dasharray="2 3"/><text x="${cx + w + 42}" y="${y - 3}" class="t" style="font-size:14px">${nm}</text><text x="${cx + w + 42}" y="${y + 15}" style="font-size:11.5px">${sub}</text></g>`; });
+  g += `<path d="M30 ${y0 + 4 * gap} C 4 ${y0 + 2 * gap}, 4 ${y0 + gap}, 40 ${y0 - 20}" fill="none" stroke="var(--mut)" stroke-width="1.2" marker-end="url(#ah)"/><text x="16" y="${y0 + 2 * gap}" transform="rotate(-90 16 ${y0 + 2 * gap})" text-anchor="middle" style="font-size:11px;letter-spacing:.08em">anything uncertain goes up</text>`;
+  s.innerHTML = g;
+  const io = new IntersectionObserver(e => { if (e[0].isIntersecting) { s.classList.add('on'); io.disconnect(); } }, { rootMargin: '0px 0px -15% 0px' }); io.observe(s); })();
 
 // ---- patrol bars grow when they come into view
 const pat = document.getElementById('pat');

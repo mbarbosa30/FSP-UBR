@@ -5,24 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hub · FSP</title>
 <meta name="description" content="huggingJorge is the gym of FSP: cards for models, datasets and scenarios, live training runs and evidence. Every score is labelled simulated or field.">
+<script>(function(){var t=null;try{t=localStorage.getItem('fsp-theme')}catch(e){}
+var d=new Date(),N=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5),g=2*Math.PI/365*(N-1),
+eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(2*g)-4.0849e-2*Math.sin(2*g)),
+de=6.918e-3-.399912*Math.cos(g)+.070257*Math.sin(g)-6.758e-3*Math.cos(2*g)+9.07e-4*Math.sin(2*g),r=Math.PI/180,lat=38.72,lon=-9.14,
+ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de))/r,mid=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),
+rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();window.FSP_SUN={rise:rise,set:set};
+if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="stylesheet" href="hub.css">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 </head>
 <body>
 <header class="top"><div class="in">
   <a class="skip" href="#app">Skip to content</a>
-  <a class="brand" href="/" title="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="#141414" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="#ee4b0f"/><circle cx="12" cy="12" r="2.2" fill="#141414"/></svg><span class="full"><b>FSP</b> <small style="font-weight:400;color:var(--mut);font-size:13px">hub · huggingJorge</small></span></a>
+  <a class="brand" href="/" title="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="#ee4b0f"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span class="full"><b>FSP</b> <small style="font-weight:400;color:var(--mut);font-size:13px">full self-patrolling</small></span></a>
   <nav class="tabs" id="tabs" aria-label="Sections">
-    <a href="#/" data-r="">Run</a><a href="#/data" data-r="data">Data</a><a href="#/robots" data-r="robots">Robots</a>
+    <a href="/" class="ext">Story</a><a href="/system/" class="ext">System</a><a href="#/" data-r="">Run</a><a href="#/data" data-r="data">Data</a><a href="#/robots" data-r="robots">Robots</a><a href="/sim/" class="ext">Twin</a>
   </nav>
-  <nav class="xlinks" aria-label="FSP"><a href="/">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a></nav><a class="btn start" href="#/start" data-r="start">Start a run</a>
+  <button class="theme" type="button" aria-label="Switch theme"></button>
   <span class="badge" id="mode">…</span>
 </div></header>
 <main id="app"><div class="empty">Loading…</div></main>
 <noscript><p style="padding:24px;max-width:60ch">huggingJorge needs JavaScript to draw its dashboards. The same data is available as JSON: <a href="/api/summary">/api/summary</a>, runs at <a href="/api/runs">/api/runs</a>, test scores at <a href="/api/evals">/api/evals</a>. Every score is SIM (simulated) unless marked FIELD.</p></noscript>
 <footer><div class="in"><p>huggingJorge is the hub behind FSP: runs, models, test sets and scores for patrol robots. Raw data never leaves its owner's machines; only cards, fingerprints and metrics are published here. Every score is simulated unless it says field.</p>
-  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/sim/#planner">Planner</a></nav></div></footer>
+  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="#/">Run</a><a href="#/data">Data</a><a href="#/robots">Robots</a><a href="/sim/">Twin</a><a href="#/start">Start a run</a></nav></div></footer>
 <div class="tip" id="tip"></div>
+<script src="/assets/fsp.js"></script>
 <script src="stats.js"></script>
 <script src="analytics.js"></script>
 <script src="viz.js"></script>

@@ -39,28 +39,28 @@ function nxDial(D, big, sub) {
     for (let i = 1; i <= n; i++) { const t = t0 + (end - t0) * i / n, k = i === n ? null : kind(t); if (k !== k0) { g += `<path d="${arc(a, t, R0 + 26)}" fill="none" stroke="${col[k0]}" stroke-width="3" data-tip="${k0 === 'day' ? 'Daylight' : k0 === 'tw' ? 'Twilight' : 'Night'} in Lisbon, ${v4Clock(a)} to ${v4Clock(t)}"/>`; a = t; k0 = k; } } }
   rows.forEach((x, i) => {
     const r = R0 - i * dR, a = x.a ?? x.ea, b = x.b ?? x.eb ?? (x.s.status === 'running' ? now : null), run = x.s.status === 'running', done = x.s.status === 'done', exp = x.a == null;
-    g += `<circle cx="${C}" cy="${C}" r="${r}" fill="none" stroke="#141414" stroke-opacity=".22" stroke-dasharray="1 4.5" stroke-linecap="round"/>`;
+    g += `<circle cx="${C}" cy="${C}" r="${r}" fill="none" stroke="var(--ink)" stroke-opacity=".22" stroke-dasharray="1 4.5" stroke-linecap="round"/>`;
     g += `<text x="${C - 9}" y="${C - r + 4}" text-anchor="end" class="nx-dl${run ? ' on' : ''}">${NX_SHORT[x.k]}</text>`;
-    if (a && b) g += `<path d="${arc(a, b, r)}" fill="none" stroke="${exp ? '#141414' : run ? '#ee4b0f' : '#141414'}" stroke-width="${exp ? 2 : 7}" stroke-linecap="round" ${exp ? 'stroke-opacity=".45" stroke-dasharray="0.1 6"' : ''} data-tip="${v4Esc(x.name)}: ${v4Clock(a)} to ${v4Clock(b)}${exp ? ' (expected)' : ''}"/>`;
-    if (run && x.eb && x.eb > now) g += `<path d="${arc(now, x.eb, r)}" fill="none" stroke="#ee4b0f" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 6" data-tip="Expected until ${v4Clock(x.eb)}"/>`;
+    if (a && b) g += `<path d="${arc(a, b, r)}" fill="none" stroke="${exp ? 'var(--ink)' : run ? 'var(--sig)' : 'var(--ink)'}" stroke-width="${exp ? 2 : 7}" stroke-linecap="round" ${exp ? 'stroke-opacity=".45" stroke-dasharray="0.1 6"' : ''} data-tip="${v4Esc(x.name)}: ${v4Clock(a)} to ${v4Clock(b)}${exp ? ' (expected)' : ''}"/>`;
+    if (run && x.eb && x.eb > now) g += `<path d="${arc(now, x.eb, r)}" fill="none" stroke="var(--sig)" stroke-width="2" stroke-linecap="round" stroke-dasharray="0.1 6" data-tip="Expected until ${v4Clock(x.eb)}"/>`;
   });
   const h0 = Math.ceil(t0 / 3600e3) * 3600e3, step = (end - t0) > 9 * 3600e3 ? 3 : 2;
-  for (let t = h0; t <= end; t += 3600e3) { const hr = +v4Clock(t).slice(0, 2); if (hr % step) continue; const [x0, y0] = P(t, R0 + 26), [x1, y1] = P(t, R0 + 33), [tx, ty] = P(t, R0 + 58); g += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#141414" stroke-opacity=".5"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-dh">${String(hr).padStart(2, '0')}</text>`; }
-  g += `<line x1="${C}" y1="${C - R0 - 44}" x2="${C}" y2="${C + R0 + 44}" stroke="#ee4b0f" stroke-width="1.4"/><circle cx="${C}" cy="${C - R0 - 44}" r="6" fill="#ee4b0f"/><circle cx="${C}" cy="${C + R0 + 44}" r="6" fill="#ee4b0f"/>`;
-  if (live) { const [nx, ny] = P(now, R0 + 26); g += `<line x1="${C}" y1="${C}" x2="${nx}" y2="${ny}" stroke="#141414" stroke-width="1.2"/><circle cx="${nx}" cy="${ny}" r="7" fill="#141414" stroke="#ecebe7" stroke-width="2.5" class="v4-pulse" data-tip="Now, ${v4Clock(now)}"/>`; }
-  if (D.eta) { const [ex, ey] = P(D.eta, R0 + 26); g += `<circle cx="${ex}" cy="${ey}" r="5" fill="#ecebe7" stroke="#141414" stroke-width="1.5" data-tip="Done around ${v4Clock(D.eta)}"/>`; }
+  for (let t = h0; t <= end; t += 3600e3) { const hr = +v4Clock(t).slice(0, 2); if (hr % step) continue; const [x0, y0] = P(t, R0 + 26), [x1, y1] = P(t, R0 + 33), [tx, ty] = P(t, R0 + 58); g += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--ink)" stroke-opacity=".5"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-dh">${String(hr).padStart(2, '0')}</text>`; }
+  g += `<line x1="${C}" y1="${C - R0 - 44}" x2="${C}" y2="${C + R0 + 44}" stroke="var(--sig)" stroke-width="1.4"/><circle cx="${C}" cy="${C - R0 - 44}" r="6" fill="var(--sig)"/><circle cx="${C}" cy="${C + R0 + 44}" r="6" fill="var(--sig)"/>`;
+  if (live) { const [nx, ny] = P(now, R0 + 26); g += `<line x1="${C}" y1="${C}" x2="${nx}" y2="${ny}" stroke="var(--ink)" stroke-width="1.2"/><circle cx="${nx}" cy="${ny}" r="7" fill="var(--ink)" stroke="var(--bg)" stroke-width="2.5" class="v4-pulse" data-tip="Now, ${v4Clock(now)}"/>`; }
+  if (D.eta) { const [ex, ey] = P(D.eta, R0 + 26); g += `<circle cx="${ex}" cy="${ey}" r="5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5" data-tip="Done around ${v4Clock(D.eta)}"/>`; }
   g += `<text x="${C}" y="${C + 22}" text-anchor="middle" class="nx-dn">${v4Esc(big)}</text><text x="${C}" y="${C + 46}" text-anchor="middle" class="nx-ds">${v4Esc(sub)}</text>`;
   return `<svg class="v4-svg nx-dial" viewBox="0 0 500 500" role="img" aria-label="The night as rings: one per stage, with an arc from its start to its end and a hand at the current time">${g}</svg>`;
 }
 // a 5 x 5 grid of dots filled orange by how far through the run's main stage it is
-const nxDots = f => { let g = ''; const on = Math.round(25 * Math.max(0, Math.min(1, f || 0))); for (let i = 0; i < 25; i++) g += `<circle cx="${(i % 5) * 14 + 5}" cy="${Math.floor(i / 5) * 14 + 5}" r="4" fill="${i < on ? '#ee4b0f' : '#141414'}" fill-opacity="${i < on ? 1 : .16}"/>`; return `<svg class="nx-dots5" viewBox="0 0 66 66" aria-hidden="true">${g}</svg>`; };
+const nxDots = f => { let g = ''; const on = Math.round(25 * Math.max(0, Math.min(1, f || 0))); for (let i = 0; i < 25; i++) g += `<circle cx="${(i % 5) * 14 + 5}" cy="${Math.floor(i / 5) * 14 + 5}" r="4" fill="${i < on ? 'var(--sig)' : 'var(--ink)'}" fill-opacity="${i < on ? 1 : .16}"/>`; return `<svg class="nx-dots5" viewBox="0 0 66 66" aria-hidden="true">${g}</svg>`; };
 
 
 // the patrol on the real-site twin: intruders found and fence kept fresh against fleet size, one line per plan
 function nxTwin(pat) {
   const T = pat?.summary?.twin; if (!T?.race) return '';
   const R = T.race, names = { learned: 'learned patrol', ubr_loop: "UBR's loop", ground_station_rule: 'old rule' };
-  const sty = { learned: { color: '#141414', w: 2.4 }, ubr_loop: { color: '#ee4b0f', w: 2 }, ground_station_rule: { color: '#8a8a82', dash: '4 4', w: 1.6, ref: true } };
+  const sty = { learned: { color: 'var(--ink)', w: 2.4 }, ubr_loop: { color: 'var(--sig)', w: 2 }, ground_station_rule: { color: '#8a8a82', dash: '4 4', w: 1.6, ref: true } };
   const ser = key => Object.keys(R).map(p => ({ name: names[p] || p, pts: Object.entries(R[p]).map(([n, v]) => [+n, v[key]]).filter(x => x[1] != null).sort((a, b) => a[0] - b[0]), ...(sty[p] || {}) }));
   const v = (T.verdict || []).map(x => `<li><b>${x.rovers} rovers</b><span>${names[x.best] || x.best} finds ${Math.round((x.best_rate || 0) * 100)}% · UBR's loop ${Math.round((x.loop_rate || 0) * 100)}%</span></li>`).join('');
   const site = T.site || {};
@@ -142,7 +142,7 @@ function nxSightFan(by) {
     bands.forEach((b, j) => {
       const c = P.find(x => x.band === b && x.tod === t), ri = r0 + j * rw, ro = ri + rw - 2; if (!c) return;
       const v = c.passes / c.trials, [x0, y0] = pt(a0, ro), [x1, y1] = pt(a1, ro), [x2, y2] = pt(a1, ri), [x3, y3] = pt(a0, ri), [tx, ty] = pt((a0 + a1) / 2, (ri + ro) / 2);
-      g += `<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" fill="${ramp(v)}" stroke="#ecebe7" stroke-width="2" data-tip="People ${v4Esc(b)} away at ${t}: ${c.passes} of ${c.trials} found"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-fc" style="fill:${v > .6 ? '#fff' : '#141414'}">${Math.round(v * 100)}</text>`;
+      g += `<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" fill="${ramp(v)}" stroke="var(--bg)" stroke-width="2" data-tip="People ${v4Esc(b)} away at ${t}: ${c.passes} of ${c.trials} found"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-fc" style="fill:${v > .6 ? '#fff' : 'var(--ink)'}">${Math.round(v * 100)}</text>`;
       if (mids[b] != null) curve.push([mids[b], v]);
     });
     const [lx, ly] = pt((a0 + a1) / 2, r0 + bands.length * rw + 16), an = tods.length > 1 && i === 0 ? 'end' : tods.length > 1 && i === tods.length - 1 ? 'start' : 'middle'; g += `<text x="${lx}" y="${ly}" text-anchor="${an}" class="nx-fl">${t}</text>`;
@@ -150,9 +150,9 @@ function nxSightFan(by) {
     const note = half != null ? `half found at about ${Math.round(half)} m` : curve.length && curve.at(-1)[1] >= .5 ? 'still above half at the far band' : curve.length ? 'under half already close in' : '';
     if (note) { g += `<text x="${lx}" y="${ly + 16}" text-anchor="${an}" class="nx-fn">${note}</text>`; }
   });
-  g += `<circle cx="${cx}" cy="${cy}" r="${r0 - 6}" fill="none" stroke="#141414" stroke-opacity=".25" stroke-dasharray="1 4"/><circle cx="${cx}" cy="${cy}" r="5" fill="#141414"/>`;
+  g += `<circle cx="${cx}" cy="${cy}" r="${r0 - 6}" fill="none" stroke="var(--ink)" stroke-opacity=".25" stroke-dasharray="1 4"/><circle cx="${cx}" cy="${cy}" r="5" fill="var(--ink)"/>`;
   bands.forEach((b, j) => { const [x, y] = pt(Math.PI, r0 + j * rw + rw / 2); g += `<text x="${x}" y="${cy + 20}" text-anchor="middle" class="nx-fb">${v4Esc(b)}</text>`; });
-  g += `<line x1="${cx - r0 - bands.length * rw - 6}" x2="${cx + r0 + bands.length * rw + 6}" y1="${cy}" y2="${cy}" stroke="#141414" stroke-opacity=".5"/>`;
+  g += `<line x1="${cx - r0 - bands.length * rw - 6}" x2="${cx + r0 + bands.length * rw + 6}" y1="${cy}" y2="${cy}" stroke="var(--ink)" stroke-opacity=".5"/>`;
   return `<svg class="v4-svg nx-fan" viewBox="0 0 ${W} ${H}" style="max-width:${W}px" role="img" aria-label="Share of people found by distance and light, drawn as a half-disc centred on the camera">${g}</svg><p class="v4-foot">The camera is the dot. Each cell is the share of people found at that distance in that light.</p>`;
 }
 
@@ -212,12 +212,12 @@ const nxStale = v => { const t = Math.max(0, Math.min(1, v / 15)), a = [222, 221
 function nxSiteMap(m, stale, tracks, w = 620) {
   if (!m?.obst) return ''; const G = m.grid, k = w / G; let g = '';
   m.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#' && x > 1 && y > 1 && x < G - 2 && y < G - 2) g += `<rect x="${x * k}" y="${y * k}" width="${k + .3}" height="${k + .3}" fill="#d9ddd8"/>`; });
-  const TC = ['#141414', '#ee4b0f', '#7a7a74', '#b3b1aa'];
+  const TC = ['var(--ink)', 'var(--sig)', '#7a7a74', '#b3b1aa'];
   Object.values(tracks || {}).forEach((t, i) => { g += `<polyline points="${t.map(([x, y]) => `${(x + .5) * k},${(y + .5) * k}`).join(' ')}" fill="none" stroke="${TC[i % TC.length]}" stroke-width="1.8" stroke-opacity=".7" stroke-linejoin="round"/>`; });
   (m.segs || []).forEach(([x, y], i) => { const v = stale?.[i] ?? 0; g += `<rect x="${(x + .1) * k}" y="${(y + .1) * k}" width="${k * .8}" height="${k * .8}" rx="${k * .2}" fill="${nxStale(v)}" data-tip="Fence segment ${i + 1}: ${Math.round(v)} min since a rover last saw it"/>`; });
-  (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.3; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="#141414" stroke="#ecebe7" data-tip="Key spot ${i + 1}"/>`; });
-  (m.docks || []).forEach(([x, y]) => { g += `<rect x="${(x - .6) * k}" y="${(y - .6) * k}" width="${k * 2.2}" height="${k * 2.2}" rx="2" fill="#111814" data-tip="Dock"/>`; });
-  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:#141414;width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#111814;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
+  (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.3; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="var(--ink)" stroke="var(--bg)" data-tip="Key spot ${i + 1}"/>`; });
+  (m.docks || []).forEach(([x, y]) => { g += `<rect x="${(x - .6) * k}" y="${(y - .6) * k}" width="${k * 2.2}" height="${k * 2.2}" rx="2" fill="var(--ink)" data-tip="Dock"/>`; });
+  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:var(--ink);width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#111814;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
   return `<svg class="v4-svg" viewBox="0 0 ${w} ${w}" style="max-width:${w}px" role="img" aria-label="Site from above: fence coloured by minutes unwatched, docks, key spots and rover routes">${g}</svg>${lg}`;
 }
 function nxStrip(stale, w = 460) {   // fence segments (rows) through the shift (columns)

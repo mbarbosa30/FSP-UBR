@@ -4,7 +4,7 @@
 //   Robots  (#/robots)  other robots and upgrades on the same simulated sites
 // Older pages stay reachable (runs, results, machines) from the footer and from links on these views.
 
-const V4 = { cob: '#ee4b0f', rust: '#8a8a82', grn: '#7d8575', vio: '#141414', ref: '#8a928d', ref2: '#c9cfcb', now: '#141414', ink: '#141414', mut: '#5c6660', line: '#dde1dd', paper: '#ecebe7' };
+const V4 = { cob: 'var(--sig)', rust: 'var(--mut)', grn: '#7d8575', vio: 'var(--ink)', ref: 'var(--mut)', ref2: 'var(--line2)', now: 'var(--ink)', ink: 'var(--ink)', mut: 'var(--mut)', line: 'var(--line)', paper: 'var(--bg)' };
 const V4_TZ = 'Europe/Lisbon';
 const v4Clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: V4_TZ });
 const v4Day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: V4_TZ });
