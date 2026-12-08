@@ -190,7 +190,12 @@ Boxes are normalised xyxy.
 
 ## 10. Commands
 
+DGX, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash` (hub keys exported). It
+creates `/data/shared/field/{incoming,models,status}` and a 10-minute schedule that runs
+`gym/field_session.py --all /data/shared/field/incoming --post`: it checks new sessions, runs the divergence report and
+posts counts to the status page (`/hub/#/field`, private).
 Rover, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<user>@<dgx> bash`, then paste
 the printed key line on the DGX. Each night: `fsp start`, `fsp tag <tag>`, `fsp stop`. `fsp status`, `fsp check`.
-DGX, each morning: `python3 gym/field_session.py --all /data/shared/field/incoming` (needs `pip install rosbags`).
+Each rover sends a heartbeat (`fsp.rover-status/1`: recording, upload gate, disk, memory, the robot's recorders found,
+shadow model, sessions waiting) to `status/<robot>.json` on the DGX whenever it can reach it.
 Settings: `/etc/fsp-rover.env` on the rover; every setting has a working default except the robot id and the DGX.

@@ -176,3 +176,42 @@ async function evPictures() {
   const eyes = await nxData().catch(() => ''), patrol = await nxRobots().catch(() => '');
   return demote(eyes, 'The eyes, in pictures') + demote(patrol, 'The patrol, in pictures');
 }
+
+// ------------------------------------------------------------------ Field status: each rover, each kind of data, each session
+async function nxFieldStatus() {
+  const d = await api('/summary'); setMode(d);
+  const runs = (await api('/runs').catch(() => ({ runs: [] }))).runs || [];
+  const rovers = runs.filter(r => r.summary?.kind === 'rover_status').map(r => r.summary).sort((a, b) => (a.robot || '').localeCompare(b.robot || ''));
+  const ses = runs.filter(r => r.summary?.kind === 'field_session').map(r => ({ id: r.id, ...r.summary })).sort((a, b) => String(b.started).localeCompare(String(a.started)));
+  const ago = t => { if (!t) return 'never'; const s = Date.now() / 1e3 - t; return s < 120 ? 'just now' : s < 7200 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+  const mb = b => b == null ? '–' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB';
+  const dot = (ok, t) => `<span class="fs-dot ${ok ? 'ok' : 'no'}">${t}</span>`;
+  const head = `<section class="v4-hero nx-hero"><p class="v4-runline">Field pilot · counts only; the data stays on UBR's machines · <a href="/field/">how to run it</a></p>
+    <h1>${rovers.length ? `${rovers.length} rover${rovers.length > 1 ? 's' : ''}, ${ses.length} session${ses.length === 1 ? '' : 's'} on the DGX.` : 'No rover has reported yet.'}</h1>
+    <p class="v4-lede">${rovers.length || ses.length ? 'Each rover reports when it reaches the DGX; each session appears once the DGX has checked it. Updated every 10 minutes.' : 'A rover appears here after its first upload check, about 5 minutes after install, once it can reach the DGX. Members see this page; it is private.'}</p></section>`;
+  const cards = rovers.map(r => { const g = r.gate || {}, u = r.ubr_sources || {}, stale = Date.now() / 1e3 - (r.t || 0) > 1800;
+    return `<div class="fs-card${stale ? ' stale' : ''}"><div class="fs-top"><b>${v4Esc(r.robot || '?')}</b><span>${r.recording ? '<i class="pulse"></i>recording' : 'idle'} · seen ${ago(r.t)}</span></div>
+      <div class="fs-kv"><span>upload</span><b>${v4Esc(g.verdict === 'full' ? 'sending' : g.verdict === 'meta' ? 'metadata only' : 'waiting')}</b><small>${v4Esc([g.power, g.net, g.why].filter(Boolean).join(' · '))}</small></div>
+      <div class="fs-kv"><span>waiting to send</span><b>${r.pending ?? 0} session${r.pending === 1 ? '' : 's'}</b><small>${mb(r.pending_bytes)}</small></div>
+      <div class="fs-kv"><span>disk / memory free</span><b>${r.disk_free_gb ?? '–'} GB</b><small>${r.mem_avail_mb ?? '–'} MB memory</small></div>
+      <div class="fs-kv"><span>robot's recorders</span><b>${dot(u.blackbox, 'camera')} ${dot(u.ring, 'ring')} ${dot(u.logs, 'logs')}</b></div>
+      <div class="fs-kv"><span>shadow model</span><b>${v4Esc(r.shadow_package || 'none on the rover')}</b><small>${v4Esc((r.recorder || '').replace('fsp.field-session/2 ', ''))}</small></div></div>`; }).join('');
+  const tot = {}; ses.forEach(s => Object.entries(s.streams_bytes || {}).forEach(([k, v]) => tot[k] = (tot[k] || 0) + v));
+  const names = { ring: "robot's ring (motion, energy, sensors, status)", spine: 'FSP bag (robots without a ring)', video: 'camera minutes in clips', heavy: 'point clouds and images', audio: 'microphones', logs: 'alerts, orders, status, tags', shadow: 'our detector log' };
+  const mx = Math.max(1, ...Object.values(tot));
+  const kinds = Object.keys(names).filter(k => tot[k]).map(k => `<div class="fs-bar"><span>${names[k]}</span><i style="width:${(tot[k] / mx * 100).toFixed(1)}%"></i><b>${mb(tot[k])}</b></div>`).join('');
+  const reasons = {}; ses.forEach(s => Object.entries(s.clips?.by_reason || {}).forEach(([k, v]) => reasons[k] = (reasons[k] || 0) + v));
+  const rmx = Math.max(1, ...Object.values(reasons));
+  const clipbars = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="fs-bar"><span>${v4Esc(k.replace('_', ' '))}</span><i style="width:${(v / rmx * 100).toFixed(1)}%"></i><b>${v}</b></div>`).join('');
+  const hrs = ses.reduce((a, s) => a + (s.hours || 0), 0), km = ses.reduce((a, s) => a + (s.km || 0), 0), walks = ses.reduce((a, s) => a + (s.walk_ins || 0), 0);
+  const dv = ses.reduce((a, s) => { const x = s.divergence || {}; ['both', 'ours_only', 'theirs_only', 'neither'].forEach(k => a[k] = (a[k] || 0) + (x[k] || 0)); return a; }, {});
+  const rows = ses.map(s => { const x = s.divergence || {};
+    return `<tr><td>${v4Esc(String(s.started || '').slice(0, 16).replace('T', ' '))}</td><td>${v4Esc(s.robot || '')}</td><td class="num">${s.hours ?? '–'} h</td><td class="num">${s.km ?? '–'} km</td><td class="num">${s.walk_ins ?? 0}</td>
+      <td class="num">${s.clips?.kept ?? 0}</td><td class="num">${mb(Object.values(s.streams_bytes || {}).reduce((a, b) => a + b, 0))}</td><td>${s.manifest_ok ? 'verified' : '<b class="bad">hash mismatch</b>'}</td>
+      <td class="num">${x.walk_ins ? `${x.both}/${x.ours_only}/${x.theirs_only}/${x.neither}` : '–'}</td><td class="mut">${v4Esc((s.missing || []).join(', '))}</td></tr>`; }).join('');
+  return head + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div><div class="fs-cards">${cards}</div></section>` : '') +
+    (ses.length ? `<section class="v4-sec"><div class="fs-tot"><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(2)}</b><span>km driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div><div><b>${dv.both || 0} / ${dv.ours_only || 0} / ${dv.theirs_only || 0} / ${dv.neither || 0}</b><span>walk-ins found by both / ours only / theirs only / neither</span></div></div></section>
+    <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>By kind of data</h2><p>Bytes on the DGX, all sessions.</p></div>${kinds || '<div class="v4-empty">Nothing yet.</div>'}</div>
+      <div><div class="v4-sh"><h2>Clips, by why they were kept</h2><p>Random clips are the unbiased base rate.</p></div>${clipbars || '<div class="v4-empty">No clips yet.</div>'}</div></section>
+    <section class="v4-sec"><div class="v4-sh"><h2>Sessions</h2><p>Found by both / ours only / theirs only / neither, per tagged walk-in.</p></div><div class="tw"><table class="fs-tbl"><tr><th>started</th><th>rover</th><th>length</th><th>driven</th><th>walk-ins</th><th>clips</th><th>size</th><th>hashes</th><th>walk-ins found</th><th>missing</th></tr>${rows}</table></div></section>` : '');
+}

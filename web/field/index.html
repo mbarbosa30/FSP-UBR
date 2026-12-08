@@ -22,7 +22,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .flow text,.need text{font-family:var(--f);fill:var(--mut);font-size:12.5px}.flow .t{fill:var(--ink);font-weight:560;font-size:15px}.need .t{fill:var(--ink);font-weight:520;font-size:13.5px}
 .cmds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px;margin-top:8px}
 .cmds>div{border-top:1px solid var(--ink);padding-top:18px}
-.cmds code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(18px,2vw,24px);color:var(--ink);margin-bottom:10px}
+.cmds code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink)}.cmds code.cl{display:block;background:var(--bg2);border-radius:8px;padding:14px 16px;margin:10px 0 12px;line-height:1.7;word-break:break-all;font-size:13.5px}.cmds .lab{font-size:12.5px;font-stretch:125%;font-weight:500;color:var(--mut);margin:0}
 .cmds p{font-size:15px;color:var(--body);line-height:1.5;margin:0}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px}
 .three>div{border-top:1px solid var(--line);padding-top:18px}.three b{display:block;font-size:12.5px;font-stretch:125%;font-weight:500;color:var(--sig);margin-bottom:10px}
@@ -54,14 +54,13 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </div></section>
 
 <section class="sec"><div class="in">
-  <span class="kick">On a rover</span>
+  <span class="kick">Tomorrow, for whoever has access</span>
   <div class="cmds">
-    <div><code>fsp start</code><p>Before the patrol.</p></div>
-    <div><code>fsp tag intruder_start</code><p>When something happens: <i>intruder_end</i>, <i>false_alarm</i>, <i>missed</i>, <i>stuck</i>.</p></div>
-    <div><code>fsp stop</code><p>After. Dock it; the rest is automatic.</p></div>
+    <div><p class="lab">The DGX, once (5 min)</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash</code><p>With the hub keys exported first, as for a training run. Creates the folders, then every 10 minutes checks what the rovers sent and updates the status page.</p></div>
+    <div><p class="lab">Each rover, once (5 min)</p><code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=marco_barbosa@lw-supercomputer-01 bash</code><p>It prints one line: paste it on the DGX. Then <code>fsp check</code> should find the camera, the ring and the logs.</p></div>
+    <div><p class="lab">Each night</p><code class="cl">fsp start<br>fsp tag intruder_start<br>fsp tag intruder_end<br>fsp stop</code><p>Also <i>false_alarm</i>, <i>missed</i>, <i>stuck</i>. Dock the rover after; uploads are automatic.</p></div>
   </div>
-  <p class="lede" style="margin-top:36px"><a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">For engineers: the data format and the pipeline, in full</a></p>
-  <p class="inst">install once: curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=marco_barbosa@lw-supercomputer-01 bash</p>
+  <p class="lede" style="margin-top:36px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Status of each rover and its data</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline, for engineers</a></p>
 </div></section>
 
 <section class="sec"><div class="in">

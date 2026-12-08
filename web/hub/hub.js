@@ -495,7 +495,7 @@ function fitCharts(root) {
 // ---------- router
 async function render(top = true) {
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { evidence: 'evidence', data: 'evidence', robots: 'evidence', item: 'evidence', explore: 'evidence', evaluate: 'evidence', compare: 'evidence', results: 'evidence', bench: 'evidence', watch: 'evidence', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', start: 'start', docs: 'start' }[a] ?? '';
+  const tab = { evidence: 'evidence', data: 'evidence', robots: 'evidence', item: 'evidence', explore: 'evidence', evaluate: 'evidence', compare: 'evidence', results: 'evidence', bench: 'evidence', watch: 'evidence', runs: 'runs', field: 'field', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;
@@ -507,6 +507,7 @@ async function render(top = true) {
     if (!a) html = await nxRun();
     else if (a === 'evidence') html = await nxEvidence() + await evPictures();
     else if (a === 'runs') html = await nxRuns();
+    else if (a === 'field') html = await nxFieldStatus();
     else if (a === 'overview') html = await vDashboard(await vPipeline({ story: false }));
     else if (a === 'explore') html = resShell('explore', await vExplore(rest[0]));
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));

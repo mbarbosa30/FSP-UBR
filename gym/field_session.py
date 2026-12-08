@@ -191,7 +191,7 @@ def process(S, force=False):
             if c.get("kept") and c.get("id"):
                 f.write(json.dumps({"kind": "clip", "clip": c["id"], "t0_ns": int(c["t0"] * 1e9), "t1_ns": int(c["t1"] * 1e9), "prio": c["prio"], "reasons": [r["reason"] for r in c["reasons"]]}) + "\n")
     missing = [k for k, ok in {"odometry": bool(d.get("odom")), "imu": bool(d.get("imu")), "battery": bool(d.get("bat")), "commanded speed": bool(d.get("cmd")),
-                               "video": bool(glob.glob(S + "/video/*.mkv") + glob.glob(S + "/clips/*/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav") + glob.glob(S + "/clips/*/audio/*.wav")), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
+                               "video": bool(glob.glob(S + "/video/*.mkv") + glob.glob(S + "/clips/*/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav") + glob.glob(S + "/clips/*/audio/*.wav")) or not (ses.get("streams") or {}).get("audio"), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
     check = {"session": os.path.basename(S), "format": ses.get("format"), "robot": ses.get("robot"), "site": ses.get("site"), "started": ses.get("started"), "duration_h": round((ses.get("duration_s") or 0) / 3600, 2),
              "manifest": {"files": n, "bad": bad}, "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
              "walk_ins": sum(1 for w in windows if w["kind"] == "intruder"), "false_alarm_tags": sum(1 for w in windows if w["kind"] == "false_alarm"),
@@ -217,12 +217,60 @@ def process(S, force=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("path"); ap.add_argument("--all", action="store_true"); ap.add_argument("--force", action="store_true")
+    ap.add_argument("--post", action="store_true", help="post counts for the status page (private FIELD runs)")
     a = ap.parse_args()
     for S in (sorted(p for p in glob.glob(os.path.join(a.path, "*")) if os.path.exists(os.path.join(p, "CLOSED"))) if a.all else [a.path]):
         try:
             process(S, a.force)
         except Exception as e:
             print(f"[field] {os.path.basename(S)} failed: {e}")
+    if a.post:
+        post_all(a.path if a.all else os.path.dirname(a.path.rstrip("/")))
+
+
+
+
+# ---------------------------------------------------------------- the status page: counts only, posted private (FIELD)
+def _hub():
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner")); import hj
+        return hj.Hub() if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN") else None
+    except Exception:
+        return None
+
+
+def _upsert(h, rid, name, kind, summary):
+    import hj
+    try:
+        h.start_run(name, kind=kind, run_id=rid, visibility="private", config={"label": "FIELD", "source": "field"}, track=False)
+    except Exception:
+        pass   # already there: only the summary changes
+    hj.Run(h, rid).finish("running" if kind == "rover_status" else "done", summary)
+
+
+def post_all(incoming):
+    h = _hub()
+    if not h:
+        print("[field] HJ_URL / HJ_RUNNER_TOKEN not set: nothing posted"); return
+    import hashlib
+    for S in sorted(p for p in glob.glob(os.path.join(incoming, "*")) if os.path.exists(os.path.join(p, "fsp", "check.json"))):
+        c = json.load(open(os.path.join(S, "fsp", "check.json"))); n = os.path.basename(S)
+        size = lambda pat: sum(os.path.getsize(p) for p in glob.glob(os.path.join(S, pat), recursive=True) if os.path.isfile(p))
+        streams = {"ring": size("ubr-ring/*"), "spine": size("spine/*"), "video": size("clips/*/video/*") + size("video/*"), "heavy": size("clips/*/heavy/*"),
+                   "audio": size("clips/*/audio/*") + size("audio/*"), "logs": size("ubr-logs/*") + size("*.jsonl"), "shadow": size("shadow/**/*")}
+        _upsert(h, "run-fs-" + hashlib.sha1(n.encode()).hexdigest()[:8], f"field session {c.get('robot')} {str(c.get('started'))[:16]}", "field_session",
+                {"kind": "field_session", "label": "FIELD", "robot": c.get("robot"), "site": c.get("site"), "started": c.get("started"), "hours": c.get("duration_h"),
+                 "km": c.get("km"), "stretches": c.get("stretches"), "walk_ins": c.get("walk_ins"), "clips": c.get("clips"), "missing": c.get("missing"),
+                 "manifest_ok": not (c.get("manifest") or {}).get("bad"), "streams_bytes": streams, "divergence": c.get("divergence")})
+    st = os.path.join(os.path.dirname(incoming.rstrip("/")), "status")
+    for p in glob.glob(os.path.join(st, "*.json")):
+        try:
+            r = json.load(open(p))
+        except Exception:
+            continue
+        rb = r.get("robot") or os.path.basename(p)[:-5]
+        _upsert(h, "run-rover-" + hashlib.sha1(rb.encode()).hexdigest()[:8], f"rover {rb}", "rover_status", {"kind": "rover_status", "label": "FIELD", **r})
+    print("[field] status posted")
 
 
 if __name__ == "__main__":
