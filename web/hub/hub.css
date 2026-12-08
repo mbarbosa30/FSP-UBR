@@ -1219,3 +1219,40 @@ main#app .v4-sh{margin-bottom:clamp(20px,2.4vw,32px)}
 main#app .v4-sh h2{font-size:var(--t-h2);line-height:1.2}
 main#app .v4-sh p{font-size:14.5px;line-height:1.55}
 main#app .v4-runline{font-size:13px;margin-bottom:16px}
+
+
+/* Usability hardening: keyboard, touch and narrow screens */
+:focus-visible{outline:2px solid var(--amb);outline-offset:3px;border-radius:4px}
+button,a,[role="button"]{touch-action:manipulation}
+button,.btn,.seg a,.seg button{min-height:36px}
+nav.tabs{overscroll-behavior-x:contain;scroll-snap-type:x proximity}
+nav.tabs a{scroll-snap-align:start}
+.top .in{gap:clamp(8px,1.5vw,22px)}
+main{padding-left:clamp(14px,2.2vw,22px);padding-right:clamp(14px,2.2vw,22px)}
+.panel,.card{min-width:0}
+.panel .hd{flex-wrap:wrap}
+.tw{max-width:100%;overscroll-behavior-x:contain}
+table{font-variant-numeric:tabular-nums}
+th,td{line-height:1.45}
+@media(max-width:720px){
+  .top .in{height:54px;padding:0 12px;gap:8px}
+  .brand .full small{display:none}
+  nav.tabs{gap:2px}
+  nav.tabs a{padding:8px 9px;font-size:12px}
+  main{padding-top:18px;padding-bottom:48px}
+  .panel{padding:14px;border-radius:12px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi{padding:12px}
+  .kpi b{font-size:20px}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+  .empty{padding:28px 16px}
+}
+@media(max-width:420px){
+  .badge{font-size:10px;padding:5px 7px}
+  .brand{gap:6px}
+  .brand svg{width:22px;height:22px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
