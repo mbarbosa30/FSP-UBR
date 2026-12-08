@@ -119,7 +119,10 @@ function filmCrop(tiles) {   // one shared zoom on where the objects are (same c
   return ch > 0.85 && cw > 0.85 ? null : { x, y, cw, ch };
 }
 function filmTiles(tiles, { ghost = '' } = {}) {
-  const z = filmCrop(tiles), ar = (tiles[0].f.w || 800) / (tiles[0].f.h || 450), strip = z && z.cw / z.ch * ar > 2.4;
+  // Only zoom when the frame's real dimensions are known: the crop math scales the image
+  // by w/h, so guessing 16:9 for a frame of another shape leaves an empty band below it
+  // (the black void on the run page). Without w/h, show the frame unzoomed at its own shape.
+  const hasWH = tiles[0].f.w && tiles[0].f.h, z = hasWH ? filmCrop(tiles) : null, ar = hasWH ? tiles[0].f.w / tiles[0].f.h : 16 / 9, strip = z && z.cw / z.ch * ar > 2.4;
   const zs = z ? ` style="position:absolute;width:${(100 / z.cw).toFixed(2)}%;left:${(-z.x / z.cw * 100).toFixed(2)}%;top:${(-z.y / z.ch * 100).toFixed(2)}%"` : '', boxAr = z ? ` style="aspect-ratio:${(z.cw / z.ch * ar).toFixed(3)}"` : '';
   const t = tiles.map((x, i) => { const g = x.f.gt.length, fd = x.f.gt.filter(y => y[6]).length, fa = x.f.false_alarms || 0;
     return `<figure class="fr" style="--i:${i}"><div class="thumb${z ? ' zoom' : ''}"${boxAr}><div class="zi"${zs}><img src="/api/blob/${esc(x.f.key)}" alt="Simulated camera frame, ${esc(x.cap)}: ${fd} of ${g} objects found, ${fa} false alarms" loading="lazy">${overlay(x.f)}</div></div><figcaption><b>${fd}<small> / ${g}</small></b><span>${esc(x.cap)}${fa ? ` · ${fa} false alarm${fa > 1 ? 's' : ''}` : ''}</span></figcaption></figure>`; }).join('');

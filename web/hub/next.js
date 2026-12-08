@@ -11,6 +11,9 @@ async function nxReplay(models) {   // the latest detector's held-out frames wit
 const nxFound = f => f.gt.filter(g => g[6]).length;
 function nxFrame(f, cap, { focus = null, verdict = null } = {}) {   // one frame with its boxes; focus [x0,y0,x1,y1] zooms onto that object
   const n = f.gt.length, k = nxFound(f), fa = f.false_alarms || 0, ar = (f.w || 16) / (f.h || 9);
+  // Only zoom when the frame's real dimensions are known — guessing the shape leaves an
+  // empty band below the frame. Without w/h, render unzoomed at the image's own shape.
+  if (focus && !(f.w && f.h)) focus = null;
   let zs = '', boxAr = '';
   if (focus) {   // a window about 5 times the object's height, at the frame's own shape, kept inside the frame
     const bh = Math.max(.04, focus[3] - focus[1]), ch = Math.min(1, Math.max(.28, bh * 5)), cw = Math.min(1, ch);   // in fractions of the frame: same fraction both ways keeps the shape

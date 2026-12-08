@@ -4,13 +4,14 @@
    One family, Archivo, used across its width axis: wide and light for headlines, thin for numbers, wide and small
    for labels, normal for reading. Old comparisons and references are hatched, never a second colour. */
 @font-face{font-family:'Archivo';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2-variations'),url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2')}
-:root{--f:'Archivo',system-ui,-apple-system,sans-serif;--w:1160px;--gut:clamp(20px,4vw,48px);--ease:cubic-bezier(.2,.7,.1,1)}
-:root,[data-theme=day]{color-scheme:light;--bg:#ecebe6;--bg2:#e2e1db;--ink:#121413;--body:#30332f;--mut:#5f645f;--faint:#9aa09a;--line:rgba(18,20,19,.13);
-  --sig:#d9430b;--sig-soft:rgba(217,67,11,.14);--terrain:rgba(18,20,19,.14);--terrain2:rgba(18,20,19,.07);--fence:#121413;--hatch:rgba(18,20,19,.55);--scrim:236,235,230}
-[data-theme=night]{color-scheme:dark;--bg:#0d1110;--bg2:#141a18;--ink:#eceee9;--body:#c8cec9;--mut:#949c97;--faint:#5e6762;--line:rgba(236,238,233,.12);
-  --sig:#ff6a2b;--sig-soft:rgba(255,106,43,.16);--terrain:rgba(160,190,175,.24);--terrain2:rgba(160,190,175,.11);--fence:#eceee9;--hatch:rgba(236,238,233,.5);--scrim:13,17,16}
-@media (prefers-color-scheme:dark){:root:not([data-theme=day]){color-scheme:dark;--bg:#0d1110;--bg2:#141a18;--ink:#eceee9;--body:#c8cec9;--mut:#949c97;--faint:#5e6762;--line:rgba(236,238,233,.12);
-  --sig:#ff6a2b;--sig-soft:rgba(255,106,43,.16);--terrain:rgba(160,190,175,.24);--terrain2:rgba(160,190,175,.11);--fence:#eceee9;--hatch:rgba(236,238,233,.5);--scrim:13,17,16}}
+:root{--f:'Archivo',system-ui,-apple-system,sans-serif;--w:1200px;--gut:clamp(20px,4vw,48px);--ease:cubic-bezier(.2,.7,.1,1)}
+/* Night first: FSP is a night patrol system, so dark is the default theme, not an afterthought.
+   Day is the explicit opt-in ([data-theme=day], via the theme toggle). One grotesk (Archivo),
+   one width (1200px) and one gutter (clamp 20–48px) shared with the hub. */
+:root,[data-theme=night]{color-scheme:dark;--bg:#0d1110;--bg2:#141a18;--ink:#eceee9;--body:#c8cec9;--mut:#949c97;--faint:#5e6762;--line:rgba(236,238,233,.12);
+  --sig:#ff6a2b;--sig-soft:rgba(255,106,43,.16);--mint:#9fd8b8;--terrain:rgba(160,190,175,.24);--terrain2:rgba(160,190,175,.11);--fence:#eceee9;--hatch:rgba(236,238,233,.5);--scrim:13,17,16}
+[data-theme=day]{color-scheme:light;--bg:#ecebe6;--bg2:#e2e1db;--ink:#121413;--body:#30332f;--mut:#5f645f;--faint:#9aa09a;--line:rgba(18,20,19,.13);
+  --sig:#d9430b;--sig-soft:rgba(217,67,11,.14);--mint:#2e7d4f;--terrain:rgba(18,20,19,.14);--terrain2:rgba(18,20,19,.07);--fence:#121413;--hatch:rgba(18,20,19,.55);--scrim:236,235,230}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--f);font-stretch:100%;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;transition:background .4s var(--ease),color .4s var(--ease)}
 a{color:inherit;text-decoration:none}p{margin:0}h1,h2,h3{margin:0;font-weight:inherit}
@@ -31,12 +32,17 @@ a{color:inherit;text-decoration:none}p{margin:0}h1,h2,h3{margin:0;font-weight:in
 .fh .in{display:flex;align-items:center;gap:28px;height:62px}
 .mark{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:620;font-stretch:118%;letter-spacing:.01em}
 .mark svg{width:24px;height:24px;flex:none}.mark small{font-weight:400;font-stretch:100%;color:var(--mut);font-size:13.5px;letter-spacing:0}
-.fh nav{display:flex;gap:2px;margin-left:auto}
+.fh nav{display:flex;gap:2px;margin-left:auto;align-items:center}
 .fh nav a{padding:7px 12px;font-size:15px;color:var(--mut);transition:color .2s}.fh nav a:hover{color:var(--ink)}
 .fh nav a[aria-current]{color:var(--ink);box-shadow:inset 0 -2px 0 var(--sig)}
+/* consolidated nav, same grouping as the hub: Run / Results / Field, divider, Watch / Story / System / Twin, Live pill */
+.fh nav .sep{width:1px;align-self:stretch;background:var(--line);margin:12px 8px;flex:none}
+.live-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:560;color:var(--ink)!important;white-space:nowrap;margin-left:6px}
+.live-pill i{width:8px;height:8px;border-radius:50%;background:var(--sig);box-shadow:0 0 0 0 var(--sig-soft);animation:live 2.2s var(--ease) infinite}
+.live-pill:hover{border-color:var(--ink)}
 .theme{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;flex:none}
 .theme:hover{border-color:var(--ink)}.theme svg{width:18px;height:18px}
-@media (max-width:680px){.mark small{display:none}.fh .in{gap:8px}.fh nav a{padding:7px 6px;font-size:14px}}
+@media (max-width:680px){.mark small{display:none}.fh .in{gap:8px;flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:10px}.fh nav{order:3;flex-basis:100%;margin-left:0;overflow-x:auto;scrollbar-width:none}.fh nav a{padding:7px 6px;font-size:14px}.fh nav .sep{margin:10px 4px}}
 main{position:relative}
 .sec{position:relative;padding:clamp(72px,10vw,140px) 0;border-top:1px solid var(--line)}
 .sec .vl{position:absolute;left:max(8px,calc(50% - var(--w)/2 - 28px));top:clamp(72px,10vw,140px);writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;font-stretch:125%;font-weight:500;letter-spacing:.06em;color:var(--mut);display:flex;align-items:center;gap:12px}
