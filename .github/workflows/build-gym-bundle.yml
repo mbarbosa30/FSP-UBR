@@ -1,0 +1,43 @@
+name: Build and pin gym bundle
+
+on:
+  push:
+    branches: [main, codex/reliability-ux-hardening-2026-12]
+    paths:
+      - "gym/**"
+      - "fsp_patrol/**"
+      - "fsp_audio/**"
+      - "runner/**"
+      - "fieldkit/**"
+      - "edge/**"
+      - "tools/pack_gym.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gym-bundle-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Build deterministic pinned bundle
+        run: sh tools/pack_gym.sh
+      - name: Commit refreshed bundle and checksum
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/get/fsp-gym.tar.gz web/get/fsp-gym.tar.gz.sha256 web/get/gym.sh
+          if git diff --cached --quiet; then
+            echo "Gym bundle is already current"
+            exit 0
+          fi
+          git commit -m "build(gym): refresh pinned training bundle"
+          git push origin "HEAD:${{ github.ref_name }}"
