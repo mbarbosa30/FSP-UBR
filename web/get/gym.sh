@@ -45,6 +45,7 @@ if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:
   printf ' (continuing in 15 s; set NO_HUB=1 to run without the hub on purpose and skip this wait)\n\n'
   sleep 15
 fi
+[ -n "${FIELD_WATCH:-}" ] && SRC="${SRC:-$HOME/fsp-field-src}"   # field processing keeps its own copy: never overwrite the scripts a training run is reading
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
