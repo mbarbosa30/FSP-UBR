@@ -33,7 +33,8 @@ if [ "${VERBOSE:-}" != "1" ] && [ "${VERBOSE:-}" != "true" ] && [ "${VERBOSE:-}"
 fi
 GYM="$(cd "$(dirname "$0")" && pwd)"
 PY="$HOME/fsp-gym/bin/python"
-DATA="${DATA:-$HOME/fsp-data-v2}"; COCO="${COCO:-$DATA-coco${TEST_SITE:+-holdout-$TEST_SITE}${TEST_PROFILE:+-holdout-$TEST_PROFILE}}"
+DATA="${DATA:-$HOME/fsp-data-v2}"; COCO_ROOT="${COCO_ROOT:-$HOME/fsp-coco-outputs}"
+COCO="${COCO:-$COCO_ROOT/$(basename "$DATA")${TEST_SITE:+-holdout-$TEST_SITE}${TEST_PROFILE:+-holdout-$TEST_PROFILE}}"
 DATASET_ID="${DATASET_ID:-fsp/patrol-synth-v1}"
 latest_long() { ls -dt "$HOME"/fsp-runs/*det-b-synth-long*/ 2>/dev/null | while read -r d; do [ -n "$(find "$d" -name "*.pth" -print -quit)" ] && { echo "${d%/}"; break; }; done; }
 if [ "${INIT:-}" = "auto" ]; then INIT="$(latest_long || true)"; [ -n "$INIT" ] && echo "[quickstart] fine-tuning from $INIT" || echo "[quickstart] no long run found under ~/fsp-runs: training from COCO weights"; fi
@@ -101,7 +102,25 @@ if [ "$N" -lt 20 ]; then
 fi
 
 say "converting $N captures to COCO -> $COCO"
-rm -rf "$COCO"; "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
+mkdir -p "$COCO_ROOT"
+COCO_ROOT_REAL="$(realpath -m "$COCO_ROOT")"
+COCO_REAL="$(realpath -m "$COCO")"
+case "$COCO_REAL" in
+  "$COCO_ROOT_REAL"/*) ;;
+  *) echo "[quickstart] REFUSED: COCO must be a child of COCO_ROOT ($COCO_ROOT_REAL), got $COCO_REAL" >&2; exit 1 ;;
+esac
+[ "$COCO_REAL" != "$HOME" ] && [ "$COCO_REAL" != "/" ] || { echo "[quickstart] REFUSED: unsafe COCO output path" >&2; exit 1; }
+if [ -e "$COCO_REAL" ]; then
+  [ -d "$COCO_REAL" ] && [ -f "$COCO_REAL/.fsp-generated-coco" ] || {
+    echo "[quickstart] REFUSED: refusing to delete an existing unmarked directory: $COCO_REAL" >&2
+    echo "[quickstart] Move it aside or set COCO to a fresh child of COCO_ROOT." >&2
+    exit 1
+  }
+  rm -rf -- "$COCO_REAL"
+fi
+mkdir -p "$COCO_REAL"
+printf 'FSP generated COCO output; safe for quickstart to replace.\\n' > "$COCO_REAL/.fsp-generated-coco"
+"$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO_REAL" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
   ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"} ${RFS_T:+--rfs-t "$RFS_T" --rfs-max "${RFS_MAX:-3}"}
 if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: degraded copies of a share of the train images (val and test stay clean)
   say "wild training frames: blur, shake, compression, low light, low resolution, lens weather on ${WILD_FRAC:-0.5} of the train images"
