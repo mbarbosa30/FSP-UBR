@@ -23,7 +23,7 @@
 #   (PyTorch vs ONNX vs TensorRT FP16 on the same frames) -> AUDIO -> PATROL (3 rovers, camera,radar,lidar,mics, battery safety
 #   layer, then the strategy zoo, a watching attacker, bigger sites and the proof-of-patrol certificate) -> post, with a live stage timeline
 #   and the FSP scorecard on the hub. Makes a signing key on first use (NO_SIGN=1 skips); uses ~/fsp-field/field_sig.json when present. Resumable (also on a newer bundle: stages not done yet run the newer code); an unfinished
-#   v1 run is archived, marked superseded on the hub and a v2 run starts (NEW=1 always starts a new one).
+#   v6 run is archived/marked superseded on the hub; v7 requires strict dataset audit and ONNX parity before packaging (NEW=1 starts a fresh run).
 #   Audio is a stage of it (after EXPORT, ~35-45 min, training capped at AUDIO_MAX_MIN=25) and patrol then learns to listen
 #   (+~15-20 min for the listening families, the audio on/off ablation and the fleet check).
 # AUDIO=1 (~35-45 min on the DGX GPU): simulated hearing for the rover's 4-microphone array (fsp_audio/, docs/audio.md): FSD50K CC0/CC-BY clips,
