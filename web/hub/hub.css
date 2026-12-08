@@ -766,6 +766,12 @@ main:has(.rp){max-width:1320px;padding-top:18px}
 .rp-state::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--rp-ink3)}
 .rp-state.live::before{background:var(--rp-cob);box-shadow:0 0 0 0 rgba(36,87,214,.5);animation:rpPulse 2s infinite}
 .rp-state.done::before{background:var(--rp-em)}.rp-state.failed::before{background:var(--rp-sig)}
+.rp-state.stalled::before{background:var(--rp-amb);box-shadow:0 0 0 0 rgba(178,109,0,.5);animation:rpPulse 2s infinite}
+.rp-stale{background:#fdf3e3;border:1px solid rgba(178,109,0,.45);border-radius:10px;padding:12px 16px;font-size:13px;line-height:1.5;color:var(--rp-ink);margin-bottom:14px}
+.rp-prog{height:10px;border-radius:5px;background:var(--rp-well);border:1px solid var(--rp-hair);overflow:hidden;flex:1}
+.rp-prog i{display:block;height:100%;background:var(--rp-cob);border-radius:5px}
+.rp-livebar{display:flex;align-items:center;gap:12px;margin-top:12px}
+.rp-log{font-family:var(--fm);font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;background:var(--rp-well);border:1px solid var(--rp-hair);border-radius:8px;padding:12px 14px;margin:14px 0 0;max-height:220px;overflow:auto}
 @keyframes rpPulse{70%{box-shadow:0 0 0 7px rgba(36,87,214,0)}100%{box-shadow:0 0 0 0 rgba(36,87,214,0)}}
 @media (prefers-reduced-motion:reduce){.rp-state.live::before{animation:none}}
 .rp-lede{margin:0;font-size:13.5px;line-height:1.55;color:var(--rp-ink2);max-width:52ch}

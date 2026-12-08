@@ -5,7 +5,7 @@ import { generateKeyPairSync, sign as edSign, createHash } from 'node:crypto';
 let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
 const W = (await import('./index.js')).default;
 const raw = new sqlite.DatabaseSync(':memory:');
-for (const f of ['0001_init.sql', '0002_blobs.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
 class Stmt {
   constructor(sql, args = []) { this.sql = sql; this.args = args; }
   bind(...a) { return new Stmt(this.sql, a); }

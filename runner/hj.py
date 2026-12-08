@@ -110,6 +110,47 @@ class Hub:
     def ingest(self, body):
         return self._req("POST", "/api/ingest", body)
 
+    def heartbeat(self, run_id, stage=None, iter=None, iters_total=None, epoch=None, progress=None, metrics=None, log_tail=None):
+        """One live heartbeat for a run: POST /api/runs/<id>/heartbeat. Single attempt, no retry,
+        never raises — a hub outage or a bad heartbeat must never kill a training run (v6: the hub
+        still said 'running, patrol since 17:13' hours after patrol had finished, because nothing
+        reported liveness between stage boundaries). Metrics are numbers only; log_tail is the last
+        ~2 KB of log text, with home-folder paths stripped by the Worker. FIELD runs stay private:
+        only metrics and log lines are ever sent here, never frames, paths to confidential data,
+        or site coordinates (same rule as the rest of this client)."""
+        if not run_id:
+            return None
+        body = {"kind": "heartbeat", "run_id": run_id}   # kind, so hub test stubs that filter posted bodies by kind skip it cleanly
+        if stage is not None:
+            body["stage"] = str(stage)[:80]
+        if iter is not None:
+            body["iter"] = int(iter)
+        if iters_total is not None:
+            body["iters_total"] = int(iters_total)
+        if epoch is not None:
+            body["epoch"] = int(epoch)
+        if progress is not None:
+            try:
+                body["progress"] = min(1.0, max(0.0, float(progress)))
+            except (TypeError, ValueError):
+                pass
+        if metrics:
+            body["metrics"] = {str(k)[:64]: float(v) for k, v in list(metrics.items())[:32]
+                               if isinstance(v, (int, float)) and v == v and abs(v) != float("inf")}
+        if log_tail:
+            body["log_tail"] = str(log_tail)[-2048:]
+        try:
+            req = urllib.request.Request(self.url + f"/api/runs/{run_id}/heartbeat",
+                                         data=json.dumps(body).encode(), method="POST",
+                                         headers={"content-type": "application/json",
+                                                  "user-agent": "hj-client/0.1",
+                                                  **({"authorization": "Bearer " + self.token} if self.token else {})})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return json.loads(r.read() or b"{}")
+        except Exception as e:
+            print(f"[hj] heartbeat {run_id}: {e} (dropped)", file=sys.stderr)
+            return None
+
     def publish(self, type_, id_, name, card, summary="", visibility="public"):
         if self.field or _is_field((card or {}).get("source")) or _is_field((card or {}).get("label")):
             visibility = "private"; card = dict(card or {}, label="FIELD")
@@ -159,9 +200,34 @@ class Hub:
                                                          "trials": int(trials), "passes": int(passes), "extra": extra}})
 
 
+class Heartbeat:
+    """Throttled live reporting for one run: at most one heartbeat per min_interval seconds
+    unless forced. Never raises — every failure is logged to stderr and the run goes on.
+    Create it once per run (patrol, detector, pipeline) and call beat() from the training loop."""
+
+    def __init__(self, hub, run_id, min_interval=60):
+        self.hub, self.id, self.min_interval = hub, run_id, min_interval
+        self._last = 0.0
+
+    def beat(self, stage=None, iter=None, iters_total=None, epoch=None, progress=None, metrics=None, log_tail=None, force=False):
+        now = time.time()
+        if not force and now - self._last < self.min_interval:
+            return None
+        self._last = now
+        try:
+            return self.hub.heartbeat(self.id, stage=stage, iter=iter, iters_total=iters_total,
+                                      epoch=epoch, progress=progress, metrics=metrics, log_tail=log_tail)
+        except Exception as e:
+            print(f"[hj] heartbeat {self.id}: {e} (dropped)", file=sys.stderr)
+            return None
+
+
 class Run:
     def __init__(self, hub, run_id):
         self.hub, self.id = hub, run_id
+
+    def heartbeat(self, **kw):
+        return self.hub.heartbeat(self.id, **kw)
 
     def log(self, step, values):
         clean = {k: float(v) for k, v in values.items() if isinstance(v, (int, float))}
