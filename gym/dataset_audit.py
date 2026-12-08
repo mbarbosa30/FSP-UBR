@@ -131,6 +131,8 @@ def audit_dataset(root, require_manifest=True):
             if scene:
                 scene_to_splits[scene].add(split)
                 split_scenes.add(scene)
+            elif require_manifest:
+                errors.append(f"{split}: {fn} has no site/seed or session/clip/capture identity in its manifest")
             c = row.get("conditions") if isinstance(row.get("conditions"), dict) else {}
             prof = (row.get("camera") or {}).get("profile") or conds.get(fn, {}).get("profile") or "unknown"
             profile_counts[split][prof] += 1
