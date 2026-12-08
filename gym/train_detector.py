@@ -105,6 +105,96 @@ def previous_best_ref(test_sha=None):
             "scorer_version": SCORER_VERSION}
 
 
+# --- plateau stop: pure helpers, no torch, so the rule is unit-testable -------
+# v7 (2026-12-08) proved the rule itself fired but the stop did not: the watcher
+# logged "[gym] stopping early: validation mAP50 has not beaten 0.944 by 0.005
+# in the last 5 epochs" at epoch 7, yet training ran on to epoch 11 and had to
+# be killed from the terminal. The watcher trusted a single SIGINT; Lightning
+# did not stop on it (its SIGINT handler only asks the trainer to stop
+# gracefully, and whatever consumed that request never returned from fit()).
+# So the stop below is now verified: SIGINT first, then SIGTERM if training
+# is still running after a grace period. The rule's decision is unchanged.
+
+VAL_MAP50_KEYS = ("val/ema_mAP_50", "val/mAP_50", "val/map50")   # EMA first, as the hub shows it
+
+
+def read_val_map50_series(path):
+    """Finished epochs' validation mAP50 from a Lightning metrics.csv, oldest first.
+
+    One value per epoch (the last row wins when an epoch has several rows, e.g.
+    train rows interleaved with the validation row). Empty list when the file
+    is missing or has no usable validation value.
+    """
+    import csv
+    ep = {}
+    try:
+        with open(path, newline="") as f:
+            for r in csv.DictReader(f):
+                e = r.get("epoch")
+                for k in VAL_MAP50_KEYS:
+                    v = r.get(k)
+                    if e not in (None, "") and v not in (None, ""):
+                        ep[int(float(e))] = float(v)
+                        break
+    except (OSError, ValueError):
+        return []
+    return [ep[k] for k in sorted(ep)]
+
+
+def plateau_decision(vals, patience, min_delta, min_epochs):
+    """Early-stop decision for a validation-mAP50 series. Returns (reason, diag).
+
+    reason is a human-readable string when the run should stop, else None.
+    diag always carries the numbers the watcher logs, so a run that keeps
+    training says why: {"epochs", "best", "best_epoch" (1-based), "last_window_max",
+    "slope" (per-epoch trend over the last 2*patience epochs, or None)}.
+    The rule is unchanged from the pre-v7 version: after min_epochs, stop when
+    the best of the last `patience` epochs has not beaten the best of all earlier
+    epochs by min_delta — unless the recent trend is still upward, in which case
+    the run gets another patience window instead of being cut off mid-climb.
+    """
+    diag = {"epochs": len(vals),
+            "best": max(vals) if vals else None,
+            "best_epoch": (max(range(len(vals)), key=lambda i: vals[i]) + 1) if vals else None,
+            "last_window_max": None, "slope": None}
+    if patience <= 0 or len(vals) < max(min_epochs, patience + 1):
+        return None, diag
+    best_i = max(range(len(vals)), key=lambda i: vals[i])
+    early_best = max(vals[: len(vals) - patience])
+    diag["last_window_max"] = max(vals[-patience:])
+    if diag["last_window_max"] < early_best + min_delta:
+        win = vals[-min(len(vals), 2 * patience):]
+        n = len(win)
+        xs = list(range(n))
+        mx = sum(xs) / n
+        my = sum(win) / n
+        diag["slope"] = sum((x - mx) * (y - my) for x, y in zip(xs, win)) / (sum((x - mx) ** 2 for x in xs) or 1)
+        if diag["slope"] > 0:
+            return None, diag
+        return (f"validation mAP50 has not beaten {early_best:.3f} by {min_delta} in the last {patience} epochs "
+                f"(best {vals[best_i]:.3f} at epoch {best_i + 1} of {len(vals)}; recent trend {diag['slope']:+.5f}/epoch)"), diag
+    return None, diag
+
+
+ESCALATE_AFTER_S = 90   # grace for a SIGINT stop to take effect before SIGTERM
+
+
+def wait_and_escalate(done, kill, timeout_s=ESCALATE_AFTER_S):
+    """Wait for training to finish; escalate to SIGTERM if it has not.
+
+    `done` is an event set when model.train() returns or raises; `kill` takes a
+    signal number (in production: os.kill(os.getpid(), sig)). Returns True when
+    it escalated, False when training finished on its own. Pure except for the
+    injected `kill`, so the escalation path itself is unit-testable.
+    """
+    if done.wait(timeout_s):
+        return False
+    print(f"[gym] SIGINT did not stop training within {timeout_s:.0f} s; escalating to SIGTERM — "
+          "the stop marker and the checkpoints on disk are the record", flush=True)
+    kill(signal.SIGTERM)
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="COCO folder with train/ valid/ (test/)")
@@ -347,43 +437,42 @@ def main():
         smp_thread = threading.Thread(target=sampler, daemon=True); smp_thread.start()
 
     capped = {"hit": False, "why": None}
+    halt_lock = threading.Lock()
+    train_done = threading.Event()   # set in the finally below, when model.train() returns or raises
 
     def plateau():
-        """Finished epochs' validation mAP50 from metrics.csv; returns a reason to stop, or None."""
-        path = os.path.join(out, "metrics.csv")
-        if not os.path.exists(path):
-            return None
-        ep = {}
-        with open(path, newline="") as f:
-            for r in csv.DictReader(f):
-                e = r.get("epoch")
-                for k in ("val/ema_mAP_50", "val/mAP_50", "val/map50"):
-                    v = r.get(k)
-                    if e not in (None, "") and v not in (None, ""):
-                        ep[int(float(e))] = float(v); break
-        vals = [ep[k] for k in sorted(ep)]
-        if a.patience <= 0 or len(vals) < max(a.min_epochs, a.patience + 1):
-            return None
-        best_i = max(range(len(vals)), key=lambda i: vals[i])
-        early_best = max(vals[: len(vals) - a.patience])
-        if max(vals[-a.patience:]) < early_best + a.min_delta:
-            # A slowly climbing run must not be stopped by a flat-looking window: if the recent trend is still
-            # upward, give it another patience window instead of cutting it off mid-climb.
-            win = vals[-min(len(vals), 2 * a.patience):]
-            n = len(win); xs = list(range(n)); mx = sum(xs) / n; my = sum(win) / n
-            slope = sum((x - mx) * (y - my) for x, y in zip(xs, win)) / (sum((x - mx) ** 2 for x in xs) or 1)
-            if slope > 0:
-                return None
-            return (f"validation mAP50 has not beaten {early_best:.3f} by {a.min_delta} in the last {a.patience} epochs "
-                    f"(best {vals[best_i]:.3f} at epoch {best_i + 1} of {len(vals)}; recent trend {slope:+.5f}/epoch)")
-        return None
+        """(reason, diag) from metrics.csv via the testable module-level rule."""
+        return plateau_decision(read_val_map50_series(os.path.join(out, "metrics.csv")),
+                                a.patience, a.min_delta, a.min_epochs)
 
     def halt(why):
-        if capped["hit"]:
-            return
-        capped["hit"], capped["why"] = True, why
+        """Stop training, and verify the stop actually happened.
+
+        SIGINT first (the old behaviour: Lightning is asked to stop gracefully
+        and the finally block below then writes summary.json). But v7 proved a
+        SIGINT can be swallowed — the watcher logged the stop at epoch 7 and
+        training ran on to epoch 11 — so a watchdog escalates to SIGTERM if
+        model.train() has still not returned after ESCALATE_AFTER_S. SIGTERM
+        kills the process outright, so no summary.json is written in that path:
+        the stop marker below and the per-epoch best checkpoint on disk are the
+        record instead. (Deliberately no SIGTERM handler that raises: it would
+        route through the finally block's sampler join, which can take up to
+        300 s, and an operator's SIGTERM must stop the run promptly.)
+        """
+        with halt_lock:
+            if capped["hit"]:
+                return
+            capped["hit"], capped["why"] = True, why
+        try:
+            json.dump({"stopped_by": why, "at_unix": round(time.time())},
+                      open(os.path.join(out, "stopped_by.json"), "w"))
+        except Exception as e:
+            print(f"[gym] could not write stopped_by.json: {e}")
         print(f"[gym] stopping early: {why}; keeping the best checkpoint", flush=True)
         os.kill(os.getpid(), signal.SIGINT)
+        threading.Thread(target=wait_and_escalate,
+                         args=(train_done, lambda sig: os.kill(os.getpid(), sig)),
+                         daemon=True).start()
 
     def watch():
         while not stop.wait(30):
@@ -391,7 +480,12 @@ def main():
                 forward()
                 if os.path.exists(os.path.join(out, "STOP")):
                     halt("STOP file found in the run folder")
-                why = plateau()
+                why, diag = plateau()
+                if diag["epochs"]:
+                    slope = f"{diag['slope']:+.5f}/epoch" if diag["slope"] is not None else "n/a"
+                    last5 = f"{diag['last_window_max']:.3f}" if diag["last_window_max"] is not None else "n/a"
+                    print(f"[gym] plateau check: {diag['epochs']} epochs, best {diag['best']:.3f} at epoch {diag['best_epoch']}, "
+                          f"last {a.patience} max {last5}, trend {slope} -> {'stop' if why else 'continue'}", flush=True)
                 if why:
                     halt(why)
             except Exception as e:
@@ -401,11 +495,7 @@ def main():
     if a.max_minutes:
         def cap():
             if not stop.wait(a.max_minutes * 60):
-                if capped["hit"]:
-                    return
-                capped["hit"], capped["why"] = True, f"time cap of {a.max_minutes:.0f} min"
-                print(f"[gym] time cap of {a.max_minutes:.0f} min reached: stopping training, keeping the checkpoints so far", flush=True)
-                os.kill(os.getpid(), signal.SIGINT)
+                halt(f"time cap of {a.max_minutes:.0f} min")
         threading.Thread(target=cap, daemon=True).start()
     ok = False
     try:
@@ -417,6 +507,7 @@ def main():
         if not ok:
             raise
     finally:
+        train_done.set()   # the SIGINT watchdog in halt(): training has returned
         stop.set()
         try:
             forward()
