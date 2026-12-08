@@ -21,31 +21,51 @@ start() {
   [ "$(free_gb)" -le "$FSP_MIN_FREE_GB" ] && { say "only $(free_gb) GB free on $FSP_DATA (floor $FSP_MIN_FREE_GB GB): not starting"; exit 1; }
   local S="$FSP_DATA/$FSP_ROBOT-$(date -u +%Y%m%d-%H%M%S)"; mkdir -p "$S/video" "$S/audio"; : > "$S/events.jsonl"; : > "$S/.pids"
   echo "$S" > "$CUR"; ros
-  # topics by message type (README: what goes in the bag)
-  local TOPICS; TOPICS="$(ros2 topic list -t 2>/dev/null | python3 "$HERE/fsp_topics.py")"
-  [ -z "$TOPICS" ] && say "no ROS 2 topics found (is the robot stack running, and ROS_DOMAIN_ID the same?): recording video, audio and system only"
-  python3 "$HERE/fsp_session.py" open "$S" --robot "$FSP_ROBOT" --site "$site" --note "$note" --topics "$TOPICS" --split "$FSP_SPLIT_S" \
+  # FSP_MODE=clips (default): the spine (motion, energy, state, tf, health) goes to disk continuously; camera, point clouds and
+  # microphones stay in a RAM ring of 10 s segments and only the moments the clipper picks are saved (fsp_clipper.py).
+  # FSP_MODE=full: every stream to disk continuously (calibration days, short sessions).
+  local MODE="${FSP_MODE:-clips}" SEGS="${FSP_RING_SEG_S:-10}" SPINE HEAVY RING=""
+  SPINE="$(ros2 topic list -t 2>/dev/null | python3 "$HERE/fsp_topics.py" "$([ "$MODE" = full ] && echo all || echo spine)")"
+  HEAVY="$([ "$MODE" = full ] || ros2 topic list -t 2>/dev/null | python3 "$HERE/fsp_topics.py" heavy)"
+  [ -z "$SPINE$HEAVY" ] && say "no ROS 2 topics found (is the robot stack running, and ROS_DOMAIN_ID the same?): recording camera, audio and system only"
+  if [ "$MODE" != full ]; then   # the ring: RAM if it has room, else a hidden folder on the data disk
+    local base="${FSP_RING_DIR:-/dev/shm/fsp-ring}"; [ "$(df -P -m "$(dirname "$base")" 2>/dev/null | awk 'NR==2{print $4}')" -gt 768 ] 2>/dev/null || base="$FSP_DATA/.ring"
+    RING="$base/$(basename "$S")"; mkdir -p "$RING/video" "$RING/audio"; echo "$RING" > "$S/.ring"
+  fi
+  python3 "$HERE/fsp_session.py" open "$S" --robot "$FSP_ROBOT" --site "$site" --note "$note" --topics "$SPINE" --heavy "$HEAVY" --mode "$MODE" --split "$FSP_SPLIT_S" \
       --mjpeg "$FSP_MJPEG_URL" --audio "$FSP_AUDIO_DEV" --audio-ch "$FSP_AUDIO_CH" --audio-rate "$FSP_AUDIO_RATE" || { say "could not write session.json"; exit 1; }
   [ -n "${FSP_ROBOT_EVENTS:-}" ] && [ -f "$FSP_ROBOT_EVENTS" ] && stat -c %s "$FSP_ROBOT_EVENTS" > "$S/.robot_events_offset"
-  if [ -n "$TOPICS" ]; then
+  local VDIR="$S/video" ADIR="$S/audio" VSEG="$FSP_SPLIT_S"; [ -n "$RING" ] && { VDIR="$RING/video"; ADIR="$RING/audio"; VSEG="$SEGS"; }
+  if [ -n "$SPINE" ]; then
     # shellcheck disable=SC2086
-    setsid ros2 bag record -s mcap --storage-preset-profile zstd_fast -d "$FSP_SPLIT_S" -o "$S/bag" $TOPICS > "$S/.bag.log" 2>&1 < /dev/null &
+    setsid nice -n 5 ros2 bag record -s mcap --storage-preset-profile zstd_fast -d "$FSP_SPLIT_S" -o "$S/$([ "$MODE" = full ] && echo bag || echo spine)" $SPINE > "$S/.bag.log" 2>&1 < /dev/null &
+    echo $! >> "$S/.pids"
+  fi
+  if [ -n "$HEAVY" ]; then   # uncompressed (fastwrite): images and clouds barely compress, and the ring must cost little CPU
+    # shellcheck disable=SC2086
+    setsid nice -n 5 ros2 bag record -s mcap --storage-preset-profile fastwrite -d "$SEGS" -o "$RING/heavy" $HEAVY > "$S/.heavy.log" 2>&1 < /dev/null &
     echo $! >> "$S/.pids"
   fi
   if [ -n "$FSP_MJPEG_URL" ] && command -v ffmpeg >/dev/null; then   # stream copy: no re-encode, wall-clock timestamps (the feed has none)
-    setsid bash -c 'while [ -f "$1/.pids" ] && [ ! -f "$1/.stopping" ]; do
+    setsid nice -n 5 bash -c 'while [ -f "$1/.pids" ] && [ ! -f "$1/.stopping" ]; do
         ffmpeg -nostdin -loglevel error -use_wallclock_as_timestamps 1 -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -f mpjpeg -i "$2" \
-          -c:v copy -f segment -segment_time "$3" -reset_timestamps 0 -strftime 1 "$1/video/%Y%m%dT%H%M%SZ.mkv"; sleep 2; done' _ "$S" "$FSP_MJPEG_URL" "$FSP_SPLIT_S" > "$S/.video.log" 2>&1 < /dev/null &
+          -c:v copy -f segment -segment_time "$3" -reset_timestamps 0 -strftime 1 "$4/%Y%m%dT%H%M%SZ.mkv"; sleep 2; done' _ "$S" "$FSP_MJPEG_URL" "$VSEG" "$VDIR" > "$S/.video.log" 2>&1 < /dev/null &
     echo $! >> "$S/.pids"
   fi
   if [ -n "$FSP_AUDIO_DEV" ] && command -v arecord >/dev/null; then   # every raw channel; segments named by their UTC start
-    setsid bash -c 'while [ -f "$1/.pids" ] && [ ! -f "$1/.stopping" ]; do
-        TZ=UTC arecord -q -D "$2" -c "$3" -r "$4" -f S16_LE -t wav --max-file-time "$5" --use-strftime "$1/audio/%Y%m%dT%H%M%SZ.wav"; sleep 2; done' _ "$S" "$FSP_AUDIO_DEV" "$FSP_AUDIO_CH" "$FSP_AUDIO_RATE" "$FSP_SPLIT_S" > "$S/.audio.log" 2>&1 < /dev/null &
+    setsid nice -n 5 bash -c 'while [ -f "$1/.pids" ] && [ ! -f "$1/.stopping" ]; do
+        TZ=UTC arecord -q -D "$2" -c "$3" -r "$4" -f S16_LE -t wav --max-file-time "$5" --use-strftime "$6/%Y%m%dT%H%M%SZ.wav"; sleep 2; done' _ "$S" "$FSP_AUDIO_DEV" "$FSP_AUDIO_CH" "$FSP_AUDIO_RATE" "$VSEG" "$ADIR" > "$S/.audio.log" 2>&1 < /dev/null &
+    echo $! >> "$S/.pids"
+  else rmdir "$RING/audio" 2>/dev/null; fi
+  if [ -n "$RING" ]; then
+    local PING=""; [ -n "${FSP_UPLOAD_DEST:-}" ] && PING="$(echo "${FSP_UPLOAD_DEST%%:*}" | sed 's/.*@//')"
+    setsid nice -n 5 python3 "$HERE/fsp_clipper.py" "$S" --ring "$RING" --robot-events "${FSP_ROBOT_EVENTS:-}" --ping "$PING" --power-file "$FSP_DATA/.power" > "$S/.clipper.log" 2>&1 < /dev/null &
     echo $! >> "$S/.pids"
   fi
+  local TOPICS="$SPINE"
   setsid python3 "$HERE/fsp_session.py" watch "$S" --min-free-gb "$FSP_MIN_FREE_GB" --max-hours "$FSP_MAX_HOURS" --stop "$HERE/fsp-record" > "$S/.watch.log" 2>&1 < /dev/null &
   echo $! >> "$S/.pids"
-  sleep 3; say "recording $S"; [ -n "$TOPICS" ] && say "topics: $TOPICS"
+  sleep 3; say "recording $S ($MODE)"; [ -n "$SPINE" ] && say "continuous: $SPINE"; [ -n "$HEAVY" ] && say "clips only: $HEAVY"
   grep -qi error "$S/.bag.log" 2>/dev/null && { say "the bag recorder reported an error:"; tail -5 "$S/.bag.log"; }
   python3 "$HERE/fsp_session.py" event "$S" session_start "${site}"
 }
@@ -60,6 +80,7 @@ stop() {
   if [ -n "${FSP_ROBOT_EVENTS:-}" ] && [ -f "$FSP_ROBOT_EVENTS" ]; then   # the robot's own events during the session
     tail -c +"$(( $(cat "$S/.robot_events_offset" 2>/dev/null || echo 0) + 1 ))" "$FSP_ROBOT_EVENTS" > "$S/robot_events.jsonl" 2>/dev/null || true
   fi
+  [ -f "$S/.ring" ] && rm -rf "$(cat "$S/.ring")"
   python3 "$HERE/fsp_session.py" close "$S" && rm -f "$CUR" "$S/.stopping" && say "closed $S ($(du -sh "$S" | cut -f1))"
 }
 

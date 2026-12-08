@@ -66,7 +66,7 @@ def read_bag(S):
     except ImportError:
         print("[field] pip install rosbags  (needed to read the bag)"); return None
     from pathlib import Path
-    bag = Path(S) / "bag"
+    bag = Path(S) / ("spine" if (Path(S) / "spine").exists() else "bag")   # format 2: the continuous spine; format 1 / full: bag
     if not bag.exists():
         return None
     out = defaultdict(list); rates = {}
@@ -147,14 +147,21 @@ def process(S, force=False):
         for w in windows:
             f.write(json.dumps(w) + "\n")
     km = sum(r["m"] for r in nav) / 1000
+    clips = [json.loads(l) for l in open(os.path.join(S, "clips.jsonl"))] if os.path.exists(os.path.join(S, "clips.jsonl")) else []
+    with open(os.path.join(out, "labels.jsonl"), "a") as f:   # every kept clip is a window to label, with why it was kept
+        for c in clips:
+            if c.get("kept") and c.get("id"):
+                f.write(json.dumps({"kind": "clip", "clip": c["id"], "t0_ns": int(c["t0"] * 1e9), "t1_ns": int(c["t1"] * 1e9), "prio": c["prio"], "reasons": [r["reason"] for r in c["reasons"]]}) + "\n")
     missing = [k for k, ok in {"odometry": bool(d.get("odom")), "imu": bool(d.get("imu")), "battery": bool(d.get("bat")), "commanded speed": bool(d.get("cmd")),
-                               "video": bool(glob.glob(S + "/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav")), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
+                               "video": bool(glob.glob(S + "/video/*.mkv") + glob.glob(S + "/clips/*/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav") + glob.glob(S + "/clips/*/audio/*.wav")), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
     check = {"session": os.path.basename(S), "format": ses.get("format"), "robot": ses.get("robot"), "site": ses.get("site"), "started": ses.get("started"), "duration_h": round((ses.get("duration_s") or 0) / 3600, 2),
              "manifest": {"files": n, "bad": bad}, "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
              "walk_ins": sum(1 for w in windows if w["kind"] == "intruder"), "false_alarm_tags": sum(1 for w in windows if w["kind"] == "false_alarm"),
+             "clips": {"moments": len(clips), "kept": sum(1 for c in clips if c.get("kept")), "by_reason": {r: sum(1 for c in clips if c["reasons"][0]["reason"] == r) for r in sorted({c["reasons"][0]["reason"] for c in clips})},
+                       "random_kept": sum(1 for c in clips if c.get("kept") and c["reasons"][0]["reason"] == "random")},
              "missing": missing, "clocks": ses.get("clocks"), "label": "FIELD", "confidential": True}
     json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
-    open(os.path.join(out, "frames.txt"), "w").write(f"python3 gym/ingest_robot.py {S}/video {S}/bag --session {os.path.basename(S)} --fps 1   # frames for labelling\n")
+    open(os.path.join(out, "frames.txt"), "w").write(f"python3 gym/ingest_robot.py {S}/clips {S}/video --session {os.path.basename(S)} --fps 1   # frames for labelling\n")
     print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest {'ok' if not bad else 'BAD: ' + ', '.join(bad[:5])}"
           + (f"; missing: {', '.join(missing)}" if missing else ""))
 

@@ -2,7 +2,7 @@
 time guards), close (end time, file list, MANIFEST.sha256, CLOSED). Standard library only: runs on the rover's Python."""
 import argparse, glob, hashlib, json, os, platform, shutil, socket, subprocess, sys, time
 
-FORMAT = "fsp.field-session/1"
+FORMAT = "fsp.field-session/2"   # 2: continuous spine + clips of the heavy streams (mode clips); mode full = every stream continuous
 
 
 def now_ns():
@@ -45,7 +45,10 @@ def versions():
 def cmd_open(a):
     s = {"format": FORMAT, "robot": a.robot, "host": socket.gethostname(), "site": a.site or None, "note": a.note or None,
          "started": iso(), "started_ns": now_ns(), "ended": None, "split_s": a.split,
-         "streams": {"bag": {"storage": "mcap", "compression": "zstd_fast", "topics": a.topics.split() if a.topics else []},
+         "mode": a.mode, "ring": {"segment_s": float(os.environ.get("FSP_RING_SEG_S", "10")), "ring_s": float(os.environ.get("FSP_RING_S", "90")), "pre_s": float(os.environ.get("FSP_CLIP_PRE_S", "20")),
+                                   "post_s": float(os.environ.get("FSP_CLIP_POST_S", "10")), "budget_gb_per_h": float(os.environ.get("FSP_CLIP_GB_PER_H", "1.5")), "random_min": float(os.environ.get("FSP_RANDOM_MIN", "10"))} if a.mode != "full" else None,
+         "streams": {"spine" if a.mode != "full" else "bag": {"storage": "mcap", "compression": "zstd_fast", "topics": a.topics.split() if a.topics else []},
+                     "heavy": {"storage": "mcap", "compression": "none", "topics": a.heavy.split() if a.heavy else [], "saved": "as clips"} if a.heavy else None,
                      "video": {"source": a.mjpeg or None, "codec": "mjpeg (stream copy)", "container": "mkv", "timestamps": "wall clock at arrival (the feed carries none; frames lag capture by about 0.4 s, UBR measurement)"} if a.mjpeg else None,
                      "audio": {"device": a.audio, "channels": a.audio_ch, "rate_hz": a.audio_rate, "format": "S16_LE wav", "segment_names": "UTC start time"} if a.audio else None},
          "clocks": clocks(), "versions": versions(),
@@ -105,10 +108,14 @@ def cmd_close(a):
     files = sorted(p for p in glob.glob(S + "/**/*", recursive=True) if os.path.isfile(p) and not os.path.basename(p).startswith(".")
                    and os.path.basename(p) not in ("MANIFEST.sha256", "CLOSED", "UPLOADED", "session.json"))
     bag_meta = os.path.join(S, "bag", "metadata.yaml")
-    s["files"] = {"bag": len(glob.glob(S + "/bag/*.mcap")), "video": len(glob.glob(S + "/video/*.mkv")), "audio": len(glob.glob(S + "/audio/*.wav")),
+    clips = [json.loads(l) for l in open(os.path.join(S, "clips.jsonl"))] if os.path.exists(os.path.join(S, "clips.jsonl")) else []
+    s["clips"] = {"moments": len(clips), "kept": sum(1 for c in clips if c.get("kept")), "by_reason": {r: sum(1 for c in clips if c["reasons"][0]["reason"] == r) for r in sorted({c["reasons"][0]["reason"] for c in clips})},
+                  "bytes": sum(c.get("bytes", 0) for c in clips)}
+    s["files"] = {"bag": len(glob.glob(S + "/bag/*.mcap")) + len(glob.glob(S + "/spine/*.mcap")), "video": len(glob.glob(S + "/video/*.mkv")) + len(glob.glob(S + "/clips/*/video/*.mkv")),
+                  "audio": len(glob.glob(S + "/audio/*.wav")) + len(glob.glob(S + "/clips/*/audio/*.wav")),
                   "bytes": sum(os.path.getsize(p) for p in files), "bag_metadata": os.path.exists(bag_meta)}
     s["tags"] = sum(1 for _ in open(os.path.join(S, "events.jsonl"))) if os.path.exists(os.path.join(S, "events.jsonl")) else 0
-    errs = {k: open(os.path.join(S, f".{k}.log")).read()[-600:] for k in ("bag", "video", "audio", "watch") if os.path.exists(os.path.join(S, f".{k}.log")) and os.path.getsize(os.path.join(S, f".{k}.log"))}
+    errs = {k: open(os.path.join(S, f".{k}.log")).read()[-600:] for k in ("bag", "heavy", "video", "audio", "watch", "clipper") if os.path.exists(os.path.join(S, f".{k}.log")) and os.path.getsize(os.path.join(S, f".{k}.log"))}
     if errs:
         s["recorder_logs_tail"] = errs
     write(os.path.join(S, "session.json"), s)
@@ -116,13 +123,13 @@ def cmd_close(a):
         for p in files + [os.path.join(S, "session.json")]:
             m.write(f"{sha256(p)}  {os.path.relpath(p, S)}\n")
     open(os.path.join(S, "CLOSED"), "w").write(iso() + "\n")
-    print(f"[fsp-record] {s['files']['bag']} bag files, {s['files']['video']} video, {s['files']['audio']} audio, {s['tags']} tags, {s['files']['bytes'] / 1e9:.2f} GB, {s['duration_s'] / 3600:.2f} h")
+    print(f"[fsp-record] {s['clips']['kept']} of {s['clips']['moments']} moments kept as clips {s['clips']['by_reason']}; {s['files']['bag']} bag files, {s['files']['video']} video, {s['files']['audio']} audio, {s['tags']} tags, {s['files']['bytes'] / 1e9:.2f} GB, {s['duration_s'] / 3600:.2f} h")
 
 
 def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     o = sub.add_parser("open"); o.add_argument("dir"); o.add_argument("--robot"); o.add_argument("--site", default=""); o.add_argument("--note", default="")
-    o.add_argument("--topics", default=""); o.add_argument("--split", type=int, default=300); o.add_argument("--mjpeg", default="")
+    o.add_argument("--topics", default=""); o.add_argument("--heavy", default=""); o.add_argument("--mode", default="clips"); o.add_argument("--split", type=int, default=300); o.add_argument("--mjpeg", default="")
     o.add_argument("--audio", default=""); o.add_argument("--audio-ch", type=int, default=6); o.add_argument("--audio-rate", type=int, default=16000)
     e = sub.add_parser("event"); e.add_argument("dir"); e.add_argument("tag"); e.add_argument("arg", nargs="*")
     w = sub.add_parser("watch"); w.add_argument("dir"); w.add_argument("--min-free-gb", type=float, default=6); w.add_argument("--max-hours", type=float, default=8); w.add_argument("--stop", required=True)

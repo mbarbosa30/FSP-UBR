@@ -11,7 +11,7 @@ Stop it at any time and the robot is unaffected.
 
 ```
 curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo bash
-sudo nano /etc/fsp-rover.env        # robot id, upload destination; everything else has a working default
+sudo nano /etc/fsp-rover.env        # robot id and upload destination; every other setting has a working default
 fsp-check                            # says what it will record, at what rate, and whether the upload target answers
 ```
 
@@ -22,7 +22,7 @@ fsp-record start --site S01 --note "first night walk"   # or: sudo systemctl sta
 fsp-tag intruder_start                                  # operator tags, any time, from any shell on the rover
 fsp-tag intruder_end
 fsp-record stop                                         # closes the session: manifest, hashes, CLOSED
-fsp-upload                                              # also runs by itself every 15 min (systemd timer)
+fsp-upload                                              # also checks by itself every 5 min; sends only when charging and on Wi-Fi
 fsp-record status
 ```
 
@@ -44,27 +44,79 @@ or after `FSP_MAX_HOURS` (default 8).
 
 The robot's own `events.jsonl` (written by gcslink) is copied into the session at close.
 
-## The format: `fsp.field-session/1`
+## What it keeps, and why
+
+An 8-hour night of everything is 30 to 40 GB, most of it frames of nothing happening, and an Orin Nano has little disk.
+So by default (`FSP_MODE=clips`) the recorder splits the streams:
+
+- **The spine, continuous, full rate:** odometry, IMU, wheel states, commanded speed, battery, vehicle state, tf, radar
+  range, diagnostics. Under 0.5 GB per hour. Every stretch of ground the rover drives is in it: the navigation stage's
+  time, energy and slip per stretch come from here.
+- **The heavy streams, in a RAM ring:** camera (MJPEG stream copy), point clouds, microphones, as 10-second segments in
+  `/dev/shm`, 90 seconds deep. Nothing heavy touches the disk unless a moment is worth it.
+- **Clips:** when a moment happens, the ring's segments from 20 s before to 10 s after are saved with why:
+
+| priority | moment | from |
+|---|---|---|
+| 1.00 | operator tag (walk-in, miss, false alarm, stuck) | `fsp-tag` |
+| 0.95 | uncertain detection (score 0.25 to 0.60) | detections topic or the robot's events |
+| 0.90 | the robot's own alert or event | gcslink `events.jsonl` |
+| 0.80 | detection | detections topic |
+| 0.80 | stall: told to move, not moving for 2 s | commanded speed against odometry |
+| 0.70 | jolt or tilt beyond 15 degrees | IMU |
+| 0.60 | a sound well above the noise floor | microphones, when fitted |
+| 0.50 | the link to the DGX drops | network |
+| 0.40 | voltage sag, battery crossing 30 % and 15 % | battery |
+| 0.30 | random, about every 10 min | a timer: the base rate |
+
+The random clips matter. Every other clip is chosen by a trigger, and statistics from chosen clips alone are biased
+(a detector looks better on the moments that triggered it). The unconditioned sample is what lets later numbers say how
+often things happen.
+
+A budget (`FSP_CLIP_GB_PER_H`, default 1.5 GB) is spent by priority: as the hour's budget fills, only higher-priority
+moments are saved; tags always are. Moments not saved are still logged in `clips.jsonl` with `kept: false`, so what was
+dropped is known. Overlapping moments merge into one clip that keeps every reason. Without microphones, or without ROS
+Python on the robot, the other triggers still work.
+
+`FSP_MODE=full` records every stream continuously, for calibration sessions and short tests.
+
+## When it uploads
+
+The upload check runs every 5 minutes and sends only when the rover may:
+
+- **power:** charging or full (the battery topic, `FSP_POWER_CMD`, or the Jetson's own supply). A dock that reports
+  nothing counts as charging while no session is recording.
+- **network:** the link that carries traffic to the DGX is Wi-Fi or wired. On a cellular or metered link only the small
+  metadata goes (tags, clip index, health, session summary), so the DGX knows what is waiting without spending the data plan.
+- **order:** metadata first, then clips by priority, then the spine. Between batches the check runs again: unplugged or
+  off Wi-Fi, it stops and resumes from where it was. Uploads run at the lowest CPU and disk priority.
+
+## The format: `fsp.field-session/2`
 
 One folder per session, named `<robot>-<YYYYMMDD-HHMMSS>`:
 
 ```
 ugv-001-3-20261209-213000/
-  session.json         who, where (site code only), when, versions, settings, clocks
-  bag/                 ROS 2 bag, MCAP storage, zstd chunks, split every 5 min (bag_0.mcap, bag_1.mcap, ...)
-  video/               the MJPEG /clean stream, stream-copied (no re-encode), 5-min .mkv segments, wall-clock timestamps
-  audio/               the microphone array, all raw channels, 16 kHz 16-bit WAV, 5-min segments
-  events.jsonl         operator tags: {"t_ns": ..., "tag": "...", "arg": "..."} (robot clock, CLOCK_REALTIME)
+  session.json         who, where (site code only), when, versions, mode, ring and budget settings, clocks, clip summary
+  spine/               ROS 2 bag, MCAP, zstd: the small topics, continuous, split every 5 min
+  clips/<UTC time>-<reason>/
+    clip.json          window, priority, every reason with its details (score, class, pitch, cmd vs speed...)
+    video/*.mkv        camera segments (MJPEG, stream copy, wall-clock timestamps)
+    heavy/*.mcap       point clouds and compressed images from ROS, uncompressed MCAP (they do not compress)
+    audio/*.wav        every microphone channel, 16 kHz 16-bit
+  clips.jsonl          every moment, kept or not, with its reasons
+  events.jsonl         operator tags: {"t_ns", "t", "tag", "arg"} on the robot clock
   robot_events.jsonl   the robot's own event log over the session window, when present
-  system.jsonl         every 10 s: CPU, GPU, RAM, temperature, disk, battery from the vehicle state
-  MANIFEST.sha256      sha256 of every file above
-  CLOSED               written last: the session is complete and may be uploaded
-  UPLOADED             written after the DGX has verified every hash
+  system.jsonl         every 10 s: load, GPU, memory, temperatures, disk, bytes written
+  MANIFEST.sha256      sha256 of every file
+  CLOSED / UPLOADED    complete / verified on the DGX
 ```
 
-### What goes in the bag
+In `full` mode `spine/` is `bag/` with every topic, and `video/` and `audio/` sit at the top, continuous.
 
-Topics are picked by message type from `ros2 topic list -t`, so new sensors are picked up without a config change:
+### Which topics go where
+
+Topics are picked by message type from `ros2 topic list -t`, so new sensors are picked up without a config change. Point clouds and images go to the ring and clips; everything else to the spine:
 
 | for | message types | why the training needs it |
 |---|---|---|
@@ -81,9 +133,9 @@ Raw `sensor_msgs/Image` is left out (a 640x480 stream is about 27 MB/s); set `FS
 
 ### Sizes, roughly
 
-MCAP with zstd for motion, energy, tf and health: under 0.5 GB per hour. Lidar point clouds: 1 to 3 GB per hour. MJPEG
-672x376 at 15 fps: about 2 GB per hour. Audio, 6 channels at 16 kHz: 0.7 GB per hour. An 8-hour night with lidar
-needs about 40 GB; the disk guard stops it before UBR's floor.
+Clips mode, an 8-hour night: the spine 2 to 4 GB, clips up to 12 GB at the default budget (most nights far less).
+Full mode: add about 2 GB per hour for the camera, 1 to 3 GB for point clouds, 0.7 GB for audio. The disk guard closes
+the session before UBR's floor either way. CPU: no re-encoding anywhere; the recorder processes run at lower priority.
 
 ## Where the data goes, and what stays private
 

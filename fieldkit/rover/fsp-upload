@@ -1,25 +1,37 @@
 #!/bin/bash
-# fsp-upload: sends closed sessions to the DGX (rsync over ssh/Tailscale, resumable), verifies every hash there, marks them
-# UPLOADED, and deletes sessions FSP_KEEP_DAYS after a verified upload (never keeps any for more than 30 days).
+# fsp-upload: sends closed sessions to the DGX when the rover may (charging and on Wi-Fi or a wired dock by default; metadata
+# only on a cellular or metered link), most valuable first: tags and events, then clips by priority, then the motion spine.
+# Each batch is resumable; between batches the gate is checked again (unplugged or off Wi-Fi: it stops and resumes later).
+# The DGX checks every hash before the session is marked UPLOADED. Then retention: FSP_KEEP_DAYS after upload, 30 days at most.
 set -uo pipefail
 ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
 FSP_DATA="${FSP_DATA:-/data/fsp-field}"; DEST="${FSP_UPLOAD_DEST:-}"; KEY="${FSP_UPLOAD_KEY:-/etc/fsp-rover/upload_key}"; KEEP="${FSP_KEEP_DAYS:-7}"
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; export FSP_DATA
 say() { printf '[fsp-upload] %s\n' "$*"; }
 [ "$KEEP" -gt 30 ] && KEEP=30
+LOCK="$FSP_DATA/.upload.lock"; exec 9>"$LOCK"; flock -n 9 || { say "another upload is running"; exit 0; }
 if [ -n "$DEST" ]; then
-  if [ "${FSP_UPLOAD_ONLY_IDLE:-1}" = 1 ] && [ -f "$FSP_DATA/.current" ]; then say "a session is recording: uploading later"; else
-    HOST="${DEST%%:*}"; RPATH="${DEST#*:}"; SSH="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
-    for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/CLOSED" ] && [ ! -f "$S/UPLOADED" ] || continue; N="$(basename "$S")"
-      say "sending $N ($(du -sh "$S" | cut -f1))"
-      if rsync -a --partial --append-verify --bwlimit="${FSP_UPLOAD_BWLIMIT_KBPS:-20000}" --exclude '.*' --exclude UPLOADED -e "$SSH" "$S" "$DEST/" \
-         && $SSH "$HOST" "cd '$RPATH/$N' && sha256sum -c --quiet MANIFEST.sha256 && touch ARRIVED"; then
-        date -u +%Y-%m-%dT%H:%M:%SZ > "$S/UPLOADED"; say "$N verified on $HOST"
-      else say "$N not finished: it resumes on the next run"; fi
+  HOST="${DEST%%:*}"; RPATH="${DEST#*:}"; H="${HOST#*@}"
+  SSH="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new"
+  G="$(python3 "$HERE/fsp_gate.py" gate "$H")"; V=$?; say "gate: $G"
+  if [ "$V" = 1 ]; then say "not now"; else
+    for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/CLOSED" ] && [ ! -f "$S/UPLOADED" ] || continue; N="$(basename "$S")"; [ "$N" = _untagged ] && continue
+      say "sending $N ($(du -sh "$S" | cut -f1))"; n=0; stopped=""
+      while read -r B; do n=$((n+1))
+        if [ "$n" -gt 1 ]; then python3 "$HERE/fsp_gate.py" gate "$H" >/dev/null; V=$?; [ "$V" = 0 ] || { stopped=1; say "the gate closed after batch $((n-1)): resuming later"; break; }; fi
+        printf '%s' "$B" | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))' > "$FSP_DATA/.batch"
+        nice -n 19 ionice -c3 rsync -a --partial --append-verify --mkpath --bwlimit="${FSP_UPLOAD_BWLIMIT_KBPS:-20000}" --files-from="$FSP_DATA/.batch" -e "$SSH" "$S/" "$DEST/$N/" \
+          || { stopped=1; say "batch $n interrupted: resuming later"; break; }
+        [ "$V" = 3 ] && { stopped=1; say "metadata sent (cellular link); the rest waits for Wi-Fi"; break; }
+      done < <(python3 "$HERE/fsp_gate.py" plan "$S")
+      if [ -z "$stopped" ] && $SSH "$HOST" "cd '$RPATH/$N' && sha256sum -c --quiet MANIFEST.sha256 && touch ARRIVED"; then
+        date -u +%Y-%m-%dT%H:%M:%SZ > "$S/UPLOADED"; say "$N verified on the DGX"
+      fi
+      [ -n "$stopped" ] && break
     done
   fi
 else say "FSP_UPLOAD_DEST is empty: nothing sent"; fi
-# retention
-for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/session.json" ] || continue
+for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/session.json" ] || continue   # retention
   if [ -f "$S/UPLOADED" ] && [ -n "$(find "$S/UPLOADED" -mtime +"$KEEP" 2>/dev/null)" ]; then rm -rf "$S" && say "deleted $(basename "$S") ($KEEP days after upload)"
   elif [ -f "$S/CLOSED" ] && [ -n "$(find "$S/CLOSED" -mtime +30 2>/dev/null)" ]; then rm -rf "$S" && say "deleted $(basename "$S"): 30 days without a verified upload"; fi
 done

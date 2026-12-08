@@ -37,10 +37,10 @@ ExecStart=/usr/local/bin/fsp-upload
 UNIT
 cat > /etc/systemd/system/fsp-upload.timer <<UNIT
 [Unit]
-Description=FSP upload every 15 minutes
+Description=FSP upload check every 5 minutes (sends only when charging and on Wi-Fi)
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=15min
+OnUnitActiveSec=5min
 [Install]
 WantedBy=timers.target
 UNIT

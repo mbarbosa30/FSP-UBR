@@ -15,7 +15,11 @@ NAME = re.compile(r"(state|status|battery|power|odom|imu|radar|range|alert|event
 DROP = re.compile(r"(parameter_events|/_|/rosout_agg|/clock$)")
 
 
+HEAVY = {"sensor_msgs/msg/PointCloud2", "sensor_msgs/msg/CompressedImage", "sensor_msgs/msg/Image"}   # kept in the RAM ring, saved as clips
+
+
 def main():
+    part = sys.argv[1] if len(sys.argv) > 1 else "all"   # spine | heavy | all
     raw = os.environ.get("FSP_RAW_IMAGES", "0") == "1"; excl = os.environ.get("FSP_TOPICS_EXCLUDE") or None
     out = []
     for line in sys.stdin:
@@ -28,8 +32,11 @@ def main():
         std = any(x in KEEP for x in types); img = "sensor_msgs/msg/Image" in types
         custom = not any(x.startswith(("std_msgs/", "sensor_msgs/", "geometry_msgs/", "nav_msgs/", "tf2_msgs/", "diagnostic_msgs/", "rcl_interfaces/", "visualization_msgs/")) for x in types)
         if std or (img and raw) or (custom and NAME.search(t)):
-            out.append(t)
-    out += [t for t in (os.environ.get("FSP_TOPICS_EXTRA") or "").split() if t not in out]
+            heavy = any(x in HEAVY for x in types)
+            if part == "all" or (part == "heavy") == heavy:
+                out.append(t)
+    if part != "heavy":
+        out += [t for t in (os.environ.get("FSP_TOPICS_EXTRA") or "").split() if t not in out]
     print(" ".join(sorted(set(out))))
 
 
