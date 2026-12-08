@@ -86,7 +86,7 @@ DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.st
 if done_ eval && [ -f "$DET/eval.json" ]; then
   say "detector already trained and scored: $DET (skipping)"
 else
-  DET="$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-${RES:-784}-full"
+  DET="$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-${RES:-768}-full"
   P link "$FULL_DIR" detector_out "$DET"
   # default: fine-tune from the previous best checkpoint, scored before and after on the same test split. Full run v2 trained
   # from the public pretrained weights for 22 epochs and lost 0.09 mAP50 on the same test set (0.782 vs 0.872), so
@@ -94,9 +94,9 @@ else
   if [ "${DET_FROM:-ckpt}" = "ckpt" ]; then DET_INIT="${INIT:-best}"; DET_BASE="${BASELINE:-init}"; else DET_INIT="${INIT:-coco}"; DET_BASE="${BASELINE:-best}"; fi
   say "detector: render + train (from ${DET_INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
   export DATA="${DATA:-$HOME/fsp-data-v3-cams}" COCO="${COCO:-$HOME/fsp-data-v4-cams2-coco}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
-         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-784}" \
+         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-$HOME/fsp-data-v2}" EXTRA_SEEDS="${EXTRA_SEEDS:-1-20}" SIZE="${SIZE:-small}" RES="${RES:-768}" \
          EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.072}" MAX_MIN="${MAX_MIN:-210}" BATCH="${BATCH:-8}" ACCUM="${ACCUM:-2}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
-         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-784} (full run, from ${DET_FROM:-ckpt})}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
+         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-768} (full run, from ${DET_FROM:-ckpt})}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
          GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" WILD="${WILD:-1}" WILD_FRAC="${WILD_FRAC:-0.5}" OUT="$DET"
   if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then :; else
     P stage "$FULL_DIR" train failed --note "detector stage failed; see the terminal log"; say "detector stage failed: nothing downstream can run. Fix and paste again (finished stages are skipped)"; exit 1

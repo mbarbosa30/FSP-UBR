@@ -121,6 +121,27 @@ def load(ckpt, size="small", num_classes=None, resolution=0, optimize=True, trus
     elif res and info["resolution"] and res != info["resolution"] and not quiet:
         print(f"[rfdetr] WARNING: asked for {res} but the model runs at {info['resolution']}")
     info.update(resolution_source=src, loader=loader, mode="eager")
+    # RF-DETR predicts only at sizes divisible by 32 (patch 16 x 2 windows); training accepts multiples of 16. A model trained
+    # at such a size (784 in fsp-full-v4/v5) is scored at the next multiple of 32 (800), and says so.
+    r0 = info.get("resolution")
+    if r0 and r0 % 32:
+        r32 = -(-int(r0) // 32) * 32
+        try:
+            model.model_config.resolution = r32
+        except Exception:
+            pass
+        info.update(resolution=r32, trained_resolution=r0, resolution_source=f"{src}; trained at {r0}, scored at {r32} (predict needs a multiple of 32)")
+        if not quiet:
+            print(f"[rfdetr] trained at {r0}, which predict refuses (not a multiple of 32): scoring at {r32}")
+        _p = model.predict
+        def _shaped(img, threshold=0.5, **kw):
+            try:
+                return _p(img, threshold=threshold, **kw)
+            except ValueError as e:
+                if "divisible" not in str(e):
+                    raise
+                return _p(img, threshold=threshold, shape=(r32, r32), **kw)
+        model.predict = _shaped
     predict = model.predict
     if optimize:
         predict, info["mode"] = _optimize(model, quiet)
