@@ -194,8 +194,10 @@ DGX, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_
 creates `/data/shared/field/{incoming,models,status}` and a 10-minute schedule that runs
 `gym/field_session.py --all /data/shared/field/incoming --post`: it checks new sessions, runs the divergence report and
 posts counts to the status page (`/hub/#/field`, private).
-Rover, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<user>@<dgx> bash`, then paste
-the printed key line on the DGX. Each night: `fsp start`, `fsp tag <tag>`, `fsp stop`. `fsp status`, `fsp check`.
+Rover, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<user>@<dgx> bash`. It asks for
+the DGX password once (to authorise the rover's key). The `fsp-auto` service then starts a session when UBR's status says
+moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. By hand, if wanted:
+`fsp start`, `fsp tag <tag>`, `fsp stop`, `fsp status`, `fsp check`.
 Each rover sends a heartbeat (`fsp.rover-status/1`: recording, upload gate, disk, memory, the robot's recorders found,
 shadow model, sessions waiting) to `status/<robot>.json` on the DGX whenever it can reach it.
 Settings: `/etc/fsp-rover.env` on the rover; every setting has a working default except the robot id and the DGX.
