@@ -29,8 +29,8 @@ body{background:#0a0c0b;color:#eceee9}
 .cmds .lab{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#ff6a2b;margin:0 0 8px}
 .cmds code.cl{display:block;background:#0a0c0b;border-radius:8px;padding:12px 14px;margin:8px 0 10px;font-size:13px;line-height:1.6;color:#eceee9;word-break:break-all}
 .cmds p{font-size:14.5px;color:#c8cec9;margin:0;line-height:1.45}
-.why{margin-top:20px;font-size:14px;color:#949c97;max-width:62ch}
-.why b{color:#eceee9}
+.note{margin-top:20px;font-size:14px;color:#949c97;max-width:62ch}
+.note b{color:#eceee9}
 @media (max-width:900px){.cmds{grid-template-columns:1fr}}
 </style>
 </head>
@@ -71,12 +71,12 @@ body{background:#0a0c0b;color:#eceee9}
     </div>
     <div>
       <p class="lab">During the pilot</p>
-      <code class="cl">fsp-record start --site S01 --note "Santa Margarida"<br>fsp-tag intruder_start &nbsp; fsp-tag intruder_end<br># clap in camera view at start and end</code>
-      <p>Tag walk-ins, false alarms and stucks. Plug in at the end. Data uploads by itself when charging on Wi-Fi.</p>
+      <code class="cl">fsp-record start --site S01 --note "Santa Margarida"</code>
+      <p>That is all. Plug in at the end. Data uploads by itself when charging on Wi-Fi. Labeling happens later from the videos.</p>
     </div>
   </div>
 
-  <p class="why"><b>Why tag walk-ins even without mics?</b> This pilot is vision-first. The tags are the ground truth that turns footage into labelled data. Without them you only know whether the robot alerted. With them you know whether a person was actually there, so you can measure true positives, false positives and misses for both the robot’s detector and the shadow model. Mics would give earlier cues later; the tags are what make tomorrow’s video useful for training.</p>
+  <p class="note"><b>Lean for tomorrow.</b> No tags, no claps, no extra steps. The recorder captures motion, energy, sensors and camera moments around the robot’s own alerts and unsure detections. Labels are added offline from the video afterwards, so the pilot itself stays as light as possible.</p>
 
   <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Live status</a> · <a href="/field/spec/" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Format for engineers</a></p>
 </div>
