@@ -100,7 +100,8 @@ class Shadow:
         now = self.clock()
         wall = max(1e-6, now - self._t_start)
         lat = sorted(self.lat)
-        s = {"role": "shadow", "publishes": 0, "version": __version__, "pid": os.getpid(), "updated": now, "started": self._t_start,
+        s = {"role": "shadow", "publishes": 0, "version": __version__, "release_version": os.environ.get("FSP_RELEASE_VERSION"),
+            "model_sha256": os.environ.get("FSP_MODEL_SHA256"), "pid": os.getpid(), "updated": now, "started": self._t_start,
              "running": not final, "stop_reason": reason or None, "robot_id": self.cfg["robot_id"], "label": self.cfg["label"],
              "frames_seen": self.stats["frames_seen"], "frames_processed": self.stats["frames_processed"],
              "fps": round(self.stats["frames_processed"] / wall, 3),
