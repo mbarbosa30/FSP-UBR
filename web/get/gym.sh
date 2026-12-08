@@ -60,7 +60,7 @@ if [ -n "${FIELD_WATCH:-}" ]; then   # the DGX side of the field pilot, set up o
   mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null || { echo "[field] cannot create /data/shared/field: ask for write access there"; exit 1; }
   mkdir -p "$HOME/.fsp" "$HOME/fsp-field"; umask 077; printf 'HJ_URL=%s\nHJ_RUNNER_TOKEN=%s\n' "${HJ_URL:-}" "${HJ_RUNNER_TOKEN:-}" > "$HOME/.fsp/hub.env"; umask 022
   PYF="$HOME/fsp-gym/bin/python"; [ -x "$PYF" ] || PYF=python3; "$PYF" -m pip install -q rosbags 2>/dev/null || true
-  LINE="*/10 * * * * set -a; . \$HOME/.fsp/hub.env; set +a; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FETCH_ONLY=1 bash >/dev/null 2>&1; $PYF \$HOME/fsp-gym-src/gym/field_session.py --all /data/shared/field/incoming --post >> \$HOME/fsp-field/watch.log 2>&1"
+  LINE="*/10 * * * * set -a; . \$HOME/.fsp/hub.env; set +a; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | SRC=\$HOME/fsp-field-src FETCH_ONLY=1 bash >/dev/null 2>&1; $PYF \$HOME/fsp-field-src/gym/field_session.py --all /data/shared/field/incoming --post >> \$HOME/fsp-field/watch.log 2>&1"
   ( crontab -l 2>/dev/null | grep -v field_session.py; echo "$LINE" ) | crontab -
   "$PYF" "$SRC/gym/field_session.py" --all /data/shared/field/incoming --post || true
   echo; echo "[field] ready. Rovers send to: $USER@$(hostname):/data/shared/field/incoming"
