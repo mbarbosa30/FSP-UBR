@@ -8,8 +8,11 @@ python3 -c "import onnxruntime" 2>/dev/null || pip3 install -q --break-system-pa
 . /etc/os-release; RD="${ROS_DISTRO:-jazzy}"; apt-get install -y -qq "ros-$RD-rosbag2-storage-mcap" >/dev/null 2>&1 || true
 mkdir -p /opt/fsp-rover /etc/fsp-rover; cp -f "$HERE"/fsp-record "$HERE"/fsp-tag "$HERE"/fsp-upload "$HERE"/fsp-check "$HERE"/fsp-shadow "$HERE"/*.py "$HERE"/VERSION "$HERE"/README.md /opt/fsp-rover/
 rm -rf /opt/fsp-rover/edge && cp -r "$HERE/edge" /opt/fsp-rover/edge
-chmod 755 /opt/fsp-rover/fsp-*; for c in fsp-record fsp-tag fsp-upload fsp-check fsp-shadow; do ln -sf "/opt/fsp-rover/$c" "/usr/local/bin/$c"; done
-[ -f /etc/fsp-rover.env ] || { cp "$HERE/fsp-rover.env" /etc/fsp-rover.env; sed -i "s/^FSP_ROBOT=.*/FSP_ROBOT=$(hostname)/" /etc/fsp-rover.env; echo "[install] wrote /etc/fsp-rover.env (edit FSP_UPLOAD_DEST)"; }
+chmod 755 /opt/fsp-rover/fsp-*; cp -f "$HERE/fsp" /opt/fsp-rover/fsp; chmod 755 /opt/fsp-rover/fsp
+for c in fsp fsp-record fsp-tag fsp-upload fsp-check fsp-shadow; do ln -sf "/opt/fsp-rover/$c" "/usr/local/bin/$c"; done
+[ -f /etc/fsp-rover.env ] || { cp "$HERE/fsp-rover.env" /etc/fsp-rover.env; sed -i "s/^FSP_ROBOT=.*/FSP_ROBOT=$(hostname)/" /etc/fsp-rover.env; }
+[ -n "${FSP_DGX:-}" ] && sed -i "s#^FSP_UPLOAD_DEST=.*#FSP_UPLOAD_DEST=$FSP_DGX:/data/shared/field/incoming#" /etc/fsp-rover.env   # FSP_DGX=user@host
+[ -f /etc/fsp-rover/upload_key ] || ssh-keygen -q -t ed25519 -N '' -C "fsp-rover@$(hostname)" -f /etc/fsp-rover/upload_key
 chmod 644 /etc/fsp-rover.env; chown -R "$U" /etc/fsp-rover
 . /etc/fsp-rover.env; mkdir -p "${FSP_DATA:-/data/fsp-field}"; chown "$U" "${FSP_DATA:-/data/fsp-field}"; chmod 750 "${FSP_DATA:-/data/fsp-field}"
 cat > /etc/systemd/system/fsp-record.service <<UNIT
@@ -47,5 +50,8 @@ OnUnitActiveSec=5min
 WantedBy=timers.target
 UNIT
 systemctl daemon-reload; systemctl enable --now fsp-upload.timer >/dev/null 2>&1 || true
-echo "[install] done: $(cat /opt/fsp-rover/VERSION). Next: sudo nano /etc/fsp-rover.env, then fsp-check (as $U)."
-echo "[install] record by hand (fsp-record start / stop) or with: sudo systemctl start fsp-record. It does not start at boot unless you run: sudo systemctl enable fsp-record"
+chown -R "$U" /etc/fsp-rover
+echo; echo "Installed. One step left, on the DGX (lets this rover send its data there):"
+echo "  echo '$(cat /etc/fsp-rover/upload_key.pub)' >> ~/.ssh/authorized_keys"
+echo; echo "Then on this rover:  fsp start   ·   fsp tag intruder_start   ·   fsp stop"
+echo "Uploads and model updates happen by themselves while it charges on Wi-Fi."

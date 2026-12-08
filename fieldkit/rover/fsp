@@ -1,0 +1,11 @@
+#!/bin/bash
+# fsp start [note] | tag <word> | stop | status | check  — the only command the crew needs on a rover.
+H="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+case "${1:-status}" in
+  start)  shift; "$H/fsp-record" start --site "${FSP_SITE_CODE:-S01}" --note "$*" && "$H/fsp-tag" sync;;
+  tag)    shift; "$H/fsp-tag" "$@";;
+  stop)   "$H/fsp-tag" sync >/dev/null 2>&1; "$H/fsp-record" stop;;
+  status) "$H/fsp-record" status; "$H/fsp-shadow" status 2>/dev/null | tail -1;;
+  check)  "$H/fsp-check";;
+  *) echo "fsp start [note] | tag <word> | stop | status | check"; echo "tags: intruder_start, intruder_end, false_alarm, missed, stuck, freed, surface <kind>, note <text>";;
+esac

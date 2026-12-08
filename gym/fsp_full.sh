@@ -89,6 +89,7 @@ fi
 exec > >(tee -a "$FULL_DIR/full.log") 2>&1   # every line also goes to full.log: a run that stops leaves its last words on disk
 say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"
+mkdir -p /data/shared/field/incoming /data/shared/field/models 2>/dev/null || true   # where rovers send sessions and pull the shadow model
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
 FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v6 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
