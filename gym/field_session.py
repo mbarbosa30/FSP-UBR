@@ -99,6 +99,41 @@ def read_bag(S):
     return out, rates
 
 
+def read_ubr_ring(S):
+    """UBR's incident-ring segments copied into the session (ubr-ring/*.ndjson.gz): odometry, battery, IMU, as read_bag returns them."""
+    import gzip
+    out = defaultdict(list); n = 0
+    for p in sorted(glob.glob(os.path.join(S, "ubr-ring", "seg-*.ndjson.gz"))):
+        try:
+            with gzip.open(p, "rt") as f:
+                for line in f:
+                    try:
+                        d = json.loads(line)
+                    except Exception:
+                        continue
+                    k, t = d.get("k"), int(d.get("t", 0) * 1e9); n += 1
+                    if k == "odom":
+                        out["odom"].append((t, d["x"], d["y"], d.get("v", 0.0)))
+                    elif k == "battery":
+                        out["bat"].append((t, float(d.get("v") or 0), float(abs(d.get("a") or 0)), float(d.get("pct") or 0)))
+                    elif k == "imu":   # roll and pitch in radians: as a quaternion for pitch_roll()
+                        r_, p_, y_ = d.get("roll", 0), d.get("pitch", 0), d.get("yaw", 0)
+                        cr, sr, cp, sp, cy, sy = math.cos(r_ / 2), math.sin(r_ / 2), math.cos(p_ / 2), math.sin(p_ / 2), math.cos(y_ / 2), math.sin(y_ / 2)
+                        out["imu"].append((t, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy, d.get("az", 9.81)))
+        except (EOFError, OSError):
+            continue
+    st = os.path.join(S, "ubr-logs", "status.jsonl")   # commanded motion is not in the ring: the status state says moving or not
+    if os.path.exists(st):
+        for line in open(st):
+            try:
+                d = json.loads(line)
+            except Exception:
+                continue
+            if d.get("state") in ("moving", "turning"):
+                out["cmd"].append((int(d["ts"] * 1e9), 0.3))   # moving under command; nominal speed (UBR caps at ~0.3 m/s)
+    return (out, {"ubr-ring": {"records": n}}) if n else None
+
+
 def pitch_roll(q):
     x, y, z, w = q
     return math.degrees(math.asin(max(-1, min(1, 2 * (w * y - z * x))))), math.degrees(math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)))
@@ -138,7 +173,10 @@ def process(S, force=False):
     n, bad = verify(S) if os.path.exists(os.path.join(S, "MANIFEST.sha256")) else (0, ["MANIFEST.sha256"])
     events = [json.loads(l) for l in open(os.path.join(S, "events.jsonl"))] if os.path.exists(os.path.join(S, "events.jsonl")) else []
     changes, windows = tags_in_force(events)
-    got = read_bag(S); d, rates = got if got else ({}, {})
+    got = read_bag(S) if glob.glob(os.path.join(S, "spine", "*.mcap")) + glob.glob(os.path.join(S, "bag", "*.mcap")) else None
+    got = got or read_ubr_ring(S); d, rates = got if got else ({}, {})
+    if not os.path.exists(os.path.join(S, "events.jsonl")) and os.path.exists(os.path.join(S, "ubr-logs", "events.jsonl")):
+        pass
     nav = stretches(d, changes)
     with open(os.path.join(out, "nav_obs.jsonl"), "w") as f:
         for r in nav:
@@ -162,6 +200,12 @@ def process(S, force=False):
              "missing": missing, "clocks": ses.get("clocks"), "label": "FIELD", "confidential": True}
     json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
     open(os.path.join(out, "frames.txt"), "w").write(f"python3 gym/ingest_robot.py {S}/clips {S}/video --session {os.path.basename(S)} --fps 1   # frames for labelling\n")
+    pkg = os.path.join(os.environ.get("DEPLOY_OUT", "/data/shared/field/models"), "current")
+    if not glob.glob(os.path.join(S, "shadow", "logs", "*.jsonl")) and os.path.exists(os.path.join(pkg, "model.onnx")):
+        try:   # no shadow ran on the rover: run it here over the uploaded camera clips
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import shadow_replay; shadow_replay.main(S, pkg)
+        except Exception as e:
+            print(f"[field] shadow replay skipped: {e}")
     try:   # where ours, the robot's own alerts and the operator's tags disagree, and where the simulator's ground was wrong
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import divergence; check["divergence"] = {k: v for k, v in divergence.main(S)["perception"].items() if k not in ("walk_in_rows", "disagreements")}
         json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)

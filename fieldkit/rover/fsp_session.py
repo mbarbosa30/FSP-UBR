@@ -51,6 +51,7 @@ def cmd_open(a):
                      "heavy": {"storage": "mcap", "compression": "none", "topics": a.heavy.split() if a.heavy else [], "saved": "as clips"} if a.heavy else None,
                      "video": {"source": a.mjpeg or None, "codec": "mjpeg (stream copy)", "container": "mkv", "timestamps": "wall clock at arrival (the feed carries none; frames lag capture by about 0.4 s, UBR measurement)"} if a.mjpeg else None,
                      "audio": {"device": a.audio, "channels": a.audio_ch, "rate_hz": a.audio_rate, "format": "S16_LE wav", "segment_names": "UTC start time"} if a.audio else None},
+         "ubr_sources": (json.loads(a.ubr) if a.ubr else None),
          "clocks": clocks(), "versions": versions(),
          "confidential": True, "retention": "deleted from the rover after a verified upload plus FSP_KEEP_DAYS, never kept more than 30 days"}
     write(os.path.join(a.dir, "session.json"), s)
@@ -115,7 +116,7 @@ def cmd_close(a):
                   "audio": len(glob.glob(S + "/audio/*.wav")) + len(glob.glob(S + "/clips/*/audio/*.wav")),
                   "bytes": sum(os.path.getsize(p) for p in files), "bag_metadata": os.path.exists(bag_meta)}
     s["tags"] = sum(1 for _ in open(os.path.join(S, "events.jsonl"))) if os.path.exists(os.path.join(S, "events.jsonl")) else 0
-    errs = {k: open(os.path.join(S, f".{k}.log")).read()[-600:] for k in ("bag", "heavy", "video", "audio", "watch", "clipper") if os.path.exists(os.path.join(S, f".{k}.log")) and os.path.getsize(os.path.join(S, f".{k}.log"))}
+    errs = {k: open(os.path.join(S, f".{k}.log")).read()[-600:] for k in ("bag", "heavy", "video", "audio", "watch", "clipper", "ring") if os.path.exists(os.path.join(S, f".{k}.log")) and os.path.getsize(os.path.join(S, f".{k}.log"))}
     if errs:
         s["recorder_logs_tail"] = errs
     write(os.path.join(S, "session.json"), s)
@@ -130,7 +131,7 @@ def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     o = sub.add_parser("open"); o.add_argument("dir"); o.add_argument("--robot"); o.add_argument("--site", default=""); o.add_argument("--note", default="")
     o.add_argument("--topics", default=""); o.add_argument("--heavy", default=""); o.add_argument("--mode", default="clips"); o.add_argument("--split", type=int, default=300); o.add_argument("--mjpeg", default="")
-    o.add_argument("--audio", default=""); o.add_argument("--audio-ch", type=int, default=6); o.add_argument("--audio-rate", type=int, default=16000)
+    o.add_argument("--audio", default=""); o.add_argument("--audio-ch", type=int, default=6); o.add_argument("--audio-rate", type=int, default=16000); o.add_argument("--ubr", default="")
     e = sub.add_parser("event"); e.add_argument("dir"); e.add_argument("tag"); e.add_argument("arg", nargs="*")
     w = sub.add_parser("watch"); w.add_argument("dir"); w.add_argument("--min-free-gb", type=float, default=6); w.add_argument("--max-hours", type=float, default=8); w.add_argument("--stop", required=True)
     c = sub.add_parser("close"); c.add_argument("dir")

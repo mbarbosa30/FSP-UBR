@@ -40,7 +40,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <main id="main"><section class="sec first"><div class="in doc"><span class="kick"><a href="/field/">Field</a> · for engineers</span>
 <h1>Field data: format and pipeline</h1>
 <p>For UBR and FSP engineers. What the rover records, in what format, how it reaches the DGX, and what each training stage
-reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.1.</p>
+reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.2: it reuses UBR's own recorders where they exist.</p>
 <h2>1. Rules</h2>
 <ul>
 <li><strong>Read-only on the robot.</strong> The recorder subscribes to ROS 2 topics and reads the MJPEG stream <code>/clean</code> (port 8090). It
@@ -49,7 +49,57 @@ reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.1.</p
   labelled FIELD and private. The site is named by code (<code>S01</code>), never by name.</li>
 <li><strong>Retention.</strong> A session is deleted from the rover 7 days after a verified upload, and never kept more than 30 days.</li>
 </ul>
-<h2>2. Pipeline</h2>
+<h2>2. What the rover already records, and what we add</h2>
+<p>The recorder looks for UBR's own recorders first and copies from them; it records a stream itself only when the robot
+does not already keep it. On UGV-001-3 (Jetson Orin NX 8 GB, JetPack 7, ROS 2 Jazzy; data copied 5 Dec 2026):</p>
+<table>
+<thead>
+<tr>
+<th>Stream</th>
+<th>UBR already keeps</th>
+<th>Measured size</th>
+<th>FSP does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Camera (left eye 672 × 376, 10 fps, H.264)</td>
+<td>black box: <code>seg-&lt;start ms&gt;-v.mkv</code>, one minute each</td>
+<td>~0.4 GB an hour</td>
+<td>copies the minutes around each moment into a clip; never opens the camera or the stream</td>
+</tr>
+<tr>
+<td>Odometry 20 Hz, IMU 44 Hz, wheels 50 Hz, battery V and A 5 Hz, cliff and proximity, lidar (points 0.5 Hz, 36-sector ring), status, health</td>
+<td>incident ring: <code>seg-&lt;n&gt;-&lt;ms&gt;.ndjson.gz</code>, 30 s each, ~10 min deep</td>
+<td>~20 MB an hour</td>
+<td>copies every closed segment as it appears: the continuous spine</td>
+</tr>
+<tr>
+<td>Alerts (motion with the VLM's label, person, tilt, failed orders), orders, 1 Hz status</td>
+<td>link logs: <code>events.jsonl</code>, <code>runs.jsonl</code>, <code>status.jsonl</code></td>
+<td>a few MB a day</td>
+<td>copies the session's lines at stop; triggers clips from them</td>
+</tr>
+<tr>
+<td>Operator tags</td>
+<td>none</td>
+<td></td>
+<td><code>fsp tag</code></td>
+</tr>
+<tr>
+<td>Our detector</td>
+<td>none</td>
+<td></td>
+<td>shadow on the robot when memory allows (≥ 2.5 GB free), else on the DGX over the clips</td>
+</tr>
+</tbody>
+</table>
+<p>Not on UGV-001-3: microphones, radar, GNSS. The camera finds a seated person at about 5 to 6 m (person boxes need ~90 px).
+Memory: the robot's Cosmos vision model holds ~4.3 GB; ~1.5 GB was free, so on -3 the shadow runs on the DGX.
+Disk: 128 GB NVMe (80 GB app partition); the black box keeps 5 GB free. No ffmpeg on the robot, and none is needed.</p>
+<p>A robot without these recorders gets the same session format from the FSP recorder itself: a ROS 2 bag spine (MCAP) and,
+where ffmpeg exists, the MJPEG stream in a RAM ring.</p>
+<h2>3. Pipeline</h2>
 <table>
 <thead>
 <tr>
@@ -63,13 +113,13 @@ reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.1.</p
 <tr>
 <td>Record</td>
 <td>rover</td>
-<td>continuous spine + RAM ring of heavy streams; clips around moments</td>
+<td>UBR's ring copied continuously; black-box minutes around moments; link-log lines at stop</td>
 <td>session folder</td>
 </tr>
 <tr>
 <td>Shadow</td>
-<td>rover</td>
-<td>our detector on the same camera stream, logging every detection</td>
+<td>rover or DGX</td>
+<td>our detector on the same camera, logging every detection (on the DGX over the clips when the rover has no memory to spare)</td>
 <td><code>shadow/logs/*.jsonl</code></td>
 </tr>
 <tr>
@@ -128,13 +178,15 @@ reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.1.</p
 </tr>
 </tbody>
 </table>
-<h2>3. Session folder</h2>
+<h2>4. Session folder</h2>
 <pre><code>&lt;robot&gt;-&lt;YYYYMMDD-HHMMSS&gt;/          UTC start time
   session.json
-  spine/                            ROS 2 bag, MCAP, zstd_fast, split every 300 s (bag_0.mcap, bag_1.mcap, ..., metadata.yaml)
+  ubr-ring/                         UBR's incident-ring segments, copied as they close (the spine on UBR robots)
+  ubr-logs/                         UBR's events, runs, status and turns lines over the session window
+  spine/                            robots without UBR's ring: ROS 2 bag, MCAP, zstd_fast, split every 300 s
   clips/&lt;YYYYMMDDTHHMMSSZ&gt;-&lt;reason&gt;/
     clip.json
-    video/&lt;UTC start&gt;.mkv            MJPEG, stream copy (no re-encode), wall-clock timestamps, 10 s segments
+    video/seg-&lt;start ms&gt;-v.mkv       UBR black-box minutes (H.264, 10 fps); or, without a black box, MJPEG 10 s segments
     heavy/bag_&lt;n&gt;.mcap               point clouds and images from ROS, MCAP, uncompressed, 10 s segments
     audio/&lt;UTC start&gt;.wav            every microphone channel, S16_LE, 16 kHz, 10 s segments
   clips.jsonl                       every moment, kept or not
@@ -245,7 +297,7 @@ at the top level in 300 s segments.</p>
 </code></pre>
 <p><code>t0</code> to <code>t1</code> is 20 s before the first moment to 10 s after the last one; overlapping moments merge into one clip.
 <code>clips.jsonl</code> has one line per moment window, including those not kept (<code>kept: false</code>, <code>bytes: 0</code>).</p>
-<h2>4. Topics</h2>
+<h2>5. Topics (robots without UBR's recorders)</h2>
 <p>Picked by message type from <code>ros2 topic list -t</code>, so new sensors are included without a config change.</p>
 <table>
 <thead>
@@ -283,7 +335,7 @@ at the top level in 300 s segments.</p>
 </table>
 <p><code>FSP_TOPICS_EXTRA</code> adds topics, <code>FSP_TOPICS_EXCLUDE</code> (regular expression) removes them. Custom message definitions are
 stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
-<h2>5. What becomes a clip</h2>
+<h2>6. What becomes a clip</h2>
 <table>
 <thead>
 <tr>
@@ -305,8 +357,8 @@ stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
 </tr>
 <tr>
 <td>0.90</td>
-<td>the robot's own alert or event</td>
-<td><code>robot_events.jsonl</code></td>
+<td>the robot's own alert (motion labelled <code>nothing</code> is one of its false alarms: 778 of 808 motion alerts in the 5 Dec copy)</td>
+<td>UBR <code>events.jsonl</code></td>
 </tr>
 <tr>
 <td>0.80</td>
@@ -315,13 +367,13 @@ stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
 </tr>
 <tr>
 <td>0.80</td>
-<td>stall: commanded above 0.15 m/s, moving below 0.03 m/s for 2 s</td>
-<td>Twist against Odometry</td>
+<td>stall: status says moving or turning, measured speed near zero for 3 s</td>
+<td>UBR <code>status.jsonl</code> (or Twist against Odometry)</td>
 </tr>
 <tr>
 <td>0.70</td>
-<td>jolt (vertical acceleration off by 4 m/s²) or tilt beyond 15°</td>
-<td>IMU</td>
+<td>tilt beyond 15° (or a jolt, from the IMU on robots without UBR's status)</td>
+<td>UBR <code>status.jsonl</code></td>
 </tr>
 <tr>
 <td>0.60</td>
@@ -347,7 +399,7 @@ stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
 </table>
 <p>Disk budget: <code>FSP_CLIP_GB_PER_H</code> (1.5 GB) per hour, spent by priority: as it fills, only higher-priority moments are kept.
 Tags are always kept.</p>
-<h2>6. Uploads</h2>
+<h2>7. Uploads</h2>
 <table>
 <thead>
 <tr>
@@ -358,7 +410,7 @@ Tags are always kept.</p>
 <tbody>
 <tr>
 <td>Power</td>
-<td>charging or full: <code>FSP_POWER_CMD</code>, else <code>BatteryState.power_supply_status</code> (1 or 4), else a mains supply in <code>/sys/class/power_supply</code>. A dock that reports nothing counts while no session records.</td>
+<td>charging: <code>FSP_POWER_CMD</code>, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else <code>BatteryState.power_supply_status</code>, else a mains supply. A dock that reports nothing counts while no session records.</td>
 </tr>
 <tr>
 <td>Network</td>
@@ -374,7 +426,7 @@ Tags are always kept.</p>
 </tr>
 </tbody>
 </table>
-<h2>7. Shadow mode</h2>
+<h2>8. Shadow mode</h2>
 <p>The package (<code>/data/shared/field/models/current/</code>, pulled to <code>/etc/fsp-rover/shadow/</code> on the dock):</p>
 <table>
 <thead>
@@ -406,11 +458,12 @@ Tags are always kept.</p>
 </tr>
 </tbody>
 </table>
-<p>On the rover it scores at most 2 frames a second within 25 % of the compute (nice 19, GPU memory cap 768 MB). Each
+<p>On the DGX, <code>gym/shadow_replay.py</code> runs the same package over every uploaded camera minute (2 frames a second) when the
+rover ran no shadow, and writes the same log. On a rover with memory to spare it scores at most 2 frames a second within 25 % of the compute (nice 19, GPU memory cap 768 MB). Each
 scored frame is one line in <code>shadow/logs/*.jsonl</code>:
 <code>{"seq": 412, "t": 1796766852.1, "own": [{"label": "person", "score": 0.41, "box": [0.31, 0.42, 0.38, 0.71]}], "ref": null, "meta": {"luma": 38.2, ...}, "latency_ms": 640}</code>.
 Boxes are normalised xyxy.</p>
-<h2>8. On the DGX: outputs</h2>
+<h2>9. On the DGX: outputs</h2>
 <p><strong><code>fsp/nav_obs.jsonl</code></strong>, one line per ~15 m driven: <code>t0_ns</code>, <code>t1_ns</code>, <code>s</code>, <code>m</code>, <code>wh</code> (battery V × I), <code>pitch_abs_deg</code>,
 <code>roll_abs_deg</code>, <code>v_cmd</code>, <code>v_act</code>, <code>slip</code> (1 − actual / commanded), <code>tag_surface</code>, <code>tag_weather</code>, <code>tag_light</code>, <code>label: FIELD</code>.</p>
 <p><strong><code>fsp/labels.jsonl</code></strong>: tagged windows <code>{"kind": "intruder", "t0_ns", "t1_ns", "arg"}</code> and kept clips
@@ -420,7 +473,7 @@ Boxes are normalised xyxy.</p>
   interval; outside walk-ins, sightings and alerts per hour from each, and every disagreement with its clip; shadow speed.
 - <code>world</code>: per surface tag, measured pace, Wh per km and slip against the simulator's values, as a ratio (1.0 = right).</p>
 <p><strong><code>fsp/check.json</code></strong>: manifest result, topic rates and largest gaps, km, stretches, walk-ins, clips by reason, what is missing.</p>
-<h2>9. Commands</h2>
+<h2>10. Commands</h2>
 <p>Rover, once: <code>curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=&lt;user&gt;@&lt;dgx&gt; bash</code>, then paste
 the printed key line on the DGX. Each night: <code>fsp start</code>, <code>fsp tag &lt;tag&gt;</code>, <code>fsp stop</code>. <code>fsp status</code>, <code>fsp check</code>.
 DGX, each morning: <code>python3 gym/field_session.py --all /data/shared/field/incoming</code> (needs <code>pip install rosbags</code>).

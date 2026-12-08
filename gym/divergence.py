@@ -79,7 +79,13 @@ def main(S):
     ours = [(r["t"], d) for r in jl(os.path.join(S, "shadow", "logs", "*.jsonl")) for d in (r.get("own") or []) if d.get("label") == "person" and d.get("score", 0) >= thr.get("person", 0.5)]
     frames = jl(os.path.join(S, "shadow", "logs", "*.jsonl"))
     theirs_all = [(t_of(e), e) for e in jl(os.path.join(S, "robot_events.jsonl"))]
-    theirs = [t for t, e in theirs_all if t and any(a in json.dumps(e).lower() for a in ALERT)]
+    ub = os.path.join(S, "ubr-logs", "events.jsonl")
+    if os.path.exists(ub):   # UBR's link log: {"ts", "alert": {"alert": motion|person|tilt|..., "level", "label"}}
+        theirs_all = [(t_of(e), e) for e in jl(ub) if isinstance(e.get("alert"), dict) and e["alert"].get("level") != "clear" and e["alert"].get("alert") != "link"]
+        theirs = [t for t, e in theirs_all if t and (e["alert"].get("alert") == "person" or (e["alert"].get("label") not in (None, "nothing")))]
+        their_nothing = sum(1 for t, e in theirs_all if e["alert"].get("label") == "nothing")
+    else:
+        theirs = [t for t, e in theirs_all if t and any(a in json.dumps(e).lower() for a in ALERT)]; their_nothing = None
     tags = jl(os.path.join(S, "events.jsonl")); walk, opn = [], {}
     for e in tags:
         tg, t = e.get("tag", ""), e.get("t_ns", 0) / 1e9
@@ -112,7 +118,8 @@ def main(S):
                   "disagreements": sorted(disagree, key=lambda x: x["t"])[:200], "walk_in_rows": rows,
                   "shadow": {"frames": len(frames), "p50_ms": lat[len(lat) // 2] if lat else None, "p95_ms": lat[int(.95 * (len(lat) - 1))] if lat else None,
                              "model": (card.get("model_sha256") or "")[:8], "threshold_person": thr.get("person")},
-                  "robot_event_kinds": sorted({str(e.get("type") or e.get("kind") or e.get("event") or "?") for _, e in theirs_all})[:30]}
+                  "their_alerts_labelled_nothing": their_nothing,
+                  "robot_event_kinds": sorted({str((e.get("alert") or {}).get("alert") if isinstance(e.get("alert"), dict) else e.get("type") or e.get("kind") or e.get("event") or "?") for _, e in theirs_all})[:30]}
     # world: measured per surface against the simulator's assumption
     nav = jl(os.path.join(S, "fsp", "nav_obs.jsonl")); A = surfaces_assumed(); world = {}
     for sfc in sorted({r.get("tag_surface") for r in nav if r.get("tag_surface")}):

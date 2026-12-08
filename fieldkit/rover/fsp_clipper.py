@@ -31,8 +31,8 @@ def now():
 
 
 class Clipper:
-    def __init__(self, S, ring):
-        self.S, self.ring = S, ring; self.clips = os.path.join(S, "clips"); os.makedirs(self.clips, exist_ok=True)
+    def __init__(self, S, ring, blackbox=None):
+        self.S, self.ring, self.bb = S, ring, blackbox or None; self.clips = os.path.join(S, "clips"); os.makedirs(self.clips, exist_ok=True)
         self.pending = []; self.lock = threading.Lock(); self.last = {}; self.spent = []   # (t, bytes) of the last hour
         self.index = open(os.path.join(S, "clips.jsonl"), "a"); self.stop = False; self.state = {}
 
@@ -70,16 +70,20 @@ class Clipper:
 
     def promote(self):
         with self.lock:
-            ready = [w for w in self.pending if now() > w["t1"] + SEG + 1]; self.pending = [w for w in self.pending if w not in ready]
+            wait = SEG + 1 + (62 if self.bb else 0)   # a black-box segment closes a minute after it starts
+            ready = [w for w in self.pending if now() > w["t1"] + wait]; self.pending = [w for w in self.pending if w not in ready]
         for w in ready:
             segs = [p for p in self.segments(w["t0"], w["t1"]) if now() - os.path.getmtime(p) > 1.0]   # closed segments only
+            if self.bb:
+                import fsp_ubr
+                segs += [p for p in fsp_ubr.bb_segments(self.bb, w["t0"], w["t1"]) if now() - os.path.getmtime(p) > 2.0]
             size = sum(os.path.getsize(p) for p in segs)
             keep = self.admit(w["prio"], size)
             rec = {"t0": round(w["t0"], 3), "t1": round(w["t1"], 3), "prio": w["prio"], "reasons": w["reasons"], "bytes": size if keep else 0, "kept": keep}
             if keep and segs:
                 cid = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(w["t0"] + PRE)) + "-" + w["reasons"][0]["reason"]; d = os.path.join(self.clips, cid); rec["id"] = cid
                 for p in segs:
-                    kind = os.path.basename(os.path.dirname(p)); os.makedirs(os.path.join(d, kind), exist_ok=True)
+                    kind = "video" if (self.bb and p.startswith(self.bb)) else os.path.basename(os.path.dirname(p)); os.makedirs(os.path.join(d, kind), exist_ok=True)
                     shutil.copy2(p, os.path.join(d, kind, os.path.basename(p)))
                 meta = os.path.join(self.ring, "heavy", "metadata.yaml")
                 if os.path.exists(meta) and os.path.isdir(os.path.join(d, "heavy")):
@@ -120,6 +124,11 @@ class Clipper:
             self.fire("tag", {"tag": e.get("tag"), "arg": e.get("arg")}, cool=0)
 
     def on_robot_event(self, e):
+        a = e.get("alert") if isinstance(e.get("alert"), dict) else None
+        if a is not None:
+            if a.get("level") == "clear" or a.get("alert") == "link":
+                return
+            self.fire("robot_event", {"alert": a.get("alert"), "label": a.get("label"), "level": a.get("level"), "area_pct": a.get("area_pct")}, t=e.get("ts"), cool=5); return
         sc = next((e[k] for k in ("score", "confidence", "conf", "p") if isinstance(e.get(k), (int, float))), None)
         if sc is not None and UNC[0] <= sc <= UNC[1]:
             self.fire("uncertain", {"source": "robot_event", "score": sc, "event": {k: e[k] for k in list(e)[:8]}}, cool=5)
@@ -146,6 +155,40 @@ class Clipper:
                     self.fire("uncertain", {"source": "shadow", "class": lab, "score": s}, t=rec.get("t"), cool=8)
                 elif s > UNC[1] and lab in ("person", "vehicle", "animal", "anomaly", "fence_damage"):
                     self.fire("detection", {"source": "shadow", "class": lab, "score": s}, t=rec.get("t"), cool=20)
+
+    def ubr_status(self, logs, ring, power_file):
+        """UBR's 1 Hz status: tilt, and stalls (moving or turning, but not moving); the ring's battery current says charging."""
+        path = os.path.join(logs, "status.jsonl"); pos = os.path.getsize(path) if os.path.exists(path) else 0; stall = None; last_pw = 0
+        import fsp_ubr
+        while not self.stop:
+            if os.path.exists(path) and os.path.getsize(path) < pos:
+                pos = 0   # rotated
+            if os.path.exists(path) and os.path.getsize(path) > pos:
+                with open(path) as f:
+                    f.seek(pos); data = f.read(); pos = f.tell()
+                for line in data.splitlines():
+                    try:
+                        d = json.loads(line)
+                    except Exception:
+                        continue
+                    t = d.get("ts") or now()
+                    if (d.get("tilt_deg") or 0) > 15:
+                        self.fire("tilt", {"tilt_deg": d.get("tilt_deg"), "pitch": d.get("pitch_deg"), "roll": d.get("roll_deg")}, t=t, cool=30)
+                    if d.get("state") in ("moving", "turning") and abs(d.get("measured_v_mps") or 0) < 0.02 and abs(d.get("measured_w_rad_s") or 0) < 0.05:
+                        stall = stall or t
+                        if t - stall > 3:
+                            self.fire("stall", {"state": d.get("state"), "v": d.get("measured_v_mps")}, t=t, cool=30)
+                    else:
+                        stall = None
+            if ring and now() - last_pw > 15:
+                last_pw = now(); b = fsp_ubr.last_battery(ring)
+                if b and power_file:
+                    v, a, pct = b
+                    try:
+                        open(power_file, "w").write(json.dumps({"t": now(), "charging": (a or 0) > 0.2, "pct": pct, "v": v, "a": a, "source": "ubr ring"}))
+                    except Exception:
+                        pass
+            time.sleep(1)
 
     def random_sampler(self):
         nxt = now() + random.uniform(0.2, 1.0) * RAND_MIN * 60
@@ -272,8 +315,10 @@ def ros_triggers(C, power_file):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("session"); ap.add_argument("--ring", required=True); ap.add_argument("--robot-events", default="")
-    ap.add_argument("--ping", default=""); ap.add_argument("--power-file", default=""); a = ap.parse_args()
-    C = Clipper(a.session, a.ring)
+    ap.add_argument("--ping", default=""); ap.add_argument("--power-file", default="")
+    ap.add_argument("--blackbox", default=""); ap.add_argument("--ubr-ring", default=""); ap.add_argument("--ubr-logs", default=""); a = ap.parse_args()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    C = Clipper(a.session, a.ring, a.blackbox)
     def bye(*_):
         C.stop = True
     signal.signal(signal.SIGTERM, bye); signal.signal(signal.SIGINT, bye)
@@ -285,7 +330,10 @@ def main():
     if a.ping:
         th.append(threading.Thread(target=C.comms, args=(a.ping,), daemon=True))
     th.append(threading.Thread(target=C.shadow, daemon=True))
-    th.append(threading.Thread(target=ros_triggers, args=(C, a.power_file), daemon=True))
+    if a.ubr_logs:
+        th.append(threading.Thread(target=C.ubr_status, args=(a.ubr_logs, a.ubr_ring, a.power_file), daemon=True))
+    if not a.ubr_logs:   # UBR's status log already gives motion, tilt and battery: no extra ROS subscribers on the robot
+        th.append(threading.Thread(target=ros_triggers, args=(C, a.power_file), daemon=True))
     for t in th:
         t.start()
     try:
