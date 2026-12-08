@@ -2,7 +2,7 @@
 
     python fsp_to_coco.py ~/fsp-data ~/fsp-coco
 
-Writes train/, valid/, test/ (about 80/10/10 %, split by capture so frames of one scene never straddle splits), each
+Writes train/, valid/, test/ (about 80/10/10 %, split by scene identity so camera views of the same scene never straddle splits), each
 with the images and _annotations.coco.json. Classes: person, vehicle, robot, clutter, animal, anomaly, fence_damage (a planted
 change of kind fence_cut). Boxes are the tight visible boxes; things less than 15 % visible or smaller than 4 px are dropped.
 Each split also gets _conditions.json (image file -> site, seed, time of day, weather, camera profile, lens height and
