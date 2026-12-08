@@ -15,6 +15,7 @@ import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import env as E
+import patrol_gates as PG   # pure early-stop / ships / mean predicates, testable without torch
 
 try:   # optional: report to the hub when HJ_URL and HJ_RUNNER_TOKEN are set (same as the detector runs)
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner")); import hj
@@ -262,7 +263,7 @@ def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=No
         for sd in sites:
             env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
-    m = lambda key: round(float(np.mean([s[key] for s in S if s[key] is not None])), 3)
+    m = lambda key: PG.mean_or_none([s[key] for s in S if s[key] is not None])   # None, not nan, when no site has a value
     return {"detect_rate": round(k / n, 3) if n else None, "detect_ci95": wilson(k, n), "intruders": n, "ttd_median_s": m("ttd_median_s"),
             "stale_share": m("stale_share"), "key_watched_share": m("key_watched_share"), "stuck_per_6h": m("stuck"), "stranded_per_6h": m("stranded"), "km_per_6h": m("km"),
             "false_alerts_per_h": m("false_alerts_per_h"), "confirmed_rate": m("confirmed_rate"), "coverage": round(1 - m("stale_share"), 3),
@@ -475,9 +476,9 @@ def main():
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = vmode; torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
             print(f"[patrol] validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
             post_val(it, v)
-            if score >= sig[0] + MIN_GAIN:
+            if PG.gained(score, sig[0], MIN_GAIN):
                 sig = (score, it)
-            elif it + 1 >= MIN_ITERS and it - sig[1] >= PATIENCE * VAL_EVERY and it < a.iters - 1:
+            elif PG.should_stop_early(it, sig[1], a.iters, MIN_ITERS, PATIENCE, VAL_EVERY):
                 stopped = {"at_iter": it, "last_gain_iter": sig[1], "patience_validations": PATIENCE, "min_gain": MIN_GAIN,
                            "saved_iters": a.iters - 1 - it}
                 print(f"[patrol] no gain of {MIN_GAIN:.3f} on validation since iteration {sig[1]}: stopping at {it}, "
@@ -517,9 +518,7 @@ def main():
                             "learned_minus_rule": Z.paired_diff(LF["_S"], RF["_S"]), "share_of_training": FIELD_MIX_P}
         pf_ = ev["as_fielded"]["learned_minus_rule"] or {}; ok_field = ((pf_.get("ci95") or [-1])[0] > -0.01)
         print(f"[patrol] as fielded, learned vs rule: {pf_}", flush=True)
-    ev["ships"] = "learned" if (pd_.get("mean") or 0) > 0 and ((pd_.get("ci95") or [-1])[0] > -0.01) and ok_field else "rule"   # never ship a policy that loses to the rule
-    ev["ships_why"] = ("the learned policy finds more intruders than the rule on the held-out sites" if ev["ships"] == "learned"
-                       else "the learned policy does not clearly beat the rule on the held-out sites: the rule ships, the learned policy is kept for the record")
+    ev["ships"], ev["ships_why"] = PG.ships_decision(pd_, ok_field)   # never ship a policy that loses to the rule
     print(f"[patrol] ships: {ev['ships']} ({ev['ships_why']})", flush=True)
     if int(os.environ.get("ZOO", "1")):
         try:   # strategy zoo, learning attacker, site size and fleet scaling, proof-of-patrol certificate
