@@ -447,7 +447,7 @@ def scorecard(d, runs_root):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede", "finished?"]); ap.add_argument("dir")
+    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede", "finished?", "heartbeat"]); ap.add_argument("dir")
     ap.add_argument("rest", nargs="*"); ap.add_argument("--name"); ap.add_argument("--note"); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
     a = ap.parse_args()
     if a.cmd == "init":
@@ -484,6 +484,10 @@ def main():
         print(read(a.dir).get("recipe") or "")
     elif a.cmd == "supersede":
         supersede(a.dir, a.rest[0])
+    elif a.cmd == "heartbeat":
+        # a bare liveness ping for long waits with no stage change (fsp_full.sh waiting for the
+        # background spec/field jobs): without it the pipeline run goes stale on the hub.
+        heartbeat(read(a.dir), a.rest[0] if a.rest else "waiting")
     elif a.cmd == "show":
         print(json.dumps(read(a.dir), indent=1))
 

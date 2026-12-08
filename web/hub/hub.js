@@ -1,4 +1,10 @@
 'use strict';
+// LIVE: whether the run page currently shown is a run still going. Declared here, once, so the
+// 20 s refresh in this file never throws ReferenceError: every run view assigns it (vRun,
+// vRunPage, nxRun, vSpecs, vAudioRun, story) and the refresh reads it. Before this declaration
+// it was assigned-but-never-declared, so the first refresh tick threw in strict mode and the
+// hub never refreshed a live run page.
+let LIVE = false;
 // huggingJorge hub: a small hash-routed app over /api/*. No dependencies; charts are hand-drawn SVG.
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -369,7 +375,7 @@ function fitCharts(root) {
 // ---------- router
 async function render(top = true) {
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { evidence: 'evidence', data: 'evidence', robots: 'evidence', item: 'evidence', explore: 'evidence', evaluate: 'evidence', compare: 'evidence', results: 'evidence', bench: 'evidence', watch: 'evidence', lab: 'lab', runs: 'runs', field: 'field', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', start: 'start', docs: 'start' }[a] ?? '';
+  const tab = { evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: '', gym: '', train: '', machines: '', compute: '', overview: '', run: '', field: 'field', start: 'start', docs: 'start' }[a] ?? '';
   document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
   try {
     let html;

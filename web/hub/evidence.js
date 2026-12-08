@@ -159,7 +159,7 @@ function rnResult(r) {   // the headline number with its interval and baseline, 
   if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), dn = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return `${dn} of ${st.length} stages${S.scorecard ? ' <small>scorecard posted</small>' : ''}`; }
   return typeof runResult === 'function' ? runResult(r) : '–';
 }
-const RUNS_F = { status: '', part: '', node: '', a: '', b: '', cmp: '' };   // Runs filters and the last compare result, kept across the 20 s refresh
+const RUNS_F = { status: '', part: '', node: '', q: '', more: 0, a: '', b: '', cmp: '' };   // Runs filters and the last compare result, kept across the 20 s refresh
 async function nxRuns() {
   const d = await api('/summary'); setMode(d);
   const runs = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).filter(r => r.status !== 'cancelled' || r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
@@ -168,11 +168,17 @@ async function nxRuns() {
   const row = r => `<a class="rn-row" href="#/run/${v4Esc(r.id)}"><span class="rn-name">${v4Esc(r.name)}<small>${v4Esc(r.id)}</small></span><span class="rn-st ${v4Esc(r.status)}">${v4Esc(r.status)}</span><span class="rn-res">${rnResult(r)}</span><span class="rn-when">${new Date(r.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="rn-dur">${dur(r)}</span></a>`;
   const opt = (v, cur) => `<option value="${v4Esc(v)}"${v === cur ? ' selected' : ''}>${v4Esc(v)}</option>`;
   const statuses = [...new Set(runs.map(r => r.status))].sort(), nodes = [...new Set(runs.map(r => r.node).filter(Boolean))].sort();
-  const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!RUNS_F.node || r.node === RUNS_F.node));
+  const q = (RUNS_F.q || '').trim().toLowerCase();
+  const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!RUNS_F.node || r.node === RUNS_F.node) && (!q || (r.name || '').toLowerCase().includes(q) || (r.id || '').toLowerCase().includes(q)));
   const scored = runs.filter(r => r.summary?.test_map50 != null);
-  const groups = parts.map(k => { const rs = fr.filter(r => rnPart(r)[1] === k).slice(0, k === 'full' ? 8 : 6); return rs.length ? `<section class="v4-sec"><div class="v4-sh"><h2>${label[k]}</h2><p>${rs.length} most recent${fr.length !== runs.length ? ` of ${runs.filter(r => rnPart(r)[1] === k).length} matching the filters` : ''}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${rs.map(row).join('')}</div></section>` : ''; }).join('');
+  const cap = k => (k === 'full' ? 8 : 6) + RUNS_F.more;   // history is capped per part; Show more lifts every cap by 6
+  const perGroup = parts.map(k => ({ k, rs: fr.filter(r => rnPart(r)[1] === k) }));
+  const remaining = perGroup.reduce((a, g) => a + Math.max(0, g.rs.length - cap(g.k)), 0);
+  const groups = perGroup.map(({ k, rs }) => { const shown = rs.slice(0, cap(k)); return shown.length ? `<section class="v4-sec"><div class="v4-sh"><h2>${label[k]}</h2><p>${shown.length} most recent${fr.length !== runs.length ? ` of ${rs.length} matching the filters` : ''}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div></section>` : ''; }).join('');
+  const moreBtn = remaining ? `<section class="v4-sec"><button class="btn" id="rf-more" type="button">Show more runs (${remaining} remaining)</button></section>` : '';
   const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
-  const filters = `<section class="v4-sec"><div class="flt" role="search" aria-label="Filter runs">
+  const filters = `<section class="v4-sec"><input class="q" id="rf-q" type="search" placeholder="Search runs by name or id…" value="${v4Esc(RUNS_F.q)}" aria-label="Search runs by name or id">
+    <div class="flt" role="search" aria-label="Filter runs">
     <label>Status <select id="rf-status" aria-label="Filter by status"><option value="">all statuses</option>${statuses.map(s => opt(s, RUNS_F.status)).join('')}</select></label>
     <label>Part <select id="rf-part" aria-label="Filter by part of the robot"><option value="">all parts</option>${parts.map(k => opt(k, RUNS_F.part)).join('')}</select></label>
     <label>Node <select id="rf-node" aria-label="Filter by node"><option value="">all nodes</option>${nodes.map(n => opt(n, RUNS_F.node)).join('')}</select></label>
@@ -183,13 +189,15 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${filters}${groups}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1></section>${filters}${groups}${moreBtn}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
   const bind = (id, key) => { const el = q(id); if (el) el.onchange = e => { RUNS_F[key] = e.target.value; render(false); }; };
   bind('#rf-status', 'status'); bind('#rf-part', 'part'); bind('#rf-node', 'node');
-  const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = RUNS_F.node = ''; render(false); };
+  const sq = q('#rf-q'); if (sq) sq.onchange = e => { RUNS_F.q = e.target.value; RUNS_F.more = 0; render(false); };   // onchange, not oninput: render replaces the input and would steal focus mid-typing
+  const more = q('#rf-more'); if (more) more.onclick = () => { RUNS_F.more += 6; render(false); };
+  const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = RUNS_F.node = ''; RUNS_F.q = ''; RUNS_F.more = 0; render(false); };
   const ca = q('#cmp-a'), cb = q('#cmp-b');
   if (ca) ca.onchange = e => { RUNS_F.a = e.target.value; };
   if (cb) cb.onchange = e => { RUNS_F.b = e.target.value; };
@@ -237,11 +245,15 @@ async function evPictures() {
 }
 
 // ------------------------------------------------------------------ Field status: each rover, each kind of data, each session
+const FS_F = { robot: '', limit: 6 };   // Field session filter and how many sessions are shown; kept while on the field view
+function fieldRobot(v) { FS_F.robot = v || ''; FS_F.limit = 6; render(false); }   // no fieldBind hook in the router: inline handlers call these globals
+function fieldMore() { FS_F.limit += 6; render(false); }
 async function nxFieldStatus() {
   const d = await api('/summary'); setMode(d);
   const runs = (await api('/runs').catch(() => ({ runs: [] }))).runs || [];
   const rovers = runs.filter(r => r.summary?.kind === 'rover_status').map(r => r.summary).sort((a, b) => (a.robot || '').localeCompare(b.robot || ''));
   const ses = runs.filter(r => r.summary?.kind === 'field_session').map(r => ({ id: r.id, ...r.summary })).sort((a, b) => String(b.started).localeCompare(String(a.started)));
+  const faRuns = runs.filter(r => r.summary?.false_alarms_per_hour);   // private field-fa runs: {model: {class: {alerts_per_hour, ci95, false_alarm}}}
   const ago = t => { if (!t) return 'never'; const s = Date.now() / 1e3 - t; return s < 120 ? 'just now' : s < 7200 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
   const mb = b => b == null ? '–' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB';
   const dot = (ok, t) => `<span class="fs-dot ${ok ? 'ok' : 'no'}">${t}</span>`;
@@ -264,16 +276,36 @@ async function nxFieldStatus() {
   const clipbars = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="fs-bar"><span>${v4Esc(k.replace('_', ' '))}</span><i style="width:${(v / rmx * 100).toFixed(1)}%"></i><b>${v}</b></div>`).join('');
   const hrs = ses.reduce((a, s) => a + (s.hours || 0), 0), km = ses.reduce((a, s) => a + (s.km || 0), 0), walks = ses.reduce((a, s) => a + (s.walk_ins || 0), 0);
   const dv = ses.reduce((a, s) => { const x = s.divergence || {}; ['both', 'ours_only', 'theirs_only', 'neither'].forEach(k => a[k] = (a[k] || 0) + (x[k] || 0)); return a; }, {});
-  const cards2 = ses.map(s => { const x = s.divergence || {}, tot2 = (x.both || 0) + (x.ours_only || 0) + (x.theirs_only || 0) + (x.neither || 0);
+  // false alarms per hour, from the posted field-fa runs: only classes a person confirmed absent from the footage
+  // count as false alarms; the rest are detections per hour, not false alarms.
+  const faRows = [];
+  faRuns.forEach(fr => { const S = fr.summary, heads = S.false_alarms_per_hour || {};
+    Object.entries(heads).forEach(([model, classes]) => Object.entries(classes || {}).forEach(([cls, v]) => {
+      if (v == null || v.alerts_per_hour == null) return;
+      faRows.push({ model, cls, perH: v.alerts_per_hour, ci: v.ci95, fa: !!v.false_alarm });
+    }));
+  });
+  const faMax = Math.max(1, ...faRows.map(x => x.perH));
+  const faHours = faRuns.reduce((a, r) => a + (r.summary?.hours || 0), 0);
+  const faSec = `<section class="v4-sec"><div class="v4-sh"><h2>False alarms per hour</h2><p>Measured on real footage, per model and class. Only classes a person confirmed absent from the footage are false alarms; the rest are detections per hour.</p></div>${faRows.length ? faRows.map(x => `<div class="fs-bar"><span>${v4Esc(x.model)} · ${v4Esc(x.cls)}${x.fa ? '' : ' — detections, not all false alarms'}</span><i style="width:${(x.perH / faMax * 100).toFixed(1)}%"></i><b>${x.perH.toFixed(2)}/h${x.ci ? ` <small>${x.ci[0].toFixed(2)}–${x.ci[1].toFixed(2)}</small>` : ''}</b></div>`).join('') + (faHours ? `<p class="v4-foot">Measured over ${faHours.toFixed(1)} h of footage, ${faRuns.length} measurement${faRuns.length === 1 ? '' : 's'}.</p>` : '') : '<div class="v4-empty">No field false-alarm measurement yet. It needs labelled footage from the pilot; the first comes after the first nights at Santa Margarida.</div>'}</section>`;
+  // sessions: filter by rover, paged — the list grows one card per session
+  const sesRobots = [...new Set(ses.map(s => s.robot).filter(Boolean))].sort();
+  const sesShown = ses.filter(s => !FS_F.robot || s.robot === FS_F.robot);
+  const sesPage = sesShown.slice(0, FS_F.limit), sesLeft = sesShown.length - sesPage.length;
+  const staleRovers = rovers.filter(r => Date.now() / 1e3 - (r.t || 0) > 1800);
+  const staleBanner = staleRovers.length ? `<div class="rp-stale" role="alert"><b>Not heard from in 30+ minutes:</b> ${staleRovers.map(r => `${v4Esc(r.robot || '?')} (last seen ${ago(r.t)})`).join(', ')}. Check the rover can reach the DGX.</div>` : '';
+  const cards2 = sesPage.map(s => { const x = s.divergence || {}, tot2 = (x.both || 0) + (x.ours_only || 0) + (x.theirs_only || 0) + (x.neither || 0);
     const seg = (v, cls) => tot2 ? `<i class="fs-seg ${cls}" style="width:${(v / tot2 * 100).toFixed(1)}%" title="${cls.replace('_', ' ')}: ${v}"></i>` : '';
     return `<div class="fs-scard${s.manifest_ok ? '' : ' bad'}"><div class="fs-top"><b>${v4Esc(String(s.started || '').slice(0, 16).replace('T', ' '))}</b><span>${v4Esc(s.robot || '')} · ${s.hours ?? '–'} h · ${s.km ?? '–'} km</span></div>
       <div class="fs-kv"><span>walk-ins tagged</span><b>${s.walk_ins ?? 0}</b><small>${s.clips?.kept ?? 0} clips kept · ${mb(Object.values(s.streams_bytes || {}).reduce((a, b) => a + b, 0))}</small></div>
       <div class="fs-kv"><span>hashes</span><b>${s.manifest_ok ? 'verified' : 'hash mismatch'}</b></div>
       ${x.walk_ins ? `<div class="fs-kv"><span>walk-ins found</span><b>${x.both}/${x.ours_only}/${x.theirs_only}/${x.neither}</b><small>both / ours only / theirs only / neither</small></div><div class="fs-div" role="img" aria-label="Walk-ins found by both ${x.both}, ours only ${x.ours_only}, theirs only ${x.theirs_only}, neither ${x.neither}">${seg(x.both, 'both')}${seg(x.ours_only, 'ours')}${seg(x.theirs_only, 'theirs')}${seg(x.neither, 'neither')}</div>` : ''}
       ${(s.missing || []).length ? `<div class="fs-kv"><span>missing</span><b class="bad">${v4Esc(s.missing.join(', '))}</b></div>` : ''}</div>`; }).join('');
-  return head + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div><div class="fs-cards">${cards}</div></section>` : '') +
+  return head + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div>${staleBanner}<div class="fs-cards">${cards}</div></section>` : '') + faSec +
     (ses.length ? `<section class="v4-sec"><div class="fs-tot"><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(2)}</b><span>km driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div><div><b>${dv.both || 0} / ${dv.ours_only || 0} / ${dv.theirs_only || 0} / ${dv.neither || 0}</b><span>walk-ins found by both / ours only / theirs only / neither</span></div></div></section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>By kind of data</h2><p>Bytes on the DGX, all sessions.</p></div>${kinds || '<div class="v4-empty">Nothing yet.</div>'}</div>
       <div><div class="v4-sh"><h2>Clips, by why they were kept</h2><p>Random clips are the unbiased base rate.</p></div>${clipbars || '<div class="v4-empty">No clips yet.</div>'}</div></section>
-    <section class="v4-sec"><div class="v4-sh"><h2>Sessions</h2><p>Found by both / ours only / theirs only / neither, per tagged walk-in.</p></div><div class="fs-cards">${cards2}</div></section>` : '');
+    <section class="v4-sec"><div class="v4-sh"><h2>Sessions</h2><p>Found by both / ours only / theirs only / neither, per tagged walk-in.</p></div>
+    <div class="flt" role="search" aria-label="Filter sessions"><label>Rover <select onchange="fieldRobot(this.value)" aria-label="Filter sessions by rover"><option value="">all rovers</option>${sesRobots.map(n => `<option value="${v4Esc(n)}"${n === FS_F.robot ? ' selected' : ''}>${v4Esc(n)}</option>`).join('')}</select></label><span class="dim">${sesShown.length} of ${ses.length} sessions</span></div>
+    <div class="fs-cards">${cards2}</div>${sesLeft ? `<button class="btn" type="button" onclick="fieldMore()">Show more sessions (${sesLeft} remaining)</button>` : ''}</section>` : '');
 }

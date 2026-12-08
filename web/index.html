@@ -57,7 +57,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .tn .n small{font-size:18px;font-weight:400;letter-spacing:0;color:var(--mut)}
 .tn h3{font-size:var(--t-h3);font-weight:300;font-stretch:108%;margin-top:22px;letter-spacing:-.01em}
 .stg{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}.stg span{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:7px}
-.stg i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--faint)}.stg .done i{background:var(--ink);border-color:var(--ink)}.stg .running i{background:var(--sig);border-color:var(--sig);box-shadow:0 0 0 4px var(--sig-soft)}.stg .running{color:var(--ink)}
+.stg i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--faint)}.stg .done i{background:var(--ink);border-color:var(--ink)}.stg .running i{background:var(--sig);border-color:var(--sig);box-shadow:0 0 0 4px var(--sig-soft)}.stg .running{color:var(--ink)}.stg .stalled i{background:transparent;border-color:var(--sig)}.stg .stalled{color:var(--ink)}
 #tn-curve{margin-top:clamp(40px,5vw,64px)}
 @media (max-width:920px){.tn{grid-template-columns:1fr}}
 
@@ -133,6 +133,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
     </div>
     <svg class="ins" id="tn-arc" viewBox="0 0 560 260" role="img" aria-label="Tonight in Lisbon from sunset to sunrise, with the run's start, now and its expected end"></svg>
   </div>
+  <p class="foot" style="margin-top:18px">Field pilot · S01 · Santa Margarida — starts 9 Dec 2026. <a href="/field/">How the rovers join</a></p>
   <svg class="ins" id="tn-curve" viewBox="0 0 1160 260" role="img" aria-label="Tonight's detector score on held-out images, epoch by epoch, against last run"></svg>
   <p class="foot" id="tn-f">Detector score on validation images it never trained on. Solid: tonight. Hatched band: last run.</p>
 </div></section>

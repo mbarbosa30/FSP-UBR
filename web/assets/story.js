@@ -187,13 +187,21 @@ J('/api/summary').then(async d => {
   J('/api/summary').then(async d => {
     const pipes = (d?.runs || []).filter(r => r.kind === 'pipeline'); const cur = pipes.find(r => r.status === 'running') || pipes[0]; if (!cur) return;
     const r = (await J('/api/runs/' + cur.id))?.run; if (!r) return; const st = r.summary?.stages || {}, L = r.summary?.links || {};
-    const live = r.status === 'running', running = Object.keys(nameOf).find(k => st[k]?.status === 'running');
-    document.getElementById('tn-st').innerHTML = Object.entries(nameOf).map(([k, nm]) => `<span class="${st[k]?.status || ''}"><i></i>${nm}</span>`).join('');
+    // The API derives live_status from the run's stored status plus the age of the last heartbeat: a run still
+    // marked 'running' with no heartbeat for >300 s is stalled (v6: patrol finished, the hub still said 'running').
+    // Fall back to the same 300 s rule on heartbeat_age_s / start time when live_status is absent.
+    const ageTxt = s => s == null ? '' : s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min' : (s / 3600).toFixed(1) + ' h';
+    const stalled = r.live_status === 'stalled' || (r.status === 'running' && ((r.heartbeat_age_s != null && r.heartbeat_age_s > 300) || (r.heartbeat_age_s == null && r.last_heartbeat_at == null && Date.parse(r.started) && Date.now() - Date.parse(r.started) > 300e3)));
+    const live = r.status === 'running' && !stalled, running = Object.keys(nameOf).find(k => st[k]?.status === 'running');
+    let stages = Object.entries(nameOf).map(([k, nm]) => `<span class="${st[k]?.status || ''}"><i></i>${nm}</span>`).join('');
+    if (stalled) stages = stages.replace('class="running"', 'class="stalled"');   // the stage it died in is not still running
+    document.getElementById('tn-st').innerHTML = stages;
     const det = L.detector_run ? (await J('/api/runs/' + L.detector_run))?.run : null, v = ser(det, 'val/map50', 'val/ema_mAP_50'), eps = det?.config?.epochs;
     const prev = pipes.filter(p => p.id !== cur.id && Date.parse(p.started) < Date.parse(cur.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
     let pv = []; for (const p of prev.slice(0, 4)) { const pr = (await J('/api/runs/' + p.id))?.run; const pd = pr?.summary?.links?.detector_run ? (await J('/api/runs/' + pr.summary.links.detector_run))?.run : null; pv = ser(pd, 'val/map50', 'val/ema_mAP_50'); if (pv.length > 2) break; }
     const N = document.getElementById('tn-n'), U = document.getElementById('tn-u'), Hd = document.getElementById('tn-h');
-    if (!live) { N.firstChild.textContent = '✓'; U.textContent = r.status === 'done' ? 'finished' : 'stopped'; Hd.textContent = r.name; }
+    if (stalled) { N.firstChild.textContent = '✕'; U.textContent = 'stalled'; Hd.textContent = `Stalled — no heartbeat for ${ageTxt(r.heartbeat_age_s) || 'over 5 min'}. The numbers below are the last thing it reported; check the DGX before starting another run.`; }
+    else if (!live) { N.firstChild.textContent = '✓'; U.textContent = r.status === 'done' ? 'finished' : 'stopped'; Hd.textContent = r.name; }
     else if (running === 'train') { N.firstChild.textContent = String(v.length || 1); U.textContent = `of up to ${eps || '?'} epochs`; Hd.textContent = `Training the eyes. Best so far ${v.length ? Math.max(...v.map(p => p[1])).toFixed(3) : '–'}; it stops once it stops improving.`; }
     else { N.firstChild.textContent = nameOf[running] ? nameOf[running] : '·'; U.textContent = ''; Hd.textContent = running ? `Now: ${nameOf[running] || running}.` : 'Between stages.'; }
     document.getElementById('tn-k').textContent = `${r.name}, started ${new Date(Date.parse(r.started)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' })}`;

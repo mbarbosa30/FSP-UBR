@@ -255,8 +255,9 @@ elif [ -z "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
 fi
 
 # ---- 5. post: the run's summary with the DGX export numbers, then the scorecard and learnings on the pipeline run
-if [ -n "$FIELD_PID" ]; then wait "$FIELD_PID" && say "field check posted" || say "field check failed (see $FULL_DIR/field.log)"; fi
-if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; fi
+if [ -n "$FIELD_PID" ]; then P heartbeat "$FULL_DIR" field-check; wait "$FIELD_PID" && say "field check posted" || say "field check failed (see $FULL_DIR/field.log)"; fi
+if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; P heartbeat "$FULL_DIR" specs; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; fi
+P heartbeat "$FULL_DIR" posted
 P stage "$FULL_DIR" posted start
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
   "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"

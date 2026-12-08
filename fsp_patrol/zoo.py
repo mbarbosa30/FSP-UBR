@@ -358,11 +358,21 @@ def gap_regularity(eps):
 
 # ---------------------------------------------------------------- the zoo
 def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=range(400, 412), sizes=((48, 3), (96, 3), (96, 6), (144, 6), (144, 9)),
-            size_sites=range(500, 508), layout="v2", names=None, log=print, terrain_sites=range(600, 616), terrains=(0, 1, 2)):
+            size_sites=range(500, 508), layout="v2", names=None, log=print, terrain_sites=range(600, 616), terrains=(0, 1, 2), on_phase=None):
+    # on_phase(phase, done, total): called after each phase (headline, attacker, size, terrain) so a
+    # caller can heartbeat while the zoo runs — it is a single synchronous call that takes tens of
+    # minutes, and without this the hub marks the run stalled after 5 min (v6 did exactly that).
+    def _phase(name, done, total):
+        if on_phase:
+            try:
+                on_phase(name, done, total)
+            except Exception:
+                pass   # a liveness callback must never break the zoo
     names = list(names or STRATS) + (["learned"] if learned is not None else [])
     log(f"[zoo] {len(names)} strategies x {len(sites)} sites (headline), attacker on {len(attack_sites)} sites, {len(sizes)} site sizes")
     # 1. headline: same sites and intruder arrivals for every strategy (paired)
     res = _map([(nm, learned, sd, sd, rovers, kit, 48, layout, False) for nm in names for sd in sites])
+    _phase("headline", 1, 4)
     by = {nm: [r["summary"] for r in res if r["name"] == nm] for nm in names}
     head = {nm: score(by[nm]) for nm in names}
     base = "rule"
@@ -380,6 +390,7 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
         adv[nm] = {"exploitability": round(float(np.mean(succ)), 3), "exploitability_ci95": boot_ci(succ),
                    "naive_window": round(float(np.mean([p["naive"] for p in per])), 4),
                    "route_entropy_bits": route_entropy(ent_paths), "gap_cv": gap_regularity(reg), "sites": len(per), "per_site": per}
+    _phase("attacker", 2, 4)
     # 3. size and fleet: cost, capacity and coverage as sites grow
     jobs = [(nm, learned, sd, sd, rv, kit, G, layout, False) for nm in names for (G, rv) in sizes for sd in size_sites]
     big = _map(jobs); scale = []
@@ -390,6 +401,7 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
             scale.append({"strategy": nm, "grid": G, "side_m": side, "area_ha": round(side * side / 1e4, 1), "rovers": rv,
                           "fence_m": S[0].get("fence_m") if S else None, **{k: sc[k] for k in ("detect_rate", "detect_ci95", "coverage", "wh_per_km", "wh_per_detection",
                                                                                                  "detections_per_rover_h", "km_per_h", "stranded_per_6h", "key_stale_share")}})
+    _phase("size", 3, 4)
     # 4. terrain: the same strategies on smooth, rough and very rough ground with routes blocked without warning
     terr = []
     if terrain_sites and terrains:
@@ -402,6 +414,7 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
                 terr.append({"strategy": nm, "terrain": tl, **{k: sc[k] for k in ("detect_rate", "detect_ci95", "coverage", "wh_per_detection", "wh_per_km", "stuck_per_6h", "stranded_per_6h")},
                              "detours_per_6h": round(float(np.mean([x.get("detours", 0) for x in S])), 2) if S else None,
                              "blocks_per_6h": round(float(np.mean([x.get("blocks", 0) for x in S])), 2) if S else None})
+    _phase("terrain", 4, 4)
     pareto = pareto_front([{"strategy": nm, "detect_rate": head[nm]["detect_rate"], "exploitability": adv[nm]["exploitability"], "wh_per_detection": head[nm]["wh_per_detection"]} for nm in names])
     return {"label": "SIM", "assumed_parameters": True, "layout": layout, "rovers": rovers, "kit": kit, "titles": {k: TITLES[k] for k in names},
             "attack_s": ATTACK_S, "k_obs": K_OBS, "k_test": K_TEST, "sites": f"{min(sites)}-{max(sites)}", "attack_sites": f"{min(attack_sites)}-{max(attack_sites)}",

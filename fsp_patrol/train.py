@@ -325,6 +325,12 @@ def main():
         except Exception as e:
             print("[hub] not reporting:", e); hub = None
     hb = hj.Heartbeat(hub, run.id) if hub and run else None   # live liveness: the hub derives running/stalled from this, not from stage ends
+    def _hb(stage, log_tail, force=False, progress=None, metrics=None):
+        # heartbeat from the long post-PPO stages (twin race, final eval, zoo, suite, listening,
+        # telemetry, provenance, post): v6 went silent here for over an hour and the hub kept
+        # saying "running". Never raises; a dropped heartbeat never stops the run.
+        if hb:
+            hb.beat(stage=stage, progress=progress, force=force, log_tail=log_tail, metrics=metrics or {})
     # 1. behaviour cloning from the ground-station baseline
     data = []; trs = []
     for tr, _ in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
@@ -501,6 +507,7 @@ def main():
     torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
         net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
+    _hb("patrol-twin", "final evaluation uses the best validation policy; twin race starting", force=True)
     if TWIN:   # the race on the real site: learned, the reference, and the old rule; 2 to 6 rovers; same seeds for all
         t0t = time.time(); site_, _, kit_ = TWIN
         pol_l = act(net, greedy=best_mode == "greedy", seed=13)
@@ -533,11 +540,14 @@ def main():
     if int(os.environ.get("ZOO", "1")):
         try:   # strategy zoo, learning attacker, site size and fleet scaling, proof-of-patrol certificate
             t0z = time.time()
+            _hb("patrol-zoo", "strategy zoo starting", force=True)
             ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT, greedy=best_mode == "greedy"),
                                   sites=range(300, 300 + int(os.environ.get("ZOO_SITES", "40"))), attack_sites=range(400, 400 + int(os.environ.get("ATTACK_SITES", "12"))),
                                   size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))),
                                   sizes=tuple(tuple(int(v) for v in x.split("x")) for x in os.environ.get("ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if x.strip()),
-                                  terrain_sites=range(600, 600 + int(os.environ.get("TERRAIN_SITES", "16"))))
+                                  terrain_sites=range(600, 600 + int(os.environ.get("TERRAIN_SITES", "16"))),
+                                  on_phase=lambda phase, done, total: _hb("patrol-zoo", f"zoo: {phase} ({done}/{total} phases)", force=True, progress=0.85 + 0.1 * done / max(1, total)))
+            _hb("patrol-zoo", "strategy zoo done", force=True)
             ev["certificate"] = Z.certificate(ev["zoo"], "learned", extra={"parent_run": a.parent_run})
             print(f"[patrol] zoo done in {(time.time() - t0z) / 60:.1f} min; pareto front: {ev['zoo']['pareto']}", flush=True)
             for nm, h in ev["zoo"]["headline"].items():
@@ -556,6 +566,7 @@ def main():
                          "note": "held-out sites 100-105; energy per km2 of site per hour; coverage = share of fence not stale"}
         ev["range_curves"] = SC.sensor_range_curves(a.kit, json.load(open(a.detector_eval)) if a.detector_eval and os.path.exists(a.detector_eval) else None)
         print("[patrol] scenario suite: " + json.dumps({f: [L[f].get("value"), B[f].get("value"), ev["scenarios"]["pass"][f]] for f in L}), flush=True)
+        _hb("patrol-suite", "scenario suite done", force=True)
     except Exception as e:
         print("[patrol] scenario suite skipped:", e)
     if a.listen:
@@ -564,6 +575,7 @@ def main():
             ev["listening"] = LI.unlocks(act(net, greedy=best_mode == "greedy", seed=17), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
                                          fleet_sites=range(100, 100 + int(os.environ.get("LISTEN_FLEET_SITES", "6"))))
             print("[patrol] listening (SIM, audio on vs off, same seeds): " + json.dumps({b["key"]: b["headline"] for b in ev["listening"]["benefits"]}), flush=True)
+            _hb("patrol-listening", "listening ablation done", force=True)
         except Exception as e:
             print("[patrol] listening ablation skipped:", e)
     tel_path = os.path.join(a.out, "telemetry.jsonl")
@@ -578,6 +590,7 @@ def main():
                            "rule_sha256": rsha, "offline": offline}
         print(f"[patrol] offline scorer agrees with the sim: {offline['agree']}; decision p (5/50/95%) {offline['decision_p']}", flush=True)
         print(f"[patrol] telemetry: {ev['telemetry']['events']} events on sites {tsites} -> {tel_path} (sha256 {tsha[:12]})", flush=True)
+        _hb("patrol-telemetry", "telemetry recorded", force=True)
     except Exception as e:
         print("[patrol] telemetry skipped:", e)
     ev["data_card"] = {"label": "SIM", "patrol_sites": {"train": f"sites 1000-1399 (episode seed mod 400), run seed {a.seed}", "eval": "seeds 100-119, never trained on",
@@ -592,6 +605,7 @@ def main():
                                               [a.detector_eval] if a.detector_eval else [], label="SIM")
     except Exception as e:
         print("[patrol] provenance skipped:", e)
+    _hb("patrol-post", "posting patrol results to the hub", force=True)
     if hub:
         try: post(hub, run, setup, model_id, ev)
         except Exception as e: print("[hub] posting failed:", e)

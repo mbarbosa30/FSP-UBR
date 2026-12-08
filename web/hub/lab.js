@@ -1,11 +1,11 @@
 'use strict';
 // Model Lab: compact architecture inventory and evidence-first comparisons.
 // All numeric marks are sourced from the hub cards. No fabricated training curves or robot latencies.
-const LAB_F = { sha: '', scorer: '', label: '', family: '', maxLat: '', sort: 'map', limit: 10 };   // Lab filters, kept across the 20 s refresh
+const LAB_F = { sha: '', scorer: '', label: '', family: '', recipe: '', maxLat: '', sort: 'map', limit: 10 };   // Lab filters, kept across the 20 s refresh
 function labBind() {
   const q = s => document.querySelector(s);
   const bind = (id, key) => { const el = q(id); if (el) el.onchange = e => { LAB_F[key] = e.target.value; LAB_F.limit = 10; render(false); }; };
-  bind('#lf-sha', 'sha'); bind('#lf-scorer', 'scorer'); bind('#lf-label', 'label'); bind('#lf-family', 'family'); bind('#lf-sort', 'sort');
+  bind('#lf-sha', 'sha'); bind('#lf-scorer', 'scorer'); bind('#lf-label', 'label'); bind('#lf-family', 'family'); bind('#lf-recipe', 'recipe'); bind('#lf-sort', 'sort');
   const lat = q('#lf-lat'); if (lat) lat.onchange = e => { LAB_F.maxLat = e.target.value; LAB_F.limit = 10; render(false); };
   const more = q('#lab-more'); if (more) more.onclick = () => { LAB_F.limit += 10; render(false); };
 }
@@ -30,14 +30,16 @@ async function nxLab() {
       map50:number(ev.map50), ci:Array.isArray(ev.map50_ci95) ? ev.map50_ci95 : null, latency:number(ev.ms_per_image),
       sha:ev.test_set_sha256, scorer:ev.scorer_version,
       fingerprint:ev.test_set_fingerprint || (ev.inference || {}).test_set_fingerprint,
+      recipe:card.recipe || '',
       label:ev.label || card.label || 'unknown'};
   });
   const fams = [...new Set(models.map(m => m.arch.family || m.arch.id).filter(Boolean))].sort();
   const shas = [...new Set(models.map(m => m.sha).filter(Boolean))].sort();
   const scorers = [...new Set(models.map(m => m.scorer).filter(v => v != null))].sort((a, b) => a - b);
   const labels = [...new Set(models.map(m => m.label).filter(Boolean))].sort();
+  const recipes = [...new Set(models.map(m => m.recipe).filter(Boolean))].sort();
   const hasParams = models.some(m => number(m.arch.params) != null);
-  const filtered = models.filter(m => (!LAB_F.sha || m.sha === LAB_F.sha) && (LAB_F.scorer === '' || String(m.scorer) === LAB_F.scorer) && (!LAB_F.label || m.label === LAB_F.label) && (!LAB_F.family || (m.arch.family || m.arch.id) === LAB_F.family) && (LAB_F.maxLat === '' || (m.latency != null && m.latency <= +LAB_F.maxLat)));
+  const filtered = models.filter(m => (!LAB_F.sha || m.sha === LAB_F.sha) && (LAB_F.scorer === '' || String(m.scorer) === LAB_F.scorer) && (!LAB_F.label || m.label === LAB_F.label) && (!LAB_F.family || (m.arch.family || m.arch.id) === LAB_F.family) && (!LAB_F.recipe || m.recipe === LAB_F.recipe) && (LAB_F.maxLat === '' || (m.latency != null && m.latency <= +LAB_F.maxLat)));
   const comparableGroups = new Map();
   for (const m of filtered) {
     if (m.map50 == null || m.latency == null || !m.sha || m.scorer == null || !m.classes.length) continue;
@@ -112,10 +114,34 @@ async function nxLab() {
     ${sel('lf-scorer', 'Scorer', LAB_F.scorer, scorers.map(s => ({ v: s, t: 'v' + s })))}
     ${sel('lf-label', 'Source', LAB_F.label, labels.map(s => ({ v: s, t: s })))}
     ${sel('lf-family', 'Family', LAB_F.family, fams.map(s => ({ v: s, t: s })))}
+    ${sel('lf-recipe', 'Recipe', LAB_F.recipe, recipes.map(s => ({ v: s, t: s })))}
     <label>Max latency (ms) <input id="lf-lat" type="number" min="0" step="1" inputmode="decimal" value="${esc0(LAB_F.maxLat)}" placeholder="any" aria-label="Maximum HOST latency in milliseconds"></label>
     ${sel('lf-sort', 'Sort by', LAB_F.sort, [{ v: 'map', t: 'mAP50, high first' }, { v: 'lat', t: 'latency, low first' }, { v: 'name', t: 'name A–Z' }, ...(hasParams ? [{ v: 'params', t: 'parameters, low first' }] : [])])}
   </div>`;
   const modelCount = `<p class="ml-footnote">Showing ${shown.length} of ${activeModels.length} scored models matching the filters.</p>${activeModels.length > LAB_F.limit ? `<button class="btn" id="lab-more" type="button">Show more (${activeModels.length - LAB_F.limit} remaining)</button>` : ''}`;
+  // per-class calibration: the best-scoring filtered model's stored bins (scorer v3+). One reliability
+  // mini-chart per class — the diagonal is perfect calibration, dots are bins sized by prediction count.
+  const calBest = [...filtered].filter(m => m.map50 != null).sort((a, b) => b.map50 - a.map50)[0];
+  const calByClass = calBest?.ev?.indicators?.calibration_by_class || null;
+  const calEce = calBest?.ev?.indicators?.calibration_error;
+  const calCell = ([cls, c]) => {
+    const bins = Array.isArray(c?.bins) ? c.bins : [];
+    if (!bins.length) return `<div style="border:1px solid var(--line);border-radius:9px;padding:12px"><b style="font-size:13px">${esc0(cls)}</b><p class="ml-footnote">ECE ${c?.ece ?? '–'} · no bins stored for this class.</p></div>`;
+    const W = 230, H = 150, L = 30, B = 22, T = 8, R = 8, X = v => L + v * (W - L - R), Y = v => H - B - v * (H - T - B);
+    const dots = bins.map(b => { const r = 3.5 + Math.min(5, Math.sqrt(b[3] || 0) / 3); return `<circle cx="${X(b[1]).toFixed(1)}" cy="${Y(b[2]).toFixed(1)}" r="${r.toFixed(1)}" fill="#ef6a3a" opacity=".85"><title>confidence ${b[1]} · found ${Math.round(b[2] * 100)}% of ${b[3]} predictions</title></circle>`; }).join('');
+    return `<div style="border:1px solid var(--line);border-radius:9px;padding:12px"><b style="font-size:13px">${esc0(cls)}</b><span class="ml-footnote" style="float:right;margin:0">ECE ${c?.ece ?? '–'}</span>
+      <svg viewBox="0 0 ${W} ${H}" class="ml-scatter" role="img" aria-label="Calibration for ${esc0(cls)}: stated confidence against share found"><line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="var(--dim)" stroke-width="1" stroke-dasharray="3 3"/><line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H - B}" class="ml-axis"/><text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" class="ml-axis-text">stated confidence</text><text x="10" y="${(T + H - B) / 2}" transform="rotate(-90 10 ${(T + H - B) / 2})" text-anchor="middle" class="ml-axis-text">share found</text>${dots}</svg></div>`;
+  };
+  const calPanel = calByClass && Object.keys(calByClass).length ? `
+    <section class="ml-panel" style="margin-top:12px">
+      <div class="ml-panel-head"><div><span class="ml-eyebrow">06 / CALIBRATION</span><h2>Can you trust its confidence?</h2></div><span class="ml-metric">${esc0(calBest.name)}</span></div>
+      <p class="ml-footnote" style="margin:0 0 12px">Best-scoring model among the filtered models, mAP50 ${(calBest.map50 * 100).toFixed(1)}%${calEce != null ? ` · overall calibration error ${calEce}` : ''}. Each dot is one confidence bin: on the diagonal, 80% confidence means right 80% of the time; above it the model is under-confident, below it over-confident. Dot size is prediction count.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">${Object.entries(calByClass).map(calCell).join('')}</div>
+    </section>` : `
+    <section class="ml-panel" style="margin-top:12px">
+      <div class="ml-panel-head"><div><span class="ml-eyebrow">06 / CALIBRATION</span><h2>Can you trust its confidence?</h2></div></div>
+      <div class="ml-chart-empty">No per-class calibration stored yet. It arrives with the next scored eval — scorer v3+ stores calibration bins per class with the model card; older scores carry only the headline.</div>
+    </section>`;
   return `
     <section class="ml-hero">
       <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Choose models by evidence,<br>not by architecture hype.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
@@ -155,8 +181,9 @@ async function nxLab() {
         ${modelCount}
       </article>
     </section>
+    ${calPanel}
     <section class="ml-method">
-      <span class="ml-eyebrow">06 / MODEL SELECTION CONTRACT</span>
+      <span class="ml-eyebrow">07 / MODEL SELECTION CONTRACT</span>
       <h2>One comparable experiment, one defensible decision.</h2>
       <div class="ml-method-flow">
         <div><i>01</i><b>Freeze data</b><small>pixel + label fingerprint, scene/session split, permission and coverage</small></div>

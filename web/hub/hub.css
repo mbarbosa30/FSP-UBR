@@ -1350,3 +1350,100 @@ th,td{line-height:1.45}
   .rp-hrow{overflow-x:auto}
   .flt select,.flt input[type=number]{max-width:100%}
 }
+
+/* ---------- design pass (2026-12-08, worker B): one spacing scale, one radius scale, one type scale.
+   Appended last so it settles the layered overrides above. It normalises hub chrome only
+   (top bar, panels, cards, KPIs, buttons, section headers, run / next / v4 / lab sections) and
+   leaves the story and night pages' own art direction alone. No new dependencies, no new markup. */
+:root{
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px; --sp-8:64px;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --t-xs:12px; --t-sm:13px; --t-md:14px; --t-lg:16px; --t-xl:20px; --t-2xl:28px;
+}
+/* top bar: one height, one gap, one link size. The divider separates the three primary
+   sections (Run / Results / Field) from the secondary Story / System / Twin links,
+   which also live in the footer and are hidden on narrow screens by the rules above. */
+header.top .in{height:60px;gap:var(--sp-4)}
+nav.tabs{gap:2px;align-items:center}
+nav.tabs a{padding:var(--sp-2) var(--sp-3);font-size:var(--t-md);line-height:1.25;border-radius:var(--r-sm)}
+nav.tabs .sep{align-self:stretch;width:1px;margin:12px var(--sp-2);flex:none}
+/* type: page titles one size, section titles one size, supporting copy one size */
+main h1{font-size:var(--t-2xl);line-height:1.2}
+.rp-head h1{font-size:var(--t-2xl);line-height:1.15}
+.sec-h h2,.rp-sh h2,.v4-sh h2{font-size:var(--t-xl);line-height:1.25;font-weight:500}
+.sec-h p,.rp-sh p,.v4-sh p{font-size:var(--t-md);line-height:1.55}
+/* panels, cards, KPIs: one padding, one radius, one number size */
+.panel{padding:var(--sp-5);border-radius:var(--r-lg)}
+.panel .hd{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-4);flex-wrap:wrap}
+.panel .hd h2{font-size:var(--t-lg);line-height:1.3}
+.card{padding:var(--sp-4);border-radius:var(--r-md);gap:var(--sp-2)}
+.card h3{font-size:var(--t-md);line-height:1.3}
+.kpis{border-radius:var(--r-lg);margin-bottom:var(--sp-4)}
+.kpi{padding:var(--sp-4) var(--sp-5)}
+.kpi b{font-size:22px;line-height:1.15}
+.kpi span{font-size:var(--t-xs);line-height:1.4}
+/* buttons and the sub-page switch: one height, centred label */
+.btn{min-height:40px;padding:var(--sp-2) var(--sp-4);border-radius:999px;gap:var(--sp-2);align-items:center;justify-content:center;line-height:1.25}
+.seg a,.seg button{min-height:36px;display:inline-flex;align-items:center}
+/* run page: header and meta rows aligned on the same gaps as the rest of the hub */
+.rp-head{gap:var(--sp-6);padding-bottom:var(--sp-5)}
+.rp-meta{gap:var(--sp-2) var(--sp-4);align-items:center}
+.rp-sh{margin-bottom:var(--sp-4)}
+.rp-card{padding:var(--sp-4) var(--sp-5);border-radius:var(--r-md)}
+.rp-inst{padding:var(--sp-5)}
+.rp-inst-h{font-size:var(--t-sm)}
+.rp-big{font-size:32px;line-height:1.05}
+.rp-kpis{border-radius:var(--r-md);margin-bottom:var(--sp-4)}
+.rp-kpi{padding:var(--sp-4) var(--sp-5)}
+.rp-kpi b{font-size:22px;line-height:1.2}
+.rp-g2,.rp-g3{gap:var(--sp-4)}
+.rp-mission{padding:var(--sp-4)}
+.rp-table th,.rp-table td{padding:var(--sp-2) var(--sp-4)}
+/* next / merged pages: filmstrip, history rows and step lists on the same rhythm */
+.nx-film{gap:var(--sp-3)}
+.nx-fr figcaption{padding:var(--sp-2) 2px 0;line-height:1.4}
+.nx-hrow{padding:var(--sp-3) 0;gap:var(--sp-4)}
+.nx-steps li{padding:var(--sp-4) 0;gap:var(--sp-5)}
+.nx-top{padding:var(--sp-7) 0 var(--sp-5)}
+.nx-numrow{gap:var(--sp-5);margin:var(--sp-4) 0 var(--sp-2)}
+/* v4 sections: one section padding, one header gap, one race-title size */
+main#app .v4-sec{padding:clamp(40px,5vw,64px) 0}
+main#app .v4-sh{margin-bottom:var(--sp-5)}
+.v4-sh{gap:var(--sp-5)}
+.v4-race h3{font-size:var(--t-lg);line-height:1.3}
+.v4-races{gap:var(--sp-6)}
+.v4-runline{gap:var(--sp-2) var(--sp-3)}
+/* lab and evidence cards on the same padding / radius as panels */
+.ml-panel{padding:var(--sp-5);border-radius:var(--r-lg)}
+.ml-family{padding:var(--sp-4);border-radius:var(--r-md)}
+.ml-section-head{margin:var(--sp-5) 0 var(--sp-4)}
+.cert{padding:var(--sp-5);border-radius:var(--r-lg)}
+.fs-card{padding:var(--sp-4) var(--sp-5);border-radius:var(--r-md)}
+/* narrow screens: everything stacks to one column on the same rhythm.
+   This also settles the earlier height:54px vs height:auto conflict on the top bar:
+   the bar grows to two rows (brand row, scrolling tabs row) instead of clipping. */
+@media (max-width:720px){
+  header.top .in{height:auto;min-height:56px;padding:var(--sp-2) var(--sp-3);row-gap:4px}
+  nav.tabs a{padding:var(--sp-2);font-size:var(--t-sm)}
+  main h1,.rp-head h1{font-size:24px}
+  .panel{padding:var(--sp-4);border-radius:var(--r-md)}
+  .card{padding:var(--sp-4)}
+  .kpis,.kpis.kpis8{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi{padding:var(--sp-3) var(--sp-4)}
+  .kpi b{font-size:20px}
+  .rp-insts,.rp-kpis,.rp-missions{grid-template-columns:minmax(0,1fr)}
+  .rp-g2,.rp-g3,.rp-g2.wide-right,.rp-g2.wide-left{grid-template-columns:minmax(0,1fr)}
+  .rp-head{grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
+  .rp-card{padding:var(--sp-4)}
+  .rp-inst{padding:var(--sp-4)}
+  .trio{grid-template-columns:minmax(0,1fr)}
+  .nx-film{grid-template-columns:minmax(0,1fr)}
+  .nx-top{grid-template-columns:minmax(0,1fr);padding:var(--sp-5) 0 var(--sp-4)}
+  .nx-steps li{grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}
+  .v4-races{grid-template-columns:minmax(0,1fr)}
+  main#app .v4-sec{padding:var(--sp-6) 0}
+  .sec-h h2,.rp-sh h2,.v4-sh h2{font-size:18px}
+  .six{grid-template-columns:minmax(0,1fr)}
+  .ml-families{grid-template-columns:minmax(0,1fr)}
+  .fs-tot{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
