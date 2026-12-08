@@ -55,9 +55,25 @@ function nxDial(D, big, sub) {
 // a 5 x 5 grid of dots filled orange by how far through the run's main stage it is
 const nxDots = f => { let g = ''; const on = Math.round(25 * Math.max(0, Math.min(1, f || 0))); for (let i = 0; i < 25; i++) g += `<circle cx="${(i % 5) * 14 + 5}" cy="${Math.floor(i / 5) * 14 + 5}" r="4" fill="${i < on ? '#ee4b0f' : '#141414'}" fill-opacity="${i < on ? 1 : .16}"/>`; return `<svg class="nx-dots5" viewBox="0 0 66 66" aria-hidden="true">${g}</svg>`; };
 
-async function nxRun() {
+
+// the patrol on the real-site twin: intruders found and fence kept fresh against fleet size, one line per plan
+function nxTwin(pat) {
+  const T = pat?.summary?.twin; if (!T?.race) return '';
+  const R = T.race, names = { learned: 'learned patrol', ubr_loop: "UBR's loop", ground_station_rule: 'old rule' };
+  const sty = { learned: { color: '#141414', w: 2.4 }, ubr_loop: { color: '#ee4b0f', w: 2 }, ground_station_rule: { color: '#8a8a82', dash: '4 4', w: 1.6, ref: true } };
+  const ser = key => Object.keys(R).map(p => ({ name: names[p] || p, pts: Object.entries(R[p]).map(([n, v]) => [+n, v[key]]).filter(x => x[1] != null).sort((a, b) => a[0] - b[0]), ...(sty[p] || {}) }));
+  const v = (T.verdict || []).map(x => `<li><b>${x.rovers} rovers</b><span>${names[x.best] || x.best} finds ${Math.round((x.best_rate || 0) * 100)}% · UBR's loop ${Math.round((x.loop_rate || 0) * 100)}%</span></li>`).join('');
+  const site = T.site || {};
+  return `<section class="v4-sec"><div class="v4-sh"><h2>The patrol on the real site</h2><p>The site twin${site.perimeter_m ? `, ${(site.perimeter_m / 1000).toFixed(1)} km of fence` : ''}: every plan on the same intruders and seeds, from 2 to 6 rovers. Members only.</p></div>
+    <div class="grid g12"><div class="s6 nx-flat"><h3 class="v4-h4">Intruders found</h3>${v4Lines(ser('detect_rate'), { w: 520, h: 240, r: 120, xname: 'rovers', y0: 0, y1: 1, yfmt: v => Math.round(v * 100) + '%' })}</div>
+    <div class="s6 nx-flat"><h3 class="v4-h4">Fence seen within 15 minutes</h3>${v4Lines(ser('fence_fresh_share'), { w: 520, h: 240, r: 120, xname: 'rovers', y0: 0, y1: 1, yfmt: v => Math.round(v * 100) + '%' })}</div></div>
+    ${v ? `<ol class="nx-steps" style="margin-top:22px">${v}</ol>` : ''}
+    <p class="v4-foot">${v4Esc(pat.summary?.reference ? 'Reference: ' + pat.summary.reference + '. ' : '')}Ships: ${v4Esc(pat.summary?.ships || 'the reference')}${pat.summary?.ships_why ? ' (' + v4Esc(pat.summary.ships_why) + ')' : ''}.</p></section>`;
+}
+
+async function nxRun(id) {
   const d = await api('/summary'); setMode(d);
-  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = pipes.find(r => r.status === 'running') || pipes[0];
+  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = (id && { id }) || pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
   const r = (await api('/runs/' + cur.id)).run, D = await rpData(r); D.hist = (await api('/runs').catch(() => ({ runs: pipes }))).runs || pipes; const track = v4NightTrack(D);
   if (rpSer(D.pp, 'val/learned').length < 3) {   // the last patrol with a real learning curve, when the last full run's patrol was cut short
@@ -92,7 +108,7 @@ async function nxRun() {
     <div class="nx-topr">${dial}</div></section>
     ${film ? `<section class="v4-sec"><div class="v4-sh"><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
     <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
-    ${v4Races(D)}${v4Slope(D)}
+    ${v4Races(D)}${nxTwin(D.pat)}${v4Slope(D)}
     <section class="v4-sec nx-two"><div class="nx-histwrap"><div class="v4-sh"><h2>Every full run</h2><p>Stages from render to patrol; open one for its full record.</p></div><div class="nx-hist">${hist}</div><p class="nx-more"><a href="#/gym">Every run, including single trainings</a></p></div>
       ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}</section>
     ${machine ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${machine}</section>` : ''}`;

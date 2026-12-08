@@ -241,7 +241,7 @@ async function archPanel(r, model, dataset, chain) {
 // ---------- the run page: three answers on top, everything else folded
 async function vRun(id) {
   const d = await api('/runs/' + id); setMode(d); const r = d.run, s = r.series || {}, c = r.config || {};
-  if (r.kind === 'pipeline') return typeof vRunPage === 'function' ? vRunPage(r) : vFullRun(r);
+  if (r.kind === 'pipeline') return typeof nxRun === 'function' ? nxRun(r.id) : vRunPage(r);
   if ((r.summary?.kind === 'specs' || r.config?.recipe === 'specs') && typeof vSpecs === 'function') return vSpecs(r);   // spec sweep: web/hub/specs.js
   if ((r.summary?.kind === 'audio' || r.config?.recipe === 'audio') && typeof vAudioRun === 'function') return vAudioRun(r);   // fsp_audio runs: web/hub/audio.js
   LIVE = r.status === 'running';

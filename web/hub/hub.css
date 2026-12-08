@@ -1111,3 +1111,5 @@ body,.v4-svg text{font-family:var(--f)}
 .v4-sh h2{font-weight:340;font-stretch:108%;letter-spacing:-.02em}
 .nx-num,.v4-num b,.nx-big,.nx-eta b,.nx-dn,.read b{font-family:var(--f)!important;font-weight:200!important;font-stretch:100%}
 .brand b{font-stretch:118%;letter-spacing:.01em}
+
+.nx-flat{border-top:1px solid var(--line);padding-top:16px}.nx-flat .v4-h4{font-weight:500;font-size:15px;margin:0 0 6px}

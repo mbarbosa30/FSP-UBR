@@ -505,6 +505,8 @@ async function render(top = true) {
     else if (a === 'next') html = rest[0] === 'data' ? await nxData() : rest[0] === 'robots' ? await nxRobots() : await nxRun();
     else if (a === 'data') html = await nxData();
     else if (a === 'robots') html = await nxRobots();
+    else if (['overview', 'gym', 'train', 'machines', 'runs'].includes(a) && !(a === 'gym' && rest[0] === 'recipe')) { location.replace('#/'); return; }   // folded into Run
+    else if (['explore', 'compare', 'results', 'bench', 'watch'].includes(a) || (a === 'evaluate' && rest[0] !== 'watch')) { location.replace('#/data'); return; }   // folded into Data
     else if (a === 'overview') html = await vDashboard(await vPipeline({ story: false }));
     else if (a === 'explore') html = resShell('explore', await vExplore(rest[0]));
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
