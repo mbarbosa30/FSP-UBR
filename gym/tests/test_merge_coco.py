@@ -16,7 +16,7 @@ def _make(root, prefix, label="SIM"):
     }))
     if label == "FIELD":
         (root / "CONFIDENTIAL").write_text("private")
-    for split in ("train", "valid", "test"):
+    for si, split in enumerate(("train", "valid", "test")):
         d = root / split
         d.mkdir()
         fn = f"{prefix}-{split}.jpg"
@@ -28,8 +28,9 @@ def _make(root, prefix, label="SIM"):
         (d / "_annotations.coco.json").write_text(json.dumps(coco))
         (d / "_conditions.json").write_text(json.dumps({fn: {"site": prefix, "weather": "clear"}}))
         (d / "_distances.json").write_text(json.dumps({"1": 4.5}))
+        # one distinct scene per split (seed si+1): real datasets are scene-disjoint, and merge refuses a leak
         row = {"file": fn, "sha256": __import__("hashlib").sha256(pix).hexdigest(),
-               "conditions": {"site": prefix, "seed": 1}, "camera": {"profile": "cam-a"}}
+               "conditions": {"site": prefix, "seed": si + 1}, "camera": {"profile": "cam-a"}}
         (d / "_manifest.jsonl").write_text(json.dumps(row) + "\n")
 
 
@@ -72,3 +73,30 @@ def test_merge_refuses_missing_manifest(tmp_path):
     import pytest
     with pytest.raises(SystemExit, match="manifest"):
         merge(str(dest), str(src), "extra_")
+
+
+def test_merge_refuses_a_scene_that_crosses_splits(tmp_path):
+    """The source's train scene is the destination's test scene: merging would train on test data."""
+    import pytest
+    dest, src = tmp_path / "dest", tmp_path / "src"
+    dest.mkdir(); src.mkdir()
+    _make(dest, "base")
+    _make(src, "extra")
+    # rewrite the source train manifest row to the destination test scene (site base, seed 3)
+    row = json.loads((src / "train" / "_manifest.jsonl").read_text())
+    row["conditions"] = {"site": "base", "seed": 3}
+    (src / "train" / "_manifest.jsonl").write_text(json.dumps(row) + "\n")
+    with pytest.raises(SystemExit, match="across multiple splits"):
+        merge(str(dest), str(src), "extra_")
+
+
+def test_merge_keeps_condition_shape_when_source_conditions_lack_the_image(tmp_path):
+    dest, src = tmp_path / "dest", tmp_path / "src"
+    dest.mkdir(); src.mkdir()
+    _make(dest, "base")
+    _make(src, "extra")
+    (src / "test" / "_conditions.json").write_text(json.dumps({}))   # no entry for the source image
+    merge(str(dest), str(src), "extra_")
+    cond = json.loads((dest / "test" / "_conditions.json").read_text())
+    got = cond["extra_extra-test.jpg"]
+    assert got["site"] == "extra" and got["seed"] == 3 and got["profile"] == "cam-a"

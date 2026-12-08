@@ -883,8 +883,9 @@ class Patrol:
         if dt:
             stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, None)
             self.stats["stale_area"] += float((stale > 1).mean()) * dt
-            self.stats["key_area"] += float(((self.t - self.key_seen) < 120).mean()) * dt
-            self.stats["key_stale_area"] += float(((self.t - self.key_seen) > c["max_stale_s"]).mean()) * dt
+            if len(self.key_seen):   # a site with no key spots (a plan with none) has no key stats to accumulate
+                self.stats["key_area"] += float(((self.t - self.key_seen) < 120).mean()) * dt
+                self.stats["key_stale_area"] += float(((self.t - self.key_seen) > c["max_stale_s"]).mean()) * dt
             if self.au:   # fence within normal-voice hearing range of a listening rover
                 rf, _ = self._noise(); ears = [self.pos[k] for k in range(self.n) if not self.stranded[k] and self._ears(k)]
                 if ears:
@@ -893,7 +894,7 @@ class Patrol:
             while getattr(self, "_snap", 0.0) <= t_new:
                 ts = getattr(self, "_snap", 0.0); self._snap = ts + 600.0
                 self._t(t=ts, r=-1, ev="stale", stale_min=[int(max(0.0, ts - x) // 60) for x in self.last_seen])
-        if dt:
+        if dt and len(self.key_seen):
             self.stats["key_gap_max"] = max(self.stats["key_gap_max"], float((t_new - self.key_seen).max()))
         if self.block_rate and dt:   # routes blocked without warning; they clear after a while (and are forgotten)
             for _k in range(self.rb.poisson(self.block_rate * dt / 3600)):

@@ -79,7 +79,10 @@ class T(unittest.TestCase):
     def test_split_is_a_function_of_the_name_only(self):
         n = "fsp-dataset-port-seed7-ubr001"
         self.assertEqual(split_of(n), split_of(n))
-        self.assertEqual(split_of(n, "port", None, "ugv-a", "ugv-a"), "test")
+        # heldout_scenes is a SET of scene ids (as test_scene_split.py passes it): passing the profile string
+        # "ugv-a" instead made `scene_id in heldout_scenes` a substring test, which is always False here, so the
+        # result was never "test" and the test asserted nothing about the holdout.
+        self.assertEqual(split_of(n, "port", None, "ugv-a", {n}), "test")
 
     def test_no_vendor_or_owner_names_in_public_profiles(self):
         txt = open(cameras.PROFILES_FILE).read().lower()

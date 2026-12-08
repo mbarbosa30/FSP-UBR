@@ -2,31 +2,88 @@
    Pure logic, no DOM, so node tests can load it (simulator/tests/planner.test.js). Every number below mirrors
    fsp_patrol/env.py CFG and carries the same source tag: A = assumed until field data replaces it, R = reported by
    the robot owner, M = measured on a field clip. Everything this file produces is SIM. Protection framing only:
-   robots watch fences and key spots, confirm alerts, keep coverage and come home to charge. */
+   robots watch fences and key spots, confirm alerts, keep coverage and come home to charge.
+   Not everything in CFG is modelled here: terrain/relief, the off-grid station, camera_view/motion/geofence/refusal
+   and the audio/telemetry blocks are ported as data (see CFG + NOT_MODELLED) so a plan can name them, but the
+   rehearsal itself still runs on flat ground, mains charging, all-way camera views, free turns, no geofence and no
+   listening episodes. exportPlan lists exactly what is mirrored and what is not; it no longer claims 'same values'. */
 const FPP = (() => {
   const CFG = {
-    cell_m: 5, idle_w: 15, battery_wh: 133, charge_w: 150, reserve: .20,
+    cell_m: 5, grid: 48, idle_w: 15, battery_wh: 133, charge_w: 150, reserve: .20,
     see_m: 30, key_m: 25, mic_m: 45,
     /* surfaces: [speed m/s, draw W above standing, stuck prob per 100 m] — mirrors fsp_patrol/env.py CFG exactly.
        Total draw while moving is draw + idle_w, as in env.py _edge_cost. */
     surfaces: { asphalt: [1.0, 17, .001], paving: [.8, 20, .003], grass: [.5, 30, .01], tall_grass: [.25, 38, .06], bank: [.3, 41, .08], kerb: [.2, 41, .25], rubble: [.18, 41, .15] },
+    /* terrain irregularities (A): level 0 = the original sites; 1 = rough; 2 = very rough. Ported as data only:
+       the rehearsal builds one uniform ground surface and never blocks a route mid-shift. */
+    terrain: { patches_per_level: 5, scatter_per_level: .025, blocks_per_h: [0, 1.5, 4], block_s: [1200, 3600], detour_s: 90 },
+    /* relief (A): fractal hills, mounds and ditches; slope slows, costs energy, raises stuck risk and blocks line of
+       sight. Ported as data only: the rehearsal is flat, so no slope, climb-energy or crest-blocked sight. */
+    relief: { amp_m: [2.5, 7, 13], mounds_per_level: [2, 5, 9], ditches_per_level: [1, 3, 6], ditch_m: [.8, 2.2],
+      mass_kg: 60, eta: .55, max_grade: .42, steep_grade: .18, steep_stuck_per_100m: .06, shake_grade: .14, shake_cam: .85, eye_m: 1, target_m: 1.6 },
+    /* an off-grid charging station (A until chosen): null = mains, unlimited. Ported as data only: the rehearsal
+       charges from mains, so a station's finite energy and solar top-up are never modelled. */
+    station: null,
+    terrain_memory: 'imu',   /* 'imu': rough ground is learned by driving it; 'none' never learns; 'oracle' knows it all. Planner: no learning, the map is the ground. */
     sensors: {
       camera: { range: 30, los: true, p: [.85, .45], fa_h: .30, w: 0 },
       mics: { range: 45, los: false, p: [.30, .40], fa_h: 1.00, w: .5 },
+      mic1: { range: 22, los: false, p: [.22, .30], fa_h: 2.00, w: .2 },
       radar: { range: 10, los: true, p: [.70, .70], fa_h: .50, w: 1 },
       lidar: { range: 15, los: true, p: [.55, .55], fa_h: .20, w: 0 }
     },
-    imu_slip_guard: .5, confirm_s: 120, intruder_rate_per_h: 1, intruder_dwell_s: 900, stuck_recover_s: 1800, max_stale_s: 900,
+    imu_slip_guard: .5, fa_cost: 1, confirm_s: 120, intruder_rate_per_h: 1, intruder_dwell_s: 900, stuck_recover_s: 1800, max_stale_s: 900,
+    horizon_s: 21600, night_from_s: 5400,   /* trainer episode: 6 h, night from 1.5 h in. The planner rehearses 2 h by default (see rehearse); durations below are fractions of the horizon, so H/3 is 2 h at the trainer horizon. */
+    ref_fence_m: 880,   /* fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence (env.REF_FENCE_M) */
+    watch_p: .4, refresh_s: 120,   /* env.WATCH_P / REFRESH_S: coverage refresh is gradual in P(detect); a point counts as watched in the gap log once its combined chance passes 0.4 */
+    p_det_day: .85, p_det_night: .45, p_mic: .35,   /* flat per-look chances behind sensors.camera.p and sensors.mics.p; kept here so the trainer's top-level names exist in the plan */
+    /* simulated telemetry only (fsp_patrol/telemetry.py), all A: a mic array reports a bearing, never audio. Ported as
+       data only: the rehearsal has no telemetry stream and no LTE/LoRa link model. */
+    telemetry: { doa_sigma_deg: 12, lte_drop_p: .03, lora_recover_p: .4 },
+    /* listening (fsp_patrol/listening.py), all ASSUMED: what a 4-mic array adds. Ported as data only: the planner has
+       no listening episodes, no audio cues, no sentinel parking and no audio families (see AUDIO_FAMILIES). */
+    audio: { p: .6, fa_h: 1, doa_sigma_deg: 12, range_m: { loud: 60, normal: 30, quiet: 12 }, loudness_mix: { loud: .25, normal: .5, quiet: .25 },
+      occluded_factor: .7, noise_range: { rain: .7, wind: .6, generator: .8 }, noise_fa: { rain: 1.5, wind: 2, animals: 1.5, generator: 2 },
+      false_cue_ttl_s: 180, cam_fov_deg: 110, sentinel_w: 6, sentinel_cam_duty: .25, moving_ear: .6, fog: { camera: .5, lidar: .6 } },
+    /* how a robot looks and drives between checkpoints. Ported as data only: the rehearsal keeps the original
+       assumptions (camera sees every way, turns free, no waits, anywhere on site, nothing refused). */
+    camera_view: { mode: 'all', fov_deg: 110 },
+    motion: { turn_dps: null, wait_s: 0 },
+    geofence_m: null,
+    refusal: { per_km: 0, operator_s: 600 },
     weather: { rain: { camera: .6, lidar: .5, radar: 1, mics: .8 }, wind: { mics_fa: 3, mics: .8 } },
     faults: { battery_drain_factor: 2.5, quiet_mics_factor: .2 },
     seg_m: 20, node_step_cells: 3
   };
+  /* CFG blocks the rehearsal does NOT model, with the reason each time: exportPlan reports this list so a plan never
+     claims the rehearsal covered them. */
+  const NOT_MODELLED = {
+    terrain: 'rehearsal ground is one uniform surface; no rough patches, no mid-shift route blocks',
+    relief: 'rehearsal is flat; no slope, climb energy, stuck risk from grade, or crest-blocked line of sight',
+    station: 'rehearsal charges from mains; a finite off-grid station and its solar top-up are not modelled',
+    terrain_memory: 'no learning: the rehearsal treats the map as the ground (trainer default is imu)',
+    audio: 'no listening episodes: no audio cues, bearing slews, sentinel parking or audio families',
+    telemetry: 'no telemetry stream and no LTE/LoRa link model',
+    camera_view: 'rehearsal camera sees every way at each stop (mode all); no fov, aimed or round behaviour',
+    motion: 'rehearsal turns are free and there is no wait after a turn or a move',
+    geofence_m: 'rehearsal rovers drive anywhere on site; no dock-centred box',
+    refusal: 'rehearsal robots never refuse a move; no operator restart',
+    mic1: 'no kit uses the single microphone; kits use the 4-mic array (mics) or no microphones',
+    fa_cost: 'false alerts are counted, not costed: no operator-time cost in the rehearsal score'
+  };
+  const CFG_MIRRORED = ['cell_m', 'grid', 'idle_w', 'battery_wh', 'charge_w', 'reserve', 'see_m', 'key_m', 'mic_m', 'surfaces', 'sensors.camera', 'sensors.mics', 'sensors.radar', 'sensors.lidar', 'imu_slip_guard', 'confirm_s', 'intruder_rate_per_h', 'intruder_dwell_s', 'stuck_recover_s', 'max_stale_s', 'horizon_s', 'night_from_s', 'ref_fence_m', 'watch_p', 'refresh_s', 'p_det_day', 'p_det_night', 'p_mic', 'weather', 'faults'];
   /* where each value comes from; the trainer reads the same keys (fsp_patrol/env.py CFG) */
   const SOURCES = {
     'surfaces.*.speed': 'R planning 1.0 m/s on asphalt; M 0.22 m/s median on rough test ground; others A',
     'surfaces.*.draw_w and stuck risk': 'R: UBR rough-ground runs, 4 Dec (fsp_patrol/env.py CFG)', battery_wh: 'R: two 6 Ah 3S packs in parallel, 133 Wh (fsp_patrol/env.py CFG; fsp_patrol/specs.py sweep base)', charge_w: 'A', idle_w: 'A', reserve: 'A',
     'sensors.*': 'A (range, line of sight, detection per look, false alarms per hour, extra W)', see_m: 'A', key_m: 'A', mic_m: 'A',
-    weather: 'A', faults: 'A', intruder_rate_per_h: 'A', intruder_dwell_s: 'A', stuck_recover_s: 'A', max_stale_s: 'A',
+    terrain: 'A, ported as data only (see NOT_MODELLED)', relief: 'A, ported as data only (see NOT_MODELLED)', station: 'A, ported as data only (see NOT_MODELLED)',
+    terrain_memory: 'A, ported as data only (see NOT_MODELLED)', audio: 'A, ported as data only (see NOT_MODELLED)', telemetry: 'A, ported as data only (see NOT_MODELLED)',
+    camera_view: 'A, ported as data only (see NOT_MODELLED)', motion: 'A, ported as data only (see NOT_MODELLED)', geofence_m: 'A, ported as data only (see NOT_MODELLED)',
+    refusal: 'A, ported as data only (see NOT_MODELLED)', fa_cost: 'A, counted not costed (see NOT_MODELLED)',
+    horizon_s: 'A, trainer episode length; planner rehearses 2 h by default', night_from_s: 'A, night starts 1.5 h into a trainer episode',
+    p_det_day: 'A, same value as sensors.camera.p[0]', p_det_night: 'A, same value as sensors.camera.p[1]', p_mic: 'A, flat per-look hearing chance; sensors.mics.p is the per-sensor day/night pair',
+    weather: 'A', faults: 'A', intruder_rate_per_h: 'A, per ref_fence_m of fence', intruder_dwell_s: 'A', stuck_recover_s: 'A', max_stale_s: 'A',
     'types.drone.*': 'A, planner only: the patrol trainer has no aerial model yet', 'presets.*.revisit_s': 'A, planner defaults'
   };
   /* robot types: only kits the patrol trainer models, plus the twin's drone as a planner-only responder */
@@ -47,9 +104,14 @@ const FPP = (() => {
   /* target revisit time for a key spot: shorter for higher importance (A, planner defaults) */
   const revisitS = (preset, imp) => { const p = PRESETS[preset] || PRESETS.watch; return p.base_s + p.step_s * (5 - clampI(imp)); };
   const clampI = v => Math.max(1, Math.min(5, Math.round(+v || 3)));
-  /* scenario families: the same names as fsp_patrol/scenarios.py, scaled to the rehearsal length */
+  /* scenario families: the same names as fsp_patrol/scenarios.py, scaled to the rehearsal length.
+     Durations are fractions of the horizon, so they agree with the trainer when the horizon does: rain and comms loss
+     last H/3 (2 h of the trainer's 6 h episode), sensor-fault and weather start times are the same fractions of the
+     horizon the trainer draws in hours (t0 in [0.5, 3.5] h of 6 h = [1/12, 7/12] of H). The planner rehearses 2 h by
+     default, so the same fractions are shorter in wall-clock rehearsal time; that is a rehearsal length, not a
+     different scenario. */
   const FAMILIES = {
-    unseen_layout: { title: 'Your layout', what: 'Your site as drawn: a layout the patrol policy has never seen, with intruders arriving at the fence about once an hour (assumed).' },
+    unseen_layout: { title: 'Your layout', what: 'Your site as drawn: a layout the patrol policy has never seen, with intruders arriving at the fence about once an hour per 880 m of fence (assumed).' },
     weather: { title: 'Weather degradation', what: 'Rain for a third of the shift lowers camera and lidar detection; gusty wind raises microphone false alarms.' },
     sensor_fault: { title: 'Sensor fault', what: 'One robot\'s camera goes blind and another\'s battery drains 2.5x faster than expected.' },
     comms_loss: { title: 'Comms loss', what: 'For a third of the shift an alert reaches the other robots only if its message gets through.' },
@@ -57,6 +119,18 @@ const FPP = (() => {
     low_battery: { title: 'Low-battery handover', what: 'Every robot starts at 30% battery and only one dock works.' }
   };
   const FAMILY_NAMES = Object.keys(FAMILIES);
+  /* listening families (fsp_patrol/scenarios.py AUDIO_FAMILIES): the trainer runs these only when the policy listens.
+     The planner does NOT run them — it has no listening episodes, audio cues or sentinel parking — so they are listed
+     here explicitly as trainer-only instead of being silently missing. familyEvents throws for them. */
+  const AUDIO_FAMILIES = {
+    behind_wall: { title: 'Behind a wall', what: 'At night someone works on the fence point the cameras see least, behind buildings and internal fences.', planner: 'not implemented: trainer only (fsp_patrol/scenarios.py AUDIO_FAMILIES)' },
+    far_hearing: { title: 'Beyond camera range', what: 'Fog for two hours; a loud event (cutting, a bang) on the fence farthest from the docks.', planner: 'not implemented: trainer only (fsp_patrol/scenarios.py AUDIO_FAMILIES)' },
+    noisy_night: { title: 'Noisy night', what: 'Rain, gusts, animals and a running generator at night, plus one real intruder.', planner: 'not implemented: trainer only (fsp_patrol/scenarios.py AUDIO_FAMILIES)' },
+    mic_fault: { title: 'Microphone fault', what: 'One rover\'s microphones die mid-shift and another\'s bearing is off by 60 degrees.', planner: 'not implemented: trainer only (fsp_patrol/scenarios.py AUDIO_FAMILIES)' },
+    multi_source: { title: 'Several sounds at once', what: 'Two intruders on opposite fences at the same moment, and a loud decoy.', planner: 'not implemented: trainer only (fsp_patrol/scenarios.py AUDIO_FAMILIES)' },
+    sentinel: { title: 'Listening sentinel', what: 'Rovers start at 35% battery with one far dock; parking still costs 6 W with ears on.', planner: 'not implemented: trainer only (fsp_patrol/scenarios.py AUDIO_FAMILIES)' }
+  };
+  const AUDIO_NAMES = Object.keys(AUDIO_FAMILIES);
   const LIVE = {
     rain: 'Rain: camera detection x0.6, lidar x0.5, microphones x0.8 for 20 simulated minutes (assumed).',
     wind: 'Gusty wind: microphone false alarms x3 and detection x0.8 for 20 minutes (assumed).',
@@ -171,9 +245,10 @@ const FPP = (() => {
 
   /* ---------- scenario events, the way fsp_patrol/scenarios.make builds them, scaled to the rehearsal ---------- */
   function familyEvents(S, family, seed, horizon, nRobots) {
-    const r = rng(hashSeed('fam', family, seed)), H = horizon, t0 = r.uni(.1, .5) * H, out = { events: [], start_bat: 1, docks: null };
-    if (family === 'weather') out.events.push({ kind: 'rain', t0, t1: t0 + H / 3 }, { kind: 'wind', t0: r.uni(0, .6) * H, t1: r.uni(.6, 1) * H });
-    else if (family === 'sensor_fault') out.events.push({ kind: 'camera_blind', t0, rover: 0 }, { kind: 'battery_drain', t0: r.uni(.03, .3) * H, rover: Math.min(1, nRobots - 1) });
+    if (AUDIO_FAMILIES[family]) throw new Error('audio family ' + family + ' is trainer-only (fsp_patrol/scenarios.py AUDIO_FAMILIES): the planner has no listening episodes');
+    const r = rng(hashSeed('fam', family, seed)), H = horizon, t0 = r.uni(1 / 12, 7 / 12) * H, out = { events: [], start_bat: 1, docks: null };
+    if (family === 'weather') out.events.push({ kind: 'rain', t0, t1: t0 + H / 3 }, { kind: 'wind', t0: r.uni(0, 4 / 6) * H, t1: r.uni(4 / 6, 1) * H });
+    else if (family === 'sensor_fault') out.events.push({ kind: 'camera_blind', t0, rover: 0 }, { kind: 'battery_drain', t0: r.uni(.2 / 6, 2 / 6) * H, rover: Math.min(1, nRobots - 1) });
     else if (family === 'comms_loss') out.events.push({ kind: 'comms_loss', t0, t1: t0 + H / 3, packet_loss: r.uni(.3, 1) });
     else if (family === 'distraction') out.events.push(...distraction(S, t0, r.uni(30, 240)));
     else if (family === 'low_battery') { out.start_bat = .30; out.docks = S.docks.slice(0, 1); }
@@ -189,7 +264,12 @@ const FPP = (() => {
   /* ---------- the rehearsal: event-driven like env.Patrol, with mixed robot types ---------- */
   class Patrol {
     constructor(S, fleet, o = {}) {
-      this.S = S; this.c = CFG; this.seed = o.seed || 0; this.horizon = o.horizon || 7200; this.night = !!o.night; this.recent_s = o.recent_s || 900;
+      this.S = S; this.c = CFG; this.seed = o.seed || 0; this.horizon = o.horizon || 7200; this.recent_s = o.recent_s || 900;
+      /* night is time-based like env.Patrol (night = t >= night_from_s, 5400 s), not a per-episode flag: an episode
+         that runs past night_from_s spends its tail at night, with the night detection chances. o.night is a
+         planner-only override for a caller that wants a whole episode forced day or night. */
+      this.night_from_s = o.night_from_s != null ? o.night_from_s : CFG.night_from_s;
+      this.nightOverride = o.night != null ? !!o.night : null;
       this.events = (o.events || []).map(e => ({ ...e })); this.r = rng(hashSeed('main', this.seed)); this.ri = rng(hashSeed('intr', this.seed)); this.re = rng(hashSeed('ev', this.seed));
       this.docks = o.docks || S.docks; if (!this.docks.length) this.docks = [S.nearestNode(S.W / 2, S.H / 2)];
       this.t = 0; this.robots = []; this.onDecide = o.onDecide || null; this.routes = o.routes || {};
@@ -202,16 +282,20 @@ const FPP = (() => {
       }
       this.n = this.robots.length; this.last_seen = new Float64Array(S.segs.length); this.key_seen = new Float64Array(S.keys.length);
       this.key_over = new Float64Array(S.keys.length); this.key_gap_max = new Float64Array(S.keys.length);
-      this.intr = []; this._next = this.ri.exp(3600 / this.c.intruder_rate_per_h); this._spawned = new Set();
+      /* intruders arrive at intruder_rate_per_h per ref_fence_m (880 m) of fence, like env.Patrol.rate_h: a bigger
+         site sees more intruders, a smaller one fewer, instead of a flat 1/h everywhere. */
+      this.fence_m = S.perimeter_m; this.rate_h = this.c.intruder_rate_per_h * S.perimeter_m / this.c.ref_fence_m;
+      this.intr = []; this._next = this.ri.exp(3600 / this.rate_h); this._spawned = new Set();
       this.st = { intruders: 0, detected: 0, ttd: [], stuck: 0, stranded: 0, stale_area: 0, recent_area: 0, wh: 0, m: 0, false_alerts: 0, false_confirmed: 0, confirmed: 0,
         by_sensor: {}, key_intruders: 0, key_caught: 0, decoys: 0, decoys_cleared: 0, drone_flights: 0, uncertain: 0 };
       this.log = []; this.override = {};
       this.robots.forEach((_, i) => this._observe(i));
     }
+    isNight(t = this.t) { return this.nightOverride != null ? this.nightOverride : t >= this.night_from_s; }
     on(kind, rover, t = this.t) { return this.events.find(e => e.kind === kind && e.t0 <= t && t < (e.t1 == null ? Infinity : e.t1) && (e.rover == null || rover == null || e.rover === rover)) || null; }
     addEvent(e) { this.events.push(e); }
     _p(k, i) {
-      const R = this.robots[i]; let p = this.c.sensors[k].p[this.night ? 1 : 0];
+      const R = this.robots[i]; let p = this.c.sensors[k].p[this.isNight() ? 1 : 0];
       if (k === 'camera' && this.on('camera_blind', i)) return 0;
       if (this.on('rain')) p *= this.c.weather.rain[k] == null ? 1 : this.c.weather.rain[k];
       if (k === 'mics' && this.on('wind')) p *= this.c.weather.wind.mics;
@@ -341,8 +425,20 @@ const FPP = (() => {
     _observe(i) {
       const R = this.robots[i], S = this.S, c = this.c, v = R.pos;
       if (R.type === 'drone' && !R.aloft) return;
-      const eyes = R.type === 'drone' ? S.air_seg[v] : S.vis_seg[v], keyEyes = R.type === 'drone' ? S.air_key[v] : S.vis_key[v];
-      if (!(R.type !== 'drone' && this.on('camera_blind', i))) { eyes.forEach((b, g) => { if (b) this.last_seen[g] = this.t; }); keyEyes.forEach((b, j) => { if (b) this.key_seen[j] = this.t; }); }
+      const keyEyes = R.type === 'drone' ? S.air_key[v] : S.vis_key[v];
+      /* coverage refresh is gradual like env._observe, not binary: each working sensor shrinks the time since a
+         fence point was last watched in proportion to its P(detect) here and now (combined miss chance), so a look
+         in rain or at night refreshes less than a look in clear daylight, and a blind camera refreshes nothing.
+         A point counts as watched in the gap log once its combined chance passes watch_p (0.4). */
+      const miss = new Float64Array(S.segs.length).fill(1);
+      for (const k of R.kit) {
+        const p = this._p(k, i); if (!p) continue;
+        const cov = R.type === 'drone' ? S.air_seg[v] : S.cover[k][v]; if (!cov) continue;
+        for (let g = 0; g < S.segs.length; g++) if (cov[g]) miss[g] *= 1 - p;
+      }
+      for (let g = 0; g < S.segs.length; g++) if (miss[g] < 1) this.last_seen[g] = this.t - (this.t - this.last_seen[g]) * miss[g];
+      const pc = R.kit.includes('camera') ? this._p('camera', i) : 0;
+      if (pc > 0) keyEyes.forEach((b, j) => { if (b) this.key_seen[j] = this.t - (this.t - this.key_seen[j]) * (1 - pc); });
       for (const it of this.intr) {
         if (it.confirmed) continue;
         if (it.decoy) { if (R.kit.includes('camera') && this._seesSeg(R, v, it.seg, 'camera') && !this.on('camera_blind', i)) { it.confirmed = true; this.st.decoys_cleared++; this._log('decoy_cleared', i, { seg: it.seg }); } continue; }
@@ -383,7 +479,7 @@ const FPP = (() => {
         if (R.stranded || !dt) return; const nfa = this.r.poisson(this._fa(i) * dt / 3600); this.st.false_alerts += nfa;
         if (nfa) { this.st.false_confirmed += this.r.poisson(nfa * .02); const w = R.kit.map(k => this.c.sensors[k].fa_h), tw = w.reduce((a, b) => a + b, 0); for (let q = 0; q < Math.min(nfa, 3); q++) { let x = this.r() * tw, k = 0; while (k < w.length - 1 && x > w[k]) { x -= w[k]; k++; } this._log('false_alert', i, { seg: this.r.int(S.segs.length), by: [R.kit[k]] }); } }
       });
-      while (this._next <= tn) { this.intr.push({ t0: this._next, seg: this.ri.int(S.segs.length), found: false }); this.st.intruders++; this._next += this.ri.exp(3600 / c.intruder_rate_per_h); }
+      while (this._next <= tn) { this.intr.push({ t0: this._next, seg: this.ri.int(S.segs.length), found: false }); this.st.intruders++; this._next += this.ri.exp(3600 / this.rate_h); }
       this.intr = this.intr.filter(x => tn - x.t0 < c.intruder_dwell_s || (x.found && !x.confirmed && tn - x.t0 < 2 * c.intruder_dwell_s));
       this.t = tn;
       this.robots.forEach((R, i) => { if (!R.stranded && R.free_at <= this.t && R.stuck_until <= this.t) this._observe(i); });
@@ -402,15 +498,20 @@ const FPP = (() => {
     }
   }
 
-  /* ---------- rehearse: every family, a few seeds, day and night ---------- */
+  /* ---------- rehearse: every family, a few seeds, day and night ----------
+     Default horizon 7200 s (2 h) is a planner rehearsal length, not the trainer's horizon_s (21600 s, 6 h):
+     scenario durations are fractions of the horizon (see familyEvents), so the same fractions apply at either
+     length. Night is time-based (t >= night_from_s) inside each episode, so a 2 h rehearsal stays in daylight
+     unless the caller passes a longer horizon; pass night_from_s explicitly to rehearse a night episode. */
   function rehearse(S, fleet, o = {}) {
     const fams = o.families || FAMILY_NAMES, seeds = o.seeds || 4, horizon = o.horizon || 7200, out = {};
+    for (const f of fams) if (!FAMILIES[f]) throw new Error('unknown scenario family ' + f + (AUDIO_FAMILIES[f] ? ' (audio family: trainer-only, see AUDIO_FAMILIES)' : ''));
     const nR = fleet.reduce((a, f) => a + (f.count || 0), 0);
     for (const f of fams) {
       const E = [];
       for (let s = 0; s < seeds; s++) {
         const seed = hashSeed('rehearse', f, s, o.base || 0), ev = familyEvents(S, f, seed, horizon, nR);
-        const P = new Patrol(S, fleet, { seed, horizon, night: s % 2 === 1, events: ev.events, start_bat: ev.start_bat, docks: ev.docks || undefined, recent_s: o.recent_s, routes: o.routes });
+        const P = new Patrol(S, fleet, { seed, horizon, night_from_s: o.night_from_s, events: ev.events, start_bat: ev.start_bat, docks: ev.docks || undefined, recent_s: o.recent_s, routes: o.routes });
         E.push(P.run());
       }
       out[f] = familyScore(f, E);
@@ -514,9 +615,12 @@ const FPP = (() => {
       ground: S.ground, perimeter: S.poly.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]),
       key_spots: S.keys.map(k => ({ id: k.id, x_m: Math.round(k.x * 10) / 10, y_m: Math.round(k.y * 10) / 10, preset: k.preset, importance: k.importance, revisit_s: k.revisit_s })),
       docks, fleet,
-      params: { cfg: 'fsp_patrol/env.py CFG (same values)', sources: SOURCES, drone: { speed_ms: TYPES.drone.speed_ms, flight_s: TYPES.drone.flight_s, recharge_s: TYPES.drone.recharge_s, see_m: TYPES.drone.see_m } },
+      params: { cfg: { source: 'fsp_patrol/env.py CFG', mirrored: CFG_MIRRORED, not_mirrored: NOT_MODELLED,
+          note: 'mirrored keys share the trainer values; not_mirrored keys are ported as data in the plan but NOT modelled by the rehearsal (see simulator/src/p-plan.js NOT_MODELLED). The rehearsal horizon below is the planner default (2 h), not the trainer horizon_s (6 h).' },
+        sources: SOURCES, drone: { speed_ms: TYPES.drone.speed_ms, flight_s: TYPES.drone.flight_s, recharge_s: TYPES.drone.recharge_s, see_m: TYPES.drone.see_m },
+        scenario_families: { core: FAMILY_NAMES, audio_trainer_only: AUDIO_NAMES } },
       routes: rec ? Object.fromEntries(Object.entries(rec.routes).map(([k, v]) => [k, v.map(u => [Math.round(S.nodeM[u][0] * 10) / 10, Math.round(S.nodeM[u][1] * 10) / 10])])) : {},
-      rehearsal: rec ? { label: 'SIM', policy: 'planner port of env.policy_target with key-spot presets', horizon_s: rec.horizon_s, overall: rec.recommended.overall,
+      rehearsal: rec ? { label: 'SIM', policy: 'planner port of env.policy_target with key-spot presets', horizon_s: rec.horizon_s, trainer_horizon_s: CFG.horizon_s, night_from_s: CFG.night_from_s, overall: rec.recommended.overall,
         families: rec.recommended.families, alternatives: rec.options.map(x => ({ tag: x.tag, label: x.label, overall: x.overall })) } : null
     };
     const clean = roundDeep(body);
@@ -557,7 +661,7 @@ const FPP = (() => {
     return { map: base, ground: 'paving', perimeter: [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]].map(q => q.map(Math.round)), key_spots: [{ id: 'k1', x_m: Math.round(x), y_m: Math.round(y), preset, importance: clampI(importance) }], docks: [], fleet: [] };
   }
 
-  const api = { CFG, SOURCES, TYPES, PRESETS, FAMILIES, FAMILY_NAMES, LIVE, rng, hashSeed, pointInPoly, polyArea, buildSite, pathNext, familyEvents, distraction, topKey, Patrol, rehearse,
+  const api = { CFG, SOURCES, NOT_MODELLED, CFG_MIRRORED, TYPES, PRESETS, FAMILIES, FAMILY_NAMES, AUDIO_FAMILIES, AUDIO_NAMES, LIVE, rng, hashSeed, pointInPoly, polyArea, buildSite, pathNext, familyEvents, distraction, topKey, Patrol, rehearse,
     recommend, TARGETS, placeDocks, routes, routePath, candidates, fleetLabel, exportPlan, verifyPlan, canon, sha256, quickPlan, revisitS, wilson, rectPoly, score, meets };
   if (typeof module === 'object' && module && module.exports) module.exports = api;
   return api;

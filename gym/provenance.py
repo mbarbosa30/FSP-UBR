@@ -107,8 +107,13 @@ def chain_verify(path=None):
 
 # ------------------------------------------------------------------ manifests
 def attest(out_dir, step, products, materials=(), label="SIM", command=None, extra=None, key=None, chain=None):
-    """Hash, link, chain and (if a key exists) sign one step. Returns the public attestation (safe to post)."""
+    """Hash, link, chain and (if a key exists) sign one step. Returns the public attestation (safe to post).
+    A named artefact that does not exist is an error, not a silent drop: before, a missing product or material was
+    filtered out of the manifest, so an attestation could claim coverage it never had."""
     os.makedirs(out_dir, exist_ok=True)
+    missing = [p for p in list(products) + list(materials) if isinstance(p, str) and not os.path.isfile(p)]
+    if missing:
+        raise ValueError(f"attest({step}): missing artefact(s), refusing a manifest that omits them: {missing}")
     prods = [_entry(p, out_dir) for p in products if isinstance(p, dict) or os.path.isfile(p)]
     mats = [_entry(m, out_dir) for m in materials if isinstance(m, dict) or os.path.isfile(m)]
     man = {"schema": SCHEMA, "step": step, "label": label, "created": _now(), "subject": os.path.basename(os.path.abspath(out_dir)),
@@ -148,7 +153,10 @@ def public_attestation(out_dir, step, chain_entry=None):
 
 
 def verify_dir(d, pubkey_b64=None):
-    """Re-hash every product listed by every manifest in d and check each signature. -> (ok, report lines)."""
+    """Re-hash every product AND material listed by every manifest in d, check each signature, and check the hash
+    chain the manifests were appended to. Before, materials were never checked (a manifest could list a training file
+    that was swapped or deleted) and the chain was never checked (a dropped or reordered entry went unnoticed).
+    -> (ok, report lines)."""
     lines, ok = [], True
     mans = sorted(glob.glob(os.path.join(d, "fsp-manifest-*.json")))
     if not mans:
@@ -161,10 +169,28 @@ def verify_dir(d, pubkey_b64=None):
                 ok = False; lines.append(f"[verify] {os.path.basename(mp)}: MISSING {p['path']}")
             elif sha256_file(fp) != p["sha256"]:
                 ok = False; lines.append(f"[verify] {os.path.basename(mp)}: TAMPERED {p['path']} (sha256 differs from the manifest)")
+        # materials: re-hash every one that resolves inside this dir; a material stored by bare name lives outside
+        # the dir (a dataset file, a checkpoint) and cannot be resolved from the manifest alone, so it is reported
+        # as unchecked rather than failed — failing it would reject every real attestation.
+        for p in man.get("materials", []):
+            fp = os.path.join(d, p["path"])
+            if os.path.exists(fp):
+                if sha256_file(fp) != p["sha256"]:
+                    ok = False; lines.append(f"[verify] {os.path.basename(mp)}: TAMPERED material {p['path']} (sha256 differs from the manifest)")
+            elif os.sep in p["path"]:
+                ok = False; lines.append(f"[verify] {os.path.basename(mp)}: MISSING material {p['path']}")
+            else:
+                lines.append(f"[verify] {os.path.basename(mp)}: material {p['path']} stored by name only (outside this dir); not re-hashed")
         good, why = _sign.verify_file(mp, pubkey_b64=pubkey_b64)
         if not good and why.startswith("unsigned"):
             lines.append(f"[verify] {os.path.basename(mp)}: {len(man.get('products', []))} products hashed; {why}")
         else:
             ok = ok and good
             lines.append(f"[verify] {os.path.basename(mp)}: {len(man.get('products', []))} products; signature {'OK' if good else 'FAIL'}: {why}")
+    if os.path.exists(chain_path()):
+        cok, cwhy = chain_verify()
+        ok = ok and cok
+        lines.append(f"[verify] hash chain: {'OK' if cok else 'FAIL'}: {cwhy}")
+    else:
+        lines.append("[verify] hash chain: no chain file found; chain not checked (attestations made here do not link to one)")
     return ok, lines

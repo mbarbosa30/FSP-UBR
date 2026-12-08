@@ -22,7 +22,7 @@ comparable. dataset_card.json records the factors and the counts before and afte
 capture filename and source folder, so all camera views of one rendered scene stay together. --test-profile ugv-a
 holds every scene containing that profile wholly out of training; all views of those scenes go to test.
 """
-import hashlib, io, json, os, sys, time, zipfile
+import hashlib, io, json, os, re, sys, time, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cameras
 import lens
@@ -42,6 +42,10 @@ def scene_identity(scenario, capture_stem):
 
 def split_of(scene_id, site=None, test_site=None, test_profile=None, heldout_scenes=None):
     """Split by scene identity, never by capture filename or camera profile."""
+    if isinstance(heldout_scenes, str):
+        # a string here used to make `scene_id in heldout_scenes` a substring test, which is False for every real
+        # scene id: the holdout silently never held anything out. Fail instead of guessing.
+        raise TypeError("heldout_scenes must be a set of scene ids, not a string")
     h = int(hashlib.sha1(scene_id.encode()).hexdigest()[:8], 16) % 100
     if test_profile:
         if scene_id in (heldout_scenes or set()):
@@ -117,6 +121,35 @@ def repeat_factor(dst, t, max_r=3.0, split="train"):
     coco["images"] += extra_imgs; coco["annotations"] += extra_anns
     with open(os.path.join(d, "_annotations.coco.json"), "w") as f:
         json.dump(coco, f)
+    # The __rep copies are hard links to the same pixels, but they are separate COCO images: the manifest must list
+    # them (same sha256, new file name) and _conditions.json must cover them. Before, repeat_factor ran after the
+    # manifests were written and added nothing, so the manifest fingerprint could not tell RFS on from RFS off and
+    # the audit's per-image provenance lookup fell back to the base name by regex.
+    try:
+        man_path = os.path.join(d, "_manifest.jsonl")
+        if os.path.exists(man_path) and extra_imgs:
+            rows = [json.loads(x) for x in open(man_path) if x.strip()]
+            by_file = {r.get("file") or r.get("file_name"): r for r in rows}
+            cond_path = os.path.join(d, "_conditions.json")
+            conds = json.load(open(cond_path)) if os.path.exists(cond_path) else {}
+            added_rows, added_conds = [], {}
+            for im in extra_imgs:
+                base = re.sub(r"__rep\d+(?=\.[^.]+$)", "", im["file_name"])
+                row = by_file.get(base)
+                if row is None:
+                    continue
+                added_rows.append({**row, "file": im["file_name"]})
+                if base in conds:
+                    added_conds[im["file_name"]] = conds[base]
+            if added_rows:
+                with open(man_path, "a") as f:
+                    f.writelines(json.dumps(x) + "\n" for x in added_rows)
+            if added_conds:
+                conds.update(added_conds)
+                with open(cond_path, "w") as f:
+                    json.dump(conds, f)
+    except (OSError, ValueError) as e:
+        print(f"[coco] warning: repeat-factor manifest rows not written: {e}")
     counts = {names[c]: sum(1 for a in coco["annotations"] if a["category_id"] == c) for c in names}
     return {"t": t, "max_repeat": max_r, "split": split, "images_before": n, "images_after": len(coco["images"]), "repeat_copies": added,
             "image_frequency": {names[c]: round(f, 4) for c, f in freq.items()}, "repeat_factor": {names[c]: round(r, 2) for c, r in rc.items()}, "boxes_after": counts}
@@ -139,13 +172,14 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
     if not zips:
         sys.exit(f"no .zip files in {src}")
     # one scene rendered twice under the old and new names of the same legacy camera (ubr001 = low-025-rgbd): keep the old
-    # name, because the earlier models' splits were drawn from it
+    # name, because the earlier models' splits were drawn from it. The same dedup applies to every capture, by its
+    # (legacy-normalised) file name: before, only the legacy camera was deduped, so --extra could add the same capture
+    # twice under the same name from two folders (and the split would then contain the same frame twice).
     seen, uniq = {}, []
     for zp in sorted(zips, key=lambda p: (0 if p.endswith("-ubr001.zip") else 1, p)):
-        c = cameras.from_filename(os.path.basename(zp)[:-4])
-        key = (os.path.basename(zp).split("-seed")[0], os.path.basename(zp).split("-seed")[1].split("-")[0], c["profile"]) if c["profile"] in ("low-025-rgbd",) else zp
+        key = os.path.basename(zp).replace("-ubr001.zip", "-low-025-rgbd.zip")
         if key in seen:
-            print(f"[coco] skipping {os.path.basename(zp)}: same scene as {os.path.basename(seen[key])}"); continue
+            print(f"[coco] skipping {os.path.basename(zp)}: same capture as {os.path.basename(seen[key])}"); continue
         seen[key] = zp; uniq.append(zp)
     zips = sorted(uniq)
     heldout_scene_ids = set()

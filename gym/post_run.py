@@ -123,7 +123,8 @@ def supersede(hub, run_id, new_ev, role, for_run=None, tag="s2", dry=False):
             continue
         olds.append(x)
     new_ev = dict(new_ev)
-    new_ev["supersedes"] = [{"key": x["key"], "map50": (x["eval"] or {}).get("map50"), "scorer_version": ((x["eval"] or {}).get("scorer") or {}).get("version", 1)} for x in olds]
+    # the superseded eval's own scorer version, as recorded (None = it predates the shared scorer; never "v1").
+    new_ev["supersedes"] = [{"key": x["key"], "map50": (x["eval"] or {}).get("map50"), "scorer_version": ((x["eval"] or {}).get("scorer") or {}).get("version")} for x in olds]
     for x in olds:
         e = dict(x["eval"]); e.pop("checkpoint_path", None); e.pop("data", None)
         e["superseded_by"] = {"key": new_key, "map50": new_ev.get("map50"), "scorer_version": (new_ev.get("scorer") or {}).get("version"), "at": _stamp(),
@@ -133,17 +134,18 @@ def supersede(hub, run_id, new_ev, role, for_run=None, tag="s2", dry=False):
         else:
             hub.blob(x["key"], json.dumps(e, separators=(",", ":")).encode(), "application/json")
     hub.post_eval(run_id, new_ev, role=role, for_run=for_run, tag=tag)
-    return [(x["key"], (x["eval"] or {}).get("map50")) for x in olds]
+    return [(x["key"], (x["eval"] or {}).get("map50"), ((x["eval"] or {}).get("scorer") or {}).get("version")) for x in olds]
 
 
 def rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, LBL, dry):
     """Post the output of gym/rescore_run.sh: the run's corrected final score and its parent's corrected baseline."""
     import eval_detector, provenance
+    from detscore import SCORER_VERSION   # a re-score only counts when it was made by the current shared scorer
     final = load(os.path.join(run_dir, "fixed-eval", "eval.json"))
     if not final:
         sys.exit(f"[post] {run_dir}/fixed-eval/eval.json not found: run gym/rescore_run.sh first")
-    if (final.get("scorer") or {}).get("version", 1) < 2:
-        sys.exit("[post] that eval.json was not made by the shared scorer (no scorer version): re-run gym/rescore_run.sh")
+    if (final.get("scorer") or {}).get("version") != SCORER_VERSION:
+        sys.exit(f"[post] that eval.json was not made by the shared scorer v{SCORER_VERSION} (no scorer version, or an older one): re-run gym/rescore_run.sh")
     final["model_id"] = model_id; final.setdefault("label", LBL)
     att = provenance.public_attestation(os.path.join(run_dir, "fixed-eval"), "eval")
     if att:
@@ -153,7 +155,7 @@ def rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, L
     changes.append((f"run {run_id} final", old[0][1] if old else None, final.get("map50")))
     heads = {"test_map50": final.get("map50"), "test_set_sha256": final.get("test_set_sha256"), "scorer_version": (final.get("scorer") or {}).get("version")}
     if old and old[0][1] is not None:
-        heads["test_map50_superseded"] = {"value": old[0][1], "scorer_version": 1, "note": "replaced by the re-score; both are kept on the run page"}
+        heads["test_map50_superseded"] = {"value": old[0][1], "scorer_version": old[0][2], "note": "replaced by the re-score; both are kept on the run page"}
     for p in sorted(glob.glob(os.path.join(run_dir, "fixed-baseline-*", "eval.json"))):
         ev = load(p); pname = os.path.basename(os.path.dirname(p))[len("fixed-baseline-"):]
         if not ev:
@@ -174,7 +176,7 @@ def rescore_post(hub, run_dir, run_id, model_id, parent_run, parent_dir, have, L
         card = {}
     if card.get("eval", {}).get("run_id") == run_id or not card.get("eval"):
         prev = card.get("eval") or {}
-        card["eval"] = dict(eval_detector.card_eval(final, run_id), previous={"map50": prev.get("map50"), "scorer_version": prev.get("scorer_version", 1), "superseded": True} if prev.get("map50") is not None else None)
+        card["eval"] = dict(eval_detector.card_eval(final, run_id), previous={"map50": prev.get("map50"), "scorer_version": prev.get("scorer_version"), "superseded": True} if prev.get("map50") is not None else None)
         sv = (final.get("scorer") or {}).get("version") or (card.get("eval") or {}).get("scorer_version") or "?"
         hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {final.get('map50', 0):.2f} on held-out synthetic frames (SIM, scorer v{sv})")
     summ = dict((have or {}).get("summary") or {})

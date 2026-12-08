@@ -297,8 +297,11 @@ function rpStrategies(D) {
   const shade = (k, dir, v) => { if (v == null || !dir) return ''; const vs = names.map(n => val(n, k)).filter(x => x != null); const lo = Math.min(...vs), hi = Math.max(...vs); if (hi - lo < 1e-9) return '';
     const q = dir > 0 ? (v - lo) / (hi - lo) : (hi - v) / (hi - lo); return `background:rgba(36,87,214,${(0.05 + 0.4 * q).toFixed(2)})`; };
   const usable = cols.filter(([k]) => names.some(n => val(n, k) != null));
-  const matrix = `<div class="rp-card rp-tablecard rp-matrix"><table class="rp-table"><thead><tr><th>Strategy</th>${usable.map(([, t, d]) => `<th class="num">${rpEsc(t)}${d ? `<span class="rp-dir">${d > 0 ? 'higher is better' : 'lower is better'}</span>` : '<span class="rp-dir">context</span>'}</th>`).join('')}</tr></thead><tbody>${order.map(n => `<tr${/^mix_|sentinel/.test(n) ? ' class="rp-combo"' : ''}><td>${rpEsc(T[n] || n)}${front.has(n) ? ' <span class="rp-chip good">on the front</span>' : ''}</td>${usable.map(([k, , d, f]) => { const v = val(n, k); return `<td class="num" style="${shade(k, d, v)}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
-    <p class="rp-foot" style="margin:0 16px 14px">Darker is better within each column. Fence watched counts only points nobody had looked at in the last 2 minutes; a look at a point a teammate just covered is wasted coordination. Mixed fleets give each rover a role.</p></div>`;
+  const gcols = `grid-template-columns:200px repeat(${usable.length},minmax(0,1fr))`;
+  const matrix = `<div class="rp-card rp-tablecard rp-matrix"><div class="rp-heat" role="img" aria-label="Every strategy on every measure; darker is better within each column">
+    <div class="rp-hrow rp-hhead" style="${gcols}"><span>Strategy</span>${usable.map(([, t, d]) => `<span class="num">${rpEsc(t)}<span class="rp-dir">${d ? (d > 0 ? 'higher is better' : 'lower is better') : 'context'}</span></span>`).join('')}</div>
+    ${order.map(n => `<div class="rp-hrow${/^mix_|sentinel/.test(n) ? ' rp-combo' : ''}" style="${gcols}"><span>${rpEsc(T[n] || n)}${front.has(n) ? ' <span class="rp-chip good">on the front</span>' : ''}</span>${usable.map(([k, , d, f]) => { const v = val(n, k); return `<span class="num" style="${shade(k, d, v)}">${v == null ? '–' : f(v)}</span>`; }).join('')}</div>`).join('')}
+    </div><p class="rp-foot" style="margin:0 16px 14px">Darker is better within each column. Fence watched counts only points nobody had looked at in the last 2 minutes; a look at a point a teammate just covered is wasted coordination. Mixed fleets give each rover a role.</p></div>`;
   // the best strategy depends on what the patrol is for: one card per mission, its top three
   const missions = [['Catch intruders on the fence', 'detect_rate', 1, v => rpPct(v, 0) + ' found'], ['Guard gates and key points', 'key_stale_share', -1, v => rpPct(1 - v, 0) + ' of time watched'],
     ['Cover ground per rover', 'fresh_m_per_rover_h', 1, v => Math.round(v) + ' m per hour'], ['Hard to game', 'exploit', -1, v => rpPct(1 - v, 0) + ' of attacks fail'],
@@ -317,13 +320,9 @@ function rpScorecard(D) {
   const L = D.S.scorecard?.layers || [], learn = D.S.learnings || [];
   if (!L.length) return rpSection('score', 'Scorecard', 'Every number this run produced, against the best before it.', `<div class="rp-card rp-empty">Written when the run posts its results.</div>`);
   const names = { perception: 'Seeing', hearing: 'Hearing', patrol: 'Patrolling', edge: 'On the edge', scenarios: 'Scenarios', listening: 'Listening', trust: 'Trust', 'field false alarms': 'Field false alarms', provenance: 'Provenance' };
-  const lower = /time to|stranded|stuck|false|error|latency|ms|exploit/i;
-  const fmt = (v, n) => v == null ? '–' : typeof v !== 'number' ? rpEsc(v) : /mAP|AP50|recall|F1|found|detected|coverage|share/i.test(n) && v <= 1 ? (v < 1 && /found|detected|recall|coverage|share/i.test(n) ? rpPct(v, 1) : v.toFixed(3)) : Math.abs(v) >= 100 ? Math.round(v) : (+v).toFixed(v % 1 ? 2 : 0);
-  const rows = L.filter(l => l.rows?.length && l.layer !== 'provenance').map(l => `<tbody><tr class="rp-sg"><th colspan="4">${rpEsc(names[l.layer] || l.layer)}</th></tr>${l.rows.map(x => {
-    const d = x.value != null && x.before != null && typeof x.value === 'number' ? x.value - x.before : null, good = d == null ? null : lower.test(x.name) ? d < 0 : d > 0;
-    return `<tr><td>${rpEsc(x.name)}${x.ci95 ? `<span class="rp-ci mono"> ${fmt(x.ci95[0], x.name)}–${fmt(x.ci95[1], x.name)}</span>` : ''}</td><td class="mono num">${fmt(x.value, x.name)}</td><td class="mono num mut">${x.before != null ? fmt(x.before, x.name) : ''}${x.before_name ? `<span class="rp-bn">${rpEsc(x.before_name)}</span>` : ''}</td><td>${d != null && Math.abs(d) > 1e-9 ? `<span class="rp-chip ${good ? 'good' : 'bad'}">${good ? 'better' : 'worse'}</span>` : ''}${x.label ? rpTag(x.label) : ''}</td></tr>`; }).join('')}</tbody>`).join('');
-  return rpSection('score', 'Scorecard', 'Every number this run produced, against the best earlier result on the same test.',
-    `<div class="rp-g2 wide-left"><div class="rp-card rp-tablecard"><table class="rp-table"><thead><tr><th>Measure</th><th class="num">Tonight</th><th class="num">Before</th><th></th></tr></thead>${rows}</table></div>
+  const blocks = L.filter(l => l.rows?.length && l.layer !== 'provenance').map(l => `<div class="rp-card" style="margin-bottom:14px"><div class="rp-ch"><h3>${rpEsc(names[l.layer] || l.layer)}</h3></div>${typeof scoreRowsVisual === 'function' ? scoreRowsVisual(l.rows) : ''}</div>`).join('');
+  return rpSection('score', 'Scorecard', 'Every number this run produced, against the best earlier result on the same test. Dot: tonight. Whisker: its 95% interval. Tall tick: before.',
+    `<div class="rp-g2 wide-left"><div>${blocks}</div>
      <div class="rp-card"><div class="rp-ch"><h3>What changed</h3></div><ul class="rp-learn">${learn.map(x => `<li>${rpEsc(x)}</li>`).join('') || '<li class="mut">Nothing yet.</li>'}</ul></div></div>`);
 }
 

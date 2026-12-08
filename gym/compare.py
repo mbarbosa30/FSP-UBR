@@ -696,13 +696,15 @@ def main():
             print(f"[compare] {k}/{len(recs)}")
 
     # class id shift: RF-DETR style heads may keep the dataset's ids or shift them by one. Chosen by agreement, and reported.
+    # The offset is chosen on ALL the images being scored, like eval_detector.py does: choosing it on the first 400
+    # and scoring the rest disagreed with eval_detector (0.907 vs 0.856 on 4 Dec) — that is why the rescore guard exists.
     offsets = {}
     for m in models:
         cm = cmaps[m.name]
         if cm.get("class_offset", 0) == "auto":
             def agree(off):
                 n = 0
-                for r in recs[:400]:
+                for r in recs:
                     p = to_canon([(c - off, b, s) for c, b, s in raw[m.name][r["id"]] if s >= a.conf], cm["map"], cm["model_classes"])
                     n += sum(i for _, _, ok, _ in match([(c, b) for c, b, h in r["gts"] if h >= a.min_px], p, a.iou) for i in [ok])
                 return n

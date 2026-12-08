@@ -70,21 +70,39 @@ def dataset_fingerprints(data_dir):
     return out
 
 
-def previous_best_ref():
+def previous_best_ref(test_sha=None):
     """{name, val_map50, test_map50, test_set_sha256, label} from the files quickstart.sh wrote (BASELINE_VAL=1), or None.
     Scored by the gym's own scorer (eval_detector.py), so the validation number is close to, not identical with, the
-    trainer's per-epoch validation mAP50."""
-    def m(path, key="map50"):
+    trainer's per-epoch validation mAP50. The PREV_BEST_* files are only trusted when they carry the CURRENT shared
+    scorer version (detscore.SCORER_VERSION): an unchecked env var used to let a stale v1/v2 score stand as the
+    reference line. With test_sha given, a test number on a different test set is dropped, not compared."""
+    from detscore import SCORER_VERSION
+    def load_eval(path):
         try:
-            return json.load(open(path)).get(key)
+            d = json.load(open(path))
+            return d if isinstance(d, dict) else None
         except (OSError, ValueError, TypeError):
             return None
     v, t = os.environ.get("PREV_BEST_VAL"), os.environ.get("PREV_BEST_TEST")
-    val, test = (m(v) if v else None), (m(t) if t else None)
+    ev, et = (load_eval(v) if v else None), (load_eval(t) if t else None)
+    val = ev.get("map50") if ev else None
+    test = et.get("map50") if et else None
     if val is None and test is None:
         return None
+    for which, e in (("PREV_BEST_VAL", ev), ("PREV_BEST_TEST", et)):
+        if e is not None and (e.get("scorer") or {}).get("version") != SCORER_VERSION:
+            print(f"[gym] warning: {which} was scored with scorer v{(e.get('scorer') or {}).get('version')!r}, not current v{SCORER_VERSION}: ignoring the previous-best reference (re-score it first)")
+            return None
+    test_sha_file = et.get("test_set_sha256") if et else None
+    test_match = None
+    if test is not None and test_sha is not None:
+        test_match = test_sha_file == test_sha
+        if not test_match:
+            print("[gym] warning: PREV_BEST_TEST is on a different test set than this run's data: its test number is dropped, the validation number stays as a reference only")
+            test, test_sha_file = None, test_sha_file
     return {"name": os.environ.get("PREV_BEST_NAME") or "previous best", "val_map50": val, "test_map50": test,
-            "test_set_sha256": m(t, "test_set_sha256") if t else None, "label": "SIM", "scorer": "gym eval_detector"}
+            "test_set_sha256": test_sha_file, "test_set_matches_this_run": test_match, "label": "SIM", "scorer": "gym eval_detector",
+            "scorer_version": SCORER_VERSION}
 
 
 def main():
@@ -148,6 +166,8 @@ def main():
         res = int(model.model_config.resolution)
     except Exception:
         res = a.resolution or None
+    if a.resolution and res != a.resolution:
+        print(f"[gym] warning: requested --resolution {a.resolution} but the model reports {res}: summary.json records both (resolution_requested vs resolution); eval_detector.py scores at the recorded resolution")
     print(f"[gym] RF-DETR {a.size} at {res}x{res} input")
     try:
         params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
@@ -159,8 +179,8 @@ def main():
             split_counts[sp] = len(json.load(open(os.path.join(a.data, sp, "_annotations.coco.json")))["images"])
         except Exception:
             pass
-    prev_best = previous_best_ref()   # the earlier best model, scored before training: a reference line on the live curve
     fingerprints = dataset_fingerprints(a.data)
+    prev_best = previous_best_ref((fingerprints.get("test") or {}).get("sha256"))   # the earlier best model, scored before training: a reference line on the live curve
     architecture = {"id": f"rfdetr.{a.size}", "family": "RF-DETR", "variant": a.size,
                     "model_class": cls, "params_m": params_m, "input_px": res,
                     "decoder": "DETR query decoder", "runtime": "PyTorch"}
@@ -320,8 +340,15 @@ def main():
         best_i = max(range(len(vals)), key=lambda i: vals[i])
         early_best = max(vals[: len(vals) - a.patience])
         if max(vals[-a.patience:]) < early_best + a.min_delta:
+            # A slowly climbing run must not be stopped by a flat-looking window: if the recent trend is still
+            # upward, give it another patience window instead of cutting it off mid-climb.
+            win = vals[-min(len(vals), 2 * a.patience):]
+            n = len(win); xs = list(range(n)); mx = sum(xs) / n; my = sum(win) / n
+            slope = sum((x - mx) * (y - my) for x, y in zip(xs, win)) / (sum((x - mx) ** 2 for x in xs) or 1)
+            if slope > 0:
+                return None
             return (f"validation mAP50 has not beaten {early_best:.3f} by {a.min_delta} in the last {a.patience} epochs "
-                    f"(best {vals[best_i]:.3f} at epoch {best_i + 1} of {len(vals)})")
+                    f"(best {vals[best_i]:.3f} at epoch {best_i + 1} of {len(vals)}; recent trend {slope:+.5f}/epoch)")
         return None
 
     def halt(why):
@@ -374,7 +401,10 @@ def main():
             smp_q.put(None); smp_thread.join(timeout=300)
         hours = (time.time() - t0) / 3600
         summary = {"ok": ok, "stopped_by": capped["why"], "started_unix": round(t0), "best_val_map50": round(best["map50"], 4), "best_val_map": round(best["map"], 4), "best_map50": round(best["map50"], 4), "split": "valid", "source": source, "label": label, "gpu_hours": round(hours, 2),
-                   "resolution": res, "epochs_done": len(sent), "time_capped": capped["hit"],
+                   "resolution": res, "resolution_requested": a.resolution or None,
+                   "best_map50_source": "trainer val/ema_mAP_50 on the valid split, NOT the gym scorer: score the best checkpoint with gym/eval_detector.py for a comparable test number (best_map50 is kept under this name for old readers only)",
+                   "best_map50_is_gym_scorer": False,
+                   "epochs_done": len(sent), "time_capped": capped["hit"],
                    "seed": a.seed, "architecture_id": architecture["id"], "architecture": architecture,
                    "training": training_spec, "dataset_fingerprints": fingerprints,
                    "scorer_version": __import__("detscore").SCORER_VERSION}   # best_map50 kept for old readers
@@ -383,7 +413,9 @@ def main():
             from eval_detector import find_ckpt
             best_ck = find_ckpt(out) if _glob.glob(os.path.join(out, "*.pth")) else None
             prods = [p for p in [best_ck, os.path.join(out, "config.json")] + sorted(_glob.glob(os.path.join(out, "*.onnx"))) if p]
-            mats = [os.path.join(a.data, sp, "_annotations.coco.json") for sp in ("train", "valid")] + [os.path.join(a.data, "dataset_card.json")]
+            # only artefacts that exist are attested: provenance.attest refuses a manifest that omits a named file,
+            # and dataset_card.json is optional (a folder built without fsp_to_coco.py has none).
+            mats = [p for p in [os.path.join(a.data, sp, "_annotations.coco.json") for sp in ("train", "valid")] + [os.path.join(a.data, "dataset_card.json")] if os.path.exists(p)]
             summary["attestation"] = provenance.attest(out, "train", prods, mats, label=label)
             print(f"[gym] artefacts hashed{' and signed' if summary['attestation']['signed'] else ''}: manifest {summary['attestation']['manifest_sha256'][:16]}")
         except Exception as e:

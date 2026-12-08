@@ -75,9 +75,14 @@ function cameraBars(X) {
 
 function specTable(X) {
   const rows = (X.rows || []).slice().sort((a, b) => SPEC_ORDER.indexOf(a.spec) - SPEC_ORDER.indexOf(b.spec));
-  return `<div class="tw"><table><tr><th>spec</th><th>option</th><th>intruders found</th><th>vs now (95%)</th><th>cost units</th><th>Wh per intruder</th><th>h per charge</th><th>stuck / shift</th><th>evidence</th></tr>
-    <tr><td colspan="2"><b>As now</b></td><td class="mono">${p0(X.base?.detect_rate)}</td><td></td><td class="mono">${X.base?.cost_units}</td><td class="mono">${X.base?.wh_per_detection ?? '–'}</td><td class="mono">${X.base?.hours_per_charge ?? '–'}</td><td class="mono">${X.base?.stuck_per_6h ?? '–'}</td><td></td></tr>
-    ${rows.map(r => `<tr><td>${esc((X.spec_titles || {})[r.spec] || r.spec)}</td><td>${esc(r.label)}</td><td class="mono">${p0(r.detect_rate)}</td><td class="mono">${ptsOf(r.vs_base?.mean)} <span class="dim">(${ptsOf(r.vs_base?.ci95?.[0])} to ${ptsOf(r.vs_base?.ci95?.[1])})</span></td><td class="mono">${r.cost_units ?? '–'}</td><td class="mono">${r.wh_per_detection ?? '–'}</td><td class="mono">${r.hours_per_charge ?? '–'}</td><td class="mono">${r.stuck_per_6h ?? '–'}</td><td class="dim">${esc(r.measured || 'assumed')}</td></tr>`).join('')}</table></div>`;
+  if (!rows.length) return '<div class="empty">No options yet.</div>';
+  const m = Math.max(0.02, ...rows.flatMap(r => [r.vs_base?.mean, ...(r.vs_base?.ci95 || [])]).map(v => Math.abs(v ?? 0))) * 1.1;
+  const groups = [];
+  rows.forEach(r => { const t = (X.spec_titles || {})[r.spec] || r.spec; let g = groups.find(x => x.t === t); if (!g) groups.push(g = { t, rows: [] });
+    g.rows.push({ label: r.label, a: r.vs_base ? [r.vs_base.mean, ...(r.vs_base.ci95 || [null, null])] : [null],
+      note: [r.cost_units != null ? `${r.cost_units} cost units` : null, r.wh_per_detection != null ? `${r.wh_per_detection} Wh/intruder` : null, r.measured || 'assumed'].filter(Boolean).join(' · ') }); });
+  return `<p class="how">Each dot: change in intruders found against the rover as now, in points; the whisker is its 95% range over sites. The rover as now sits at 0. ${X.base?.detect_rate != null ? `As now: ${p0(X.base.detect_rate)} intruders found, ${X.base?.cost_units} cost units, ${X.base?.wh_per_detection ?? '–'} Wh per intruder, ${X.base?.hours_per_charge ?? '–'} h per charge, ${X.base?.stuck_per_6h ?? '–'} stuck per 6 h.` : ''}</p>` +
+    groups.map(g => `<h3 style="font-size:13.5px;margin:14px 0 2px">${esc(g.t)}</h3>` + (typeof forest === 'function' ? forest(g.rows, { lo: -m, hi: m, fmt: v => ptsOf(v), names: ['option', 'as now'] }) : '')).join('');
 }
 
 async function vSpecs(r) { return `<div class="story imm spec-page"><section class="im-s"><div class="im-tin">${await vSpecsBody(r)}</div></section></div>`; }

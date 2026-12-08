@@ -61,7 +61,11 @@ def scene_key(row):
     return f"sequence:{session}" if session else None
 
 
-def audit_dataset(root, require_manifest=True):
+def audit_dataset(root, require_manifest=True, near_dup=False):
+    """Manifest provenance is always required: without it a scene or pixel leak is unverifiable, and the audit must
+    not report ok: True on a dataset it could not check. require_manifest stays a parameter so existing callers
+    (tests) keep working, but the CLI always passes True. near_dup runs gym/dedup.py's pHash check for near-copies
+    that cross splits (exact pixel hashes alone miss re-rendered or re-encoded near-copies)."""
     root = os.path.abspath(os.path.expanduser(root))
     errors, warnings = [], []
     card = read_json(os.path.join(root, "dataset_card.json"), {}) or {}
@@ -168,6 +172,16 @@ def audit_dataset(root, require_manifest=True):
         errors.append(f"{len(duplicate_pixels)} exact image byte hashes occur across multiple splits")
     if leaking_scenes:
         errors.append(f"{len(leaking_scenes)} scene/session identities occur across multiple splits")
+    near_dup_cross, near_dup_clusters = 0, 0
+    if near_dup:
+        try:
+            import dedup
+            rep = dedup.check(root, 6, "phash")
+            near_dup_clusters, near_dup_cross = rep["clusters"], rep["cross_split_clusters"]
+            if near_dup_cross:
+                errors.append(f"{near_dup_cross} near-duplicate image clusters (pHash, distance <= 6) occur across multiple splits")
+        except Exception as e:
+            warnings.append(f"near-duplicate check could not run: {type(e).__name__}: {e}")
     if not card:
         warnings.append("dataset_card.json is missing; dataset-level provenance is incomplete")
     if card and "capture name" in str(card.get("split_rule", "")).lower():
@@ -185,6 +199,8 @@ def audit_dataset(root, require_manifest=True):
         "made": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "images_total": image_total, "splits": reports, "test_set_sha256": test_sha, "test_fingerprint": fingerprint_kind,
         "cross_split_duplicate_pixel_hashes": len(duplicate_pixels), "cross_split_scene_leaks": len(leaking_scenes),
+        "near_duplicate_check": "run (pHash, distance <= 6)" if near_dup else "not run: pass --strict, or run gym/dedup.py --check",
+        "near_duplicate_clusters": near_dup_clusters, "cross_split_near_duplicate_clusters": near_dup_cross,
         "errors": errors, "warnings": warnings, "ok": not errors,
         "details": {"duplicate_pixels": list(duplicate_pixels.items())[:100], "scene_leaks": list(leaking_scenes.items())[:100]}
     }
@@ -194,9 +210,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data", required=True)
     ap.add_argument("--out", default=None)
-    ap.add_argument("--strict", action="store_true", help="fail if any required provenance is missing")
+    ap.add_argument("--strict", action="store_true", help="gate mode: manifest provenance is always required, and the near-duplicate (pHash) check runs too")
     a = ap.parse_args()
-    report = audit_dataset(a.data, require_manifest=a.strict)
+    report = audit_dataset(a.data, require_manifest=True, near_dup=a.strict)
     out = a.out or os.path.join(os.path.abspath(os.path.expanduser(a.data)), "_dataset_audit.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)

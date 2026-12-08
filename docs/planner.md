@@ -29,11 +29,17 @@ Everything here is SIM. Parameters tagged A are assumed until field data replace
 
 ## The simulation
 
-A port of `fsp_patrol/env.py` (`Patrol`, `policy_target`), same values and source tags as `CFG`: sensors (camera 30 m LoS
-0.85/0.45 per look, 0.3 FA/h; mics 45 m no LoS 0.30/0.40, 1.0 FA/h; radar 10 m 0.70, 0.5 FA/h; lidar 15 m 0.55,
-0.2 FA/h), 220 Wh battery, 150 W charging, 15 W idle, 25% reserve, surface speed/draw/stuck risk, intruders about once an
-hour staying 15 min, confirmation by the camera or two sensors within 120 s, weather and fault multipliers. The scenario
-families and their events follow `fsp_patrol/scenarios.py` (`make`), with times scaled to the rehearsal length.
+A port of `fsp_patrol/env.py` (`Patrol`, `policy_target`): the mirrored CFG values and source tags are listed in
+`exportPlan`'s `params.cfg.mirrored`, and the blocks the rehearsal does NOT model (terrain/relief, off-grid station,
+camera_view/motion/geofence/refusal, audio, telemetry) are listed in `params.cfg.not_mirrored` with the reason each
+time. Sensors (camera 30 m LoS 0.85/0.45 per look, 0.3 FA/h; mics 45 m no LoS 0.30/0.40, 1.0 FA/h; radar 10 m 0.70,
+0.5 FA/h; lidar 15 m 0.55, 0.2 FA/h), 133 Wh battery, 150 W charging, 15 W idle, 20% reserve, surface
+speed/draw/stuck risk, intruders at once an hour per 880 m of fence staying 15 min, confirmation by the camera or two
+sensors within 120 s, weather and fault multipliers. Coverage refresh is gradual in P(detect) like the trainer
+(`WATCH_P` 0.4), and night is time-based (night from 1.5 h in, `night_from_s` 5400 s). The scenario families and their
+events follow `fsp_patrol/scenarios.py` (`make`), with times as fractions of the horizon (rain and comms loss last
+H/3, i.e. 2 h of the trainer's 6 h episode); the six audio families are trainer-only and the planner lists them as
+such instead of running them. The planner rehearses 2 h by default, not the trainer's 6 h.
 
 Planner additions (A): robot types (ground rover: camera, lidar, mics, IMU; overwatch rover: adds radar and holds the most
 important Protect or Watch spot; aerial drone: planner only, 8 m/s, 30 min flights, 60 min recharge, 40 m camera range

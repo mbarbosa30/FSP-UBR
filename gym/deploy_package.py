@@ -78,7 +78,7 @@ def main():
     current_ok, current_gate = release_gate(a.run, ev, a.size)
     if not current_ok:
         sys.exit(f"[deploy] REFUSED: {current_gate}")
-    prev = pipeline.previous_best(ev, a.runs)
+    prev = pipeline.previous_best(ev, a.runs, size=a.size)
     pick, pev, why = a.run, ev, "tonight's detector"
     if prev and prev[1].get("map50", 0) > ev.get("map50", 0):
         candidate = run_dir_of(prev[0])
@@ -130,7 +130,9 @@ set -e; cd "$(dirname "$0")"; T=$(command -v trtexec || echo /usr/src/tensorrt/b
     if os.path.lexists(tmp):
         os.remove(tmp)
     os.symlink(sh[:8], tmp); os.replace(tmp, cur)
-    json.dump({"package": d, "model_sha256": sh, "source_run": os.path.basename(pick), "why": why, "map50": pev.get("map50")}, open(os.path.join(a.run, "deploy.json"), "w"), indent=1)
+    # deploy.json records the package for the run that was actually shipped (pick), not tonight's run: before, it
+    # always landed in a.run even when an earlier, better run was picked, so tonight's run claimed a package it did not ship.
+    json.dump({"package": d, "model_sha256": sh, "source_run": os.path.basename(pick), "why": why, "map50": pev.get("map50")}, open(os.path.join(pick, "deploy.json"), "w"), indent=1)
     print(f"[deploy] package {d} (current); test mAP50 {pev.get('map50')} on {pev.get('images')} held-out images; {len(th)} class thresholds")
 
 

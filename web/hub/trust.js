@@ -130,10 +130,21 @@ function simGapChart(gap) {
   return barsH(e.map(([k, v]) => [nm(k), v, v > 1 ? '#c2410c' : v > 0.5 ? '#b7791f' : '#2e7d4f']), { w: 560, fmt: v => v.toFixed(2) });
 }
 
-function trustTable(zoo) {
+function trustTable(zoo) {   // was a 9-column table: now one small bar panel per measure, same numbers, no scrolling sideways
   const ks = stKeys(zoo); if (!ks.length) return '';
   const H = zoo.headline, A = zoo.attacker;
-  return `<div class="tw"><table class="tt"><tr><th>Strategy</th><th>Detected (95% range)</th><th>Fence watched</th><th>Key spots overdue</th><th>Attack windows</th><th>Route bits</th><th>Wh/km</th><th>Wh per detection</th><th>Against the rule</th></tr>${ks.map(k => `<tr><td><i class="sw" style="background:${ST_COL[k]}"></i>${esc(stName(zoo, k))}${(zoo.pareto || []).includes(k) ? ' <span class="chip">Pareto</span>' : ''}</td><td class="mono">${p0(H[k].detect_rate)} <span class="dim">${p0(H[k].detect_ci95?.[0])}–${p0(H[k].detect_ci95?.[1])}</span></td><td class="mono">${p0(H[k].coverage)}</td><td class="mono">${p0(H[k].key_stale_share)}</td><td class="mono">${p0(A[k]?.exploitability)}</td><td class="mono">${A[k]?.route_entropy_bits != null ? (+A[k].route_entropy_bits).toFixed(2) : '–'}</td><td class="mono">${H[k].wh_per_km ?? '–'}</td><td class="mono">${H[k].wh_per_detection != null ? Math.round(H[k].wh_per_detection) : '–'}</td><td class="dim">${H[k].vs_rule ? esc(H[k].vs_rule.verdict.replace(/ \(95% CI.*\)/, '')) : 'reference'}</td></tr>`).join('')}</table></div>`;
+  const name = k => stName(zoo, k) + ((zoo.pareto || []).includes(k) ? ' · Pareto' : '');
+  const grp = (title, fn, fmt, note) => { const es = ks.map(k => [name(k), fn(k), ST_COL[k]]).filter(([, v]) => v != null); if (!es.length) return '';
+    return panel('s6', title, note || '', barsH(es, { fmt })); };
+  return `<div class="grid g12">${[
+    grp('Intruders found', k => H[k].detect_rate, v => p0(v), '95% ranges are on the chart above (against the rule).'),
+    grp('Fence watched', k => H[k].coverage, v => p0(v), 'Share of the fence seen in the last 2 minutes.'),
+    grp('Attack windows a watching attacker finds', k => A[k]?.exploitability, v => p0(v), 'Share of shifts the attacker slips through.'),
+    grp('Wh per detection', k => H[k].wh_per_detection, v => Math.round(v) + ' Wh'),
+    grp('Wh per km driven', k => H[k].wh_per_km, v => (+v).toFixed(1) + ' Wh/km'),
+    grp('Route unpredictability', k => A[k]?.route_entropy_bits, v => (+v).toFixed(2) + ' bits per decision'),
+    grp('Key spots overdue', k => H[k].key_stale_share, v => p0(v), 'Share of key spots unseen for 15 minutes or more.'),
+  ].filter(Boolean).join('')}</div>`;
 }
 
 
@@ -227,7 +238,7 @@ function trustChapter(pat, S, sig) {
   if (zoo?.scale?.length) dets.push(sdet('c55-scale', 'Bigger sites and fleets', 'detection and energy per detection from 1x to 9x the area', scaleGrids(zoo)));
   if (off) dets.push(sdet('c55-doubt', 'The policy\'s own doubt', 'how sure it was of each move, from its telemetry', `<div class="trio3">${doubtTiles(off)}</div>`));
   if (gap) dets.push(sdet('c55-gap', 'How far the simulation is from the real rover clip', 'feature by feature, in field spreads', fig('Sim-to-real gap of the training frames', tagsOf('SIM'), simGapChart(gap), 'Shake, blur, exposure, skyline and clutter of the rendered frames against the aggregate signature of a real low-camera clip (numbers only, no frames). 0: same distribution; 1: one field spread apart.', { read: 'Longest bars first: these are what the next render should change.' })));
-  if (zoo) dets.push(sdet('c55-table', 'Every strategy in one table', 'the numbers behind the charts', trustTable(zoo)));
+  if (zoo) dets.push(sdet('c55-table', 'Every strategy as bars', 'the numbers behind the charts', trustTable(zoo)));
   const learned = L && Aa ? `The learned policy found ${p0(L.detect_rate)} of intruders and left a watching attacker a ${Math.round(zoo.attack_s / 60)} min window ${p0(Aa.exploitability)} of the time (rule: ${p0(zoo.headline.rule?.detect_rate)} and ${p0(zoo.attacker.rule?.exploitability)}). ${best && best !== 'learned' ? `${esc(stName(zoo, best))} found the most (${p0(zoo.headline[best].detect_rate)}). ` : ''}On the Pareto front: ${(zoo.pareto || []).map(k => esc(stName(zoo, k))).join(', ') || 'none'} (SIM, assumed sensors and energy).` : '';
   return { hero, nums, after, learned, details: dets };
 }
