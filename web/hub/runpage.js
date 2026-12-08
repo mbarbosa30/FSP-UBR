@@ -160,10 +160,15 @@ function rpTimeline(D) {
   const pst = prev?.summary?.stages || {}, now = Date.now(), t0 = rpSpan(r)[0];
   const rows = order.map(k => { const s = st[k] || {}, a = s.started ? Date.parse(s.started) : null, b = s.ended ? Date.parse(s.ended) : s.status === 'running' ? now : null;
     const ps = pst[k], pd = ps?.started && ps?.ended ? Date.parse(ps.ended) - Date.parse(ps.started) : null; return { k, s, a, b, pd }; });
-  // while live: each running or waiting stage is expected to take what it took last time
-  let cursor = now; for (const x of rows) { if (x.s.status === 'running' && x.pd) { x.eb = Math.max(now, x.a + x.pd); cursor = x.eb; } else if (!x.a && r.status === 'running' && x.pd) { x.ea = cursor; x.eb = cursor + x.pd; cursor = x.eb; } }
-  const end = Math.max(now * (r.status === 'running' ? 1 : 0), ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), t0 + 3600e3);
-  D.eta = r.status === 'running' && cursor > now ? cursor : null;
+  // while live: each running or waiting stage is expected to take what it took last time.
+  // "Live" here means the heartbeat is fresh (live_status), not the stored status: a run
+  // whose runner has gone quiet still says status 'running' in the registry, and projecting
+  // an expected finish from that is how the hero said "23:00 expected finish" while the
+  // section below said Stalled. A stalled run gets no ETA, no expected bars, no now-line.
+  const runLive = (r.live_status || r.status) === 'running';
+  let cursor = now; for (const x of rows) { if (runLive && x.s.status === 'running' && x.pd) { x.eb = Math.max(now, x.a + x.pd); cursor = x.eb; } else if (!x.a && runLive && x.pd) { x.ea = cursor; x.eb = cursor + x.pd; cursor = x.eb; } }
+  const end = Math.max(now * (runLive ? 1 : 0), ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), t0 + 3600e3);
+  D.eta = runLive && cursor > now ? cursor : null;
   const W = 1236, rowH = 30, m = { l: 150, r: 120, t: 24 }, H = m.t + rows.length * rowH + 10, X = rpScale(t0, end, m.l, W - m.r);
   let g = '';
   const hrs = (end - t0) / 3600e3, step = hrs > 12 ? 2 : 1;
@@ -179,7 +184,7 @@ function rpTimeline(D) {
       g += `<text x="${xb + 8}" y="${cy + 4}" class="rp-val">${rpDur(d)}${faster != null && Math.abs(faster) > 60e3 ? `<tspan class="${faster < 0 ? 'good' : 'bad'}"> ${faster < 0 ? '−' : '+'}${rpDur(Math.abs(faster))}</tspan>` : ''}</text>`;
     } else if (!x.ea) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${cy}" y2="${cy}" class="rp-wait-line"/>`;
   });
-  if (r.status === 'running') g += `<line x1="${X(now)}" x2="${X(now)}" y1="${m.t - 4}" y2="${H - 6}" class="rp-now"/>`;
+  if (runLive) g += `<line x1="${X(now)}" x2="${X(now)}" y1="${m.t - 4}" y2="${H - 6}" class="rp-now"/>`;
   const early = pat?.summary?.stopped_early;
   const note = early ? `Patrol training stopped at iteration ${early.at_iter + 1}: no gain of ${(early.min_gain * 100).toFixed(1)} points for ${early.patience_validations} checks in a row, so ${early.saved_iters} iterations went to the stages after it.`
     : 'Patrol training stops by itself once validation stops improving; the time saved goes to the stages after it.';
@@ -383,6 +388,8 @@ function rpSection(id, title, sub, body) {
 async function vRunPage(r) {
   const D = await rpData(r);
   LIVE = r.live_status ? r.live_status === 'running' : r.status === 'running';
+  if (typeof setRunBadge === 'function') setRunBadge(r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status), r.heartbeat_age_s);
+  if (typeof document !== 'undefined') document.title = `${r.name} · Hub`;
   const tl = rpTimeline(D);
   const nav = [['live', 'Live'], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}

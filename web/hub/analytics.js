@@ -264,7 +264,7 @@ async function vRun(id) {
   // Same source of truth as the pipeline hero (next.js) and rpLive: live_status, not
   // r.status, which still says 'running' after the runner has gone quiet.
   const ls = r.live_status || (r.status === 'running' ? 'running' : r.status);
-  LIVE = ls === 'running';
+  LIVE = ls === 'running'; if (typeof setRunBadge === 'function') setRunBadge(ls, r.heartbeat_age_s);
   const t0 = Date.parse(r.started), t1 = r.ended ? Date.parse(r.ended) : Date.now();
   let samp = []; try { samp = (await api(`/runs/${id}/telemetry`)).samples; } catch { const tel = await api('/telemetry'); samp = tel.samples.filter(x => x.node === r.node && Date.parse(x.t) >= t0 - 60e3 && Date.parse(x.t) <= t1 + 60e3); }
   let [model, dataset, evs] = await Promise.all([r.model_id ? api('/items/model/' + r.model_id).then(x => x.item).catch(() => null) : null, r.dataset_id ? api('/items/dataset/' + r.dataset_id).then(x => x.item).catch(() => null) : null, api(`/evals?run=${encodeURIComponent(id)}&full=1`).then(x => x.evals).catch(() => [])]);
