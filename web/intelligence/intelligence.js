@@ -151,6 +151,9 @@ function renderSimulation(){
   return '<article class="record evaluation-card"><div class="record-top"><span>'+esc(x.run?.model_id||x.run_id)+'</span>'+tag(e.label||e.source||'SIM')+'</div><h3>'+esc(x.run?.name||x.run_id)+'</h3><p>'+esc(parts.join(' · ')||'Evaluation artefact')+'</p><div class="record-foot"><span>'+esc((e.test_set_sha256||'').slice(0,12))+'</span><span>'+stamp(x.posted)+'</span></div></article>';
  }).join(''):empty('No evaluation artefacts are visible in this view.');
 }
+function renderAssurance(){
+ $('#assurance-list').innerHTML=state.assurance.length?state.assurance.map(x=>'<article class="record"><div class="record-top"><span>'+esc(x.suite_id)+' / '+esc(x.scenario_id)+'</span>'+tag(x.evidence_class)+'</div><h3>'+esc(x.policy_id)+' vs '+esc(x.baseline_id)+'</h3><p>'+esc(x.gate_verdict)+' · '+esc(x.evaluator_version)+'</p><div class="record-foot"><span>RELEASE ELIGIBLE</span><b>NO</b></div></article>').join(''):empty('No mission-level evaluations published.');
+}
 async function get(path){const r=await fetch(path,{headers:{accept:'application/json'},cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error(path+' returned '+r.status);return r.json();}
 async function load(){
  const b=$('#refresh');b.disabled=true;$('#connection').innerHTML='<i></i> SYNCING';
