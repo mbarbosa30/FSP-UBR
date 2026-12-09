@@ -414,6 +414,74 @@ async function runForBlob(env, key) {
   return null;
 }
 
+async function getObservatory(env, demo) {
+  const [items, rawRuns, tel] = await Promise.all([
+    listItems(env, demo, 'public'),
+    demo ? Promise.resolve({ results: DEMO.RUNS }) : env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 40').all(),
+    getTelemetry(env, demo, 72, 'public')
+  ]);
+  const safeRuns = vis(rawRuns.results || [], 'public').map(x => ({
+    ...stripLive(x), config: asObj(x.config), summary: asObj(x.summary),
+    ...liveDetail(x), node: nodeAlias(env, x.node)
+  }));
+  const pipelines = safeRuns.filter(x => x.kind === 'pipeline');
+  const pipeline = pipelines.find(x => x.status === 'running') || pipelines[0] || null;
+  const links = pipeline?.summary?.links || {};
+  const linkedIds = [...new Set(Object.values(links).filter(x => typeof x === 'string'))];
+  const children = safeRuns.filter(x => linkedIds.includes(x.id));
+  const metricRunIds = [...new Set([pipeline?.id, ...linkedIds].filter(Boolean))];
+  const metricKeys = ['reward','detect_rate','stale_share','false_alerts_per_h','ttd_median_s','val/learned','val/rule','val/map50','val/ema_mAP_50','train/loss','val/loss','val/recall'];
+  let metricRows = [];
+  if (!demo && metricRunIds.length) {
+    const marks = metricRunIds.map(() => '?').join(',');
+    const keyMarks = metricKeys.map(() => '?').join(',');
+    const q = await env.DB.prepare('SELECT run_id, step, t, key, value FROM metrics WHERE run_id IN (' + marks + ') AND key IN (' + keyMarks + ') ORDER BY t LIMIT 1200').bind(...metricRunIds, ...metricKeys).all();
+    metricRows = q.results || [];
+  }
+  const compactSummary = s => {
+    const nav = s?.navigation;
+    const planners = nav?.planners;
+    return {
+      label: s?.label || s?.source || null,
+      stages: s?.stages || {},
+      links: s?.links || {},
+      navigation: planners ? {
+        planners: Object.fromEntries(Object.entries(planners).map(([k,v]) => [k, { n:v.n, regret_mean:v.regret_mean, regret_ci95:v.regret_ci95, km:v.km, minutes:v.minutes, wh:v.wh, stucks_expected:v.stucks_expected, stucks_per_km:v.stucks_per_km, best_share:v.best_share }])),
+        curve: (nav.curve || []).slice(-40)
+      } : null
+    };
+  };
+  const runView = x => ({
+    id:x.id, name:x.name, kind:x.kind, status:x.status, model_id:x.model_id, dataset_id:x.dataset_id,
+    suite_id:x.suite_id, node:x.node, started:x.started, ended:x.ended,
+    live_status:x.live_status, last_heartbeat_at:x.last_heartbeat_at, heartbeat_age_s:x.heartbeat_age_s,
+    live_stage:x.live_stage, live_iter:x.live_iter, live_iters_total:x.live_iters_total,
+    live_epoch:x.live_epoch, live_progress:x.live_progress, live_metrics:x.live_metrics || {},
+    config:{ label:x.config?.label || x.config?.source || null, source:x.config?.source || null },
+    summary:compactSummary(x.summary)
+  });
+  const series = {};
+  for (const row of metricRows) {
+    const bucket = (series[row.run_id] ||= {});
+    (bucket[row.key] ||= []).push([row.step, row.value, row.t]);
+  }
+  const samples = tel.samples || [];
+  const stride = Math.max(1, Math.ceil(samples.length / 180));
+  const compactSamples = samples.filter((_, i) => i % stride === 0);
+  if (samples.length && compactSamples[compactSamples.length - 1] !== samples[samples.length - 1]) compactSamples.push(samples[samples.length - 1]);
+  const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
+  return {
+    demo, role:'public', generated_at:nowIso(), counts, items,
+    runs:safeRuns.slice(0,12).map(runView),
+    pipeline:pipeline ? runView(pipeline) : null,
+    children:children.map(runView),
+    metrics:series, telemetry:compactSamples,
+    nodes:tel.nodes || [],
+    evidence:{ public_field_runs:0, field_claims_hidden:true, rule:'SIM benchmark, DGX host telemetry and FIELD rover evidence are separate lanes.' }
+  };
+}
+
+
 async function route(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''); const r = await role(req, env); const m = req.method;
   if (p === '/api/health') return json({ ok: true, db: !!env.DB, time: nowIso() });
@@ -462,6 +530,7 @@ async function route(req, env, url) {
 
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
+  if (p === '/api/observatory') return json(await getObservatory(env, demo));
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
