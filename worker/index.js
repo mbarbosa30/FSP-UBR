@@ -445,7 +445,7 @@ async function getObservatory(env, demo) {
     return {
       label: s?.label || s?.source || null,
       stages: s?.stages || {},
-      links: s?.links || {},
+      links: Object.fromEntries(Object.entries(s?.links || {}).filter(([k,v]) => typeof v === 'string' && safeRunIds.has(v))),
       navigation: planners ? {
         planners: Object.fromEntries(Object.entries(planners).map(([k,v]) => [k, { n:v.n, regret_mean:v.regret_mean, regret_ci95:v.regret_ci95, km:v.km, minutes:v.minutes, wh:v.wh, stucks_expected:v.stucks_expected, stucks_per_km:v.stucks_per_km, best_share:v.best_share }])),
         curve: (nav.curve || []).slice(-40)
