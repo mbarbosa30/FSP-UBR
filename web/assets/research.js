@@ -1,0 +1,187 @@
+'use strict';
+
+(() => {
+  const byId = id => document.getElementById(id);
+  const channelNames = {rgb: 'Visible light', thermal: 'Thermal', lidar: 'LiDAR'};
+  for (const button of document.querySelectorAll('[data-channel]')) {
+    button.addEventListener('click', () => {
+      const key = button.dataset.channel;
+      byId('world-image').src = '/img/sub-' + key + '.jpg';
+      byId('world-image').alt = channelNames[key] + ' render of the simulated substation';
+      for (const other of document.querySelectorAll('[data-channel]')) {
+        other.setAttribute('aria-pressed', String(other === button));
+      }
+    });
+  }
+
+  let items = [];
+  let evaluation;
+  const percent = n => Number.isFinite(n) ? (100*n).toFixed(2) + '%' : '—';
+  const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
+  function showSlices() {
+    const group = byId('slice').value;
+    byId('slice-title').textContent = 'Recall by camera ' + (group === 'hbin' ? 'height' : 'profile');
+    const plot = byId('slice-plot');
+    plot.replaceChildren();
+    const slices = Object.entries(evaluation?.by_camera?.[group] || {}).filter(([,v]) => unit(v.recall));
+    slices.sort(([a],[b]) => a.localeCompare(b, undefined, {numeric:true}));
+    for (const [name, data] of slices) {
+      const row = document.createElement('div');
+      row.className = 'slice-row';
+      const label = document.createElement('span'), track = document.createElement('div');
+      label.textContent = name;
+      track.className = 'interval-track';
+      const dot = document.createElement('i');
+      dot.style.left = data.recall * 100 + '%';
+      const bounds = data.ci95;
+      if (Array.isArray(bounds) && bounds.length === 2 && bounds.every(unit) && bounds[0] <= bounds[1]) {
+        const interval = document.createElement('b');
+        interval.style.left = bounds[0] * 100 + '%';
+        interval.style.width = (bounds[1]-bounds[0])*100 + '%';
+        track.append(interval);
+        track.setAttribute('aria-label','95% interval ' + bounds.map(percent).join(' to '));
+        track.title = track.getAttribute('aria-label');
+      }
+      track.append(dot);
+      const value = document.createElement('strong'), count = document.createElement('small');
+      value.textContent = percent(data.recall);
+      count.textContent = 'n=' + (data.images ?? '—');
+      row.append(label,track,value,count);
+      plot.append(row);
+    }
+    if (!slices.length) plot.textContent = 'No published measurements for this grouping.';
+    else {
+      const axis = document.createElement('div');
+      axis.className = 'slice-row axis';
+      const ticks = document.createElement('span');
+      ticks.innerHTML = '<span>0%</span><span>50%</span><span>100%</span>';
+      axis.append(document.createElement('span'),ticks);
+      plot.append(axis);
+    }
+  }
+  byId('slice').addEventListener('change',showSlices);
+
+  function showResources() {
+    const query = byId('resource-query').value.trim().toLowerCase(), type = byId('resource-type').value;
+    const matches = items.filter(item => (!type || item.type === type) &&
+      [item.name,item.id,item.summary].join(' ').toLowerCase().includes(query));
+    byId('resource-count').textContent = matches.length + ' of ' + items.length + ' resources';
+    const list = byId('resource-list');
+    list.replaceChildren();
+    for (const item of matches) {
+      const link = document.createElement('a'), badge = document.createElement('small');
+      const name = document.createElement('strong'), id = document.createElement('span');
+      link.href = '/hub/#/item/' + encodeURIComponent(item.type) + '/' + encodeURIComponent(item.id);
+      badge.textContent = item.type;
+      name.textContent = item.name;
+      id.textContent = item.id;
+      link.append(badge,name,id);
+      list.append(link);
+    }
+    if (!matches.length) list.textContent = 'No matching resources.';
+  }
+  byId('resource-query').addEventListener('input',showResources);
+  byId('resource-type').addEventListener('change',showResources);
+
+  function plotReliability() {
+    const indicators = evaluation?.indicators || {}, choice = byId('calibration-class').value;
+    const values = choice ? indicators.calibration_by_class?.[choice] : {bins: indicators.calibration_bins, ece: indicators.calibration_error};
+    const bins = (values?.bins || []).filter(b => Array.isArray(b) && unit(b[1]) && unit(b[2]) && Number.isFinite(b[3]) && b[3] > 0);
+    const host = byId('calibration-plot');
+    if (!bins.length) {
+      host.textContent = 'Calibration bins unavailable.';
+      byId('calibration-detail').textContent = '';
+      return;
+    }
+    const x = n => 64 + n * 350, y = n => 204 - n * 175;
+    const grid = [0,.5,1].map(n =>
+      `<path d="M64 ${y(n)}H414 M${x(n)} 29V204" stroke="currentColor" opacity=".14"/><text x="54" text-anchor="end" y="${y(n)+4}">${100*n}%</text><text x="${x(n)}" y="225" text-anchor="middle">${100*n}%</text>`).join('');
+    const dots = bins.map(([,confidence,correct,count]) =>
+      `<circle cx="${x(confidence)}" cy="${y(correct)}" r="${2.5+Math.sqrt(count/Math.max(...bins.map(b=>b[3])))*4}" fill="var(--accent)"><title>${count} predictions · mean confidence ${percent(confidence)} · observed ${percent(correct)}</title></circle>`).join('');
+    host.innerHTML = `<svg viewBox="0 0 450 250" role="img" aria-label="Observed correct predictions against mean confidence"><text x="64" y="17">Observed correct</text>${grid}<path d="M64 204L414 29" stroke="var(--muted)" stroke-dasharray="4 5"/><polyline points="${bins.map(b=>x(b[1])+','+y(b[2])).join(' ')}" fill="none" stroke="var(--accent)"/>${dots}<text x="240" y="245" text-anchor="middle">Mean confidence</text></svg>`;
+    byId('calibration-detail').textContent = 'Calibration error ' + percent(values.ece) + ' · ' + bins.reduce((total,b)=>total+b[3],0).toLocaleString() + ' predictions. Point size reflects bin count.';
+  }
+  byId('calibration-class').addEventListener('change',plotReliability);
+  function showCalibration() {
+    const select = byId('calibration-class'), previous = select.value;
+    select.replaceChildren(new Option('All classes',''));
+    for (const key of Object.keys(evaluation?.indicators?.calibration_by_class || {}).sort()) select.add(new Option(key.replaceAll('_',' '),key));
+    if ([...select.options].some(o=>o.value===previous)) select.value = previous;
+    plotReliability();
+  }
+
+  let comparisonKey;
+  async function compare(e) {
+    const key = e?.run_id + '/' + e?.test_set_sha256;
+    if (comparisonKey === key) return;
+    byId('compare-measures').replaceChildren();
+    byId('compare-foot').textContent = '';
+    if (!e?.run_id || !/^[0-9a-f]{64}$/.test(e.test_set_sha256 || '')) {
+      byId('compare-context').textContent = 'Awaiting a fingerprinted evaluation.';
+      return;
+    }
+    try {
+      const response = await fetch('/api/evals?sha=' + e.test_set_sha256);
+      if (!response.ok) throw Error(response.status);
+      const {evals} = await response.json();
+      const current = evals.find(r => r.run_id === e.run_id && r.eval.role === 'final')?.eval;
+      const base = evals.find(r => r.eval.role === 'baseline' && r.eval.for_run === e.run_id)?.eval;
+      const equivalent = current && base && current.scorer?.version && current.scorer.version === base.scorer?.version &&
+        current.scorer.module === base.scorer.module && current.test_set_sha256 === base.test_set_sha256 &&
+        current.test_set_sha256 === e.test_set_sha256 && current.test_set_fingerprint === 'labels+pixels' &&
+        ['resolution','conf','iou','min_px','split','images','test_set_fingerprint','label'].every(k => current[k] != null && current[k] === base[k]) &&
+        Object.keys(current.ap50 || {}).sort().join('|') === Object.keys(base.ap50 || {}).sort().join('|');
+      if (!equivalent) {
+        byId('compare-context').textContent = 'Awaiting a matched baseline on the same test images and scoring protocol.';
+        return;
+      }
+      const sameHost = ['hardware_id','backend','precision','batch_size'].every(k =>
+        current.inference?.[k] != null && current.inference[k] === base.inference?.[k]);
+      const rows = [['Test mAP50 (pp)',base.map50,current.map50,100]];
+      if (sameHost) rows.push(['Host p95 (ms)',base.latency_p95_ms,current.latency_p95_ms,1],
+        ['Host energy (J/image)',base.indicators?.joules_per_image,current.indicators?.joules_per_image,1]);
+      for (const [label,from,to,factor] of rows) {
+        if (![from,to].every(Number.isFinite)) continue;
+        const cell = document.createElement('article'), delta = (to-from)*factor;
+        const title = document.createElement('span'), value = document.createElement('strong'), detail = document.createElement('small');
+        title.textContent = label;
+        value.textContent = (delta>0?'+':'') + delta.toFixed(2);
+        detail.textContent = (from*factor).toFixed(2) + ' → ' + (to*factor).toFixed(2);
+        cell.append(title,value,detail);byId('compare-measures').append(cell);
+      }
+      byId('compare-context').textContent = current.images + ' SIM images · ' + current.resolution + ' px · scorer v' + current.scorer.version + ' · ' + current.test_set_sha256.slice(0,12);
+      byId('compare-foot').textContent = 'Baseline ' + base.run_id + ' → ' + current.run_id +
+        '. Observed differences. A paired uncertainty estimate is still required for the gain.';
+      comparisonKey = key;
+    } catch { byId('compare-context').textContent = 'Comparison unavailable. Retrying on refresh.'; }
+  }
+
+  async function load() {
+    try {
+      const response = await fetch('/api/items', {cache:'no-store'});
+      if (!response.ok) throw Error(response.status);
+      const body = await response.json();
+      if (!Array.isArray(body.items)) throw Error('Invalid registry');
+      items = body.items;
+      const model = items.find(item => item.id === 'hj/patrol-det-b-full' && item.type === 'model');
+      evaluation = model?.card?.eval;
+      byId('study-score').textContent = percent(evaluation?.map50);
+      byId('study-ci').textContent = [
+        evaluation?.map50_ci95?.length === 2 && '95% interval ' + evaluation.map50_ci95.map(percent).join(' – '),
+        Number.isFinite(evaluation?.images) && evaluation.images + ' test images',
+        evaluation?.scorer_version && 'Scorer v' + evaluation.scorer_version
+      ].filter(Boolean).join(' · ');
+      if (model) byId('study-source').href = '/hub/#/item/model/' + encodeURIComponent(model.id);
+      if (evaluation?.run_id) byId('study-run').href = '/hub/#/run/' + encodeURIComponent(evaluation.run_id);
+      showResources();
+      showSlices();
+      showCalibration();
+      await compare(evaluation);
+    } catch {
+      byId('resource-count').textContent = items.length ? 'Refresh unavailable · showing last response' : 'Registry unavailable';
+      if (!items.length) byId('slice-plot').textContent = 'Evaluation unavailable.';
+    }
+    setTimeout(load,60000);
+  }
+  load();
+})();

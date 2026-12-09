@@ -154,19 +154,3 @@ for (const button of document.querySelectorAll('[data-sensor]')) {
     }
   });
 }
-
-document.addEventListener('fsp:evidence', ({ detail: sum }) => {
-  const panel = document.querySelector('#validation-preview');
-  const id = sum.pipeline?.summary?.links?.detector_run;
-  const series = (sum.metrics?.[id]?.['val/map50'] || []).filter(([step,v]) => Number.isFinite(step) && Number.isFinite(v));
-  panel.hidden = !series.length;
-  if (!series.length) return;
-  const [lastStep, latest] = series.at(-1);
-  panel.querySelector('strong').textContent = pct(latest, 1);
-  const values = series.map(point => point[1]);
-  const low = Math.min(...values), high = Math.max(...values);
-  const x = step => 2 + 76 * (step - series[0][0]) / Math.max(1,lastStep - series[0][0]);
-  const y = value => high === low ? 14 : 24 - 20 * (value - low) / (high - low);
-  const points = series.map(([step,v]) => x(step)+','+y(v)).join(' ');
-  panel.querySelector('svg').innerHTML = `<polyline points="${points}" fill="none" stroke="var(--plot)" stroke-width="2"/><circle cx="${x(lastStep)}" cy="${y(latest)}" r="2" fill="var(--plot)"/>`;
-});
