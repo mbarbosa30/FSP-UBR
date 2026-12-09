@@ -384,6 +384,7 @@ def main():
     json.dump({"name": a.name, "model_id": a.model_id, "dataset_id": a.dataset_id, "parent_run": parent_run, "params_m": params_m, "images": split_counts,
                "size": a.size, "resolution": res, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr,
                "seed": a.seed, "architecture": architecture, "training": training_spec, "dataset_fingerprints": fingerprints,
+                "environment": environment,
                "experiment": experiment,
                "data": os.path.abspath(a.data), "init": os.path.abspath(a.init) if a.init else "coco", "max_minutes": a.max_minutes,
                "dataset_card": os.path.join(os.path.abspath(a.data), "dataset_card.json") if os.path.exists(os.path.join(a.data, "dataset_card.json")) else None,
