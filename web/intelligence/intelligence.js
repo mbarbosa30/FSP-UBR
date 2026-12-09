@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={world:[],fleet:[],memory:[],assurance:[],runs:[],samples:[],nodes:[],results:[],evals:[],models:[],observatory:{},runDetail:null,selectedRunId:null,metricKey:null,selectedSuite:null,demo:false};
+const state={world:[],fleet:[],memory:[],assurance:[],runs:[],samples:[],nodes:[],results:[],evals:[],models:[],observatory:{},fieldStatus:null,runDetail:null,selectedRunId:null,metricKey:null,selectedSuite:null,demo:false};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stamp=s=>s?new Date(s).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'—';
 const tag=e=>'<span class="tag '+(['FIELD','QUALIFIED'].includes(e)?'field':'')+'">'+esc(e||'SIM')+'</span>';
@@ -51,6 +51,32 @@ function renderPipeline(){
  $('#pipeline-progress').style.width=pct+'%';
  const stages=p.summary?.stages||{};
  el.innerHTML=Object.entries(stages).map(([name,v])=>'<div class="pipeline-stage '+esc(v.status||'')+'"><b>'+esc(name.toUpperCase())+'</b><br>'+esc(v.status||'—')+'</div>').join('');
+}
+function renderLearningLoop(){
+ const p=state.observatory.pipeline||{},st=p.summary?.stages||{},f=state.fieldStatus||{};
+ const stage=(...keys)=>{for(const k of keys)if(st[k])return st[k].status||'waiting';return 'waiting'};
+ const nodes=[['01','SIMULATOR','Scene rendering',stage('render')],['02','DATASET','Scene-disjoint splits',stage('render')==='done'?'done':'waiting'],['03','TRAIN','Detector + policy',stage('train','patrol')],['04','EVALUATE','Held-out scenarios',stage('eval')],['05','EXPORT GATE','ONNX parity',stage('export')],['06','SHADOW','Edge package',stage('deploy')],['07','FIELD','Rover observations',Number(f.rovers_reporting)>0?'live':Number(f.rovers_seen)>0?'stale':'waiting'],['08','LABEL + LEARN','Verified sessions',Number(f.sessions_checked)>0?'done':'waiting'],['09','NEXT RUN','Calibrate & retrain','waiting']];
+ $('#learning-loop').innerHTML='<div class="loop-flow">'+nodes.map((n,i)=>'<div class="loop-node '+esc(n[3])+'"><span class="loop-index">'+n[0]+'</span><span class="loop-status">'+esc(n[3].toUpperCase())+'</span><b>'+n[1]+'</b><small>'+n[2]+'</small></div>'+(i<nodes.length-1?'<span class="loop-arrow" aria-hidden="true">→</span>':'')).join('')+'</div><div class="loop-foot"><span>SIMULATION → MODEL → EDGE → REAL OBSERVATIONS → LABELS → NEXT TRAINING</span><span>'+Number(f.sessions_checked||0)+' FIELD SESSIONS VERIFIED</span></div>';
+}
+function renderFieldPulse(){
+ const f=state.fieldStatus||{},el=$('#field-pulse');if(!el)return;
+ const cards=[['ROVERS ONLINE',(f.rovers_reporting||0)+' / '+(f.rovers_seen||0),'30 min heartbeat'],['SHADOW PACKAGES',f.shadow_ready||0,'verified package present'],['RECORDING NOW',f.recording_now||0,'open rover sessions'],['SESSIONS CHECKED',f.sessions_checked||0,'DGX manifest verification'],['DISTANCE',Number(f.km||0).toFixed(1)+' km','recorded movement'],['UPLOAD QUEUE',f.pending_uploads||0,(Number(f.pending_bytes||0)/1e9).toFixed(2)+' GB waiting']];
+ const online=Number(f.rovers_reporting||0),seen=Number(f.rovers_seen||0),stale=Number(f.stale_rovers||0);
+ el.innerHTML='<div class="field-pulse-head"><div class="field-orbit '+(online?'live':'idle')+'"><i></i><i></i><i></i><b>'+online+'</b></div><div><span class="eyebrow">SANTA MARGARIDA / S01</span><h3>'+(seen?'Field receiver connected':'Waiting for first rover heartbeat')+'</h3><p>'+(seen?stale+' stale · '+(f.verified_sessions||0)+' sessions hash-verified':'DGX receiver endpoint is ready; first rover appears after its upload heartbeat.')+'</p></div><a href="/field/">FIELD PROTOCOL ↗</a></div><div class="field-pulse-grid">'+cards.map(x=>'<div><span>'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small></div>').join('')+'</div>';
+}
+function renderModelLens(){
+ const el=$('#model-lens');if(!el)return;
+ const m=state.models.find(x=>x.id==='hj/patrol-det-b-full'&&x.card?.eval?.recall)||state.models.find(x=>x.card?.eval?.recall);
+ if(!m){el.innerHTML=empty('No class-level recall profile is published yet.');return}
+ const ev=m.card.eval,items=Object.entries(ev.recall||{}).filter(([,v])=>Number.isFinite(Number(v)));
+ if(!items.length){el.innerHTML=empty('This model has no class-level recall measurements.');return}
+ const W=440,H=300,cx=210,cy=145,r=96,n=items.length,pt=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n,rr=r*v;return [cx+Math.cos(a)*rr,cy+Math.sin(a)*rr]};
+ let svg='';for(const q of [.25,.5,.75,1])svg+='<polygon points="'+items.map((_,i)=>pt(i,q).join(',')).join(' ')+'" class="radar-ring"/>';
+ items.forEach(([,],i)=>{const p=pt(i,1);svg+='<line x1="'+cx+'" y1="'+cy+'" x2="'+p[0]+'" y2="'+p[1]+'" class="radar-axis"/>'});
+ svg+='<polygon points="'+items.map(([k,v],i)=>pt(i,Math.max(0,Math.min(1,Number(v)||0))).join(',')).join(' ')+'" class="radar-shape"/>';
+ items.forEach(([k],i)=>{const p=pt(i,1.22);svg+='<text x="'+p[0]+'" y="'+(p[1]+4)+'" text-anchor="middle" class="radar-label">'+esc(k.replaceAll('_',' '))+'</text>'});
+ const rows=items.map(([k,v])=>'<div class="recall-row"><span>'+esc(k.replaceAll('_',' '))+'</span><i><b style="width:'+(Math.max(0,Math.min(1,Number(v)||0))*100).toFixed(1)+'%"></b></i><strong>'+(Number(v)*100).toFixed(1)+'%</strong></div>').join('');
+ el.innerHTML='<div class="radar-wrap"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Per-class recall radar chart">'+svg+'</svg></div><div class="recall-side"><div class="recall-title"><span>'+esc(m.name)+'</span><b>'+(ev.map50==null?'—':(100*ev.map50).toFixed(1)+'%')+'</b><small>mAP50 · SIM test set</small></div>'+rows+'</div>';
 }
 function renderTelemetry(){
  const rows=state.samples,latest=rows.slice().sort((a,b)=>dateMs(a)-dateMs(b)).at(-1)||{};
@@ -113,6 +139,10 @@ function renderRunDetail(){
  $('#metric-select').innerHTML=keys.map(k=>'<option value="'+esc(k)+'" '+(k===state.metricKey?'selected':'')+'>'+esc(k)+'</option>').join('')||'<option value="">No series</option>';
  if(state.metricKey)seriesChart($('#training-chart'),series[state.metricKey],state.metricKey);
  else $('#training-chart').innerHTML=empty('This run has no stored step series. Live heartbeat metrics are shown above.');
+  const atlasKeys=['train/loss','val/map50','val/recall','val/macro_f1','reward','detect_rate','stale_share'].filter(k=>keys.includes(k)).slice(0,4);
+  const picked=atlasKeys.length?atlasKeys:keys.slice(0,4);
+  $('#training-atlas').innerHTML=picked.length?picked.map(k=>{const pts=series[k]||[],last=pts.at(-1);return '<article class="atlas-card"><div><span>'+esc(k.toUpperCase())+'</span><b>'+(last?Number(last[1]).toFixed(3):'—')+'</b></div><div class="atlas-plot"></div></article>'}).join(''):empty('No metric series were recorded for this run.');
+  [...$('#training-atlas').querySelectorAll('.atlas-card')].forEach((el,i)=>seriesChart(el.querySelector('.atlas-plot'),series[picked[i]],picked[i]));
 }
 async function loadRunDetail(id){
  if(!id){state.runDetail=null;renderRunDetail();return}
@@ -130,14 +160,12 @@ function renderSimulation(){
  const scenarios=[...new Set(subset.map(x=>x.scenario_id))].sort();
  if(!subset.length){$('#simulation-matrix').innerHTML=empty('No scenario results in this suite.');}
  else{
-  const head='<thead><tr><th>SCENARIO</th>'+models.map(m=>'<th>'+esc(m)+'</th>').join('')+'</tr></thead>';
-  const body=scenarios.map(sc=>'<tr><td>'+esc(sc)+'</td>'+models.map(model=>{
-   const x=subset.find(z=>z.scenario_id===sc&&z.model_id===model);
-   if(!x||!x.trials)return '<td>—</td>';
-   const pct=Math.max(0,Math.min(100,100*Number(x.passes)/Number(x.trials)));
-   return '<td><div class="heat-cell" title="'+esc(x.passes)+' / '+esc(x.trials)+'"><span class="heat-track"><i style="width:'+pct.toFixed(1)+'%"></i></span><b>'+pct.toFixed(0)+'%</b></div></td>';
-  }).join('')+'</tr>').join('');
-  $('#simulation-matrix').innerHTML='<table>'+head+'<tbody>'+body+'</tbody></table>';
+  $('#simulation-matrix').innerHTML='<div class="heatmap-board"><div class="heatmap-head"><span>SCENARIO</span>'+models.map(m=>'<span>'+esc(m)+'</span>').join('')+'</div>'+scenarios.map(sc=>'<div class="heatmap-row"><b>'+esc(sc)+'</b>'+models.map(model=>{
+    const x=subset.find(z=>z.scenario_id===sc&&z.model_id===model);
+    if(!x||!x.trials)return '<span class="heatmap-cell missing" title="No scored trials">—</span>';
+    const pct=Math.max(0,Math.min(100,100*Number(x.passes)/Number(x.trials)));
+    return '<span class="heatmap-cell" style="--heat:'+(.12+.68*pct/100).toFixed(3)+'" title="'+esc(x.passes)+' / '+esc(x.trials)+' trials">'+pct.toFixed(0)+'%</span>';
+   }).join('')+'</div>').join('')+'</div><div class="heatmap-legend"><span>LOWER PASS RATE</span><i></i><span>HIGHER PASS RATE</span><small>Latest result per scenario and model</small></div>';
  }
  const evals=state.evals.slice().sort((a,b)=>Date.parse(b.posted)-Date.parse(a.posted));
  $('#evaluation-meta').textContent=evals.length+' EVALUATIONS';
@@ -158,14 +186,14 @@ async function get(path){const r=await fetch(path,{headers:{accept:'application/
 async function load(){
  const b=$('#refresh');b.disabled=true;$('#connection').innerHTML='<i></i> SYNCING';
  try{
-  const [o,w,f,m,a,r,t,res,ev,mod]=await Promise.all([
+  const [o,w,f,m,a,r,t,res,ev,mod,field]=await Promise.all([
    get('/api/observatory'),get('/api/world?limit=100'),get('/api/fleet/capabilities'),get('/api/memory?limit=100'),get('/api/assurance?limit=100'),
-   get('/api/runs'),get('/api/telemetry?hours=72'),get('/api/results'),get('/api/evals'),get('/api/items?type=model')
+   get('/api/runs'),get('/api/telemetry?hours=72'),get('/api/results'),get('/api/evals'),get('/api/items?type=model'),get('/api/field/status')
   ]);
   state.observatory=o;state.world=w.snapshots||[];state.fleet=f.profiles||[];state.memory=m.memories||[];state.assurance=a.evaluations||[];
-  state.runs=r.runs||[];state.samples=t.samples||[];state.nodes=t.nodes||[];state.results=res.results||[];state.evals=ev.evals||[];state.models=mod.items||[];
-  state.demo=[o,w,f,m,a,r,t,res,ev,mod].some(x=>x.demo);
-  renderPortfolio();renderPipeline();renderTelemetry();renderWorld();renderFleet();renderMemory();renderRuns();renderSimulation();renderAssurance();
+  state.runs=r.runs||[];state.samples=t.samples||[];state.nodes=t.nodes||[];state.results=res.results||[];state.evals=ev.evals||[];state.models=mod.items||[];state.fieldStatus=field;
+  state.demo=[o,w,f,m,a,r,t,res,ev,mod,field].some(x=>x.demo);
+  renderPortfolio();renderPipeline();renderLearningLoop();renderFieldPulse();renderModelLens();renderTelemetry();renderWorld();renderFleet();renderMemory();renderRuns();renderSimulation();renderAssurance();
   $('#boundary').textContent='FIELD SEALED';
   $('#source-note').textContent=(o.role||'public').toUpperCase()+' VIEW · FIELD RECORDS PRIVATE';
   $('#connection').innerHTML='<i></i> API ONLINE';
@@ -176,8 +204,8 @@ async function load(){
 }
 async function refreshLive(){
  try{
-  const [o,t]=await Promise.all([get('/api/observatory'),get('/api/telemetry?hours=72')]);
-  state.observatory=o;state.samples=t.samples||[];renderPortfolio();renderPipeline();renderTelemetry();
+  const [o,t,field]=await Promise.all([get('/api/observatory'),get('/api/telemetry?hours=72'),get('/api/field/status')]);
+  state.observatory=o;state.samples=t.samples||[];state.fieldStatus=field;renderPortfolio();renderPipeline();renderLearningLoop();renderFieldPulse();renderModelLens();renderTelemetry();
   if(state.selectedRunId){
    const live=await get('/api/runs/'+encodeURIComponent(state.selectedRunId)+'/live');
    if(state.runDetail){Object.assign(state.runDetail,live);renderRunDetail();}
