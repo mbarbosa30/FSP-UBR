@@ -447,7 +447,7 @@ async function render(top = true) {
     const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', watch: '#/evaluate/watch', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
     if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
     if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
-    if (!a) html = await nxRun();
+    if (!a) html = await nxPhysical();
     else if (a === 'evidence') html = await nxEvidence() + await evPictures();
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
