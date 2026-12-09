@@ -234,7 +234,7 @@ async function getObservatory(env, demo, r = 'public') {
       id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
       ...liveSummary(latest), summary: { label: summary.label || null, stages: summary.stages || {} }
     } : null;
-    return { counts, items, pipeline, children: [], metrics: {}, run_count: runs.length, field_claims: 0,
+    return { counts, items, pipeline, children: [], metrics: {}, run_count: runs.length, metric_count: 0, field_claims: 0, role: r,
       telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
   }
 
@@ -246,10 +246,16 @@ async function getObservatory(env, demo, r = 'public') {
   // Private dashboards (verified Access member, runner or admin) see all evidence classes.
   // Anonymous callers retain the strict public/SIM projection.
   const runFilter = canSeePrivate(r) ? '1 = 1' : publicRunFilter;
-  const [stats, pipelineRows] = await Promise.all([
+  const metricFilter = canSeePrivate(r) ? '1 = 1' : `COALESCE(mr.visibility, 'public') = 'public'
+    AND UPPER(COALESCE(json_extract(mr.config, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(mr.config, '$.source'), '')) != 'field'
+    AND UPPER(COALESCE(json_extract(mr.summary, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(mr.summary, '$.source'), '')) != 'field'`;
+  const [stats, pipelineRows, metricStats] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${runFilter}`).first(),
     env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, live_metrics, config, summary
-      FROM runs WHERE kind = 'pipeline' AND ${runFilter} ORDER BY started DESC LIMIT 12`).all()
+      FROM runs WHERE kind = 'pipeline' AND ${runFilter} ORDER BY started DESC LIMIT 12`).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM metrics m JOIN runs mr ON mr.id = m.run_id WHERE ${metricFilter}`).first()
   ]);
   const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
   let pipeline = null;
@@ -334,7 +340,7 @@ async function getObservatory(env, demo, r = 'public') {
     plotted_bins: samples.length, coverage_pct: Math.min(100, samples.length / 144 * 100)
   } : { raw_count: 0, peak_gpu: null, peak_temp: null, plotted_bins: 0, coverage_pct: 0 };
   return {
-    counts, items, pipeline, children, metrics, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
+    counts, items, pipeline, children, metrics, run_count: stats?.n || 0, metric_count: metricStats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
     telemetry_stats: { ...telemetryStats, latest: primary?.latest || null }, telemetry: samples, role: r
   };
 }
