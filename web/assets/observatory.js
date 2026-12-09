@@ -22,18 +22,20 @@ function renderTelemetry(samples,stats){const a=samples||[];drawTelemetry(a);con
 function drawLearningChart(id,values,color,min,max){
  const el=$(id);if(!el)return;
  const a=(values||[]).map(Number).filter(Number.isFinite);
- if(a.length<2){el.innerHTML='<div class="learning-empty">Not enough checkpoint samples yet</div>';return}
- let lo=min==null?Math.min(...a):min,hi=max==null?Math.max(...a):max;if(hi-lo<.00001){hi+=1;lo-=1}
- const w=600,h=124,l=30,r=10,t=10,b=22,x=i=>l+i*(w-l-r)/(a.length-1),y=v=>t+(hi-v)*(h-t-b)/(hi-lo);
- const pts=a.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
+ if(!a.length){el.innerHTML='<div class="learning-empty">Live snapshot unavailable</div>';return}
+ let lo=min==null?Math.min(...a):min,hi=max==null?Math.max(...a):max;
+ if(hi-lo<.00001){const pad=Math.max(1,Math.abs(a[0])*.1);lo=min==null?a[0]-pad:lo;hi=max==null?a[0]+pad:hi}
+ const w=600,h=124,l=30,r=10,t=10,b=22,y=v=>t+(hi-v)*(h-t-b)/(hi-lo);
  let grid='';for(let i=0;i<3;i++){const v=lo+(hi-lo)*i/2,yy=y(v);grid+='<line x1="'+l+'" y1="'+yy+'" x2="'+(w-r)+'" y2="'+yy+'" stroke="currentColor" opacity=".12"/><text x="1" y="'+(yy+3)+'">'+fmt(v,2)+'</text>'}
+ if(a.length===1){const yy=y(a[0]);el.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Latest live checkpoint snapshot">'+grid+'<line x1="'+(w/2)+'" y1="'+t+'" x2="'+(w/2)+'" y2="'+(h-b)+'" stroke="'+color+'" opacity=".22" stroke-dasharray="3 5"/><circle cx="'+(w/2)+'" cy="'+yy+'" r="6" fill="'+color+'"/><text x="'+(w/2)+'" y="'+(h-3)+'" text-anchor="middle">CURRENT SNAPSHOT · HISTORY PRIVATE</text></svg>';return}
+ const x=i=>l+i*(w-l-r)/(a.length-1),pts=a.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
  el.innerHTML='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Training checkpoint metric history">'+grid+'<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+x(a.length-1)+'" cy="'+y(a[a.length-1])+'" r="4" fill="'+color+'"/><text x="'+l+'" y="'+(h-3)+'">EARLIER</text><text x="'+(w-r)+'" y="'+(h-3)+'" text-anchor="end">LATEST</text></svg>';
 }
 function renderLearning(sum){
  const pipeline=sum.pipeline||{},links=pipeline.summary?.links||{},children=sum.children||[];
  const findRun=id=>children.find(x=>x.id===id),patrol=findRun(links.patrol_run),navRun=findRun(links.nav_run);
  const live={...(patrol?.live_metrics||{}),...(pipeline.live_metrics||{})},id=links.patrol_run||patrol?.id,series=sum.metrics?.[id]||{};
- const values=k=>(series[k]||[]).map(x=>Array.isArray(x)?x[1]:x.value);
+ const values=k=>{const points=(series[k]||[]).map(x=>Array.isArray(x)?x[1]:x.value);return points.length?points:(live[k]==null?[]:[live[k]]);};
  setText('#learn-detect-value',pct(live.detect_rate));setText('#learn-stale-value',pct(live.stale_share));setText('#learn-ttd-value',live.ttd_median_s==null?'—':fmt(live.ttd_median_s,0)+' s');setText('#learn-false-value',live.false_alerts_per_h==null?'—':fmt(live.false_alerts_per_h,2)+'/h');setText('#learn-reward-value',fmt(live.reward,2));
  drawLearningChart('#learn-detect',values('detect_rate'),'#9ed6b7',0,1);
  drawLearningChart('#learn-stale',values('stale_share'),'#e6b66e',0,1);
@@ -45,10 +47,14 @@ function renderLearning(sum){
  drawLearningChart('#learn-nav',curve.map(x=>x.regret),'#9ed6b7',0,.25);
  setText('#learn-nav-detail',learned&&shortest?'Learned '+pct(learned.regret_mean,1)+' regret vs shortest '+pct(shortest.regret_mean,1)+' · '+(learned.n||0)+' held-out missions · '+fmt(learned.stucks_per_km,2)+' stuck/km':'No linked navigation comparison available.');
  const policy=(sum.items||[]).find(x=>x.type==='model'&&x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen')?.card?.eval||{};
- let message='Checkpoint history is not available yet. Keep SIM training diagnostics separate from the published held-out model card.';
+ let message='No current patrol snapshot is available. Training diagnostics must remain separate from held-out model-card evidence.';
  if(live.detect_rate!=null&&policy.detect_rate!=null){
-   const behind=live.detect_rate<policy.detect_rate||((live.stale_share!=null&&policy.stale_share!=null)&&live.stale_share>policy.stale_share);
-   message=behind?'The active checkpoint is behind the last published policy on detection and/or stale coverage. This run is not an improvement until a matched held-out evaluation proves otherwise.':'The active checkpoint is at or above the published snapshot on these live metrics. Treat this as a training signal only; the release gate still requires matched held-out evaluation, parity and hardware qualification.';
+   const worse=[],better=[],cmp=(label,a,b,lower,show)=>{if(a==null||b==null)return;(lower?a<b:a>b?better:worse).push(label+' '+show(a)+' vs '+show(b));};
+   cmp('detection',live.detect_rate,policy.detect_rate,false,v=>pct(v,1));
+   cmp('stale share',live.stale_share,policy.stale_share,true,v=>pct(v,1));
+   cmp('median TTD',live.ttd_median_s,policy.ttd_median_s,true,v=>fmt(v,0)+'s');
+   cmp('false alerts',live.false_alerts_per_h,policy.false_alerts_per_h,true,v=>fmt(v,2)+'/h');
+   message='Live checkpoint vs published policy — '+(worse.length?'weaker: '+worse.join('; ')+'. ':'')+(better.length?'better: '+better.join('; ')+'. ':'')+(links.patrol_run?'Public checkpoint history is available. ':'The patrol child run is private; only aggregate live values are exposed, so the charts show current snapshots rather than a historical curve. ')+'This is a training signal, not a held-out result or a release qualification.';
  }
  const box=$('#learning-insight');if(box){const span=box.querySelector('span');if(span)span.textContent=message;}
 }
