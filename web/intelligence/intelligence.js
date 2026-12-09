@@ -55,7 +55,7 @@ function renderPipeline(){
 function renderLearningLoop(){
  const p=state.observatory.pipeline||{},st=p.summary?.stages||{},f=state.fieldStatus||{};
  const stage=(...keys)=>{for(const k of keys)if(st[k])return st[k].status||'waiting';return 'waiting'};
- const nodes=[['01','SIMULATOR','Scene rendering',stage('render')],['02','DATASET','Scene-disjoint splits',stage('render')==='done'?'done':'waiting'],['03','TRAIN','Detector + policy',stage('train','patrol')],['04','EVALUATE','Held-out scenarios',stage('eval')],['05','EXPORT GATE','ONNX parity',stage('export')],['06','SHADOW','Edge package',stage('deploy')],['07','FIELD','Rover observations',Number(f.rovers_reporting)>0?'live':Number(f.rovers_seen)>0?'stale':'waiting'],['08','LABEL + LEARN','Verified sessions',Number(f.sessions_checked)>0?'done':'waiting'],['09','NEXT RUN','Calibrate & retrain','waiting']];
+ const nodes=[['01','SIMULATOR','Scene rendering',stage('render')],['02','DATASET','Scene-disjoint splits',stage('render')==='done'?'done':'waiting'],['03','TRAIN','Detector + policy',stage('train','patrol')],['04','EVALUATE','Held-out scenarios',stage('eval')],['05','EXPORT GATE','ONNX parity',stage('export')],['06','PATROL POLICY','BC + PPO',stage('patrol')],['07','SHADOW','Edge package',stage('deploy')],['08','FIELD','Rover observations',Number(f.rovers_reporting)>0?'live':Number(f.rovers_seen)>0?'stale':'waiting'],['09','LABEL + LEARN','Verified sessions',Number(f.sessions_checked)>0?'done':'waiting'],['10','NEXT RUN','Calibrate & retrain','waiting']];
  $('#learning-loop').innerHTML='<div class="loop-flow">'+nodes.map((n,i)=>'<div class="loop-node '+esc(n[3])+'"><span class="loop-index">'+n[0]+'</span><span class="loop-status">'+esc(n[3].toUpperCase())+'</span><b>'+n[1]+'</b><small>'+n[2]+'</small></div>'+(i<nodes.length-1?'<span class="loop-arrow" aria-hidden="true">→</span>':'')).join('')+'</div><div class="loop-foot"><span>SIMULATION → MODEL → EDGE → REAL OBSERVATIONS → LABELS → NEXT TRAINING</span><span>'+Number(f.sessions_checked||0)+' FIELD SESSIONS VERIFIED</span></div>';
 }
 function renderFieldPulse(){
@@ -160,7 +160,7 @@ function renderSimulation(){
  const scenarios=[...new Set(subset.map(x=>x.scenario_id))].sort();
  if(!subset.length){$('#simulation-matrix').innerHTML=empty('No scenario results in this suite.');}
  else{
-  $('#simulation-matrix').innerHTML='<div class="heatmap-board"><div class="heatmap-head"><span>SCENARIO</span>'+models.map(m=>'<span>'+esc(m)+'</span>').join('')+'</div>'+scenarios.map(sc=>'<div class="heatmap-row"><b>'+esc(sc)+'</b>'+models.map(model=>{
+  $('#simulation-matrix').innerHTML='<div class="heatmap-board" style="--models:'+models.length+'"><div class="heatmap-head"><span>SCENARIO</span>'+models.map(m=>'<span>'+esc(m)+'</span>').join('')+'</div>'+scenarios.map(sc=>'<div class="heatmap-row"><b>'+esc(sc)+'</b>'+models.map(model=>{
     const x=subset.find(z=>z.scenario_id===sc&&z.model_id===model);
     if(!x||!x.trials)return '<span class="heatmap-cell missing" title="No scored trials">—</span>';
     const pct=Math.max(0,Math.min(100,100*Number(x.passes)/Number(x.trials)));
