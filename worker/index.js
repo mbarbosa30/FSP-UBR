@@ -427,7 +427,8 @@ async function getObservatory(env, demo) {
   const pipelines = safeRuns.filter(x => x.kind === 'pipeline');
   const pipeline = pipelines.find(x => x.status === 'running') || pipelines[0] || null;
   const links = pipeline?.summary?.links || {};
-  const linkedIds = [...new Set(Object.values(links).filter(x => typeof x === 'string'))];
+  const safeRunIds = new Set(safeRuns.map(x => x.id));
+  const linkedIds = [...new Set(Object.values(links).filter(x => typeof x === 'string' && safeRunIds.has(x)))];
   const children = safeRuns.filter(x => linkedIds.includes(x.id));
   const metricRunIds = [...new Set([pipeline?.id, ...linkedIds].filter(Boolean))];
   const metricKeys = ['reward','detect_rate','stale_share','false_alerts_per_h','ttd_median_s','val/learned','val/rule','val/map50','val/ema_mAP_50','train/loss','val/loss','val/recall'];
