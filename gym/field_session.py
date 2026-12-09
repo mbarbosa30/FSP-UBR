@@ -329,6 +329,119 @@ def _upsert(h, rid, name, kind, summary):
     hj.Run(h, rid).finish("running" if kind == "rover_status" else "done", summary)
 
 
+def _publish_v2_session(h, S, check):
+    """Publish a private, provenance-linked FIELD world snapshot and clock assessment.
+
+    This is deliberately an aggregate, not a sensor upload. Arrival is not clock
+    calibration; operator tags are not independently verified ground truth.
+    """
+    import datetime
+    import hashlib
+
+    manifest_sha = str(check.get("source_manifest_sha256") or "")
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", manifest_sha):
+        print(f"[field] {os.path.basename(S)}: no valid source manifest hash; v2 publish skipped")
+        return
+    session_name = os.path.basename(os.path.realpath(S))
+    session_digest = hashlib.sha256(session_name.encode()).hexdigest()[:20]
+    session_id = "field-" + session_digest
+    site_code = str(check.get("site") or "unknown")
+    site_ref = hashlib.sha256(("fsp-site:" + site_code).encode()).hexdigest()[:32]
+    arrived_at = datetime.datetime.fromtimestamp(
+        os.stat(os.path.join(S, "ARRIVED")).st_mtime, datetime.timezone.utc
+    ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    event_at = None
+    try:
+        started = str(check.get("started") or "")
+        parsed = datetime.datetime.fromisoformat(started.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+        event_at = parsed.astimezone(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    except (TypeError, ValueError):
+        pass
+
+    clips = check.get("clips") or {}
+    topics = check.get("topics") or {}
+    state = {
+        "kind": "field_session_summary",
+        "duration_h": check.get("duration_h"),
+        "distance_km": check.get("km"),
+        "navigation_stretches": int(check.get("stretches") or 0),
+        "operator_walk_in_tags": int(check.get("walk_ins") or 0),
+        "false_alarm_tags": int(check.get("false_alarm_tags") or 0),
+        "label_windows": int(check.get("windows") or 0),
+        "clip_moments": int(clips.get("moments") or 0),
+        "clips_kept": int(clips.get("kept") or 0),
+        "topic_count": len(topics),
+        "manifest_files": int((check.get("manifest") or {}).get("files") or 0),
+        "manifest_verified": not bool((check.get("manifest") or {}).get("bad")),
+        "missing_streams": list(check.get("missing") or [])[:24],
+    }
+    source_refs = ["session_" + session_digest, "manifest_" + manifest_sha[:24]]
+    snapshot = {
+        "schema": "fsp.world-state/0.1",
+        "snapshot_id": "ws-" + session_digest,
+        "site_ref": site_ref,
+        "session_id": session_id,
+        "observed_at": arrived_at,
+        "event_time": event_at,
+        "evidence_class": "FIELD",
+        "time_alignment": {"status": "unknown", "clock_domain": "mixed-field-session"},
+        "frame_id": "session_aggregate",
+        "state": state,
+        "uncertainty": {
+            "clock_alignment": "unknown",
+            "spatial_frame_alignment": "not_certified",
+            "labels": "operator tags; not independently verified ground truth",
+            "missing_streams": state["missing_streams"],
+        },
+        "provenance": {
+            "source_refs": source_refs,
+            "method": "verified fsp.field-session/2 aggregate",
+            "processor": "gym/field_session.py",
+            "source_manifest_sha256": manifest_sha,
+        },
+        "source_hash": manifest_sha,
+        "visibility": "private",
+    }
+    try:
+        h.publish_world_snapshot(snapshot)
+    except Exception as e:
+        print(f"[field] {session_name}: v2 world publish failed: {e}")
+
+    sync_count = 0
+    events_path = os.path.join(S, "events.jsonl")
+    if os.path.isfile(events_path):
+        with open(events_path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    sync_count += json.loads(line).get("tag") == "sync"
+                except (ValueError, TypeError):
+                    continue
+    calibration = {
+        "schema": "fsp.clock-calibration/0.1",
+        "id": "cal-" + session_digest,
+        "session_id": session_id,
+        "stream_id": "mixed_sensor_streams",
+        "clock_domain": "mixed-field-session",
+        "method": "sync-clap marker audit; offset fit pending",
+        "version": "0.1",
+        "status": "candidate" if sync_count >= 2 else "uncalibrated",
+        "evidence_class": "FIELD",
+        "evidence": {
+            "sync_marker_count": int(sync_count),
+            "video_timestamp_basis": ((check.get("clock_sync") or {}).get("video_timestamp_basis")),
+            "source_manifest_sha256": manifest_sha,
+            "arrival_verified": True,
+            "calibration_note": "No fitted offset or uncertainty is asserted; this record is not calibrated.",
+        },
+    }
+    try:
+        h.publish_clock_calibration(calibration)
+    except Exception as e:
+        print(f"[field] {session_name}: v2 clock assessment publish failed: {e}")
+
+
 def post_all(incoming):
     h = _hub()
     if not h:
@@ -348,6 +461,7 @@ def post_all(incoming):
                 {"kind": "field_session", "label": "FIELD", "robot": c.get("robot"), "site": c.get("site"), "started": c.get("started"), "hours": c.get("duration_h"),
                  "km": c.get("km"), "stretches": c.get("stretches"), "walk_ins": c.get("walk_ins"), "clips": c.get("clips"), "missing": c.get("missing"),
                  "manifest_ok": not (c.get("manifest") or {}).get("bad"), "streams_bytes": streams, "divergence": c.get("divergence")})
+        _publish_v2_session(h, S, c)
     st = os.path.join(os.path.dirname(incoming.rstrip("/")), "status")
     for p in glob.glob(os.path.join(st, "*.json")):
         try:
