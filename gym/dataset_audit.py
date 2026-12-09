@@ -153,7 +153,7 @@ def audit_dataset(root, require_manifest=True, near_dup=False):
                 x, y, bw, bh = bbox
                 if (not all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in bbox)
                         or bw <= 0 or bh <= 0 or x < 0 or y < 0
-                        or (w and x + bw > w + 1) or (h and y + bh > h + 1))
+                        or (w and x + bw > w + 1) or (h and y + bh > h + 1)):
                     errors.append(f"{split}: out-of-bounds or non-positive bbox in annotation {ann.get('id')}")
             image_total += 1
         if missing_manifest and require_manifest:
