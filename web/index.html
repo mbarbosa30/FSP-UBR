@@ -13,6 +13,7 @@
 <a href="#registry" data-view="registry">Registry</a>
 <a href="#perception" data-view="perception">Perception</a>
 <a href="#learning" data-view="learning">Experiments</a>
+<a href="#analysis" data-view="analysis">Intelligence</a>
 <a href="#evidence" data-view="evidence">Assurance</a>
 <a href="#fleet" data-view="fleet">Fleet</a>
 <a href="/intelligence/#memory">Memory</a>
@@ -62,6 +63,15 @@
 <details class="policy-details"><summary>Policy and navigation checkpoints</summary>
 <div class="learning-section"><div class="heading"><span>SIM / CHECKPOINTS</span><h2>Learning dynamics.</h2></div><div class="duo"><article class="learning-card"><div class="learning-head"><span>Detection</span><strong id="learn-detect-value">—</strong></div><div id="learn-detect"></div></article><article class="learning-card"><div class="learning-head"><span>Stale coverage</span><strong id="learn-stale-value">—</strong></div><div id="learn-stale"></div></article><article class="learning-card"><div class="learning-head"><span>Time to detect</span><strong id="learn-ttd-value">—</strong></div><div id="learn-ttd"></div></article><article class="learning-card"><div class="learning-head"><span>False alerts</span><strong id="learn-false-value">—</strong></div><div id="learn-false"></div></article><article class="learning-card"><div class="learning-head"><span>Reward</span><strong id="learn-reward-value">—</strong></div><div id="learn-reward"></div></article><article class="learning-card"><div class="learning-head"><span>Navigation regret</span><strong id="learn-nav-value">—</strong></div><div id="learn-nav"></div></article></div><small id="learn-nav-detail"></small><div class="learning-insight" id="learning-insight"><span></span></div></div>
 </details></section>
+<section data-workspace="analysis" hidden>
+<header class="heading"><span>All recorded runs / SIM</span><div><h2>What the evidence says</h2></div></header>
+<ol id="an-findings" class="findings" aria-live="polite"><li>Reading every scored run…</li></ol>
+<div class="an-duo"><article><h3>Is the detector getting better?</h3><p class="note">Held-out test mAP50 per run. Lines join runs scored on the same frozen test set; never compare across sets.</p><div id="an-trajectory"></div><p class="note" id="an-sets"></p></article>
+<article><h3>What did each point cost?</h3><p class="note">Test mAP50 against DGX GPU hours spent training that run. Orange is the latest.</p><div id="an-compute"></div></article></div>
+<article class="an-wide"><div class="an-bar"><h3>Where does it still miss?</h3><div class="an-controls"><div role="group" aria-label="Breakdown"><button type="button" data-an-view="conditions">Light and weather</button><button type="button" data-an-view="range">Distance</button></div><label>Run <select id="an-run"></select></label></div></div>
+<p class="note">Share of test objects found, by class. Darker means more misses. Pale dashed cells have fewer than 5 images and are not judged. Hover a cell for counts and the 95% interval.</p><div id="an-heat"></div></article>
+<article class="an-wide"><h3>Does the learned patrol beat the rules?</h3><div id="an-patrol"></div><p class="note" id="an-patrol-note"></p></article>
+</section>
 <section data-workspace="evidence" hidden>
 <header class="heading"><span>Public registry / Evidence</span><div><h2>Evidence inventory</h2></div></header>
 <div id="registry-flow"></div>
@@ -84,5 +94,5 @@
 <dl><dt>Drive</dt><dd>Four wheels flank the chassis.</dd><dt>Electronics</dt><dd>Board assemblies share the central bay.</dd><dt>Wiring</dt><dd>Harnesses run between the boards and along both sides.</dd></dl></div></div>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="/intelligence/">Intelligence</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
-<script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script>
+<script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script>
 </body></html>

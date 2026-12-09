@@ -174,6 +174,26 @@ async function getResults(env, demo, suite, r = 'public') {
   const latest = new Map(); for (const x of visible) latest.set(x.suite_id + '\u0001' + x.scenario_id + '\u0001' + x.model_id, x);
   return [...latest.values()].map(({ run_visibility, run_config, run_summary, model_visibility, model_card, ...x }) => ({ ...x, extra: parse(x.extra) }));
 }
+/* Cross-run intelligence: every scored detector, its per-condition and per-range cells, and the latest patrol benchmark.
+   Same visibility rule as /api/runs (FIELD never public). Cells keep the latest post per run+suite+scenario. */
+const ANALYSIS_SUITES = ['fsp/detector-conditions-v0', 'fsp/detector-range-v0'];
+async function getAnalysis(env, demo, r = 'public') {
+  if (demo || !env.DB) return { detectors: [], cells: {}, patrol: null };
+  const { results: rows } = await env.DB.prepare("SELECT id, name, model_id, visibility, started, config, summary FROM runs WHERE kind = 'train' AND json_extract(summary, '$.test_map50') IS NOT NULL ORDER BY started").all();
+  const detectors = vis(rows, r).map(x => { const s = parse(x.summary, {});
+    return { id: x.id, name: x.name, model_id: x.model_id, started: x.started, test_map50: s.test_map50, test_set: String(s.test_set_sha256 || '').slice(0, 8) || null,
+      scorer: s.scorer_version ?? null, gpu_hours: s.gpu_hours ?? null, resolution: s.resolution ?? null, architecture: s.architecture_id || null,
+      baseline_run: s.baseline_run || null, epochs: s.epochs_done ?? null, best_epoch: s.best_epoch ?? null }; });
+  const ids = JSON.stringify(detectors.map(d => d.id)), cells = {};
+  const { results: cr } = await env.DB.prepare(`SELECT run_id, suite_id, scenario_id, trials, passes, extra FROM results WHERE suite_id IN (${ANALYSIS_SUITES.map(() => '?').join(',')}) AND run_id IN (SELECT value FROM json_each(?)) ORDER BY t`).bind(...ANALYSIS_SUITES, ids).all();
+  const last = new Map(); for (const x of cr) last.set(x.run_id + '|' + x.suite_id + '|' + x.scenario_id, x);
+  for (const x of last.values()) { const e = parse(x.extra, {}); ((cells[x.run_id] ||= {})[x.suite_id === ANALYSIS_SUITES[0] ? 'conditions' : 'range'] ||= []).push([x.scenario_id, x.trials, x.passes, e.fa_per_image ?? null]); }
+  const { results: pr } = await env.DB.prepare("SELECT res.run_id, res.model_id, res.scenario_id, res.trials, res.passes, res.extra, u.visibility, u.config, u.summary, u.started FROM results res LEFT JOIN runs u ON u.id = res.run_id WHERE res.suite_id = 'fsp/patrol-sim' ORDER BY res.t").all();
+  const pv = vis(pr, r), pid = pv.at(-1)?.run_id;
+  const patrol = pid ? { run_id: pid, started: pv.at(-1).started, scenario: pv.at(-1).scenario_id,
+    policies: [...new Map(pv.filter(x => x.run_id === pid).map(x => [x.model_id, { model_id: x.model_id, trials: x.trials, passes: x.passes, ...parse(x.extra, {}) }])).values()] } : null;
+  return { detectors, cells, patrol };
+}
 async function getTelemetry(env, demo, hours, r = 'public') {
   if (!canSeePrivate(r)) {   // public: same data, machine ids replaced by aliases
     const full = await getTelemetryFull(env, demo, hours);
@@ -849,6 +869,7 @@ async function route(req, env, url) {
   if (p === '/api/evals') return json({ ...meta, evals: await getEvals(env, demo, r, { run: (url.searchParams.get('run') || '').replace(/[^\w.-]/g, ''), sha: (url.searchParams.get('sha') || '').replace(/[^0-9a-f]/g, ''), full: url.searchParams.get('full') === '1' }) });
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
   if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; if (!canSeePrivate(r)) delete rest.log_tail; return json({ ...meta, run: rest }); }   // live_series lives on /live only
+  if (p === '/api/analysis') return json({ ...meta, ...(await getAnalysis(env, demo, r)) });
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
   if (p === '/api/home') {   // compact public payload for the story page; never parse the full run archive

@@ -1,0 +1,167 @@
+'use strict';
+/* Intelligence workspace: cross-run analysis from /api/analysis. Every number is a recorded measurement;
+   runs are only compared when they were scored on the same frozen test set. */
+(() => {
+const root = document.querySelector('[data-workspace="analysis"]');
+if (!root) return;
+const q = s => root.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pc = (v, d = 0) => v == null || !Number.isFinite(+v) ? '—' : (v * 100).toFixed(d) + '%';
+const label = s => String(s).replaceAll('_', ' ');
+const short = id => String(id).replace(/^run-/, '').slice(0, 8);
+const day = iso => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+function wilson(k, n, z = 1.96) {
+  if (!n) return [0, 1];
+  const p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n));
+  return [Math.max(0, (c - m) / d), Math.min(1, (c + m) / d)];
+}
+const POLICY = { 'fsp/patrol-random': 'Random walk', 'fsp/patrol-ground-station': 'Rule baseline' };
+const policyName = id => POLICY[id] || (id.startsWith('hj/patrol-policy') ? 'Learned policy' : id);
+const COND = ['day-clear', 'day-fog', 'day-rain', 'dusk-clear', 'dusk-fog', 'dusk-rain', 'night-clear', 'night-fog', 'night-rain'];
+const RANGE = ['0-10m·day', '10-20m·day', '20-35m·day', '35m+·day', '0-10m·night', '10-20m·night', '20-35m·night', '35m+·night'];
+let data, view = 'conditions', runId;
+
+function groups(dets) {   // test-set fingerprint → letter, in order of first use
+  const m = new Map();
+  for (const d of dets) if (d.test_set && !m.has(d.test_set)) m.set(d.test_set, String.fromCharCode(65 + m.size));
+  return m;
+}
+
+function trajectory(dets) {
+  const g = groups(dets), W = 640, H = 280, L = 52, R = 20, T = 20, B = 44;
+  const vals = dets.map(d => d.test_map50), lo = Math.max(0, Math.floor((Math.min(...vals) - .05) * 10) / 10), hi = 1;
+  const x = i => L + i * (W - L - R) / Math.max(1, dets.length - 1), y = v => T + (hi - v) * (H - T - B) / (hi - lo);
+  let svg = '';
+  for (let v = lo; v <= hi + 1e-9; v += .1) svg += `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}</text>`;
+  for (const [sha, letter] of g) {
+    const pts = dets.map((d, i) => [d, i]).filter(([d]) => d.test_set === sha);
+    if (pts.length > 1) svg += `<polyline points="${pts.map(([d, i]) => x(i) + ',' + y(d.test_map50)).join(' ')}" fill="none" stroke="var(--plot)" stroke-width="2"/>`;
+    const [d0, i0] = pts[0];
+    svg += `<text x="${x(i0)}" y="${H - B + 34}" text-anchor="middle" class="set">${letter}</text>`;
+    if (pts.length > 1) svg += `<path d="M${x(i0)} ${H - B + 22}H${x(pts.at(-1)[1])}" stroke="var(--muted)"/>`;
+  }
+  dets.forEach((d, i) => {
+    const last = i === dets.length - 1;
+    svg += `<circle tabindex="0" cx="${x(i)}" cy="${y(d.test_map50)}" r="${last ? 6 : 4}" fill="${last ? 'var(--accent)' : 'var(--plot)'}" stroke="var(--paper)" stroke-width="2"><title>${esc(d.name || d.id)} · ${day(d.started)} · test mAP50 ${pc(d.test_map50, 1)} · test set ${esc(d.test_set || 'unknown')}${d.scorer ? ' · scorer ' + esc(d.scorer) : ''}</title></circle>`;
+    svg += `<text x="${x(i)}" y="${H - B + 14}" text-anchor="middle" class="tick">${day(d.started)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Held-out test mAP50 for each detector run, joined only within the same test set">${svg}</svg>`;
+}
+
+function compute(dets) {
+  const pts = dets.filter(d => d.gpu_hours > 0), W = 640, H = 280, L = 52, R = 20, T = 20, B = 40;
+  if (!pts.length) return '<p class="note">No GPU-hour records.</p>';
+  const xm = Math.ceil(Math.max(...pts.map(d => d.gpu_hours)) * 2) / 2, vals = pts.map(d => d.test_map50);
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - .05) * 10) / 10);
+  const x = v => L + v * (W - L - R) / xm, y = v => T + (1 - v) * (H - T - B) / (1 - lo);
+  let svg = '';
+  for (let v = lo; v <= 1 + 1e-9; v += .1) svg += `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}</text>`;
+  for (let h = 0; h <= xm + 1e-9; h += .5) svg += `<text x="${x(h)}" y="${H - B + 18}" text-anchor="middle" class="tick">${h}</text>`;
+  svg += `<text x="${W - R}" y="${H - 4}" text-anchor="end" class="tick">GPU hours per run</text>`;
+  const latest = dets.at(-1)?.id;
+  for (const d of pts) svg += `<circle tabindex="0" cx="${x(d.gpu_hours)}" cy="${y(d.test_map50)}" r="${d.id === latest ? 6 : 4}" fill="${d.id === latest ? 'var(--accent)' : 'var(--plot)'}" stroke="var(--paper)" stroke-width="2"><title>${esc(d.name || d.id)} · ${d.gpu_hours} GPU h · test mAP50 ${pc(d.test_map50, 1)} · ${d.resolution || '?'} px</title></circle>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Held-out test mAP50 against GPU hours per run">${svg}</svg>`;
+}
+
+function heatmap(cells, mode) {
+  const cols = mode === 'conditions' ? COND : RANGE, rows = cells?.[mode] || [];
+  if (!rows.length) return '<p class="note">No breakdown recorded for this run.</p>';
+  const by = new Map(rows.map(([s, n, k, fa]) => [s, { n, k, fa }]));
+  const classes = [...new Set(rows.map(r => r[0].split('@')[0]))].sort();
+  const head = '<tr><th scope="col"></th>' + cols.map(c => `<th scope="col">${esc(c.replace('·', ' '))}</th>`).join('') + '</tr>';
+  const body = classes.map(cl => `<tr><th scope="row">${esc(label(cl))}</th>` + cols.map(c => {
+    const v = by.get(cl + '@' + c);
+    if (!v || !v.n) return '<td class="none" aria-label="No samples">·</td>';
+    const r = v.k / v.n, [a, b] = wilson(v.k, v.n), thin = v.n < 5;
+    const miss = 1 - r, tone = thin ? 0 : Math.min(1, miss * 3);
+    return `<td class="${thin ? 'thin' : ''}" style="--m:${tone.toFixed(2)}" tabindex="0" title="${esc(label(cl))} · ${esc(c)}: ${v.k}/${v.n} found (${pc(r)}; 95% CI ${pc(a)}–${pc(b)})${v.fa != null ? ' · ' + v.fa + ' false alarms per image in this condition' : ''}${thin ? ' · fewer than 5 samples' : ''}"><b>${Math.round(r * 100)}</b><small>${v.k}/${v.n}</small></td>`;
+  }).join('') + '</tr>').join('');
+  return `<div class="heat-wrap"><table class="heat"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
+
+function patrol(p) {
+  if (!p) return '<p class="note">No patrol benchmark recorded.</p>';
+  const rows = p.policies.map(x => ({ ...x, r: x.passes / x.trials, ci: wilson(x.passes, x.trials) })).sort((a, b) => b.r - a.r);
+  const W = 640, L = 150, R = 60, rowH = 46, H = rows.length * rowH + 30, x = v => L + v * (W - L - R);
+  let svg = [0, .25, .5, .75, 1].map(v => `<path d="M${x(v)} 6V${H - 24}" stroke="var(--line)"/><text x="${x(v)}" y="${H - 8}" text-anchor="middle" class="tick">${v * 100}%</text>`).join('');
+  rows.forEach((d, i) => {
+    const yy = 14 + i * rowH, learned = d.model_id.startsWith('hj/');
+    svg += `<text x="${L - 12}" y="${yy + 16}" text-anchor="end">${esc(policyName(d.model_id))}</text>`;
+    svg += `<rect x="${L}" y="${yy + 4}" width="${x(d.r) - L}" height="18" rx="4" fill="${learned ? 'var(--accent)' : 'var(--plot)'}"><title>${esc(policyName(d.model_id))}: ${d.passes}/${d.trials} intruders detected (${pc(d.r, 1)}; 95% CI ${pc(d.ci[0])}–${pc(d.ci[1])})</title></rect>`;
+    svg += `<path d="M${x(d.ci[0])} ${yy + 13}H${x(d.ci[1])}M${x(d.ci[0])} ${yy + 7}V${yy + 19}M${x(d.ci[1])} ${yy + 7}V${yy + 19}" stroke="var(--ink)" stroke-width="1.5"/>`;
+    svg += `<text x="${x(d.ci[1]) + 8}" y="${yy + 17}">${pc(d.r)}</text>`;
+  });
+  const table = '<table class="patrol-table"><thead><tr><th scope="col">Policy</th><th scope="col">Detected</th><th scope="col">Fence left stale</th><th scope="col">Key areas watched</th><th scope="col">Stuck / 6 h</th><th scope="col">Stranded / 6 h</th></tr></thead><tbody>' +
+    rows.map(d => `<tr><th scope="row">${esc(policyName(d.model_id))}</th><td>${d.passes}/${d.trials}</td><td>${pc(d.stale_share)}</td><td>${pc(d.key_watched_share)}</td><td>${d.stuck_per_6h ?? '—'}</td><td>${d.stranded_per_6h ?? '—'}</td></tr>`).join('') + '</tbody></table>';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of simulated intruders detected by each patrol policy, with 95% intervals">${svg}</svg>${table}`;
+}
+
+function findings(d) {
+  const out = [], dets = d.detectors, last = dets.at(-1);
+  if (last) {
+    const prev = [...dets].reverse().find(x => x.id !== last.id && x.test_set && x.test_set === last.test_set);
+    if (prev) {
+      const delta = (last.test_map50 - prev.test_map50) * 100;
+      out.push(`Latest detector scores <b>${pc(last.test_map50, 1)}</b> mAP50 on held-out test set ${groups(dets).get(last.test_set)}, ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} points over the previous run on the same set (${pc(prev.test_map50, 1)}). No paired interval is published for this difference yet.`);
+    } else out.push(`Latest detector scores <b>${pc(last.test_map50, 1)}</b> mAP50, but no earlier run used its test set, so there is nothing to compare it with.`);
+    const sets = groups(dets).size;
+    if (sets > 1) out.push(`${dets.length} scored runs span <b>${sets} different test sets</b>. Scores from different sets are not comparable, so the chart joins runs only within a set.`);
+  }
+  const cells = d.cells?.[last?.id];
+  if (cells) {
+    const all = [...(cells.conditions || [])].filter(([, n]) => n >= 5).map(([s, n, k]) => ({ s, n, k, ub: wilson(k, n)[1] })).sort((a, b) => a.ub - b.ub).slice(0, 2);
+    for (const c of all) { const [cl, cond] = c.s.split('@'); const [a, b] = wilson(c.k, c.n); out.push(`Weakest condition: <b>${esc(label(cl))} in ${esc(cond)}</b>, ${c.k} of ${c.n} found (${pc(c.k / c.n)}, 95% CI ${pc(a)}–${pc(b)}).`); }
+    const thin = [...(cells.conditions || [])].filter(([, n]) => n < 5).length, tot = (cells.conditions || []).length;
+    if (thin) out.push(`${thin} of ${tot} class-and-condition cells have fewer than 5 test images. Those cells are shown but not judged; the test set needs more of them.`);
+  }
+  const p = d.patrol;
+  if (p) {
+    const L = p.policies.find(x => x.model_id.startsWith('hj/')), B = p.policies.find(x => x.model_id === 'fsp/patrol-ground-station');
+    if (L && B) {
+      const [la, lb] = wilson(L.passes, L.trials), [ba, bb] = wilson(B.passes, B.trials), sep = lb < ba || bb < la;
+      out.push(`Patrol: the learned policy detects ${pc(L.passes / L.trials)} of simulated intruders against ${pc(B.passes / B.trials)} for the rule baseline${sep ? '' : ' (intervals overlap)'}, while getting stuck ${L.stuck_per_6h} vs ${B.stuck_per_6h} times per 6 h. ${L.passes / L.trials < B.passes / B.trials ? 'It is safer to drive but not yet a better patroller.' : ''}`);
+    }
+  }
+  return out.map(s => `<li>${s}</li>`).join('');
+}
+
+function runOptions() {
+  const withCells = data.detectors.filter(d => data.cells[d.id]);
+  if (!withCells.find(d => d.id === runId)) runId = withCells.at(-1)?.id;
+  return withCells.reverse().map(d => `<option value="${esc(d.id)}"${d.id === runId ? ' selected' : ''}>${esc(day(d.started))} · ${esc(short(d.id))} · ${pc(d.test_map50, 1)}</option>`).join('');
+}
+
+function render() {
+  if (!data) return;
+  const dets = data.detectors;
+  if (!dets.length) { q('#an-findings').innerHTML = '<li>No scored detector runs yet.</li>'; return; }
+  q('#an-findings').innerHTML = findings(data);
+  q('#an-trajectory').innerHTML = trajectory(dets);
+  q('#an-sets').textContent = [...groups(dets)].map(([sha, l]) => l + ' = test set ' + sha).join(' · ');
+  q('#an-compute').innerHTML = compute(dets);
+  q('#an-run').innerHTML = runOptions();
+  for (const b of root.querySelectorAll('[data-an-view]')) b.setAttribute('aria-pressed', String(b.dataset.anView === view));
+  q('#an-heat').innerHTML = heatmap(data.cells[runId], view);
+  q('#an-patrol').innerHTML = patrol(data.patrol);
+  q('#an-patrol-note').textContent = data.patrol ? `Simulated perimeter · ${day(data.patrol.started)} · bar = share of intruders detected · line = 95% Wilson interval` : '';
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/analysis', { cache: 'no-store' });
+    if (!r.ok) throw new Error('API ' + r.status);
+    data = await r.json();
+    render();
+  } catch (e) {
+    q('#an-findings').innerHTML = '<li>Analysis unavailable: the evidence API did not answer.</li>';
+    console.error(e);
+  }
+}
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-an-view]');
+  if (b) { view = b.dataset.anView; render(); }
+});
+root.addEventListener('change', e => { if (e.target.id === 'an-run') { runId = e.target.value; render(); } });
+load();
+setInterval(load, 120000);
+})();
