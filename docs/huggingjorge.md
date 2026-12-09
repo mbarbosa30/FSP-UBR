@@ -9,7 +9,7 @@ training runs, machine load and benchmark evidence. It runs as one Cloudflare Wo
 | `/` | Physical Intelligence Observatory: perception, autonomy, evidence, pipeline state and DGX telemetry (`web/index.html`) |
 | `/story/` | Original FSP mission narrative, preserved from the previous homepage (`web/story/index.html`) |
 | `/system/` | The end-to-end loop powered by huggingJorge, why it is different, the robot reference stack, evidence rules and sources (`web/system/`) |
-| `/ubr/` | Private proposal page. Served by the Worker only to signed-in members (Cloudflare Access) and never linked publicly (`web/ubr/`) |
+| `/ubr/` | Private proposal page (`web/ubr/`); kept unlinked publicly and fail-closed until Access membership is configured |
 | `/sim/` | FSP twin (`web/sim/`) |
 | `/hub/` | The huggingJorge gym: cards, training runs, benchmarks, machines, Connect (`web/hub/`) |
 | `/fsp*`, `/ecosystem*`, `/build*`, `/research*` | 301 to `/` or `/system/` (`web/_redirects`; the old pages are in git history) |
