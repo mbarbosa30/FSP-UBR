@@ -67,6 +67,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Validate Cloudflare Worker bundle and Wrangler config
+        run: npx --yes wrangler@4.172.1 deploy --dry-run
       - name: JavaScript syntax
         run: |
           node --check web/assets/observatory.js
