@@ -89,13 +89,35 @@ def push(st, status="running"):
     h.ingest({"kind": "run_end", "run_id": st["run_id"], "status": status, "summary": public_summary(st)})
 
 
+def running_stage(st):
+    """The stage the pipeline is in right now, for a time-based beat that has no
+    stage of its own: the stage marked running, else the first stage that is not
+    done/skipped/failed — the one the run is heading into (e.g. the dataset
+    build before train starts, when render is done and train has no status
+    yet). Lets a background heartbeat loop always label the beat with the true
+    stage instead of a fixed guess."""
+    stages = st.get("stages", {}) or {}
+    for k in STAGES:
+        if (stages.get(k) or {}).get("status") == "running":
+            return k
+    for k in STAGES:
+        if (stages.get(k) or {}).get("status") not in ("done", "skipped", "failed"):
+            return k
+    return "waiting"
+
+
 def heartbeat(st, stage_name):
     """Live liveness for the pipeline run itself: the hub derives running/stalled from this
     heartbeat, not from stage boundaries (v6: patrol finished, the hub still said 'running').
-    Never raises and never blocks the run — a failed post is logged by hj and dropped."""
+    Never raises and never blocks the run — a failed post is logged by hj and dropped.
+    stage_name "auto" (or None) derives the stage from the pipeline state, so a
+    background loop beating every 60 s through a long stage always says where the
+    run really is."""
     h = hub()
     if not h or not st.get("run_id"):
         return
+    if stage_name in (None, "auto"):
+        stage_name = running_stage(st)
     try:
         order = STAGES
         done = sum(1 for k in order if (st.get("stages", {}).get(k) or {}).get("status") in ("done", "skipped"))
@@ -530,8 +552,10 @@ def main():
         supersede(a.dir, a.rest[0])
     elif a.cmd == "heartbeat":
         # a bare liveness ping for long waits with no stage change (fsp_full.sh waiting for the
-        # background spec/field jobs): without it the pipeline run goes stale on the hub.
-        heartbeat(read(a.dir), a.rest[0] if a.rest else "waiting")
+        # background spec/field jobs, or a long foreground stage): without it the pipeline run
+        # goes stale on the hub. "auto" (the default) labels the beat with the stage the
+        # pipeline is actually in; an explicit name overrides it.
+        heartbeat(read(a.dir), a.rest[0] if a.rest else "auto")
     elif a.cmd == "show":
         print(json.dumps(read(a.dir), indent=1))
 

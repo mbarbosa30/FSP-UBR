@@ -298,7 +298,7 @@ async function vWatch(id) {
   const all = (await api('/items?type=model')); setMode(all);
   const withRp = all.items.filter(m => m.card?.replay);
   if (!id) id = withRp[0]?.id;
-  if (!id) return `<div class="eb">Watch</div><h1>Watch the model</h1><p class="sub">Sample frames from the robot camera with the model's detections drawn on top. They appear here after a run is scored.</p><div class="empty">No scored model with sample frames yet</div>`;
+  if (!id) return `${typeof resultsSubNav === 'function' ? resultsSubNav('watch') : ''}<div class="eb">Watch</div><h1>Watch the model</h1><p class="sub">Sample frames from the robot camera with the model's detections drawn on top. They appear here after a run is scored.</p><div class="empty">No scored model with sample frames yet</div>`;
   const m = (await api('/items/model/' + id)).item; const man = await (await fetch('/api/blob/' + m.card.replay)).json();
   WATCH.frames = man.frames; WATCH.i = 0; WATCH.filter = 'all'; WATCH.conf = man.conf ?? 0.35; WATCH.cls = 'all';
   const ev = m.card.eval || {};
@@ -308,7 +308,7 @@ async function vWatch(id) {
   const clsCounts = classes.map(c => { const gt = man.frames.flatMap(f => f.gt || []).filter(g => g[0] === c); const found = gt.filter(g => g[6]).length;
     return [`${c.replace('_', ' ')} · ${found}/${gt.length} found`, found, found === gt.length ? '#9fd8b8' : '#ff6a2b']; });
   const clsChart = clsCounts.length ? barsH(clsCounts, { fmt: v => String(v) }) : '';
-  return `<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:var(--mint)">Mint</b> = found, <b style="color:var(--bad)">red dashed</b> = missed, <b style="color:var(--amb)">amber</b> = false alarm. The slider below re-draws the boxes at a higher confidence; it never re-scores the model.</p>
+  return `${typeof resultsSubNav === 'function' ? resultsSubNav('watch') : ''}<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:var(--mint)">Mint</b> = found, <b style="color:var(--bad)">red dashed</b> = missed, <b style="color:var(--amb)">amber</b> = false alarm. The slider below re-draws the boxes at a higher confidence; it never re-scores the model.</p>
   ${withRp.length > 1 ? `<div class="chips" style="margin:-10px 0 16px">${withRp.map(x => `<a class="chip${x.id === id ? ' on' : ''}" href="#/evaluate/watch/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(' ')}</div>` : ''}
   <div class="grid g12">${clsChart ? `<div class="panel s12"><div class="hd"><h2>Detections by class</h2><span class="mono">${man.frames.length} test frames</span></div><p class="how">Found of all labelled objects of that class across these test frames. Orange where it still misses some.</p>${clsChart}</div>` : ''}<div class="panel s8"><div class="player" id="pl"></div>
     <div class="pctl"><button class="btn" id="pv" aria-label="Previous frame">◀</button><button class="btn a" id="pp" aria-label="Play or pause">▶ Play</button><button class="btn" id="nx" aria-label="Next frame">▶︎▶︎</button><input type="range" id="sl" min="0" value="0" aria-label="Frame"><span class="mono" id="pn"></span>
@@ -344,7 +344,9 @@ function watchBind() {
 
 
 
-// ---------- indicators beyond accuracy: each says what question it answers
+// Results sub-nav: Evidence | Lab | Watch, inside the Results views. All three
+// highlight Results in the top nav; this strip says which sub-view you are in.
+const resultsSubNav = cur => `<nav class="seg" aria-label="Results views">${[['evidence', 'Evidence', '#/evidence'], ['lab', 'Lab', '#/lab'], ['watch', 'Watch', '#/evaluate/watch']].map(([k, l, h]) => `<a href="${h}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
 function indicatorTiles(ev) {
   const I = ev.indicators || {}, t = [];
   const tile = (v, name, how, col = 'var(--ink)') => `<div class="ind"><b style="color:${col}">${v}</b><span class="n">${name}</span><span class="h">${how}</span></div>`;
@@ -427,8 +429,14 @@ async function render(top = true) {
   const h0 = location.hash;
   if (top) for (const k in cache) delete cache[k];
   const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  const tab = { evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: '', gym: '', train: '', machines: '', compute: '', overview: '', run: '', story: '', field: 'field', start: 'start', docs: 'start' }[a] ?? '';
-  document.querySelectorAll('#tabs a').forEach(x => x.classList.toggle('on', x.dataset.r === tab));
+  // One distinct tab key per top-level entry (round 14): the old map gave Run and
+  // Story the same key (''), so both lit up on home and on #/story, and Watch
+  // never lit up at all. The router sets exactly one via FSP.setNav, and a run
+  // page refines its key below: Tonight when it is the current run (or one of its
+  // parts), Runs when it is a past run.
+  const TAB = { '': 'tonight', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
+  let tab = TAB[a] ?? '';
+  if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
   try {
     let html;
     // one structure: Run (tonight and any run's page), Evidence (every number, one way), Runs (every run, one table). Older
@@ -436,7 +444,7 @@ async function render(top = true) {
     // and #/run/<id>. The pre-redesign views (vCompare, vBench, vEvaluate, vMachines, vExplore, vTrain, vDashboard,
     // vRuns, vCompute, vPipeline, howWeEvaluate, resShell, runsTable) were deleted in the hub visual overhaul; their
     // routes still redirect below, so old links and bookmarks keep working.
-    const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
+    const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', watch: '#/evaluate/watch', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
     if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
     if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
     if (!a) html = await nxRun();
@@ -447,7 +455,16 @@ async function render(top = true) {
     else if (a === 'story') html = await nxStory();
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : '<div class="empty">Not found</div>';
-    else if (a === 'run') html = await vRun(rest[0]);
+    else if (a === 'run') { html = await vRun(rest[0]);
+      // Tonight when this is the current full run or one of its parts (detector,
+      // audio, patrol), Runs when it is a past run — decided from the summary,
+      // not guessed from the URL. The summary fetch is cached by vRun already.
+      const d = await api('/summary').catch(() => null);
+      const pipes = (d?.runs || []).filter(r => r.kind === 'pipeline');
+      const cur = pipes.find(r => r.status === 'running') || pipes[0];
+      const isCur = cur && (cur.id === rest[0] || Object.values(cur.summary?.links || {}).includes(rest[0]));
+      tab = isCur ? 'tonight' : 'runs';
+      if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab); }
     else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : '<div class="empty">Not found</div>';
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';
@@ -466,5 +483,12 @@ addEventListener('hashchange', () => render(true));
 // successful render replaces this message, so it never sticks around wrongly.
 setTimeout(() => { const b = document.querySelector('#boot'); if (b) b.outerHTML = `<div class="empty" role="alert">Could not reach the training machine — the hub API did not answer. Check the connection, then <button class="btn" onclick="location.reload()">retry</button>. The API itself is at <a href="/api/summary">/api/summary</a>.</div>`; }, 10000);
 render(true);
-let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s
-setInterval(() => { TICK++; const run = location.hash.startsWith('#/run/'); if ((run && LIVE) || (TICK % 3 === 0 && (!location.hash.slice(2) || run || location.hash === '#/runs'))) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);
+let TICK = 0;   // a running run page refreshes every 20 s, everything else every 60 s.
+// The 60 s tick used to cover only home, run and runs: Lab, Evidence, Field and
+// Story sat stale until the reader navigated away. They refresh with the rest now
+// (render(false) keeps the scroll; the story swaps only what changed). Watch
+// refreshes only while paused or stopped — a refresh mid-play would restart it.
+setInterval(() => { TICK++; const h = location.hash, run = h.startsWith('#/run/');
+  const watchPlaying = h.startsWith('#/evaluate/watch') && WATCH.timer;
+  const refreshable = !h.slice(2) || run || h === '#/runs' || h === '#/lab' || h === '#/evidence' || h === '#/field' || h === '#/story' || h.startsWith('#/evaluate/watch');
+  if ((run && LIVE) || (TICK % 3 === 0 && refreshable && !watchPlaying)) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);

@@ -276,6 +276,33 @@ def main():
             except Exception as e:
                 log("[audio] pipeline link skipped:", e)
 
+    # Live heartbeat: audio logged metrics per epoch but never heartbeated, so both
+    # the audio run and the parent pipeline run read Stalled for the whole stage.
+    # Epochs here are ~a minute, so a per-epoch beat (throttled to 60 s inside
+    # Heartbeat/forward_heartbeat) is enough; the parent's silence during the data
+    # render before training is covered by fsp_full.sh's background heartbeat loop.
+    # Never raises, never blocks training.
+    hb = None
+    _pipe = {"mod": None}
+
+    def forward_parent(stage, frac, metrics=None, log_tail=None, epoch=None):
+        if not os.environ.get("FSP_PIPELINE"):
+            return
+        try:
+            if _pipe["mod"] is None:
+                import pipeline as _p
+                _pipe["mod"] = _p
+            _pipe["mod"].forward_heartbeat(os.environ["FSP_PIPELINE"], stage, frac, metrics=metrics,
+                                           log_tail=log_tail, epoch=epoch)
+        except Exception as e:
+            log("[audio] parent heartbeat skipped:", e)
+
+    if run:
+        try:
+            hb = hj.Heartbeat(hub, run.id)
+        except Exception as e:
+            log("[audio] heartbeat off:", e)
+
     # ---- train
     tr, va = D.load_split(root, "train"), D.load_split(root, "val")
     ck = os.path.join(out, "last.pt"); best_p = os.path.join(out, "best.pt"); hist_p = os.path.join(out, "history.json")
@@ -333,6 +360,12 @@ def main():
         if run:
             try: run.log(ep, {k: v for k, v in h.items() if k not in ("epoch", "sec") and v is not None})
             except Exception: pass
+            _m = {k: v for k, v in h.items() if k in ("val/macro_f1", "val/recall", "train/loss") and v is not None}
+            _tail = f"epoch {ep}: macro_f1 {(h.get('val/macro_f1') if h.get('val/macro_f1') is not None else float('nan')):.3f}"
+            if hb:
+                hb.beat(stage="audio", epoch=ep, progress=(ep + 1) / max(1, cfg["epochs"]),
+                        metrics=_m, log_tail=_tail)
+            forward_parent("audio", (ep + 1) / max(1, cfg["epochs"]), metrics=_m, log_tail=_tail, epoch=ep)
 
     # ---- eval
     ev_p = os.path.join(out, "eval.json")

@@ -21,7 +21,7 @@ it drives.
 Synthetic sites only (env.Site, terrain levels 1 and 2). The site twin has no height map, so it is not used here.
 Run: python3 fsp_patrol/navigate.py --out ~/fsp-runs/nav  (HJ_URL / HJ_RUNNER_TOKEN set: posted as a hub run)
 """
-import argparse, heapq, json, math, os, sys, time
+import argparse, heapq, json, math, os, sys, threading, time
 
 import numpy as np
 
@@ -273,6 +273,54 @@ def main():
     except Exception as e:
         print("[nav] not reporting to the hub:", e); run = None
 
+    # Live heartbeat: nav used to log metrics per round but never heartbeat, so both
+    # the nav run and the parent pipeline run read Stalled for the whole stage.
+    # Rounds drive 40 missions each and can take minutes, so besides the per-round
+    # beat below there is a time-based beat every 60 s re-sending the last round's
+    # numbers, labelled as the round now in progress. Never raises, never blocks.
+    hb = None
+    _pipe = {"mod": None}
+    _nav_last = {"round": None, "metrics": None, "log_tail": None, "frac": None}
+    _nav_stop = threading.Event()
+
+    def forward_parent(stage, frac, metrics=None, log_tail=None, iters=None, iters_total=None, force=False):
+        if not os.environ.get("FSP_PIPELINE"):
+            return
+        try:
+            if _pipe["mod"] is None:
+                sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym"))
+                import pipeline as _p
+                _pipe["mod"] = _p
+            _pipe["mod"].forward_heartbeat(os.environ["FSP_PIPELINE"], stage, frac, metrics=metrics,
+                                           log_tail=log_tail, iters=iters, iters_total=iters_total, force=force)
+        except Exception as e:
+            print(f"[nav] parent heartbeat skipped: {e}")
+
+    def nav_time_beat():
+        while not _nav_stop.wait(60):
+            try:
+                if _nav_last["round"] is None:
+                    if hb:
+                        hb.beat(stage="nav", log_tail="driving — first round in progress")
+                    forward_parent("nav", None, log_tail="driving — first round in progress")
+                else:
+                    rd = _nav_last["round"]
+                    if hb:
+                        hb.beat(stage="nav", iter=rd, iters_total=a.rounds + 1, progress=_nav_last["frac"],
+                                metrics=_nav_last["metrics"], log_tail=_nav_last["log_tail"])
+                    forward_parent("nav", _nav_last["frac"], metrics=_nav_last["metrics"],
+                                   log_tail=_nav_last["log_tail"], iters=rd, iters_total=a.rounds + 1)
+            except Exception as e:
+                print(f"[nav] time beat skipped: {e}")
+
+    if run:
+        try:
+            hb = hj.Heartbeat(hub, run.id)
+        except Exception as e:
+            print(f"[nav] heartbeat off: {e}")
+    if run or os.environ.get("FSP_PIPELINE"):
+        threading.Thread(target=nav_time_beat, daemon=True).start()
+
     model = Model(); curve = []; km = 0.0; fixed = {"shortest": lambda c: c.m, "map table": lambda c: c.Cmap}
     base = score(test, fixed, a.eval_missions, 777); [v.pop("_x", None) for v in base.values()]
     print(f"[nav] before driving: shortest {base['shortest']['regret_mean']:.1%} over the best route, map table {base['map table']['regret_mean']:.1%}")
@@ -294,6 +342,15 @@ def main():
             try: run.log(rd, {"val/regret_learned": sc["regret_mean"], "val/regret_map": base["map table"]["regret_mean"], "val/regret_shortest": base["shortest"]["regret_mean"],
                               "km_driven": km, "val/best_share": sc["best_share"], "val/stucks_per_km": sc["stucks_per_km"]})
             except Exception as e: print("[nav] log skipped:", e)
+            _nav_last.update({"round": rd,
+                              "metrics": {"val/regret_learned": sc["regret_mean"], "km_driven": km},
+                              "log_tail": f"round {rd}: regret {sc['regret_mean']:.1%} over the best route",
+                              "frac": (rd + 1) / max(1, a.rounds + 1)})
+            if hb:
+                hb.beat(stage="nav", iter=rd, iters_total=a.rounds + 1, progress=_nav_last["frac"],
+                        metrics=_nav_last["metrics"], log_tail=_nav_last["log_tail"])
+            forward_parent("nav", _nav_last["frac"], metrics=_nav_last["metrics"],
+                           log_tail=_nav_last["log_tail"], iters=rd, iters_total=a.rounds + 1)
 
     final = score(test, {"shortest": lambda c: c.m, "map table": lambda c: c.Cmap, "learned": lambda c: model_cost(model, c), "best possible": lambda c: c.C}, a.eval_missions, 777)
     # memory on one unseen site: the fleet drives it again and again and remembers each stretch it felt
@@ -338,6 +395,7 @@ def main():
     json.dump(ev, open(os.path.join(a.out, "eval.json"), "w")); json.dump(model.to_json(), open(os.path.join(a.out, "nav_model.json"), "w"))
     print(f"[nav] final on {L['n']} missions: " + "; ".join(f"{k} {v['regret_mean']:.1%} ({v['stucks_per_km']:.3f} stucks/km)" for k, v in final.items()))
     print(f"[nav] claim {'HELD' if held else 'NOT SHOWN'}: {ev['verdict']['why']}")
+    _nav_stop.set()   # the time-based beat thread ends; the final beat below is run.finish
     if run:
         try:
             run.finish("done", {"kind": "navigation", "label": "SIM", "navigation": {k: v for k, v in ev.items() if k != "model"}})

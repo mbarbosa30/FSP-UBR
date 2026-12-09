@@ -84,9 +84,10 @@ svg.ins .t{fill:var(--ink);font-weight:560}
 .h1+.lede,.disp+.lede{margin-top:26px}#counts{margin-top:36px}#counts div{min-width:70px}
 
 /* One type and spacing scale for every page (8 Dec). Base 17 px; a ratio near 1.25 between steps; headings never shout
-   past 72 px; numbers carry the scale where a page wants weight. Sections breathe: 96 to 176 px between them. */
+   past 72 px; numbers carry the scale where a page wants weight. Sections breathe: 56 to 96 px between them —
+   the old 96 to 176 px left large dead black gaps on the field and system pages (round 14). */
 :root{--t-label:12.5px;--t-small:14px;--t-body:17px;--t-lede:clamp(18px,1.35vw,20px);--t-h3:20px;--t-h2:clamp(28px,3vw,42px);--t-h1:clamp(40px,5.2vw,72px);
-  --t-num-l:clamp(44px,4.8vw,68px);--t-num-xl:clamp(64px,8vw,112px);--s-sec:clamp(96px,12vw,176px);--s-head:clamp(40px,5vw,72px)}
+  --t-num-l:clamp(44px,4.8vw,68px);--t-num-xl:clamp(64px,8vw,112px);--s-sec:clamp(56px,7vw,96px);--s-head:clamp(40px,5vw,72px)}
 .h1,.disp{font-size:var(--t-h1);line-height:1.02;letter-spacing:-.032em;max-width:16ch}
 .h2{font-size:var(--t-h2);line-height:1.12;letter-spacing:-.022em;max-width:22ch}
 .h3{font-size:var(--t-h3)}
@@ -165,11 +166,14 @@ svg.ds-ch .gd{stroke:var(--line);stroke-width:1}
 .ds-row .term{font-weight:560;color:var(--ink);font-size:15px}
 .ds-row code{font:400 13px var(--fm);color:var(--ink);word-break:break-word}
 @media (max-width:720px){.ds-row{grid-template-columns:1fr}}
-/* topographic site diagram: contour rules, glowing patrol route, orange markers */
+/* topographic site diagram: contour rules, glowing patrol route, orange markers.
+   The route glows — a wide low-opacity underlay plus a drop-shadow on the solid
+   line — so it reads as the live patrol route, not a faint dotted line. */
 .ds-site{width:100%;height:auto;display:block;overflow:visible}
 .ds-site text{font:400 12px var(--fm);fill:var(--mut)}
 .ds-site .contour{fill:none;stroke:var(--line);stroke-width:1}
-.ds-site .route{fill:none;stroke:var(--sig);stroke-width:1.8;stroke-dasharray:5 6;opacity:.85}
+.ds-site .route{fill:none;stroke:var(--sig);stroke-width:2;filter:drop-shadow(0 0 6px var(--sig))}
+.ds-site .route-glow{fill:none;stroke:var(--sig);stroke-width:7;opacity:.18}
 .ds-site .mk{fill:var(--sig)}
 .ds-site .mk-ring{fill:none;stroke:var(--sig);stroke-opacity:.45}
 .ds-site .mk-stale{fill:var(--amb)}

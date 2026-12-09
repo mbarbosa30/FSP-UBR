@@ -201,6 +201,7 @@ async function nxLab() {
       <p class="ml-footnote" style="margin:0">Not measured on the robot yet — no scored model carries a Jetson build. HOST latency elsewhere on this page is not robot latency.</p>
     </section>`;
   return `
+    ${typeof resultsSubNav === 'function' ? resultsSubNav('lab') : ''}
     <section class="ml-hero">
       <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Choose models by evidence,<br>not by architecture hype.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
       <div class="ml-hero-art"><svg viewBox="0 0 430 280" role="img" aria-label="FSP model and robot evidence architecture">
@@ -236,6 +237,7 @@ async function nxLab() {
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>
         ${labFilters}
         ${modelBars}
+        <p class="ml-footnote">A whisker appears only when the scored eval stored a 95% interval. Older scores carry none — no interval is invented here. Post the eval (the gym's eval publish step) and the whisker appears with it.</p>
         ${modelCount}
       </article>
     </section>

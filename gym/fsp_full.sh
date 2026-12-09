@@ -27,6 +27,20 @@ P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 
+# Live liveness: the hub calls a run Stalled after 300 s without a beat, but export,
+# parity, deploy, audio, nav, field_fa and the background waits are long foreground
+# steps (or waits) with no heartbeat between stage boundaries. A background loop
+# beats the parent every 60 s while such a step runs; it never raises and never
+# blocks the run (each beat is one pipeline.py call, dropped on failure). The beat
+# carries stage "auto", so pipeline.py labels it with the stage the run is really in.
+HB_PID=""
+hb_start() {
+  if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -n "$FULL_DIR" ]; then
+    ( trap 'exit 0' TERM; while true; do P heartbeat "$FULL_DIR" auto >/dev/null 2>&1; sleep 60 & wait $!; done ) & HB_PID=$!
+  fi
+}
+hb_stop() { if [ -n "$HB_PID" ]; then kill "$HB_PID" 2>/dev/null; HB_PID=""; fi; }
+
 # The night must not depend on the terminal. Closing the SSH window, a dropped Wi-Fi link or a laptop going to sleep sends a
 # hang-up that kills a run started in the foreground (run-2cffbb69 died that way at 02:34, mid-patrol). So the run re-starts
 # itself in its own session, writes everything to $FULL_DIR.log, and this window only follows the log: closing it, or Ctrl-C,
@@ -95,7 +109,7 @@ mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/fiel
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
 FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v7 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
-trap 'P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
+trap 'hb_stop 2>/dev/null; P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
 DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("paths") or {}).get("detector_out",""))')"
@@ -114,9 +128,11 @@ else
          EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.072}" MAX_MIN="${MAX_MIN:-210}" BATCH="${BATCH:-8}" ACCUM="${ACCUM:-2}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
          COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-768} (full run, from ${DET_FROM:-ckpt})}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
          GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" WILD="${WILD:-1}" WILD_FRAC="${WILD_FRAC:-0.5}" OUT="$DET"
+  hb_start   # render + dataset build + train + eval: the parent used to read Stalled through the ~6 min dataset build and between epochs (the detector's own time-based beat covers its child run; this loop covers the parent)
   if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then :; else
     P stage "$FULL_DIR" train failed --note "detector stage failed; see the terminal log"; say "detector stage failed: nothing downstream can run. Fix and paste again (finished stages are skipped)"; exit 1
   fi
+  hb_stop
 fi
 COCO="${COCO:-$COCO_ROOT/fsp-data-v4-cams2}"
 
@@ -130,6 +146,7 @@ if [ -n "${FIELD_SIG:-}" ] && [ -f "$FIELD_SIG" ]; then
 fi
 
 # ---- 2. export: ONNX and TensorRT FP16 at 512 and 640, latency on this machine (DGX GPU, not the robot computer)
+hb_start   # export + parity + deploy: long foreground steps with no heartbeat between stage boundaries
 if done_ export; then say "export already done (skipping)"; else
   P stage "$FULL_DIR" export start
   # the ONNX exporter's dependencies: until 8 Dec this asked for a package option that does not exist (rfdetr[onnxexport]) and hid the
@@ -184,8 +201,10 @@ AOUT="$FULL_DIR/audio"; P link "$FULL_DIR" audio_out "$AOUT"
 if done_ audio && [ -f "$AOUT/eval.json" ]; then say "audio already trained and scored (skipping)"
 elif [ -n "${NO_AUDIO:-}" ]; then P stage "$FULL_DIR" audio skipped --note "NO_AUDIO set"
 else
+  hb_start   # audio data render + train + eval: the audio child had no heartbeat at all, and the parent none between stage boundaries
   P stage "$FULL_DIR" audio start
   if AUDIO_OUT="$AOUT" bash "$SRC/fsp_audio/audio.sh" && [ -f "$AOUT/eval.json" ]; then P stage "$FULL_DIR" audio done; else P stage "$FULL_DIR" audio failed --note "see the terminal log; the patrol sim keeps the assumed mic values"; fi
+  hb_stop
 fi
 AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
 
@@ -202,6 +221,7 @@ if [ "$PARITY_OK" = "1" ]; then
 else
   P stage "$FULL_DIR" deploy skipped --note "blocked because required ONNX parity did not pass"
 fi
+hb_stop   # export + parity + deploy done (or blocked): the loop stops here; audio/nav/patrol start their own beats
 
 # ---- 2b. navigation: learn what each stretch of ground costs (time, energy, the chance of getting stuck) from driving it, on
 #      synthetic rough sites, and test the routes it plans on sites it never drove against the shortest route, the map's surface
@@ -211,8 +231,10 @@ NOUT="$FULL_DIR/nav"; P link "$FULL_DIR" nav_out "$NOUT"
 if [ -n "${NO_NAV:-}" ]; then P stage "$FULL_DIR" nav skipped --note "NO_NAV set"
 elif done_ nav && [ -f "$NOUT/nav_model.json" ]; then say "navigation already learned (skipping)"
 else
+  hb_start   # nav: 24 rounds on the CPU, no heartbeat in navigate.py between rounds until this run
   P stage "$FULL_DIR" nav start; mkdir -p "$NOUT"
   if "$PY" "$SRC/fsp_patrol/navigate.py" --out "$NOUT" && [ -f "$NOUT/nav_model.json" ]; then P stage "$FULL_DIR" nav done; else P stage "$FULL_DIR" nav failed --note "see the terminal log; the patrol keeps the map's surface table"; fi
+  hb_stop
 fi
 [ -z "${NO_NAV:-}" ] && [ -f "$NOUT/nav_model.json" ] && export FSP_NAV="$NOUT/nav_model.json"
 
@@ -247,16 +269,18 @@ fi
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
 if [ -n "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
+  hb_start   # field_fa: a long run over real footage with no heartbeat between stage boundaries
   P stage "$FULL_DIR" field_fa start
   FOUT="$FULL_DIR/field-fa"; P link "$FULL_DIR" field_fa_out "$FOUT"
   if FIELD_FA_DATA="$FIELD_FA_DATA" MODELS="${FA_MODELS:-ours=$DET:classmaps/ours-7.yaml}" FA_OUT="$FOUT" CALIB="$COCO/test" bash "$GYM/field_fa.sh"; then P stage "$FULL_DIR" field_fa done; else P stage "$FULL_DIR" field_fa failed; fi
+  hb_stop
 elif [ -z "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then
   P stage "$FULL_DIR" field_fa skipped --note "no FIELD_FA_DATA: no field number this run"
 fi
 
 # ---- 5. post: the run's summary with the DGX export numbers, then the scorecard and learnings on the pipeline run
-if [ -n "$FIELD_PID" ]; then P heartbeat "$FULL_DIR" field-check; wait "$FIELD_PID" && say "field check posted" || say "field check failed (see $FULL_DIR/field.log)"; fi
-if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; P heartbeat "$FULL_DIR" specs; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; fi
+if [ -n "$FIELD_PID" ]; then hb_start; wait "$FIELD_PID" && say "field check posted" || say "field check failed (see $FULL_DIR/field.log)"; hb_stop; fi
+if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; hb_start; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; hb_stop; fi
 P heartbeat "$FULL_DIR" posted
 P stage "$FULL_DIR" posted start
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then

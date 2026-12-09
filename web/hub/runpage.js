@@ -18,6 +18,27 @@ function rpTag(t) { const k = String(t).toUpperCase(); const c = { SIM: 'sim', F
   const why = { SIM: 'Simulated: synthetic worlds, never real footage', FIELD: 'Measured on a real robot', ASSUMED: 'Rests on assumed values', DGX: 'Measured on the training machine, not the robot' }[k] || '';
   return `<span class="rp-tag ${c}" data-tip="${rpEsc(why)}">${rpEsc(k === 'ASSUMED' ? 'assumed' : k === 'FIELD' ? 'field' : k === 'DGX' ? 'DGX' : 'sim')}</span>`; }
 
+// One source of truth for "the last run's detector" (round 14). The home races
+// and the story race used to mean two different runs by "last run": the story
+// took the most recent earlier full run whose detector had finished, while the
+// home races took the most recent earlier detector run regardless of status —
+// 0.729 (v6's detector) against 0.91 (the v7-retry detector) at the same epoch.
+// The rule, defined once here: the most recent detector run that started before
+// this run's detector (or before this run, when it has no detector yet), by start
+// time. Detector runs are kind 'train' named det-*. Every "last run" detector
+// number comes from this helper, and is labelled with the run it came from, so
+// two pages can never mean two different runs by "last run".
+async function prevDetectorRun(r, det) {
+  const all = await api('/runs').then(x => x.runs || []).catch(() => []);
+  const before = Date.parse(det?.started || r.started);
+  const cands = all.filter(x => x.kind === 'train' && /^det-/.test(x.name || '') && Date.parse(x.started) < before).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const id = cands[0]?.id;
+  return id ? api('/runs/' + id).then(x => x.run).catch(() => null) : null;
+}
+function prevDetectorLabel(run) {   // "det-B 768 (full run, from ckpt) · 8 Dec", or '' when there is none
+  return run ? `${run.name || run.id} · ${rpDay(run.started)}` : '';
+}
+
 // ---------------------------------------------------------------- data
 async function rpData(r) {
   const S = r.summary || {}, links = S.links || {};
@@ -34,9 +55,9 @@ async function rpData(r) {
     const all = await api('/runs').then(x => x.runs || []).catch(() => []);
     const prev = all.filter(x => x.kind === 'pipeline' && x.id !== r.id && Date.parse(x.started) < Date.parse(r.started)).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
     const p = prev.find(x => x.summary?.links?.detector_run) || null;
-    if (!p) return { prev: null };
+    if (!p) return { prev: null, pd: await prevDetectorRun(r, det) };
     const L = p.summary.links;
-    const [pd, pa, pp] = await Promise.all([get(L.detector_run), get(L.audio_run), get(L.patrol_run)]);
+    const [pd, pa, pp] = await Promise.all([prevDetectorRun(r, det), get(L.audio_run), get(L.patrol_run)]);
     return { prev: p, pd, pa, pp };
   })();
   const ref = await RP.memo[r.id].catch(() => ({ prev: null }));
