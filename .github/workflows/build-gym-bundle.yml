@@ -42,5 +42,5 @@ jobs:
             echo "Gym bundle is already current"
             exit 0
           fi
-          git commit -m "build(gym): refresh pinned training bundle"
+          git commit -m "build: refresh pinned gym and rover bundles"
           git push origin "HEAD:${{ github.ref_name }}"
