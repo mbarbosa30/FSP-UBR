@@ -26,7 +26,7 @@ coordinates and file paths out of everything you publish.
 
 ## Setup status
 
-- **Deploys:** Cloudflare Workers Builds native Git integration is connected to `mbarbosa30/FSP-UBR`, watching `main` from the repository root and running `npx wrangler deploy`. This is the production deployment path. A separate GitHub Actions deploy workflow is redundant and failed because the repository secret `CLOUDFLARE_API_TOKEN` is not configured; do not keep a second deployment path or duplicate long-lived token.
+- **Deploys:** Cloudflare Workers Builds native Git integration is connected to `mbarbosa30/FSP-UBR`, watching `main` from the repository root and running `npx wrangler deploy`. This is the production deployment path. A separate GitHub Actions deploy workflow is redundant and failed because the repository secret `CLOUDFLARE_API_TOKEN` is not configured; do not keep a second deployment path or duplicate long-lived token. Preview deployments are disabled in the Cloudflare build configuration until a separate preview D1 database and isolated Worker environment exist; do not re-enable previews against production `hugging-jorge`.
 - **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
   cards; it is bound in `wrangler.jsonc`.
 - **Secrets (Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Variables and Secrets):** `RUNNER_TOKEN`
