@@ -141,7 +141,7 @@ Every model is scored on held-out data it never trained on, and every number is 
 ## Run analytics and comparisons
 
 - **Run page** (`/hub/#/run/<id>`): validation mAP50, mAP75 and mAP 50 to 95 per epoch with the best epoch, training loss and its parts,
-  minutes per epoch, learning rate, elapsed time against the `max_minutes` cap with an ETA, and the machine's GPU busy,
+  minutes per epoch, learning rate, elapsed time against the `max_minutes` cap with an ETA, the exact recorded host/software profile (GPU, driver, CUDA, cuDNN, PyTorch, RF-DETR, parameter dtype and device), and the machine's GPU busy,
   power, memory, temperature and disk for the run's window. Derived: kWh (GPU board power integrated), GPU hours,
   images per second, best epoch and the drop from best to last epoch. Then the test score: AP50 per class, recall per
   class, per camera profile and per lens height with Clopper-Pearson 95 % intervals, a profile x height heatmap,
@@ -164,6 +164,6 @@ The dashboard's `#/lab` page is the architecture and model-selection view. The c
 - separately trained FSP components (audio and high-level patrol policy),
 - research plans that are not yet runnable recipes (change detection, thermal anomaly and VLM event writing).
 
-Do not select a model from mAP50 alone. Direct plots require the same test-set fingerprint, scorer version and class set. The model card and training run should preserve architecture ID, model size/parameter count, input resolution, seed, effective batch, learning rate, checkpoint lineage and dataset fingerprints. Latency is labelled by measurement host; DGX numbers are not robot numbers.
+Do not select a model from mAP50 alone. Direct plots require the same test-set fingerprint, scorer version and class set. The model card and training run should preserve architecture ID, model size/parameter count, input resolution, seed, effective batch, learning rate, checkpoint lineage and dataset fingerprints. Latency is labelled by measurement host; new evals record synchronized per-image p50/p95, exact hardware/runtime identity, parameter dtype and batch size. A latency frontier is suppressed unless the test/scorer/class/input contract and hardware/backend/dtype/batch identity match. DGX numbers are not robot numbers. The RF-DETR wrapper currently does not expose resolved optimizer/scheduler hyperparameters or effective kernel precision; these remain explicit unknowns in the run record rather than inferred defaults.
 
 Robot onboarding uses `edge/robot-capabilities.example.json` and `python3 -m edge.preflight`. Static compatibility is a candidate status only. READY requires measured on-device latency, memory, kill-switch and disconnect-recovery tests for the exact device and a robot-owner approval.
