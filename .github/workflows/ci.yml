@@ -73,6 +73,7 @@ jobs:
           node --check web/hub/lab.js
           node --check web/hub/runpage.js
           node --check web/hub/lab-metrics.js
+          node --check web/ops/ops.js
           node --check worker/index.js
           node --check simulator/src/p-plan.js
       - name: Worker privacy tests
