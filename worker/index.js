@@ -414,6 +414,73 @@ async function runForBlob(env, key) {
   return null;
 }
 
+async function overviewData(env, demo, r) {
+  const compactRun = x => {
+    if (!x) return null;
+    const s = x.summary || {}, c = x.config || {}, live = liveOf(x);
+    return {
+      id: x.id, name: x.name, kind: x.kind, status: x.status,
+      live_status: live.live_status, last_heartbeat_at: live.last_heartbeat_at,
+      heartbeat_age_s: live.heartbeat_age_s, node: canSeePrivate(r) ? x.node : nodeAlias(env, x.node),
+      started: x.started, ended: x.ended, label: s.label || c.label || (c.source === 'synthetic' ? 'SIM' : null),
+      stages: s.stages || {}, links: s.links || {},
+      live_stage: x.live_stage ?? null, live_iter: x.live_iter ?? null,
+      live_iters_total: x.live_iters_total ?? null, live_epoch: x.live_epoch ?? null,
+      live_progress: x.live_progress ?? null, live_metrics: asObj(x.live_metrics)
+    };
+  };
+  if (demo) {
+    const [items, runs, tel, results] = await Promise.all([
+      listItems(env, true, r), listRuns(env, true, r), getTelemetry(env, true, 72, r), getResults(env, true, null, r)
+    ]);
+    const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
+    const current = runs.find(x => x.kind === 'pipeline' && x.status === 'running') || runs.find(x => x.kind === 'pipeline');
+    const samples = tel.samples || [], nodes = tel.nodes || [];
+    return {
+      demo: true, role: r, counts,
+      run_counts: { total: runs.length, active: runs.filter(x => x.status === 'running').length },
+      latest_run: compactRun(runs[0]), current_pipeline: compactRun(current),
+      evidence: { metrics_rows: null, metric_runs: null, metric_keys: null, result_rows: results.length },
+      field: { field_runs: runs.filter(fieldRow).length, rover_streams: nodes.filter(n => /rover|ugv|uav|robot/i.test(String(n.id) + ' ' + String(n.name) + ' ' + String(n.hw || ''))).length },
+      telemetry: { nodes, samples: samples.slice(-96), sample_count: samples.length, latest_at: samples.at(-1)?.t || null,
+        age_s: samples.length ? Math.max(0, Math.floor((Date.now() - Date.parse(samples.at(-1).t)) / 1000)) : null }
+    };
+  }
+  const since = new Date(Date.now() - 72 * 3600e3).toISOString();
+  const [itemRows, runRows, telemetryRows, metricStats, resultStats] = await Promise.all([
+    env.DB.prepare('SELECT type, id, name, visibility, summary, card FROM items').all(),
+    env.DB.prepare('SELECT id,name,kind,status,visibility,config,summary,started,ended,node,last_heartbeat_at,live_stage,live_iter,live_iters_total,live_epoch,live_progress,live_metrics FROM runs ORDER BY started DESC LIMIT 100').all(),
+    env.DB.prepare("SELECT t.node,t.t,t.run_id,t.gpu_util,t.mem_gb,t.power_w,t.temp_c,t.disk_used_pct,r.visibility AS run_visibility,r.config AS run_config,r.summary AS run_summary FROM telemetry t LEFT JOIN runs r ON r.id=t.run_id WHERE t.t >= ? ORDER BY t.t").bind(since).all(),
+    env.DB.prepare("SELECT COUNT(*) AS n,COUNT(DISTINCT m.run_id) AS runs,COUNT(DISTINCT m.key) AS keys FROM metrics m LEFT JOIN runs u ON u.id=m.run_id WHERE (?=1 OR (COALESCE(u.visibility,'public')='public' AND UPPER(COALESCE(json_extract(u.config,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.config,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(u.summary,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.summary,'$.source'),''))!='field'))").bind(canSeePrivate(r) ? 1 : 0).first(),
+    env.DB.prepare("SELECT COUNT(*) AS n,COUNT(DISTINCT res.suite_id) AS suites,COUNT(DISTINCT res.scenario_id) AS scenarios FROM results res LEFT JOIN runs u ON u.id=res.run_id LEFT JOIN items i ON i.type='model' AND i.id=res.model_id WHERE (?=1 OR ((u.visibility IS NULL OR u.visibility='public') AND (i.visibility IS NULL OR i.visibility='public') AND UPPER(COALESCE(json_extract(u.config,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.config,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(u.summary,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.summary,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(i.card,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(i.card,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(i.summary,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(i.summary,'$.source'),''))!='field'))").bind(canSeePrivate(r) ? 1 : 0).first()
+  ]);
+  const items = vis((itemRows.results || []).map(x => ({ ...x, card: parse(x.card) })), r);
+  const runs = vis((runRows.results || []).map(x => ({ ...x, config: parse(x.config), summary: parse(x.summary), live_metrics: parse(x.live_metrics) })), r);
+  const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
+  const pipelines = runs.filter(x => x.kind === 'pipeline');
+  const current = pipelines.find(x => x.status === 'running') || pipelines[0] || null;
+  const rawSamples = (telemetryRows.results || []).filter(x =>
+    canSeePrivate(r) || !x.run_id || (x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary }))
+  ).map(({ run_visibility, run_config, run_summary, ...x }) => canSeePrivate(r) ? x : aliasRow(env, x));
+  const stride = Math.max(1, Math.ceil(rawSamples.length / 96));
+  const samples = rawSamples.filter((x, i) => i % stride === 0 || i === rawSamples.length - 1);
+  const ids = [...new Set((telemetryRows.results || []).filter(x => canSeePrivate(r) || !x.run_id || (x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary }))).map(x => x.node).filter(Boolean))];
+  const cfg = parse(env.NODES_JSON, []);
+  const nodes = canSeePrivate(r) ? ids.map(id => cfg.find(n => n.id === id) || { id, name: id }) : publicNodes(env, ids.map(id => ({ id, mem_total_gb: cfg.find(n => n.id === id)?.mem_total_gb })));
+  const latest = rawSamples.at(-1);
+  const roverStreams = nodes.filter(n => /rover|ugv|uav|quadruped|robot/i.test(String(n.id) + ' ' + String(n.name) + ' ' + String(n.hw || ''))).length;
+  return {
+    demo: false, role: r, counts,
+    run_counts: { total: runs.length, active: runs.filter(x => x.status === 'running').length },
+    latest_run: compactRun(runs[0]), current_pipeline: compactRun(current),
+    evidence: { metrics_rows: metricStats?.n || 0, metric_runs: metricStats?.runs || 0, metric_keys: metricStats?.keys || 0,
+      result_rows: resultStats?.n || 0, result_suites: resultStats?.suites || 0, result_scenarios: resultStats?.scenarios || 0 },
+    field: { field_runs: runs.filter(fieldRow).length, rover_streams: roverStreams },
+    telemetry: { nodes, samples, sample_count: rawSamples.length, latest_at: latest?.t || null,
+      age_s: latest ? Math.max(0, Math.floor((Date.now() - Date.parse(latest.t)) / 1000)) : null }
+  };
+}
+
 async function route(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''); const r = await role(req, env); const m = req.method;
   if (p === '/api/health') return json({ ok: true, db: !!env.DB, time: nowIso() });
@@ -462,6 +529,7 @@ async function route(req, env, url) {
 
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
+  if (p === '/api/overview') return json({ ...meta, ...(await overviewData(env, demo, r)) });
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
