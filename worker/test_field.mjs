@@ -184,7 +184,7 @@ const obsNow = Date.now();
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-pipeline', t: new Date(obsNow - 60e3).toISOString(), gpu_util: 42, temp_c: 61 } });
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-pipeline', t: new Date(obsNow).toISOString(), gpu_util: 57, temp_c: 64 } });
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-field', t: new Date(obsNow + 1e3).toISOString(), gpu_util: 99, temp_c: 88 } });
-let [, obs] = await call('/api/observatory');
+let [, obs] = await call('/api/observatory?fresh=telemetry-test');
 ok(obs.pipeline?.id === 'run-observatory-pipeline' && obs.pipeline.live_stage === 'patrol' && obs.pipeline.summary.stages.export.status === 'failed', 'compact observatory reports the latest public pipeline and release blocker');
 ok(obs.counts.robot >= 1 && obs.counts.model >= 1 && obs.items.some(x => x.id === 'hj/patrol-det-b-full') && obs.items.some(x => x.id === 'obs/rover'), 'observatory returns registry counts and only the selected public robot/model cards');
 ok(!obs.items.some(x => x.id === 'm/field-observatory') && obs.run_count > 0, 'observatory excludes FIELD items while reporting public run count');
