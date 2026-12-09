@@ -129,6 +129,12 @@
         "null"
       ],
       "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "visibility": {
+      "enum": [
+        "public",
+        "private"
+      ]
     }
   },
   "allOf": [
