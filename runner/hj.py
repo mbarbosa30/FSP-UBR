@@ -195,13 +195,19 @@ class Hub:
             visibility = "private"; card = dict(card or {}, label="FIELD")
         return self.ingest({"kind": "item", "item": {"type": type_, "id": id_, "name": name, "card": card, "summary": summary, "visibility": visibility}})
 
-    def start_run(self, name, kind="train", run_id=None, node=None, visibility="private", source=None, **refs):
+    def start_run(self, name, kind="train", run_id=None, node=None, visibility=None, source=None, **refs):
         run_id = run_id or "run-" + uuid.uuid4().hex[:8]
         cfg = refs.pop("config", {})
         if _is_field(source) or _is_field(cfg.get("source")) or _is_field(cfg.get("label")):
             self.field = True
         if self.field:   # real robot data: members only, whatever the caller asked for
             visibility = "private"; cfg = dict(cfg, source="field", label="FIELD")
+        elif visibility is None:
+            # Public by default only for reproducible synthetic/SIM training. Unclassified
+            # or real hardware runs remain private unless the caller explicitly opts in.
+            src = str(source or cfg.get("source") or "").strip().lower()
+            label = str(cfg.get("label") or "").strip().upper()
+            visibility = "public" if src in ("synthetic", "sim") or label == "SIM" else "private"
         track = refs.pop("track", True)
         node = node or os.environ.get("HJ_NODE") or socket.gethostname()
         self.ingest({"kind": "run_start", "run": {"id": run_id, "name": name, "kind": kind, "node": node,
