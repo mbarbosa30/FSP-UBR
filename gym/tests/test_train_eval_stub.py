@@ -66,6 +66,7 @@ def test_sim_train_and_eval_post_and_sign(tmp_path, hub, fsp_home):
     assert cfg["training"]["optimizer_settings_verified"] is False
     assert "not exposed by the wrapper" in cfg["training"]["optimizer"]
     summ = json.load(open(out / "summary.json"))
+    assert "environment" in summ and "machine" in summ["environment"]
     assert summ["label"] == "SIM" and summ["attestation"]["signed"] and summ["attestation"]["step"] == "train"
     start = next(b for b in got if b["kind"] == "run_start"); assert start["run"]["visibility"] == "public"
     end = next(b for b in got if b["kind"] == "run_end"); assert end["summary"]["attestation"]["manifest_sha256"] == summ["attestation"]["manifest_sha256"]
