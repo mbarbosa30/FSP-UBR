@@ -124,3 +124,5 @@ footer nav{display:flex;gap:18px}
 .run-launch-foot button{background:transparent;border:1px solid var(--mint);color:var(--mint);padding:9px 13px;font:9px var(--mono);letter-spacing:.1em;cursor:pointer;white-space:nowrap}
 .run-launch-foot button:hover{background:#9bc6ad18}
 @media(max-width:620px){.run-launch{padding:14px}.run-launch-foot{align-items:flex-start;flex-direction:column}.run-launch-foot button{width:100%}}
+
+.field-gate{display:inline-block;margin-top:8px;color:var(--mint);font:8px var(--mono);letter-spacing:.08em}.field-gate:has(+*){color:var(--mint)}
