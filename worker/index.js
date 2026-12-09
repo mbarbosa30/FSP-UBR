@@ -191,22 +191,31 @@ function compactObservatoryItem(x) {
   let compactEval = {};
   if (x.id === 'hj/patrol-det-b-full') {
     compactEval = {
-      map50: e.map50, map50_ci95: e.map50_ci95, recall: e.recall,
+      map50: e.map50, map50_ci95: e.map50_ci95, recall: e.recall, images: e.images, range_check: e.range_check,
       indicators: { calibration_error: e.indicators?.calibration_error, worst_condition: e.indicators?.worst_condition, joules_per_image: e.indicators?.joules_per_image },
       ms_per_image: e.ms_per_image, by_camera: { hbin: e.by_camera?.hbin },
       run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
     };
   } else if (x.id === 'hj/audio-seld-crnn') {
     compactEval = {
-      pooled: { macro_f1: e.pooled?.macro_f1, recall: e.pooled?.recall },
-      doa: { median_deg: e.doa?.median_deg },
+      pooled: { macro_f1: e.pooled?.macro_f1, recall: e.pooled?.recall, n: e.pooled?.n },
+      doa: { median_deg: e.doa?.median_deg, n: e.doa?.n },
       false_alarms: { per_hour: e.false_alarms?.per_hour, by_class: e.false_alarms?.by_class },
+      run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
+    };
+  } else if (x.id === 'fsp/patrol-ground-station') {
+    compactEval = {
+      detect_rate: e.detect_rate, ttd_median_s: e.ttd_median_s, stale_share: e.stale_share,
+      stuck_per_6h: e.stuck_per_6h, false_alerts_per_h: e.false_alerts_per_h,
+      intruders: e.intruders, confirmed_rate: e.confirmed_rate, suite: e.suite, setup: e.setup,
       run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
     };
   } else if (x.id === 'hj/patrol-policy-r3-camera-radar-lidar-mics-listen') {
     compactEval = {
-      detect_rate: e.detect_rate, detect_ci95: e.detect_ci95, ttd_median_s: e.ttd_median_s,
-      stale_share: e.stale_share, stuck_per_6h: e.stuck_per_6h, false_alerts_per_h: e.false_alerts_per_h,
+      detect_rate: e.detect_rate, detect_ci95: e.detect_ci95, intruders: e.intruders, ttd_median_s: e.ttd_median_s,
+      stale_share: e.stale_share, key_watched_share: e.key_watched_share, stuck_per_6h: e.stuck_per_6h,
+      stranded_per_6h: e.stranded_per_6h, km_per_6h: e.km_per_6h, false_alerts_per_h: e.false_alerts_per_h,
+      confirmed_rate: e.confirmed_rate, suite: e.suite, setup: e.setup,
       run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
     };
   }
@@ -222,73 +231,140 @@ async function getObservatory(env, demo) {
   const coreModels = new Set([
     'hj/patrol-det-b-full',
     'hj/audio-seld-crnn',
-    'hj/patrol-policy-r3-camera-radar-lidar-mics-listen'
+    'hj/patrol-policy-r3-camera-radar-lidar-mics-listen',
+    'fsp/patrol-ground-station'
   ]);
   const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id))).map(compactObservatoryItem);
-  if (demo) {
-    const runs = vis(DEMO.RUNS, 'public');
-    const pipelines = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
-    const latest = pipelines.find(x => x.status === 'running') || pipelines[0];
-    const summary = latest ? (latest.summary || {}) : {};
-    const pipeline = latest ? {
-      id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
-      ...liveSummary(latest), summary: { label: summary.label || null, stages: summary.stages || {} }
-    } : null;
-    return { counts, items, pipeline, run_count: runs.length, field_claims: 0,
-      telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
-  }
-
-  const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
-    AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
-    AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
-    AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
-    AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
-  const [stats, pipelineRows] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${publicRunFilter}`).first(),
-    env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, config, summary
-      FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 12`).all()
-  ]);
-  const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
-  let pipeline = null;
-  if (p && !fieldRow({ config: parse(p.config), summary: parse(p.summary) })) {
-    const summary = parse(p.summary, {}), live = liveSummary(p);
-    pipeline = {
-      id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started,
+  const compactDataCard = dc => {
+    const detector = dc?.detector || {}, dataset = detector.dataset || {};
+    return {
+      note: dc?.note || null,
+      detector: {
+        detector_input: detector.detector_input || null,
+        dataset: {
+          id: dataset.id || null, version: dataset.version || null,
+          images: dataset.images || null, boxes: dataset.boxes || null,
+          camera_profiles: dataset.camera_profiles || null
+        }
+      }
+    };
+  };
+  const compactPipeline = (row, full = false) => {
+    if (!row) return null;
+    const summary = row.summary || {}, live = liveSummary(row);
+    return {
+      id: row.id, name: row.name, kind: row.kind, status: row.status, started: row.started,
       live_status: live.live_status, last_heartbeat_at: live.last_heartbeat_at,
-      heartbeat_age_s: live.heartbeat_age_s, live_stage: p.live_stage ?? null,
-      live_iter: p.live_iter ?? null, live_progress: p.live_progress ?? null,
-      summary: { label: summary.label || null, stages: summary.stages || {} }
+      heartbeat_age_s: live.heartbeat_age_s, live_stage: row.live_stage ?? null,
+      live_iter: row.live_iter ?? null, live_iters_total: row.live_iters_total ?? null,
+      live_epoch: row.live_epoch ?? null, live_progress: row.live_progress ?? null,
+      live_metrics: asObj(row.live_metrics), node: row.node ? nodeAlias(env, row.node) : null,
+      summary: { label: summary.label || null, stages: full ? (summary.stages || {}) : {},
+        data_card: full ? compactDataCard(summary.data_card || {}) : null }
+    };
+  };
+  const compactChild = (x, isPatrol = false) => x ? {
+    config: isPatrol ? { kit: x.config?.kit || null, param_sources: x.config?.param_sources || null } : {
+      architecture: x.config?.architecture || null, images: x.config?.images || null,
+      dataset_fingerprints: x.config?.dataset_fingerprints || null
+    },
+    summary: { test_set_sha256: x.summary?.test_set_sha256 || null }
+  } : null;
+  const makeSensorEvidence = audioItem => {
+    const audioEval = audioItem?.card?.eval || {};
+    const audioSim = audioEval.pooled?.n > 0 && audioEval.doa?.n > 0;
+    const note = String(pipelineSummary.data_card?.note || '').toLowerCase();
+    const cameraOnly = String(pipelineSummary.data_card?.detector?.detector_input || '').toLowerCase().includes('camera rgb only');
+    return [
+      { sensor: 'camera', state: cameraOnly ? 'SIM' : 'NOT DECLARED', detail: 'Detector trained and tested on synthetic RGB frames only; no field camera qualification.' },
+      { sensor: 'microphones', state: audioSim ? 'SIM + ASSUMED' : 'ASSUMED', detail: 'Synthetic audio / direction-of-arrival evaluation exists; patrol range and noise parameters remain assumed.' },
+      { sensor: 'radar', state: note.includes('radar') ? 'ASSUMED' : 'NOT DECLARED', detail: 'Behavioural simulation only; no field-calibrated radar stream.' },
+      { sensor: 'LiDAR', state: note.includes('lidar') ? 'ASSUMED' : 'NOT DECLARED', detail: 'Behavioural simulation only; no field-calibrated range stream.' },
+      { sensor: 'IMU / odometry', state: note.includes('imu') ? 'ASSUMED' : 'NOT DECLARED', detail: 'No calibrated rover pose or wheel-odometry stream in the public registry.' },
+      { sensor: 'battery / energy', state: note.includes('battery') ? 'ASSUMED' : 'NOT DECLARED', detail: 'No measured rover current, charge or Wh stream in the public registry.' },
+      { sensor: 'communications', state: note.includes('comms') ? 'ASSUMED' : 'NOT DECLARED', detail: 'Link-loss behaviour is simulated; no rover link telemetry is registered.' }
+    ];
+  };
+  if (demo) {
+    const runsAll = vis(DEMO.RUNS, 'public');
+    const pipelines = runsAll.filter(x => x.kind === 'pipeline').sort((a,b) => Date.parse(b.started)-Date.parse(a.started));
+    const latest = pipelines.find(x => x.status === 'running') || pipelines[0] || null;
+    const pipelineSummary = latest?.summary || {};
+    const pipeline = latest ? compactPipeline(latest, true) : null;
+    const byId = new Map(runsAll.map(x => [x.id, x]));
+    const links = pipelineSummary.links || {};
+    const telemetry = (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env,x));
+    const telemetryNode = telemetry.at(-1)?.node || null;
+    const audio = items.find(x => x.id === 'hj/audio-seld-crnn');
+    return {
+      counts, registry_count: allItems.length, items, pipeline,
+      runs: [latest, ...pipelines.filter(x => x.id !== latest?.id)].filter(Boolean).slice(0,5).map(x => compactPipeline(x, x.id === latest?.id)),
+      detector_run: compactChild(byId.get(links.detector_run)),
+      patrol_run: compactChild(byId.get(links.patrol_run), true),
+      sensor_evidence: makeSensorEvidence(audio),
+      run_count: runsAll.length, results_count: (DEMO.RESULTS || []).length, field_claims: 0,
+      nodes: telemetryNode ? [telemetryNode] : [], telemetry_node: telemetryNode,
+      telemetry_count: telemetry.length,
+      telemetry_stats: { raw_count: telemetry.length, plotted_bins: telemetry.length, coverage_pct: Math.min(100, telemetry.length/144*100) },
+      telemetry
     };
   }
-  const since = new Date(Date.now() - 72 * 3600e3).toISOString();
-  const safeTelemetry = `t.t >= ? AND (t.run_id IS NULL OR (
-    COALESCE(r.visibility, '') = 'public'
-    AND UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
-    AND LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field'
-    AND UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) != 'FIELD'
-    AND LOWER(COALESCE(json_extract(r.summary, '$.source'), '')) != 'field'
-  ))`;
-  const [nodeStats, sampled] = await Promise.all([
-    env.DB.prepare(`SELECT t.node, COUNT(*) AS raw_count, MAX(t.gpu_util) AS peak_gpu, MAX(t.temp_c) AS peak_temp, MAX(t.t) AS latest
-      FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE ${safeTelemetry} GROUP BY t.node`).bind(since).all(),
-    env.DB.prepare(`WITH safe AS (
-      SELECT t.node, t.t, t.gpu_util, t.mem_gb, t.power_w, t.temp_c, t.disk_used_pct, t.run_id,
-        ROW_NUMBER() OVER (PARTITION BY t.node, CAST(strftime('%s', t.t) AS INTEGER) / 1800 ORDER BY t.t DESC) AS sample_rank
-      FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE ${safeTelemetry}
-    )
-    SELECT node, t, gpu_util, mem_gb, power_w, temp_c, disk_used_pct, run_id
-    FROM safe WHERE sample_rank = 1 ORDER BY t`).bind(since).all()
+
+  const publicRunFilter = "COALESCE(visibility, 'public') = 'public' AND " +
+    "UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD' AND " +
+    "LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field' AND " +
+    "UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD' AND " +
+    "LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'";
+  const [stats, pipelineRows, resultRows] = await Promise.all([
+    env.DB.prepare('SELECT COUNT(*) AS n FROM runs WHERE ' + publicRunFilter).first(),
+    env.DB.prepare("SELECT id, name, kind, status, started, node, last_heartbeat_at, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, config, summary FROM runs WHERE kind = 'pipeline' AND " + publicRunFilter + " ORDER BY started DESC LIMIT 12").all(),
+    getResults(env, false, null, 'public')
   ]);
-  const primary = (nodeStats?.results || []).sort((a, b) => b.raw_count - a.raw_count || Date.parse(b.latest) - Date.parse(a.latest))[0];
+  const rows = pipelineRows?.results || [];
+  const p = rows.find(x => x.status === 'running') || rows[0] || null;
+  const pipelineSummary = p ? parse(p.summary, {}) : {};
+  const links = pipelineSummary.links || {};
+  const pipeline = p ? compactPipeline({ ...p, summary: pipelineSummary, live_metrics: parse(p.live_metrics) }, true) : null;
+  const ordered = p ? [p, ...rows.filter(x => x.id !== p.id)] : rows;
+  const runs = ordered.slice(0,5).map(x => compactPipeline({
+    ...x, summary: parse(x.summary), live_metrics: parse(x.live_metrics)
+  }, x.id === p?.id));
+  const childIds = [links.detector_run, links.patrol_run].filter(Boolean);
+  let childRows = [];
+  if (childIds.length) {
+    const marks = childIds.map(() => '?').join(',');
+    const q = await env.DB.prepare('SELECT id, visibility, config, summary FROM runs WHERE id IN (' + marks + ')').bind(...childIds).all();
+    childRows = vis((q.results || []).map(x => ({ ...x, config: parse(x.config), summary: parse(x.summary) })), 'public');
+  }
+  const childMap = new Map(childRows.map(x => [x.id, x]));
+  const detectorRun = compactChild(childMap.get(links.detector_run));
+  const patrolRun = compactChild(childMap.get(links.patrol_run), true);
+  const audio = items.find(x => x.id === 'hj/audio-seld-crnn');
+  const sensorEvidence = makeSensorEvidence(audio);
+  const since = new Date(Date.now() - 72 * 3600e3).toISOString();
+  const safeTelemetry = "t.t >= ? AND (t.run_id IS NULL OR (" +
+    "COALESCE(r.visibility, '') = 'public' AND " +
+    "UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD' AND " +
+    "LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field' AND " +
+    "UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) != 'FIELD' AND " +
+    "LOWER(COALESCE(json_extract(r.summary, '$.source'), '')) != 'field'))";
+  const [nodeStats, sampled] = await Promise.all([
+    env.DB.prepare("SELECT t.node, COUNT(*) AS raw_count, MAX(t.gpu_util) AS peak_gpu, MAX(t.temp_c) AS peak_temp, MAX(t.t) AS latest FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE " + safeTelemetry + " GROUP BY t.node").bind(since).all(),
+    env.DB.prepare("WITH safe AS (SELECT t.node, t.t, t.gpu_util, t.mem_gb, t.power_w, t.temp_c, t.disk_used_pct, t.run_id, ROW_NUMBER() OVER (PARTITION BY t.node, CAST(strftime('%s', t.t) AS INTEGER) / 1800 ORDER BY t.t DESC) AS sample_rank FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE " + safeTelemetry + ") SELECT node, t, gpu_util, mem_gb, power_w, temp_c, disk_used_pct, run_id FROM safe WHERE sample_rank = 1 ORDER BY t").bind(since).all()
+  ]);
+  const primary = (nodeStats?.results || []).sort((a,b) => b.raw_count-a.raw_count || Date.parse(b.latest)-Date.parse(a.latest))[0];
   const telemetryNode = primary ? nodeAlias(env, primary.node) : null;
-  const samples = (sampled?.results || []).map(x => aliasRow(env, x)).filter(x => x.node === telemetryNode);
+  const telemetry = (sampled?.results || []).map(x => aliasRow(env,x)).filter(x => x.node === telemetryNode);
   const telemetryStats = primary ? {
     raw_count: primary.raw_count, peak_gpu: primary.peak_gpu, peak_temp: primary.peak_temp,
-    plotted_bins: samples.length, coverage_pct: Math.min(100, samples.length / 144 * 100)
+    plotted_bins: telemetry.length, coverage_pct: Math.min(100, telemetry.length/144*100)
   } : { raw_count: 0, peak_gpu: null, peak_temp: null, plotted_bins: 0, coverage_pct: 0 };
   return {
-    counts, items, pipeline, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
-    telemetry_stats: telemetryStats, telemetry: samples
+    counts, registry_count: allItems.length, items, pipeline, runs,
+    detector_run: detectorRun, patrol_run: patrolRun, sensor_evidence: sensorEvidence,
+    run_count: stats?.n || 0, results_count: resultRows.length, field_claims: 0,
+    nodes: telemetryNode ? [telemetryNode] : [], telemetry_node: telemetryNode,
+    telemetry_count: telemetryStats.raw_count, telemetry_stats: telemetryStats, telemetry
   };
 }
 async function getRunTelemetry(env, demo, r, id) {
