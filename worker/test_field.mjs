@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
 const W = (await import('./index.js')).default;
 const raw = new sqlite.DatabaseSync(':memory:');
-for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql', '0004_query_indexes.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
 class Stmt {
   constructor(sql, args = []) { this.sql = sql; this.args = args; }
   bind(...a) { return new Stmt(this.sql, a); }
@@ -18,6 +18,12 @@ const call = async (path, body, token) => { const r = await W.fetch(new Request(
 const post = b => call('/api/ingest', b, 'runner-t');
 let bad = 0; const ok = (c, m) => { console.log((c ? 'ok    ' : 'FAIL  ') + m); if (!c) bad++; };
 const b64 = s => Buffer.from(s).toString('base64');
+
+const usesIndex = (sql, index, args = []) => raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).some(x => String(x.detail || '').includes(index));
+ok(usesIndex('SELECT * FROM items WHERE type = ? ORDER BY updated DESC', 'items_type_updated', ['model']), 'item catalogue ordering uses type/update index');
+ok(usesIndex('SELECT * FROM runs ORDER BY started DESC LIMIT 500', 'runs_started'), 'run history ordering uses started index');
+ok(usesIndex('SELECT * FROM telemetry WHERE t >= ? ORDER BY t', 'telemetry_t', ['2026-01-01T00:00:00Z']), 'telemetry time-window scan uses time index');
+ok(usesIndex("SELECT * FROM jobs WHERE status = 'queued' AND (node IS NULL OR node = ?) ORDER BY created LIMIT 1", 'jobs_status_created', ['dgx']), 'queued job claim uses status/created index');
 
 ok((await call('/api/ingest', { kind: 'metrics' }))[0] === 401, 'auth unchanged: ingest without a token is refused');
 await post({ kind: 'run_start', run: { id: 'run-sim1', name: 'sim', visibility: 'public', config: { source: 'synthetic' } } });
