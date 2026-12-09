@@ -91,7 +91,7 @@
   function renderSensors(run) {
     const c=run?.config||{},kit=Array.isArray(c.kit)?c.kit:[],sources=c.param_sources||{};
     const sensorNames={camera:'RGB camera',thermal:'Thermal',radar:'Radar',lidar:'LiDAR',mics:'Microphone array',imu:'IMU',gnss:'GNSS',wheel_odometry:'Wheel odometry'};
-    const rows=kit.map(k=>{const relevant=Object.entries(sources).filter(([key])=>key.toLowerCase().startsWith(k.toLowerCase()+'.'));const evidence=relevant.map(([,v])=>String(v).toLowerCase());const assumed=evidence.some(v=>v.includes('assumed'));const sim=evidence.some(v=>v.includes('sim'));const state=assumed?'ASSUMED':sim?'SIM':'NOT REPORTED';const cls=assumed?'assumed':sim?'sim':'assumed';return '<div class="sensor-item"><b>'+esc(sensorNames[k]||k)+'</b><span class="'+cls+'">'+state+'</span></div>';});
+    const rows=kit.map(k=>{const relevant=Object.entries(sources).filter(([key])=>key.toLowerCase().startsWith(k.toLowerCase()+'.'));const evidence=relevant.map(([,v])=>String(v).toLowerCase());const assumed=evidence.some(v=>v.includes('assumed'));const sim=evidence.some(v=>v.includes('sim'));const state=assumed&&sim?'MIXED':assumed?'ASSUMED':sim?'SIM':'NOT REPORTED';const cls=assumed&&sim?'assumed':assumed?'assumed':sim?'sim':'assumed';return '<div class="sensor-item"><b>'+esc(sensorNames[k]||k)+'</b><span class="'+cls+'">'+state+'</span></div>';});
     $('sensor-list').innerHTML=rows.length?rows.join(''):noData('No sensor kit is declared in the selected run.');
     const assumed=Object.values(sources).filter(v=>typeof v==='string'&&v.toLowerCase().includes('assumed')).length;
     $('sensor-source').textContent=(c.source||'source unknown').toUpperCase();
@@ -136,9 +136,9 @@
     $('stage-track').innerHTML=noData('Live data unavailable.');
   }
 
-  async function refresh() {
-    try {
-      const summary=await get('/api/summary');
+  let snapshot=null, patrolSnapshot=null, patrolRunId=null, lastSnapshotAt=0, refreshBusy=false;
+  async function loadSnapshot() {
+    const summary=await get('/api/summary');
       const runs=summary.runs||[];
       const pipelineMeta=runs.filter(r=>r.kind==='pipeline'||r.summary?.kind==='pipeline').sort((a,b)=>Date.parse(b.started)-Date.parse(a.started))[0]||null;
       const patrolMeta=runs.filter(r=>r.config?.recipe==='policy'||/patrol policy/i.test(r.name||'')).sort((a,b)=>Date.parse(b.started)-Date.parse(a.started))[0]||null;
@@ -146,6 +146,7 @@
       const links=pipeline?.summary?.links||{};
       const patrolId=links.patrol_run||patrolMeta?.id;
       const patrol=patrolId?(await get('/api/runs/'+encodeURIComponent(patrolId))).run:null;
+      snapshot=summary;patrolSnapshot=patrol;patrolRunId=patrolId;lastSnapshotAt=Date.now();
       const live=patrolId?await get('/api/runs/'+encodeURIComponent(patrolId)+'/live').catch(()=>null):null;
       renderStages(pipeline||pipelineMeta);
       $('connection').textContent='D1 connected';$('connection').parentElement.className='top-state ok';
@@ -159,7 +160,16 @@
       const note=patrol?.config?.source||pipeline?.config?.source||'unknown';
       $('policy-insight').title='Run '+(patrol?.id||'not found')+' · source '+note+' · live heartbeat '+(live?.last_heartbeat_at||'none');
       $('pipeline-name').title=pipeline?.summary?.bundle_sha256?'Bundle SHA-256 '+pipeline.summary.bundle_sha256:'Pipeline hash not reported';
+  }
+  async function refresh() {
+    if(refreshBusy)return;refreshBusy=true;
+    try {
+      if(!snapshot||Date.now()-lastSnapshotAt>300000){await loadSnapshot();}
+      else if(patrolRunId){const live=await get('/api/runs/'+encodeURIComponent(patrolRunId)+'/live').catch(()=>null);renderPolicy(patrolSnapshot,live);}
+      $('updated').textContent='LIVE · '+new Date().toLocaleTimeString('en-GB',{timeZone:'UTC',hour12:false})+' UTC';
+      $('footer-time').textContent='UPDATED '+when(new Date().toISOString());
     } catch(err) { renderFallback(err); }
+    finally {refreshBusy=false;}
   }
   refresh();
   setInterval(refresh,30000);
