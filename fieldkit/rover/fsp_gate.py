@@ -93,26 +93,57 @@ def gate(host):
 
 
 def plan(S):
-    """Batches in value order: what was asked and what happened (small), then clips by priority, then the spine, then the rest."""
-    rel = lambda p: os.path.relpath(p, S)
-    meta = [f for f in ("session.json", "events.jsonl", "clips.jsonl", "robot_events.jsonl", "system.jsonl") if os.path.exists(os.path.join(S, f))]
-    batches = [meta]
+    """Emit resumable batches that cover every manifest file exactly once; control markers go last."""
+    from pathlib import PurePosixPath
+    manifest = os.path.join(S, "MANIFEST.sha256")
+    if not os.path.isfile(manifest):
+        raise SystemExit("MANIFEST.sha256 missing: session is not closed or cannot be uploaded")
+    files = []
+    seen = set()
+    for line_no, line in enumerate(open(manifest, encoding="utf-8"), 1):
+        if not line.strip():
+            continue
+        parts = line.rstrip("\n").split("  ", 1)
+        if len(parts) != 2 or not re.fullmatch(r"[a-fA-F0-9]{64}", parts[0]):
+            raise SystemExit(f"malformed manifest entry at line {line_no}")
+        rel = parts[1]
+        p = PurePosixPath(rel)
+        if p.is_absolute() or not rel or any(x in ("", ".", "..") for x in p.parts):
+            raise SystemExit(f"unsafe manifest path at line {line_no}: {rel!r}")
+        if rel in seen:
+            raise SystemExit(f"duplicate manifest path at line {line_no}: {rel}")
+        seen.add(rel); files.append(rel)
+
+    remaining = set(files)
+    batches = []
+    def take(paths):
+        group = sorted(p for p in paths if p in remaining)
+        if group:
+            batches.append(group); remaining.difference_update(group)
+
+    # Metadata needed to understand and index the session arrives first.
+    take({"session.json", "events.jsonl", "clips.jsonl", "robot_events.jsonl", "system.jsonl"})
+
+    # Human/operator-tagged and high-priority clips first.
     clips = []
-    for c in glob.glob(os.path.join(S, "clips", "*", "clip.json")):
+    for cpath in glob.glob(os.path.join(S, "clips", "*", "clip.json")):
         try:
-            clips.append((json.load(open(c)).get("prio", 0), os.path.dirname(c)))
+            meta = json.load(open(cpath, encoding="utf-8"))
+            clips.append((float(meta.get("prio", 0) or 0), os.path.relpath(os.path.dirname(cpath), S).replace(os.sep, "/")))
         except Exception:
-            pass
-    for _, d in sorted(clips, key=lambda x: -x[0]):
-        batches.append(sorted(rel(p) for p in glob.glob(d + "/**/*", recursive=True) if os.path.isfile(p)))
-    for sub in ("spine", "bag", "video", "audio"):
-        fs = sorted(rel(p) for p in glob.glob(os.path.join(S, sub, "*")) if os.path.isfile(p))
-        if fs:
-            batches.append(fs)
-    batches.append(["MANIFEST.sha256", "CLOSED"])
-    for b in batches:
-        if b:
-            print(json.dumps(b))
+            clips.append((0.0, os.path.relpath(os.path.dirname(cpath), S).replace(os.sep, "/")))
+    for _, prefix in sorted(clips, key=lambda x: -x[0]):
+        take(p for p in files if p == prefix or p.startswith(prefix + "/"))
+
+    # Remaining evidence streams, then a catch-all for future sensors/artifacts.
+    for prefix in ("shadow", "ubr-logs", "ubr-ring", "spine", "bag", "video", "audio"):
+        take(p for p in files if p == prefix or p.startswith(prefix + "/"))
+    take(remaining)
+
+    # A missing raw file must not be silently omitted; rsync and the DGX manifest check will fail closed.
+    for group in batches:
+        print(json.dumps(group))
+    print(json.dumps(["MANIFEST.sha256", "CLOSED"]))
 
 
 if __name__ == "__main__":
