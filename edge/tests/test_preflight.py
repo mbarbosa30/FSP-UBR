@@ -22,6 +22,14 @@ def valid_manifest():
     }
 
 
+def _complete_validation(model_sha="a" * 64):
+    return {
+        "status": "passed", "tested_at": "2026-12-08T10:00:00Z", "model_sha256": model_sha,
+        "fps": 2.0, "p95_latency_ms": 180.0, "peak_memory_mb": 900,
+        "kill_switch_test": True, "disconnect_recovery_test": True, "operator_approval": True
+    }
+
+
 def test_preflight_returns_candidate_not_ready_before_hardware_validation():
     r = validate(valid_manifest())
     assert r["status"] == "candidate_needs_on_device_validation"
@@ -36,14 +44,19 @@ def test_preflight_blocks_if_shadow_only_or_read_only_is_not_explicit():
     assert any("ROS command" in e for e in r["errors"])
 
 
-def test_preflight_ready_requires_complete_device_validation():
+def test_preflight_ready_requires_complete_device_validation_for_same_model():
     m = valid_manifest()
-    m["on_device_validation"] = {
-        "status": "passed", "tested_at": "2026-12-08T10:00:00Z", "model_sha256": "b" * 64,
-        "fps": 2.0, "p95_latency_ms": 180.0, "peak_memory_mb": 900,
-        "kill_switch_test": True, "disconnect_recovery_test": True, "operator_approval": True
-    }
+    m["on_device_validation"] = _complete_validation()
     assert validate(m)["status"] == "ready"
+
+
+def test_preflight_blocks_validation_evidence_for_different_model_hash():
+    m = valid_manifest()
+    m["on_device_validation"] = _complete_validation("b" * 64)
+    r = validate(m)
+    assert r["status"] == "blocked"
+    assert not r["ready"]
+    assert any("different model hash" in e for e in r["errors"])
 
 
 def test_preflight_rejects_unsupported_camera_transport():
