@@ -47,3 +47,7 @@ Default detector input/export size is 512 for the package. The parity step defau
 3. Complete the end-to-end field-to-training pipeline: ingest, deduplicate, label, QA, freeze, compare, retrain and re-run regressions.
 4. Obtain per-frame UBR detection records (frame identity/timestamp, class, confidence, bbox, model version).
 5. Run the new robot capability preflight for each exact hardware/software profile, then supervised shadow validation on each device. A manifest is a candidate until measured on-device tests and operator approval are recorded.
+
+## First field timing benchmark
+
+The next invocation checks for the frozen three-lap benchmark on the DGX and records a private timing comparison when inputs are available. See the [benchmark method and input location](lab-lap-benchmark.md). A new, held-out shift is needed to test transfer after fitting or inspecting these laps.

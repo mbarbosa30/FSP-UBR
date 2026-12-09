@@ -1,100 +1,31 @@
 # FSP × UBR
 
-FSP (Full Self-Patrolling and Assisted Surveillance) is a patrol-intelligence layer and browser-based 3D digital twin designed to work alongside the UB Robotics (UBR) stack. It adds scenarios, data contracts, training data and closed-loop gates, and replaces nothing UBR already runs.
+FSP is building a shared platform for physical AI. An engineer should be able to open a robot or model card and answer three questions. What hardware did this run on? What happened in simulation? What happened when someone repeated the experiment on a real machine?
 
-This is an independent project. It is not affiliated with or endorsed by UB Robotics.
+UB Robotics rovers are the first implementation. FSP connects their field recorders, a training gym on the DGX, a simulator, and a registry on Cloudflare. The ambition is to make robotics experiments as discoverable and reproducible as model checkpoints. A second team should be able to repeat an experiment on different hardware and explain where the result changes. This is an independent project.
 
-## Current status (9 Dec 2026)
+[Observatory](https://fsp-ubr.marco-149.workers.dev/) · [Experiment registry](https://fsp-ubr.marco-149.workers.dev/#registry) · [Simulator](https://fsp-ubr.marco-149.workers.dev/sim/) · [Field guide em português](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt)
 
-- Full training pipeline is live on the DGX (`curl …/get/gym.sh | FSP_FULL=1 bash`).
-- Detector ONNX parity passed on all 304 synthetic test images at 512 and 640 px. At 640 px: ONNX mAP50 0.9187, PyTorch 0.9182, recall 0.9543. At 512 px: ONNX mAP50 0.7781. Prefer 640 px for qualification, subject to target hardware benchmarks.
-- Full v8 run `run-5834d180` launched on 9 Dec; completion is not yet verified.
-- Field recorder and shadow tooling are available for the Santa Margarida pilot; end-to-end transfer, ingestion and Jetson qualification remain unverified. Shadow inference must not control the rover. See [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md).
-- Next full-run priorities: [docs/next-full-run.md](docs/next-full-run.md).
-- All public hub numbers remain SIM until labelled field data exists.
+## The first field benchmark
 
-## What's here
+Three repeated UBR lab laps provide a reference for simulated motion. The benchmark pairs checkpoint arrival times with the same intervals in the simulator, reports timing error per interval and lap, and records the simulator and input hashes. A robot can finish a lap on time while individual stops take too long or too little. The interval comparison makes that visible.
 
-| Folder | Contents |
+These laps support retrospective timing analysis. A fresh shift with a prediction frozen beforehand is the next test of transfer. Energy comparison also needs current and voltage over the same driving window. The benchmark runs on the DGX using private inputs. [Benchmark method and reproduction](docs/lab-lap-benchmark.md)
+
+## For the UBR field team
+
+Install the receiver and rover kit once. During the pilot, record through human handovers, close a manually started session at the end, and dock for verified upload. On the DGX, review the telemetry and retained clips, then mark the control intervals the team can confirm. Capture can proceed while shadow inference is unavailable. Shadow logs observations and leaves control with UBR.
+
+[Three field steps and live status](https://fsp-ubr.marco-149.workers.dev/field/) · [Pilot handover](docs/santa-margarida-pilot.md) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
+
+## For engineers
+
+| Start with | What you can do |
 | --- | --- |
-| `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
-| `site/` | The old UBR concept website sources. It is no longer served or linked from the public site, and `web/img/concept.jpg` is gone. |
-| `web/` | What Cloudflare serves: the physical intelligence observatory at `/`, the huggingJorge gym at `/hub/`, the twin at `/sim/`, the end-to-end system at `/system/`, and a private proposal at `/ubr/` that only the Worker serves to signed-in members. `/fsp*`, `/ecosystem*`, `/build*` and `/research*` redirect with a 301 (`web/_redirects`). Shared design tokens, site bar and footer live in `web/assets/fsp.css` (story pages) and `web/hub/hub.css` (hub); one grotesk (Archivo), one 1200px column, one gutter, night-first. |
-| `gym/` | Train a patrol detector on the DGX in four steps: make data, convert, set up, train (see gym/README.md). |
-| `worker/`, `migrations/` | The huggingJorge API (Cloudflare Worker + D1). |
-| `runner/` | `hj.py` (log runs, metrics, results, cards) and `hj_agent.py` (machine load, approved jobs) for GPU machines. |
-| `docs/` | The integration spec summary (`integration-spec.md`), the research report (`research-report.md`), the Santa Margarida pilot handover (`santa-margarida-pilot.md`), next-run priorities (`next-full-run.md`) and the notes behind it (`research-notes/`). |
-| `fieldkit/` | Read-only field recorder and shadow tools for UBR rovers. |
-| `edge/` | Edge inference, shadow, OTA, recording and signing skeleton. |
+| [Field kit](fieldkit/rover) and [session processor](gym/field_session.py) | Trace a measurement from the robot to a verified DGX session. Raw media stays on owner infrastructure. |
+| [Browser simulator](simulator) and [simulation environment](fsp_patrol/env.py) | Inspect the renderer and the separate motion and timing assumptions used in training. |
+| [Training gym](gym/README.md) and [full-run recipe](gym/fsp_full.sh) | Follow dataset preparation, training, evaluation, export parity, and benchmark outputs. |
+| [Observatory and API](worker) | Connect robot, dataset, model, and experiment cards to their evidence and access controls. |
+| [Robot compatibility](docs/robot-compatibility.md) and [release evidence](docs/release-evidence-gates.md) | Describe another robot’s sensors and runtime, then check what has been measured on that device. |
 
-Live site: see the Cloudflare section below. The earlier claude.ai artifacts (landing page, simulator, integration spec) are drafts and are not linked here; they should be private.
-
-## FSP v2 — Physical Intelligence Observatory
-
-The v2 architecture introduces the World, Fleet, Memory, Experiments and Assurance model. The live-data interface is served at `/intelligence/`. The additive implementation foundation is documented in [docs/fsp-v2-architecture.md](docs/fsp-v2-architecture.md), with versioned contracts under `contracts/`, a private-by-default D1 migration (`0005_intelligence_foundation.sql`) and runner-authenticated APIs for world snapshots, engrams, clock calibration, robot capabilities and patrol evaluations. These APIs store compact metadata only; raw sensor media stays on owner infrastructure. A passing evaluation is never deployment authorization.
-
-## Simulator
-
-Five site twins (port, substation, forest edge, airbase, training lab) with UGV, UAV and humanoid patrols, plus:
-
-- seeded domain randomisation (time of day, weather, clutter, wildlife, planted changes, sensor faults)
-- a ground-truth export: RGB, depth, semantic and instance masks, 2D/amodal/3D boxes, before/after change masks, KITTI-style LiDAR with labels, and a `load_fsp.py` loader
-- sensor models: LiDAR material physics, IMU, wheel odometry, GNSS with multipath, jamming and spoofing
-- a 2.45 GHz radio link budget with SINR tiers, relay and an on-board queue
-- an optional ROS 2 bridge for lab tests, on the simulator side only: poses, LaserScan, IMU, odometry, NavSatFix, `/tf`, `/diagnostics`, events and `cmd_vel`. A JSON alert adapter for a robot or station to post alerts is planned, not built
-- versioned data contracts (`fsp.event/0.1`, `fsp.scenario/0.2`, `fsp.episode/0.1` and the sensor records)
-
-### Build and run
-
-```sh
-cd simulator
-npm install          # only needed for the tests (three, three-mesh-bvh)
-sh build.sh          # concatenates src/ into dist/main.js
-python3 -m http.server -d dist 8766
-```
-
-Open http://localhost:8766. three.js, three-mesh-bvh and the fonts are vendored in `dist/vendor` and `dist/fonts`, so nothing loads from a CDN. After rebuilding, copy `dist/` over `web/sim/` with `cp -r` (keep `vendor/` and `fonts/`).
-
-### Deploy to Cloudflare
-
-The site runs as one Worker, `fsp-ubr` (https://fsp-ubr.marco-149.workers.dev). First-time setup (D1, secrets, deploys from GitHub) is in [docs/huggingjorge.md](docs/huggingjorge.md).
-
-
-From the repo root, `npx wrangler deploy` serves `web/`: the physical intelligence observatory at `/` and the twin at `/sim/`. Do not upload `web/` as plain static files (for example to Cloudflare Drop): `/ubr/` is private only because the Worker gates it. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
-
-### Connect a ROS 2 system
-
-```sh
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml
-```
-
-Then connect from the simulator's Stack tab (default `ws://localhost:9090`). A rosbridge on another machine needs `wss://`; keep it behind authentication, because anyone who reaches it can drive the robot.
-
-## huggingJorge
-
-A lean hub for physical AI at `/hub/`: cards for robots, twins, scenarios, datasets, models and suites; live training runs; machine load; benchmark evidence with confidence intervals. Machines publish numbers only; confidential twins and data stay on their own hardware. See [docs/huggingjorge.md](docs/huggingjorge.md).
-
-## Concept website
-
-`site/dist/index.html` is self-contained apart from its fonts, images and HDR files. Rebuild with the `build5.sh` logic: `index5.html` with `widgets5.js` and `site5.js` inlined. The concept site's former UBR imagery was removed. The observatory uses the two rover photographs supplied for this redesign under `web/img/ubr-*.webp`. They illustrate the hardware. Field measurements are reported separately.
-
-## Status
-
-Research findings and open questions for UBR are in `docs/research-report.md` and the integration spec. Facts about UBR in this repo should be confirmed with UBR before any public use.
-
-Pilot handover and next full-run priorities: [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md) and [docs/next-full-run.md](docs/next-full-run.md).
-
-
-## Reliability and deployment boundaries
-
-The detector benchmark is synthetic until a frozen, labelled FIELD test set exists. Dataset splits are scene-disjoint across camera variants; FIELD label QA blocks scoring on failure. The hub inherits privacy from referenced datasets and hides telemetry linked to private runs.
-
-The edge sidecar remains a laptop-tested skeleton, not a Jetson deployment. OTA is intentionally disabled from the CLI until a trusted live docked-and-idle interlock and a verified activation service exist. Do not install or start anything on a UBR robot without explicit coordination and approval.
-
-
-## Current engineering controls (December 2026)
-
-- The next full training recipe is v8: RF-DETR inference-aligned ONNX preprocessing, credential restoration and CUDA preflight, plus strict scene/provenance audit before training and a fail-closed ONNX parity gate before shadow-package creation.
-- COCO merges preserve manifests, camera/condition and distance sidecars and propagate FIELD/confidentiality.
-- The huggingJorge Model Lab is at [`/hub/#/lab`](https://fsp-ubr.marco-149.workers.dev/hub/#/lab); it distinguishes trainable architectures, comparison adapters, runtimes and planned research.
-- Robot onboarding begins with [the compatibility contract](docs/robot-compatibility.md) and `edge/preflight.py`. A preflight candidate is not a hardware-certified robot.
+Each new field session should inform a decision. A gap in timestamps calls for better recording. A repeatable simulator timing error calls for a better motion model. A resource limit on the actual device can justify different hardware. The platform exists to help robotics teams tell those cases apart.

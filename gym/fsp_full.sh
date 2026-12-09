@@ -123,6 +123,16 @@ FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run 
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'hb_stop 2>/dev/null; P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
+# Private engineering benchmark. The rover collector and the public hub do not read these files.
+lap_inputs="${FSP_LAP_INPUTS:-$HOME/fsp-private/lab-laps.json}"
+if [ -f "$lap_inputs" ] || [ -n "${FSP_LAP_INPUTS:-}" ]; then
+  (umask 077; unset FSP_FIELD_SIM; "$PY" "$GYM/lap_benchmark.py" --inputs "$lap_inputs" --out "$FULL_DIR/private/lab-lap-timing.json") || {
+    say "private lab-lap comparison failed; inspect the specified frozen inputs"; exit 1
+  }
+else
+  say "lab-lap timing benchmark skipped: private inputs unavailable"
+fi
+
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
 DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("paths") or {}).get("detector_out",""))')"
 if done_ eval && [ -f "$DET/eval.json" ]; then
