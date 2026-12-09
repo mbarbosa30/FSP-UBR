@@ -72,6 +72,7 @@ jobs:
           node --check web/hub/hub.js
           node --check web/hub/command.js
           node tests/test_hub_css.mjs
+          node tests/test_hub_scripts.mjs
           node --check web/hub/lab.js
           node --check web/hub/runpage.js
           node --check web/hub/lab-metrics.js
