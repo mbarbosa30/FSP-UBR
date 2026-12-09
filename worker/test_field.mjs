@@ -13,7 +13,7 @@ class Stmt {
   async run() { const r = raw.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; }
 }
 const DB = { prepare: s => new Stmt(s), batch: async xs => Promise.all(xs.map(x => x.run())) };
-const env = { DB, RUNNER_TOKEN: 'runner-t', ASSETS: { fetch: async () => new Response('asset') } };
+const env = { DB, RUNNER_TOKEN: 'runner-t', NODES_JSON: JSON.stringify([{ id: 'dgx-a', name: 'DGX A', hw: 'DGX Spark', mem_total_gb: 121 }, { id: 'dgx-b', name: 'DGX B', hw: 'DGX Spark', mem_total_gb: 121 }]), ASSETS: { fetch: async () => new Response('asset') } };
 const call = async (path, body, token) => { const r = await W.fetch(new Request('https://x.test' + path, body ? { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) } } : { headers: token ? { authorization: 'Bearer ' + token } : {} }), env); return [r.status, await r.json().catch(() => null)]; };
 const post = b => call('/api/ingest', b, 'runner-t');
 let bad = 0; const ok = (c, m) => { console.log((c ? 'ok    ' : 'FAIL  ') + m); if (!c) bad++; };
@@ -69,6 +69,10 @@ await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-field-da
 await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-sim1', t: new Date().toISOString(), gpu_util: 40 } });
 let [, telemetry] = await call('/api/telemetry');
 ok(!telemetry.samples.some(x => x.run_id === 'run-field-dataset') && telemetry.samples.some(x => x.run_id === 'run-sim1'), 'public telemetry excludes samples tied to private runs');
+let [, summary] = await call('/api/summary');
+ok(summary.configured_nodes.length === 2 && summary.configured_nodes[0].id === 'gym-node-1' && summary.configured_nodes[0].hw === 'GPU node', 'public summary exposes a safe configured-node roster, not host ids or hardware models');
+let [, runnerSummary] = await call('/api/summary', null, 'runner-t');
+ok(runnerSummary.configured_nodes.some(x => x.id === 'dgx-a' && x.hw === 'DGX Spark'), 'runner can see full configured DGX node identities');
 raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, started, status) VALUES ('run-old', 'old', 'eval', 'public', '{}', '{\"label\":\"FIELD\"}', '2026-01-01', 'done')").run();
 [, pub] = await call('/api/runs'); ok(!pub.runs.some(r => r.id === 'run-old'), 'a FIELD row stored public before this change is still hidden');
 ok((await call('/api/runs/run-old'))[0] === 404, '... also by id');
