@@ -180,6 +180,80 @@ async function getTelemetryFull(env, demo, hours) {
   const cfg = parse(env.NODES_JSON, []);
   return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: safe };
 }
+// Compact, public-only payload for the physical-intelligence homepage. Do not send the
+// complete run archive, full result matrix, or every raw telemetry point to the landing page.
+async function getObservatory(env, demo) {
+  const allItems = await listItems(env, demo, 'public');
+  const counts = Object.fromEntries(TYPES.map(t => [t, allItems.filter(i => i.type === t).length]));
+  const coreModels = new Set([
+    'hj/patrol-det-b-full',
+    'hj/audio-seld-crnn',
+    'hj/patrol-policy-r3-camera-radar-lidar-mics-listen'
+  ]);
+  const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id)));
+  if (demo) {
+    const runs = vis(DEMO.RUNS, 'public');
+    const pipelines = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+    const latest = pipelines.find(x => x.status === 'running') || pipelines[0];
+    const summary = latest ? (latest.summary || {}) : {};
+    const pipeline = latest ? {
+      id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
+      ...liveSummary(latest), summary: { label: summary.label || null, stages: summary.stages || {} }
+    } : null;
+    return { counts, items, pipeline, run_count: runs.length, field_claims: 0,
+      telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
+  }
+
+  const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
+    AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
+    AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
+  const [stats, pipelineRows] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${publicRunFilter}`).first(),
+    env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, config, summary
+      FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 12`).all()
+  ]);
+  const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
+  let pipeline = null;
+  if (p && !fieldRow({ config: parse(p.config), summary: parse(p.summary) })) {
+    const summary = parse(p.summary, {}), live = liveSummary(p);
+    pipeline = {
+      id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started,
+      live_status: live.live_status, last_heartbeat_at: live.last_heartbeat_at,
+      heartbeat_age_s: live.heartbeat_age_s, live_stage: p.live_stage ?? null,
+      live_iter: p.live_iter ?? null, live_progress: p.live_progress ?? null,
+      summary: { label: summary.label || null, stages: summary.stages || {} }
+    };
+  }
+  const since = new Date(Date.now() - 72 * 3600e3).toISOString();
+  const { results } = await env.DB.prepare(`WITH safe AS (
+      SELECT t.node, t.t, t.gpu_util, t.mem_gb, t.power_w, t.temp_c, t.disk_used_pct, t.run_id,
+        ROW_NUMBER() OVER (PARTITION BY t.node, CAST(strftime('%s', t.t) AS INTEGER) / 1800 ORDER BY t.t DESC) AS sample_rank
+      FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id
+      WHERE t.t >= ? AND (t.run_id IS NULL OR (
+        COALESCE(r.visibility, '') = 'public'
+        AND UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
+        AND LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field'
+        AND UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) != 'FIELD'
+        AND LOWER(COALESCE(json_extract(r.summary, '$.source'), '')) != 'field'
+      ))
+    )
+    SELECT node, t, gpu_util, mem_gb, power_w, temp_c, disk_used_pct, run_id
+    FROM safe WHERE sample_rank = 1 ORDER BY t`).bind(since).all();
+  const samples = results.map(x => aliasRow(env, x));
+  const perNode = new Map();
+  for (const x of samples) {
+    const v = perNode.get(x.node) || { node: x.node, count: 0, latest: null };
+    v.count++; if (!v.latest || Date.parse(x.t) > Date.parse(v.latest)) v.latest = x.t;
+    perNode.set(x.node, v);
+  }
+  const telemetryNode = [...perNode.values()].sort((a, b) => b.count - a.count || Date.parse(b.latest) - Date.parse(a.latest))[0]?.node || null;
+  return {
+    counts, items, pipeline, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
+    telemetry: telemetryNode ? samples.filter(x => x.node === telemetryNode) : []
+  };
+}
 async function getRunTelemetry(env, demo, r, id) {
   const run = await getRun(env, demo, r, id); if (!run) return null;
   if (demo) return { samples: [] };
@@ -462,6 +536,7 @@ async function route(req, env, url) {
 
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
+  if (p === '/api/observatory') return json({ ...meta, role: 'public', ...(await getObservatory(env, demo)) });
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
@@ -494,11 +569,27 @@ async function route(req, env, url) {
   if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; return json({ ...meta, run: rest }); }   // live_series lives on /live only
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
-  if (p === '/api/home') {   // small public payload for the landing page: counts and the latest run, no machine names
-    const [items, runs] = await Promise.all([listItems(env, demo, 'public'), listRuns(env, demo, 'public')]);
+  if (p === '/api/home') {   // compact public payload for the story page; never parse the full run archive
+    const items = await listItems(env, demo, 'public');
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
-    const last = runs[0] ? { name: runs[0].name, status: runs[0].status, kind: runs[0].kind, started: runs[0].started, summary: runs[0].summary } : null;
-    return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
+    if (demo) {
+      const runs = vis(DEMO.RUNS, 'public');
+      const x = runs[0], summary = x?.summary || {};
+      const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
+      return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
+    }
+    const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
+      AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
+      AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
+    const [stats, x] = await Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) AS running FROM runs WHERE ${publicRunFilter}`).first(),
+      env.DB.prepare(`SELECT name, status, kind, started, summary FROM runs WHERE ${publicRunFilter} ORDER BY started DESC LIMIT 1`).first()
+    ]);
+    const summary = parse(x?.summary, {});
+    const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
+    return json({ demo, counts, runs: stats?.n || 0, running: stats?.running || 0, last });
   }
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
