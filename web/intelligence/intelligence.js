@@ -54,10 +54,11 @@ function renderPipeline(){
 function renderTelemetry(){
  const rows=state.samples,latest=rows.slice().sort((a,b)=>dateMs(a)-dateMs(b)).at(-1)||{};
  setMetric('#gpu-value',latest.gpu_util,'%');setMetric('#memory-value',latest.mem_gb,' GB',1);setMetric('#power-value',latest.power_w,' W');setMetric('#temp-value',latest.temp_c,'°C');
+ $('#power-latest').textContent=latest.power_w==null?'—':Number(latest.power_w).toFixed(1)+' W';
  $('#gpu-latest').textContent=latest.gpu_util==null?'—':Number(latest.gpu_util).toFixed(0)+'%';
  $('#mem-latest').textContent=latest.mem_gb==null?'—':Number(latest.mem_gb).toFixed(1)+' GB';
  $('#temp-latest').textContent=latest.temp_c==null?'—':Number(latest.temp_c).toFixed(0)+'°';
- chart($('#gpu-chart'),rows,'gpu_util','%',100);chart($('#mem-chart'),rows,'mem_gb','GB');chart($('#temp-chart'),rows,'temp_c','°C');
+ chart($('#gpu-chart'),rows,'gpu_util','%',100);chart($('#mem-chart'),rows,'mem_gb','GB');chart($('#power-chart'),rows,'power_w','W');chart($('#temp-chart'),rows,'temp_c','°C');
  const meta=$('#telemetry-meta');
  if(!rows.length){meta.textContent='NO TELEMETRY';meta.classList.remove('stale');return}
  const age=Math.max(0,Math.floor((Date.now()-dateMs(latest))/60000)),ageLabel=age>=60?Math.floor(age/60)+'H '+(age%60)+'M':age+'M';
