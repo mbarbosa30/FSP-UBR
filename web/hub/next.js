@@ -147,6 +147,7 @@ async function nxRun(id) {
       ${D.eta && !stalled ? `<p class="nx-eta"><b>${v4Clock(D.eta)}</b> expected finish, Lisbon time</p>` : ''}
       <p class="v4-key nx-rk"><span><i class="k-done"></i>done</span><span><i class="k-run"></i>running</span><span><i class="k-exp"></i>expected</span><span><i class="nx-kn"></i>now</span></p></div>
     <div class="nx-topr">${dial}</div></section>
+    ${typeof pxGateBanner === 'function' ? pxGateBanner(r) : ''}
     ${rpLive(D)}
     ${v4Races(D)}
     ${nxParts(r)}
