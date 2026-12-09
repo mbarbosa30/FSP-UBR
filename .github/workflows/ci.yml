@@ -70,6 +70,7 @@ jobs:
       - name: JavaScript syntax
         run: |
           node --check web/assets/observatory.js
+          node --check web/intelligence/intelligence.js
           node --check web/hub/hub.js
           node --check web/hub/command.js
           node --check web/hub/lab.js
@@ -77,6 +78,8 @@ jobs:
           node --check web/hub/lab-metrics.js
           node --check worker/index.js
           node --check simulator/src/p-plan.js
+      - name: Validate versioned JSON contracts
+        run: node -e "for (const f of ['contracts/fsp.world-state/0.1.schema.json','contracts/fsp.engram/0.1.schema.json','contracts/fsp.clock-calibration/0.1.schema.json','contracts/fsp.robot-capability/0.1.schema.json','contracts/fsp.patrol-evaluation/0.1.schema.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8'))"
       - name: Worker privacy tests
         run: node worker/test_field.mjs
       - name: FSP v2 intelligence contracts and privacy
