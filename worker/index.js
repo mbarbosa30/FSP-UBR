@@ -593,7 +593,7 @@ async function ingest(env, body) {
     }
     if (ek && b.ctype === 'application/json') {
       let e = null; try { e = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.b64), c => c.charCodeAt(0)))); } catch { /* not JSON: stored as is */ }
-      if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(ek[1]).run();
+      if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private', summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), '{\"label\":\"FIELD\",\"source\":\"field\"}') WHERE id = ?").bind(ek[1]).run();
       if (e && typeof e === 'object' && e.attestation) { await stampAttestations(e, env); b.b64 = toB64(new TextEncoder().encode(JSON.stringify(e))); }
     }
     await db.prepare('INSERT OR REPLACE INTO blobs (key, ctype, b64, size, t) VALUES (?,?,?,?,?)').bind(b.key, b.ctype, b.b64, Math.round(b.b64.length * .75), t).run();
@@ -648,7 +648,7 @@ async function heartbeat(env, id, body) {
   const at = new Date(atMs).toISOString();
   await db.prepare('UPDATE runs SET last_heartbeat_at = ?, live_stage = COALESCE(?, live_stage), live_iter = COALESCE(?, live_iter), live_iters_total = COALESCE(?, live_iters_total), live_epoch = COALESCE(?, live_epoch), live_progress = COALESCE(?, live_progress), live_metrics = COALESCE(?, live_metrics), live_log_tail = COALESCE(?, live_log_tail), live_series = ? WHERE id = ?')
     .bind(at, stage, iter, itersTotal, epoch, progress, metrics == null ? null : JSON.stringify(metrics), logTail, JSON.stringify(series.slice(-LIVE_SERIES_MAX)), id).run();
-  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(id).run();
+  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private', summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), '{\"label\":\"FIELD\",\"source\":\"field\"}') WHERE id = ?").bind(id).run();
   return json({ ok: true, run_id: id, ...liveOf({ status: run.status, last_heartbeat_at: at }) });
 }
 
