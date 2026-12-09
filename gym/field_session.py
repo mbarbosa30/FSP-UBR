@@ -32,6 +32,8 @@ def verify(S):
     root = Path(S).resolve()
     manifest_path = root / "MANIFEST.sha256"
     bad, n, listed = [], 0, set()
+    if manifest_path.is_symlink():
+        return 0, ["MANIFEST.sha256 must not be a symlink"]
     if not manifest_path.is_file():
         return 0, ["MANIFEST.sha256 missing"]
     for line_no, line in enumerate(manifest_path.read_text(encoding="utf-8").splitlines(), 1):
@@ -55,7 +57,7 @@ def verify(S):
         try:
             resolved = p.resolve(strict=True)
             resolved.relative_to(root)
-        except (OSError, ValueError):
+        except (OSError, ValueError, RuntimeError):
             bad.append(f"{rel}: missing or escapes session directory")
             continue
         if p.is_symlink() or not resolved.is_file():
@@ -67,10 +69,13 @@ def verify(S):
         bad.append("session.json is not covered by the manifest")
     controls = {"MANIFEST.sha256", "CLOSED", "ARRIVED", "UPLOADED"}
     for p in root.rglob("*"):
-        if not p.is_file() or p.is_symlink():
-            continue
         rel = p.relative_to(root).as_posix()
         if rel.startswith("fsp/") or any(part.startswith(".") for part in PurePosixPath(rel).parts) or rel in controls:
+            continue
+        if p.is_symlink():
+            bad.append(f"{rel}: symlink is not allowed in raw session data")
+            continue
+        if not p.is_file():
             continue
         if rel not in listed:
             bad.append(f"{rel}: file is not covered by MANIFEST.sha256")
@@ -79,10 +84,12 @@ def verify(S):
 
 def require_arrived_session(S):
     """Only process a closed session whose uploader recorded successful DGX-side hash verification."""
-    if not os.path.isfile(os.path.join(S, "CLOSED")):
-        raise ValueError("session is not closed (CLOSED marker missing)")
-    if not os.path.isfile(os.path.join(S, "ARRIVED")):
-        raise ValueError("session has not completed DGX arrival verification (ARRIVED marker missing)")
+    closed = os.path.join(S, "CLOSED")
+    arrived = os.path.join(S, "ARRIVED")
+    if os.path.islink(closed) or not os.path.isfile(closed):
+        raise ValueError("session is not closed (regular CLOSED marker missing)")
+    if os.path.islink(arrived) or not os.path.isfile(arrived):
+        raise ValueError("session has not completed DGX arrival verification (regular ARRIVED marker missing)")
     try:
         ses = json.load(open(os.path.join(S, "session.json"), encoding="utf-8"))
     except Exception as e:
