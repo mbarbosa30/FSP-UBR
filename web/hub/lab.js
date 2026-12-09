@@ -101,13 +101,17 @@ async function nxLab() {
     const s = String(cardOf(d).label || cardOf(d).source || '').toUpperCase();
     return s.startsWith('FIELD');
   });
-  const countImages = list => list.reduce((n,x) => {
-    const c = cardOf(x), v = c.images;
-    if (typeof v === 'number') return n+v;
-    if (v && typeof v === 'object') return n+Object.values(v).reduce((a,b)=>a+(number(b)||0),0);
-    if (typeof c.frames === 'number') return n+c.frames;   // dataset cards publish frames, not images
+  const countImages = list => list.reduce((n, x) => {
+    const c = cardOf(x), v = c.images ?? c.splits?.images ?? c.splits ?? c.frames;
+    if (typeof v === 'number') return n + v;
+    if (v && typeof v === 'object') {
+      if (number(v.total) != null) return n + number(v.total);
+      const keys = ['train', 'valid', 'validation', 'test'].filter(k => v[k] != null);
+      const values = keys.length ? keys.map(k => v[k]) : Object.values(v);
+      return n + values.reduce((a, b) => a + (number(typeof b === 'object' && b ? (b.images ?? b.count ?? b.frames) : b) || 0), 0);
+    }
     return n;
-  },0);
+  }, 0);
   const simImages = countImages(sim), fieldImages = countImages(field);
   const totalImages = simImages + fieldImages;
   const pctBar = totalImages ? Math.round(simImages/totalImages*100) : 0;
@@ -152,9 +156,10 @@ async function nxLab() {
   // panel now lists every registered dataset card with its real frame count, so the
   // panel earns its height instead of borrowing the neighbour's.
   const splitCounts = c => {
-    const raw = c.splits?.images ?? c.images ?? c.split_images ?? {};
+    const raw = c.splits?.images ?? c.images ?? c.split_images ?? c.splits ?? {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {train:0, valid:0, test:0};
-    return {train:number(raw.train) || 0, valid:number(raw.valid) || 0, test:number(raw.test) || 0};
+    const n = v => number(typeof v === 'object' && v ? (v.images ?? v.count ?? v.frames) : v) || 0;
+    return {train:n(raw.train ?? c.train_images), valid:n(raw.valid ?? raw.validation ?? c.valid_images), test:n(raw.test ?? c.test_images)};
   };
   const datasetRows = datasets.map(d => {
     const c = cardOf(d), stats = c.splits || c, n = countImages([d]), lab = String(c.label || c.source || 'unknown');
