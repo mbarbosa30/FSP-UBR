@@ -70,7 +70,7 @@
 <div class="an-controls"><label>Site <select name="grid" disabled></select></label><label>Terrain <select name="terrain" disabled></select></label><label>Robots <select name="rovers" disabled></select></label><label>Metric <select name="metric" disabled></select></label></div>
 <div class="heat-wrap"><table class="patrol-table an-evidence"><caption>Detection</caption><thead><tr></tr></thead><tbody></tbody></table></div>
 <p class="note" id="an-crossed-note"></p>
-<a href="/assets/patrol-crossed-v1.json">Download simulation results and site seeds</a>
+<a href="/assets/patrol-crossed-v2.json">Download simulation results and site seeds (v2)</a> · <a href="/assets/patrol-crossed-v1.json">v1 (6 sites)</a>
 </article>
 <article class="an-wide" aria-labelledby="an-pipeline-title">
 <div class="an-bar"><h3 id="an-pipeline-title">Pipeline evidence map</h3><div class="an-controls"><label>Pipeline <select id="an-pipeline" disabled></select></label></div></div>
@@ -95,7 +95,7 @@
 <div class="heat-wrap"><table class="patrol-table an-evidence"><thead><tr><th scope="col">Stage</th><th scope="col">Current evidence</th><th scope="col">Effect on model or decision</th></tr></thead><tbody>
 <tr><th scope="row">Field lap timing</th><td>Matched rover intervals benchmark travel timing. The input data and timing report stay on the DGX.</td><td>Checks speed, turn and wait assumptions. <a href="/hub/#/run/run-906e34c9">DGX benchmark</a></td></tr>
 <tr><th scope="row">Patrol and navigation</th><td>Rover measurements parameterize simulated patrol episodes. Simulated drives supply navigation training data.</td><td>The route-cost model feeds the patrol policy. Imitation and PPO train on simulated episodes. Human takeovers have yet to enter training.</td></tr>
-<tr><th scope="row">Detector and office incident</th><td>The published RF-DETR Small runs train on synthetic RGB. The native office export is indexed for alignment and review.</td><td>The office incident stays outside detector training. A ten-class comparison requires the exact UBR checkpoint and independently reviewed field labels.</td></tr>
+<tr><th scope="row">Detector training data</th><td>The published RF-DETR Small runs train on synthetic RGB.</td><td>Field frames stay outside detector training. A comparison on real footage requires independently reviewed labels.</td></tr>
 <tr><th scope="row">Engrams and capabilities</th><td>The private timing replay creates provisional engrams from earlier laps and scores retrieval on later laps.</td><td>Compares timing with and without memory. Patrol still needs verified cross-session retrieval and a replay on independent routes.</td></tr>
 </tbody></table></div>
 </article>
