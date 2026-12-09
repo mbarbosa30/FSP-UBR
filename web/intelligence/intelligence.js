@@ -213,7 +213,10 @@ async function refreshLive(){
   $('#updated').textContent='API SYNCED '+new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
  }catch(e){$('#connection').innerHTML='<i class="error"></i> API ERROR';}
 }
-$$('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+$('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+ const copyRun=$('#copy-dgx-command');
+ if(copyRun)copyRun.addEventListener('click',async()=>{const cmd=$('#dgx-recovery-command').textContent;try{await navigator.clipboard.writeText(cmd);copyRun.textContent='COPIED';}catch{copyRun.textContent='SELECT COMMAND ABOVE';}});
+
 $('#refresh').addEventListener('click',load);
 $('#run-select').addEventListener('change',e=>loadRunDetail(e.target.value));
 $('#run-list').addEventListener('click',e=>{const b=e.target.closest('[data-run-id]');if(b)loadRunDetail(b.dataset.runId)});
