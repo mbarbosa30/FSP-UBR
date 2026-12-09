@@ -21,7 +21,7 @@ function phLine(samples,key,color,label,unit) {
   const y0=lo-pad,y1=hi+pad,x0=pts[0][0],x1=pts.at(-1)[0]||x0+1;
   const X=x=>m.l+(x-x0)/(x1-x0)*(w-m.l-m.r),Y=y=>h-m.b-(y-y0)/(y1-y0)*(h-m.t-m.b);
   let g='';
-  for(let i=0;i<4;i++){const y=m.t+i*(h-m.t-m.b)/3,v=y1-i*(y1-y0)/3;g+='<line x1="'+m.l+'" x2="'+(w-m.r)+'" y1="'+y+'" y2="'+y+'" class="ph-grid"/><text x="'+(m.l-7)+'" y="'+(y+4)+'" text-anchor="end" class="ph-axis">'+v.toFixed(0)+(unit||'')+'</text>';}
+  for(let i=0;i<4;i++){const y=m.t+i*(h-m.t-m.b)/3,v=y1-i*(y1-y0)/3;g+='<line x1="'+m.l+'" x2="'+(w-m.r)+'" y1="'+y+'" y2="'+y+'" class="ph-gridline"/><text x="'+(m.l-7)+'" y="'+(y+4)+'" text-anchor="end" class="ph-axis">'+v.toFixed(0)+(unit||'')+'</text>';}
   g+='<path d="'+pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('')+'" fill="none" stroke="'+color+'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
   const last=pts.at(-1);
   g+='<circle cx="'+X(last[0])+'" cy="'+Y(last[1])+'" r="4.5" fill="'+color+'"/><text x="'+m.l+'" y="'+(h-7)+'" class="ph-axis">'+phWhen(new Date(x0).toISOString())+'</text><text x="'+(w-m.r)+'" y="'+(h-7)+'" text-anchor="end" class="ph-axis">'+phWhen(new Date(x1).toISOString())+'</text>';
@@ -62,6 +62,7 @@ async function nxPhysical() {
   const fieldRuns=runs.filter(x=>String(x.summary?.label||x.config?.label||'').toUpperCase()==='FIELD'||String(x.summary?.source||x.config?.source||'').toLowerCase()==='field');
   const live=r.live_metrics||{},dataCard=S.data_card||{},detector=dataCard.detector||{},dataset=detector.dataset||{},splits=dataset.images||{};
   const samples=telemetry.filter(x=>!latest||x.node===latest.node).slice(-180);
+  const gpu=latest?.gpu_util,mem=latest?.mem_gb,temp=latest?.temp_c,power=latest?.power_w,disk=latest?.disk_used_pct;
   const metrics=[['Detection rate',live.detect_rate!=null?(live.detect_rate*100).toFixed(1)+'%':'—','SIM · patrol policy'],['Stale share',live.stale_share!=null?(live.stale_share*100).toFixed(1)+'%':'—','SIM · patrol policy'],['Time to detect',live.ttd_median_s!=null?Math.round(live.ttd_median_s)+' s':'—','SIM · median'],['False alerts',live.false_alerts_per_h!=null?live.false_alerts_per_h.toFixed(2)+'/h':'—','SIM · policy estimate']];
   const metricHtml=metrics.map(x=>'<div class="ph-metric"><small>'+phEsc(x[0])+'</small><b>'+phEsc(x[1])+'</b><span>'+phEsc(x[2])+'</span></div>').join('');
   const runLine=r.id?r.id+' · '+(r.node||'compute node')+' · started '+phWhen(r.started):'No run is currently registered';
@@ -102,7 +103,7 @@ async function nxPhysical() {
     '<div class="ph-section-head"><div><p class="ph-eyebrow">02 / COMPUTE & TELEMETRY</p><h2>Where the intelligence is running</h2></div><p>DGX measurements are kept separate from on-robot performance. Never infer Jetson latency or rover power from the training host.</p></div>'+
     '<section class="ph-grid ph-compute-grid"><article class="ph-panel ph-compute"><div class="ph-panel-head"><div><span class="ph-index">C</span><h3>DGX machine state</h3></div><span class="ph-tag dgx">DGX</span></div>'+
     '<div class="ph-host">'+phEsc(latest?.node||'No reporting host')+'<small>'+phEsc(lastSeen)+' · '+telemetry.length.toLocaleString('en-GB')+' samples in 72 h window</small></div>'+
-    '<div class="ph-host-metrics"><div><small>GPU busy</small><b>'+(gpu==null?'—':phNum(gpu,0)+'%')+'</b></div><div><small>GPU memory</small><b>'+(mem==null?'—':phNum(mem,1)+' GB')+'</b></div><div><small>GPU temperature</small><b>'+(temp==null?'—':phNum(temp,0)+'°C')+'</b></div><div><small>Board power</small><b>'+(power==null?'—':phNum(power,1)+' W')+'</b></div><div><small>Disk used</small><b>'+(disk==null?'—':phNum(disk,1)+'%')+'</b></div><div><small>Reporting nodes</small><b>'+nodeIds.length+' / '+(d.nodes||[]).length+'</b></div></div>'+
+    '<div class="ph-host-metrics"><div><small>GPU busy</small><b>'+(gpu==null?'—':phNum(gpu,0)+'%')+'</b></div><div><small>GPU memory</small><b>'+(mem==null?'—':phNum(mem,1)+' GB')+'</b></div><div><small>GPU temperature</small><b>'+(temp==null?'—':phNum(temp,0)+'°C')+'</b></div><div><small>Board power</small><b>'+(power==null?'—':phNum(power,1)+' W')+'</b></div><div><small>Disk used</small><b>'+(disk==null?'—':phNum(disk,1)+'%')+'</b></div><div><small>Reporting nodes</small><b>'+nodeIds.length+'</b></div></div>'+
     phLine(samples,'gpu_util','#ff6a5e','GPU utilization','%')+'</article>'+
     '<article class="ph-panel ph-data"><div class="ph-panel-head"><div><span class="ph-index">D</span><h3>Data → model provenance</h3></div><span class="ph-tag sim">'+phEsc(dataLabel)+'</span></div>'+
     '<div class="ph-data-number"><b>'+Number(splits.train||0).toLocaleString('en-GB')+'</b><span>train frames</span></div><div class="ph-split"><i style="width:'+trainWidth+'%"></i></div>'+
