@@ -100,3 +100,29 @@ def test_strict_gate_rejects_empty_split(tmp_path):
     report = enforce_strict_gate(report, str(tmp_path))
     assert not report["ok"]
     assert "test" in report["strict_gate"]["empty_splits"]
+
+
+def test_audit_rejects_nonfinite_bbox_and_orphan_annotation(tmp_path):
+    _dataset(tmp_path)
+    ann_path = tmp_path / "train" / "_annotations.coco.json"
+    coco = json.loads(ann_path.read_text())
+    coco["annotations"][0]["bbox"] = [float("nan"), 1, 3, 3]
+    coco["annotations"].append({
+        "id": 999, "image_id": 999, "category_id": 0, "bbox": [1, 1, 2, 2]
+    })
+    ann_path.write_text(json.dumps(coco))
+    report = audit_dataset(str(tmp_path), require_manifest=True)
+    assert not report["ok"]
+    assert any("out-of-bounds or non-positive bbox" in e for e in report["errors"])
+    assert any("refers to missing image" in e for e in report["errors"])
+
+
+def test_audit_rejects_duplicate_category_ids(tmp_path):
+    _dataset(tmp_path)
+    ann_path = tmp_path / "valid" / "_annotations.coco.json"
+    coco = json.loads(ann_path.read_text())
+    coco["categories"].append({"id": 0, "name": "duplicate"})
+    ann_path.write_text(json.dumps(coco))
+    report = audit_dataset(str(tmp_path), require_manifest=True)
+    assert not report["ok"]
+    assert any("duplicate category IDs" in e for e in report["errors"])
