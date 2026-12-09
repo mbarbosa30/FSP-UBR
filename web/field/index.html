@@ -150,17 +150,16 @@ const SIG = 'var(--sig)';
   M.forEach(([n, a, b], i) => { const y = 8 + i * H + H / 2;
     g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" fill="var(--ink)" font-size="13">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
   s.innerHTML = g; })();
-  // live S01 counts: rovers and sessions the DGX has actually checked, nothing else.
-  fetch('/api/runs').then(r => r.ok ? r.json() : null).then(d => { const el = document.getElementById('field-live'); if (!el || !d) return;
-    const runs = d.runs || [];
-    const rovers = runs.filter(r => r.summary && r.summary.kind === 'rover_status');
-    const ses = runs.filter(r => r.summary && r.summary.kind === 'field_session');
-    if (!rovers.length && !ses.length) { el.innerHTML = '<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The pilot starts 9 Dec 2026. A rover appears here about 5 minutes after install, once it can reach the DGX.</p></div>'; return; }
-    const hrs = ses.reduce((a, x) => a + (x.summary.hours || 0), 0), km = ses.reduce((a, x) => a + (x.summary.km || 0), 0);
-    const walks = ses.reduce((a, x) => a + (x.summary.walk_ins || 0), 0);
-    const stale = rovers.filter(r => Date.now() / 1e3 - (r.summary.t || 0) > 1800).length;
-    el.innerHTML = '<div class="ds-kpi"><div><b>' + rovers.length + '</b><span>rovers reporting' + (stale ? ' · ' + stale + ' not heard from in 30+ min' : '') + '</span></div><div><b>' + ses.length + '</b><span>sessions checked on the DGX</span></div><div><b>' + hrs.toFixed(1) + '</b><span>hours recorded</span></div><div><b>' + km.toFixed(1) + ' <span class="u">km</span></b><span>driven</span></div><div><b>' + walks + '</b><span>tagged walk-ins</span></div></div>';
-  }).catch(() => { const el = document.getElementById('field-live'); if (el) el.innerHTML = '<div class="ds-empty"><span class="ds-no">–</span><p><b>Could not reach the hub.</b> Counts will appear here when the DGX answers.</p></div>'; });
+  // The FIELD rows themselves remain private. This endpoint returns only the pilot's aggregate pulse.
+  fetch('/api/field/status', {cache:'no-store'}).then(r => r.ok ? r.json() : Promise.reject(new Error('status '+r.status))).then(d => {
+    const el = document.getElementById('field-live'); if (!el) return;
+    const n = Number(d.rovers_seen || 0), live = Number(d.rovers_reporting || 0), stale = Number(d.stale_rovers || 0);
+    if (!n && !d.sessions_checked) { el.innerHTML = '<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The DGX receiver is ready; the first heartbeat appears after the rover can reach it (normally within 5 minutes).</p></div>'; return; }
+    const ago = d.latest_report_at ? Math.max(0, Math.round((Date.now()-Date.parse(d.latest_report_at))/60000)) : null;
+    const freshness = ago == null ? 'NO HEARTBEAT' : ago < 60 ? ago + ' MIN AGO' : Math.floor(ago/60) + 'H ' + (ago%60) + 'M AGO';
+    el.innerHTML = '<div class="ds-kpi"><div><b>' + live + '/' + n + '</b><span>rovers reporting' + (stale ? ' · ' + stale + ' stale' : '') + '</span></div><div><b>' + Number(d.sessions_checked||0) + '</b><span>sessions checked</span></div><div><b>' + Number(d.hours||0).toFixed(1) + '</b><span>hours recorded</span></div><div><b>' + Number(d.km||0).toFixed(1) + ' <span class="u">km</span></b><span>distance driven</span></div><div><b>' + Number(d.walk_ins||0) + '</b><span>tagged walk-ins</span></div></div>' +
+      '<div class="three" style="margin-top:12px"><div><b>' + Number(d.shadow_ready||0) + ' SHADOW PACKAGES</b><p>Model package available on reporting rovers.</p></div><div><b>' + Number(d.recording_now||0) + ' RECORDING</b><p>Sessions currently open on the fleet.</p></div><div><b>' + Number(d.pending_uploads||0) + ' PENDING UPLOADS</b><p>' + (Number(d.pending_bytes||0)/1e9).toFixed(2) + ' GB waiting · last heartbeat ' + freshness + '</p></div></div>';
+  }).catch(() => { const el = document.getElementById('field-live'); if (el) el.innerHTML = '<div class="ds-empty"><span class="ds-no">–</span><p><b>Could not reach the hub.</b> The aggregate status endpoint is unavailable.</p></div>'; });
 })();
 </script>
 <script src="/assets/fsp.js"></script>
