@@ -63,7 +63,27 @@
 <div class="learning-section"><div class="heading"><span>SIM / CHECKPOINTS</span><h2>Learning dynamics.</h2></div><div class="duo"><article class="learning-card"><div class="learning-head"><span>Detection</span><strong id="learn-detect-value">—</strong></div><div id="learn-detect"></div></article><article class="learning-card"><div class="learning-head"><span>Stale coverage</span><strong id="learn-stale-value">—</strong></div><div id="learn-stale"></div></article><article class="learning-card"><div class="learning-head"><span>Time to detect</span><strong id="learn-ttd-value">—</strong></div><div id="learn-ttd"></div></article><article class="learning-card"><div class="learning-head"><span>False alerts</span><strong id="learn-false-value">—</strong></div><div id="learn-false"></div></article><article class="learning-card"><div class="learning-head"><span>Reward</span><strong id="learn-reward-value">—</strong></div><div id="learn-reward"></div></article><article class="learning-card"><div class="learning-head"><span>Navigation regret</span><strong id="learn-nav-value">—</strong></div><div id="learn-nav"></div></article></div><small id="learn-nav-detail"></small><div class="learning-insight" id="learning-insight"><span></span></div></div>
 </details></section>
 <section data-workspace="analysis" hidden>
-<header class="heading"><span>All recorded runs / SIM</span><div><h2>What the evidence says</h2></div></header>
+<header class="heading"><span>Experiment results</span><div><h2>Robotics benchmarks</h2></div></header>
+<article class="an-wide" aria-labelledby="an-evidence-title">
+<div class="an-bar"><h3 id="an-evidence-title">Compare completed runs</h3><div class="an-controls"><label>Benchmark <select id="an-benchmark"><option value="hardware">Robots, hardware and capacity</option><option value="navigation">Navigation and terrain</option><option value="patrol">Patrol, scenarios and fleet size</option><option value="field">Rover calibration</option></select></label><label>Run <select id="an-benchmark-run" disabled></select></label></div></div>
+<p id="an-benchmark-status" class="note" role="status">Loading published comparisons…</p>
+<div id="an-benchmark-results" class="heat-wrap"></div>
+<p class="note">Each comparison uses the selected run’s sites and assumptions. The joint robot × strategy × site size × terrain benchmark has yet to publish a complete matrix.</p>
+<details open><summary>Run links and live status</summary>
+<p id="an-job-list" class="note" role="status">Checking pipeline status…</p>
+<p class="note"><a href="/hub/#/run/run-69ee61b3">Hardware and stacks</a> · <a href="/hub/#/run/run-1ba7e137">Navigation</a> · <a href="/hub/#/run/run-c391e552">Patrol scenarios</a> · <a href="/hub/#/run/run-018dccdb">Field calibration</a> · <a href="/hub/#/run/run-5834d180">Interrupted v8 pipeline</a></p>
+</details>
+</article>
+<article class="an-wide" aria-labelledby="an-lineage-title">
+<h3 id="an-lineage-title">How rover data enters the pipeline</h3>
+<div class="heat-wrap"><table class="patrol-table an-evidence"><thead><tr><th scope="col">Stage</th><th scope="col">Current evidence</th><th scope="col">Effect on model or decision</th></tr></thead><tbody>
+<tr><th scope="row">Field lap timing</th><td>Matched rover intervals benchmark travel timing. The input data and timing report stay on the DGX.</td><td>Checks speed, turn and wait assumptions. <a href="/hub/#/run/run-906e34c9">DGX benchmark</a></td></tr>
+<tr><th scope="row">Patrol and navigation</th><td>Rover measurements parameterize simulated patrol episodes. Simulated drives supply navigation training data.</td><td>The route-cost model feeds the patrol policy. Imitation and PPO train on simulated episodes. Human takeovers have yet to enter training.</td></tr>
+<tr><th scope="row">Detector and office incident</th><td>The published RF-DETR Small runs train on synthetic RGB. The native office export is indexed for alignment and review.</td><td>The office incident stays outside detector training. A ten-class comparison requires the exact UBR checkpoint and independently reviewed field labels.</td></tr>
+<tr><th scope="row">Engrams and capabilities</th><td>Storage contracts and APIs exist for episodic, spatial and capability records.</td><td>Verified session-to-engram consolidation and retrieval in patrol replay are unimplemented. Simulator-local route memory is available in the navigation benchmark.</td></tr>
+</tbody></table></div>
+</article>
+<header class="heading"><span>Detector and patrol analysis</span><div><h2>What the evidence says</h2></div></header>
 <ol id="an-findings" class="findings" aria-live="polite"><li>Reading every scored run…</li></ol>
 <div class="an-duo"><article><h3>Is the detector getting better?</h3><p class="note">Held-out test mAP50 per run. Lines join runs scored on the same frozen test set; never compare across sets.</p><div id="an-trajectory"></div><p class="note" id="an-sets"></p></article>
 <article><h3>What did each point cost?</h3><p class="note">Test mAP50 against DGX GPU hours spent training that run. Orange is the latest.</p><div id="an-compute"></div></article></div>

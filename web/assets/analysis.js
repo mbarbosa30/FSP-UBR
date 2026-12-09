@@ -20,6 +20,92 @@ const policyName = id => POLICY[id] || (id.startsWith('hj/patrol-policy') ? 'Lea
 const COND = ['day-clear', 'day-fog', 'day-rain', 'dusk-clear', 'dusk-fog', 'dusk-rain', 'night-clear', 'night-fog', 'night-rain'];
 const RANGE = ['0-10m·day', '10-20m·day', '20-35m·day', '35m+·day', '0-10m·night', '10-20m·night', '20-35m·night', '35m+·night'];
 let data, view = 'conditions', runId;
+let registry;
+const benchmark = q('#an-benchmark'), benchmarkRun = q('#an-benchmark-run');
+const number = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '—';
+const interval = ci => ci?.length === 2 ? ci.map(v => pc(v, 1)).join(' to ') : '—';
+const runUrl = id => '/hub/#/run/' + encodeURIComponent(id);
+
+function evidenceTable(title, columns, rows) {
+  if (!rows.length) return '';
+  return `<table class="patrol-table an-evidence"><caption>${esc(title)}</caption><thead><tr>${columns.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(([name, ...values]) =>
+    `<tr><th scope="row">${esc(name)}</th>${values.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+function hardwareTables({ specs }) {
+  const stacks = (specs.stacks || []).map(x => [x.title, pc(x.base?.detect_rate, 1), number(x.base?.wh_per_detection), pc(x.hard?.detect_rate, 1), number(x.hard?.wh_per_detection)]);
+  const options = (specs.rows || []).map(x => [x.label, specs.spec_titles?.[x.spec] || x.spec, pc(x.detect_rate, 1), interval(x.detect_ci95), pc(x.coverage, 1), number(x.wh_per_detection), number(x.hours_per_charge), number(x.stuck_per_6h)]);
+  return evidenceTable('Combined stacks', ['Stack', 'Reference detection', 'Reference Wh / detection', 'Larger rough-site detection', 'Larger rough-site Wh / detection'], stacks) +
+    evidenceTable('Individual changes on the reference sites', ['Option', 'Dimension', 'Detection', '95% interval', 'Coverage', 'Wh / detection', 'Hours / charge', 'Stuck / 6 h'], options);
+}
+
+function navigationTables({ navigation: n }) {
+  return evidenceTable(`Route planners · ${n.missions_scored ?? '—'} simulated missions`, ['Planner', 'Cost above optimum', '95% interval', 'Total minutes', 'Total Wh', 'Expected stuck / km'],
+    Object.entries(n.planners || {}).map(([name, x]) => [name, pc(x.regret_mean, 1), interval(x.regret_ci95), number(x.minutes), number(x.wh), number(x.stucks_per_km, 2)])) +
+    evidenceTable('Site memory from repeated simulated drives', ['Missions driven', 'Cost above optimum', '95% interval', 'Evaluation missions'],
+      (n.memory || []).map(x => [x.missions, pc(x.regret, 1), interval(x.regret_ci95), x.n]));
+}
+
+function patrolTables(s) {
+  const p = s.scenarios || {}, scaling = s.scaling || {};
+  const bySize = new Map((scaling.ground_station || []).map(x => [x.rovers, x]));
+  return evidenceTable('Held-out strategies', ['Policy', 'Detection', '95% interval', 'Stale coverage', 'Stuck / 6 h', 'False alerts / h'],
+    Object.entries(s.patrol || {}).filter(([, x]) => Number.isFinite(x?.detect_rate)).map(([key, x]) =>
+      [key === 'ground_station_baseline' ? 'Ground-station rule' : label(key), pc(x.detect_rate, 1), interval(x.detect_ci95), pc(x.stale_share, 1), number(x.stuck_per_6h), number(x.false_alerts_per_h, 2)])) +
+    evidenceTable('Scenario outcomes', ['Scenario', 'Metric', 'Learned', 'Rule'],
+      Object.entries(p.learned || {}).map(([key, x]) => {
+        const rule = p.ground_station?.[key], battery = key === 'low_battery';
+        const value = y => battery && y?.value > 1 ? number(y.value, 0) + ' s' : pc(y?.value, 1);
+        const metric = battery ? (x.value > 1 || rule?.value > 1 ? 'Maximum unwatched gap' : 'Battery and coverage pass share') : p.families?.[key]?.metric;
+        return [p.families?.[key]?.title || label(key), metric || 'Scenario score', value(x), value(rule)];
+      })) +
+    evidenceTable('Fleet scaling on held-out simulated sites', ['Rovers', 'Learned detection', 'Rule detection', 'Learned coverage', 'Rule coverage', 'Learned Wh/km²/h', 'Rule Wh/km²/h'],
+      (scaling.learned || []).map(x => {
+        const rule = bySize.get(x.rovers);
+        return [x.rovers, pc(x.detect_rate, 1), pc(rule?.detect_rate, 1), pc(x.coverage, 1), pc(rule?.coverage, 1), number(x.wh_per_km2_h), number(rule?.wh_per_km2_h)];
+      }));
+}
+
+function fieldTable({ field_check: f }) {
+  return evidenceTable('Simulation variants under rover calibration', ['Variant', 'Events found', 'Median time to detect (s)', 'km / shift', 'Fence unwatched', 'Refusals / shift'],
+    (f.rows || []).map(x => [x.label, pc(x.found, 1), number(x.ttd_median_s, 0), number(x.km_per_shift), pc(x.fence_unwatched, 1), number(x.refusals_per_shift, 2)]));
+}
+
+function renderBenchmarks() {
+  if (!registry) return;
+  const type = benchmark.value, selected = benchmarkRun.value;
+  const matches = { hardware: s => s.specs, navigation: s => s.navigation, patrol: s => s.scenarios || s.scaling || s.patrol?.learned, field: s => s.field_check };
+  const rows = registry.filter(r => r.status === 'done' && matches[type](r.summary || {}));
+  benchmarkRun.innerHTML = rows.map(r => `<option value="${esc(r.id)}">${esc(day(r.started))} · ${esc(r.name || r.id)} · ${esc(short(r.id))}</option>`).join('');
+  benchmarkRun.disabled = !rows.length;
+  const r = rows.find(row => row.id === selected) || rows[0], s = r?.summary || {};
+  if (r) benchmarkRun.value = r.id;
+  const scope = s.specs ? `Reference: ${s.specs.sites}. Larger rough sites: ${s.specs.hard_sites}.` :
+    s.navigation ? `Terrain levels: ${(s.navigation.sites?.terrain_levels || []).join(', ') || 'unreported'}.` :
+    s.field_check ? `Sites: ${s.field_check.sites}. Rover calibration and simulated upgrade assumptions.` :
+    s.scaling?.note || '';
+  q('#an-benchmark-status').innerHTML = r ? `${rows.length} completed public ${rows.length === 1 ? 'run' : 'runs'} · ${esc(s.label || 'SIM')} · ${esc(scope)} <a href="${esc(runUrl(r.id))}">Open source run</a>` : 'No completed public runs in this category.';
+  q('#an-benchmark-results').innerHTML = r ? { hardware: hardwareTables, navigation: navigationTables, patrol: patrolTables, field: fieldTable }[type](s) : '';
+}
+
+async function loadBenchmarks() {
+  try {
+    const response = await fetch('/api/runs?limit=100', { cache: 'no-store' });
+    if (!response.ok) throw new Error('API ' + response.status);
+    registry = (await response.json()).runs;
+    renderBenchmarks();
+    const jobs = registry.filter(r => r.summary?.kind === 'pipeline').slice(0, 3);
+    q('#an-job-list').innerHTML = jobs.map(r => {
+      const state = r.live_status || r.status;
+      const stage = r.live_stage ? ' · ' + label(r.live_stage) : '';
+      return `<a href="${esc(runUrl(r.id))}">${esc(r.name || r.id)}</a> · ${esc(state + stage)}`;
+    }).join('<br>') || 'No public pipeline runs.';
+  } catch (error) {
+    q('#an-benchmark-status').textContent = 'The run registry is unavailable. Use the source run links below.';
+    q('#an-job-list').textContent = 'Pipeline status unavailable.';
+    console.error(error);
+  }
+}
 
 function groups(dets) {   // test-set fingerprint → letter, in order of first use
   const m = new Map();
@@ -162,6 +248,10 @@ root.addEventListener('click', e => {
   if (b) { view = b.dataset.anView; render(); }
 });
 root.addEventListener('change', e => { if (e.target.id === 'an-run') { runId = e.target.value; render(); } });
+benchmark.addEventListener('change', renderBenchmarks);
+benchmarkRun.addEventListener('change', renderBenchmarks);
 load();
+loadBenchmarks();
 setInterval(load, 120000);
+setInterval(loadBenchmarks, 60000);
 })();
