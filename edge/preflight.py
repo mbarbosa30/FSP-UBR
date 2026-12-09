@@ -98,10 +98,12 @@ def validate(manifest):
         fail("inference_runtime", "runtime.onnxruntime_providers must include CPU, CUDA or TensorRT Execution Provider")
     else:
         ok("inference_runtime", ", ".join(usable))
-    if not _has(runtime, "model", "sha256") or not re.fullmatch(r"[a-fA-F0-9]{64}", str(runtime.get("model", {}).get("sha256", ""))):
+    runtime_sha = str((runtime.get("model") or {}).get("sha256", "")).lower()
+    runtime_sha_valid = bool(re.fullmatch(r"[a-f0-9]{64}", runtime_sha))
+    if not runtime_sha_valid:
         warn("model_identity", "runtime.model.sha256 is missing/invalid; this robot has no pinned model identity")
     else:
-        ok("model_identity", runtime["model"]["sha256"][:16])
+        ok("model_identity", runtime_sha[:16])
     if not _positive_number((runtime.get("model") or {}).get("input_size")):
         warn("model_input", "model input_size is not recorded; runtime tensor compatibility is unverified")
 
@@ -139,10 +141,18 @@ def validate(manifest):
         and _positive_number(validation.get("peak_memory_mb"))
         and re.fullmatch(r"[a-fA-F0-9]{64}", str(validation.get("model_sha256", ""))) is not None
     )
+    validation_sha = str(validation.get("model_sha256", "")).lower()
+    if validation_complete and runtime_sha_valid and validation_sha != runtime_sha:
+        fail("validation_model_identity", "on-device validation evidence is for a different model hash than runtime.model.sha256; READY is forbidden")
+        validation_complete = False
+    elif validation_complete and not runtime_sha_valid:
+        fail("validation_model_identity", "on-device validation cannot establish READY without a valid runtime.model.sha256")
+        validation_complete = False
+
     if validation_complete:
-        ok("on_device_validation", "measured device evidence and operator approval recorded")
+        ok("on_device_validation", "measured device evidence and operator approval recorded for the exact runtime model hash")
     else:
-        warn("on_device_validation", "no complete signed-off on-device validation evidence; status cannot be READY")
+        warn("on_device_validation", "no complete, model-bound signed-off on-device validation evidence; status cannot be READY")
 
     status = "blocked" if errors else ("ready" if validation_complete else "candidate_needs_on_device_validation")
     return {
