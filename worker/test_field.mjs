@@ -189,7 +189,9 @@ ok(obs.pipeline?.id === 'run-observatory-pipeline' && obs.pipeline.live_stage ==
 ok(obs.counts.robot >= 1 && obs.counts.model >= 1 && obs.items.some(x => x.id === 'hj/patrol-det-b-full') && obs.items.some(x => x.id === 'obs/rover'), 'observatory returns registry counts and only the selected public robot/model cards');
 ok(!obs.items.some(x => x.id === 'm/field-observatory') && obs.run_count > 0, 'observatory excludes FIELD items while reporting public run count');
 ok(obs.telemetry_node && obs.telemetry.length === 1 && obs.telemetry[0].gpu_util === 57 && obs.telemetry[0].run_id === 'run-observatory-pipeline', 'observatory downsamples telemetry per node and excludes FIELD-run samples before bucketing');
+ok(obs.telemetry_stats.raw_count === 2 && obs.telemetry_stats.peak_gpu === 57 && obs.telemetry_stats.peak_temp === 64 && obs.telemetry_stats.plotted_bins === 1, 'observatory preserves raw telemetry peaks while plotting a downsampled series');
 ok(!('runs' in obs) && !('results' in obs) && !('jobs' in obs), 'observatory payload omits full run archive, result matrix and job archive');
+ok(JSON.stringify(obs).length < 20000, 'observatory payload stays compact');
 let [, home] = await call('/api/home');
 ok(home.runs > 0 && home.counts.model >= 1 && home.last && typeof home.last.name === 'string', 'story home returns counts and a compact latest-run summary');
 ok(Object.keys(home.last.summary || {}).every(k => k === 'label'), 'story home does not return the full latest-run summary payload');
