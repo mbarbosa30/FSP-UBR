@@ -38,6 +38,13 @@
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
+# Restore the hub credentials saved by FIELD_WATCH in a previous shell/session.
+# Explicit environment values always take precedence over the local 0600 file.
+if [ -f "$HOME/.fsp/hub.env" ]; then
+  [ -n "${HJ_URL:-}" ] || HJ_URL="$(sed -n 's/^HJ_URL=//p' "$HOME/.fsp/hub.env" | head -n 1)"
+  [ -n "${HJ_RUNNER_TOKEN:-}" ] || HJ_RUNNER_TOKEN="$(sed -n 's/^HJ_RUNNER_TOKEN=//p' "$HOME/.fsp/hub.env" | head -n 1)"
+  export HJ_URL HJ_RUNNER_TOKEN
+fi
 if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ]; then
   printf '\n\033[1;97;41m !!! HJ_URL and/or HJ_RUNNER_TOKEN is NOT set in this shell (a new tmux window starts without them). !!! \033[0m\n'
   printf '\033[1m This run will NOT show on the hub: no live curves, no scores, no comparison.\033[0m\n'
