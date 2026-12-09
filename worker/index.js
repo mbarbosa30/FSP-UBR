@@ -116,7 +116,7 @@ async function listItems(env, demo, r, type) {
 async function listItemsRaw(env, demo, r, type) {
   if (demo) return vis(type ? DEMO.ITEMS[type] || [] : TYPES.flatMap(t => DEMO.ITEMS[t].map(x => ({ type: t, ...x }))), r).map(x => ({ type: x.type || type, ...x }));
   const q = type ? env.DB.prepare('SELECT * FROM items WHERE type = ? ORDER BY updated DESC').bind(type) : env.DB.prepare('SELECT * FROM items ORDER BY updated DESC');
-  const { results } = await q.all(); return vis(results.map(x => ({ ...x, card: parse(x.card) })), r);
+  const { results } = await q.all(); return vis(results.map(x => ({ ...x, summary: parse(x.summary), card: parse(x.card) })), r);
 }
 async function getItem(env, demo, r, type, id) {
   const x = await getItemRaw(env, demo, r, type, id);
@@ -448,11 +448,11 @@ async function overviewData(env, demo, r) {
   }
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
   const [itemRows, runRows, telemetryRows, metricStats, resultStats] = await Promise.all([
-    env.DB.prepare('SELECT type, id, name, visibility, card FROM items').all(),
+    env.DB.prepare('SELECT type, id, name, visibility, summary, card FROM items').all(),
     env.DB.prepare('SELECT id,name,kind,status,visibility,config,summary,started,ended,node,last_heartbeat_at,live_stage,live_iter,live_iters_total,live_epoch,live_progress,live_metrics FROM runs ORDER BY started DESC LIMIT 100').all(),
     env.DB.prepare("SELECT t.node,t.t,t.run_id,t.gpu_util,t.mem_gb,t.power_w,t.temp_c,t.disk_used_pct,r.visibility AS run_visibility,r.config AS run_config,r.summary AS run_summary FROM telemetry t LEFT JOIN runs r ON r.id=t.run_id WHERE t.t >= ? ORDER BY t.t").bind(since).all(),
     env.DB.prepare("SELECT COUNT(*) AS n,COUNT(DISTINCT m.run_id) AS runs,COUNT(DISTINCT m.key) AS keys FROM metrics m LEFT JOIN runs u ON u.id=m.run_id WHERE (?=1 OR (COALESCE(u.visibility,'public')='public' AND UPPER(COALESCE(json_extract(u.config,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.config,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(u.summary,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.summary,'$.source'),''))!='field'))").bind(canSeePrivate(r) ? 1 : 0).first(),
-    env.DB.prepare("SELECT COUNT(*) AS n,COUNT(DISTINCT res.suite_id) AS suites,COUNT(DISTINCT res.scenario_id) AS scenarios FROM results res LEFT JOIN runs u ON u.id=res.run_id LEFT JOIN items i ON i.type='model' AND i.id=res.model_id WHERE (?=1 OR ((u.visibility IS NULL OR u.visibility='public') AND (i.visibility IS NULL OR i.visibility='public') AND UPPER(COALESCE(json_extract(u.config,'$.label'),''))!='FIELD' AND UPPER(COALESCE(json_extract(u.summary,'$.label'),''))!='FIELD' AND UPPER(COALESCE(json_extract(i.card,'$.label'),''))!='FIELD'))").bind(canSeePrivate(r) ? 1 : 0).first()
+    env.DB.prepare("SELECT COUNT(*) AS n,COUNT(DISTINCT res.suite_id) AS suites,COUNT(DISTINCT res.scenario_id) AS scenarios FROM results res LEFT JOIN runs u ON u.id=res.run_id LEFT JOIN items i ON i.type='model' AND i.id=res.model_id WHERE (?=1 OR ((u.visibility IS NULL OR u.visibility='public') AND (i.visibility IS NULL OR i.visibility='public') AND UPPER(COALESCE(json_extract(u.config,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.config,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(u.summary,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(u.summary,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(i.card,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(i.card,'$.source'),''))!='field' AND UPPER(COALESCE(json_extract(i.summary,'$.label'),''))!='FIELD' AND LOWER(COALESCE(json_extract(i.summary,'$.source'),''))!='field'))").bind(canSeePrivate(r) ? 1 : 0).first()
   ]);
   const items = vis((itemRows.results || []).map(x => ({ ...x, card: parse(x.card) })), r);
   const runs = vis((runRows.results || []).map(x => ({ ...x, config: parse(x.config), summary: parse(x.summary), live_metrics: parse(x.live_metrics) })), r);
