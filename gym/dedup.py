@@ -186,7 +186,7 @@ def check(data, max_dist, method):
     cid, multi = clusters(frames, max_dist, method)
     leaks = [c for c in multi if len({f.split("/")[0] for f in c["files"]}) > 1]
     rep = {"data": os.path.basename(os.path.abspath(data)), "images": len(frames), "hash": method, "max_dist": max_dist, "clusters": len(multi),
-           "cross_split_clusters": len(leaks), "leaks": leaks[:200]}
+           "cross_split_clusters": len(leaks), "leaks": leaks}
     return rep
 
 

@@ -216,3 +216,31 @@ def test_pilot_review_prefers_odometry_and_preserves_charge_direction(tmp_path):
     assert [(r["start_s"], r["discharge_w"]) for r in report["minutes"]] == [(0, 48), (120, -24)]
     assert report["minutes"][0]["speed_mps"] == 0
     assert report["minutes"][1]["speed_mps"] is None
+
+
+def test_batch_posts_healthy_session_and_skips_failed_saved_report(tmp_path, monkeypatch):
+    import pytest
+
+    broken = _session(tmp_path / "a-broken")
+    healthy = _session(tmp_path / "b-healthy")
+    broken_report = broken / "fsp" / "check.json"
+    broken_report.parent.mkdir()
+    broken_report.write_text('{"robot": "stale"}')
+    lines = (broken / "MANIFEST.sha256").read_text().splitlines()
+    events = b"not-json\n"
+    (broken / "events.jsonl").write_bytes(events)
+    lines[-1] = f"{hashlib.sha256(events).hexdigest()}  events.jsonl"
+    (broken / "MANIFEST.sha256").write_text("\n".join(lines) + "\n")
+
+    published = []
+    monkeypatch.setattr(field_session, "_hub", object)
+    monkeypatch.setattr(field_session, "_upsert", lambda hub, rid, name, kind, report: published.append(report))
+    monkeypatch.setattr(field_session, "_publish_v2_session", lambda hub, session, report: None)
+    monkeypatch.setattr(sys, "argv", ["field_session.py", str(tmp_path), "--all", "--post"])
+
+    with pytest.raises(SystemExit) as exc:
+        field_session.main()
+
+    assert exc.value.code == 2
+    assert (healthy / "fsp" / "check.json").is_file()
+    assert [report["robot"] for report in published] == ["r1"]

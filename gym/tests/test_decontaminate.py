@@ -93,3 +93,22 @@ def test_decontaminate_keeps_within_split_duplicates(tmp_path):
     decontaminate.decontaminate(str(tmp_path))
     train = json.load(open(tmp_path / "train" / "_annotations.coco.json"))
     assert sorted(im["file_name"] for im in train["images"]) == ["train-b.png", "train-c.png"]
+
+
+def test_decontaminate_removes_duplicates_after_cluster_200(tmp_path, monkeypatch):
+    count = 201
+    for split in ("train", "test"):
+        files = [(f"{split}-{i}.png", i, "port", i) for i in range(count)]
+        _split(tmp_path, split, files)
+
+    # Control the clusters the hash stage returns while exercising the real checker and cleanup.
+    clusters = [{"cluster": i, "files": [f"train/train-{i}.png", f"test/test-{i}.png"]} for i in range(count)]
+    monkeypatch.setattr(decontaminate.dedup, "clusters", lambda *args: ([], clusters))
+    fingerprint_before = _test_set_fingerprint(str(tmp_path / "test"))
+    report = decontaminate.decontaminate(str(tmp_path))
+
+    assert report["cross_split_clusters"] == count
+    assert len(report["dropped"]["train"]) == count
+    assert "train-200.png" in report["dropped"]["train"]
+    assert report["images_after"]["train"]["images"] == 0
+    assert _test_set_fingerprint(str(tmp_path / "test")) == fingerprint_before

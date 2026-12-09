@@ -301,16 +301,17 @@ def main():
     sessions = (sorted(p for p in glob.glob(os.path.join(a.path, "*"))
                         if os.path.isfile(os.path.join(p, "CLOSED")) and os.path.isfile(os.path.join(p, "ARRIVED")))
                 if a.all else [a.path])
-    failures = 0
+    failed_sessions = set()
     for S in sessions:
         try:
             process(S, a.force)
         except Exception as e:
-            failures += 1
+            failed_sessions.add(os.path.abspath(S))
             print(f"[field] {os.path.basename(S)} rejected: {e}")
-    if a.post and not failures:
-        post_all(a.path if a.all else os.path.dirname(a.path.rstrip("/")))
-    if failures:
+    if a.post:
+        incoming = a.path if a.all else os.path.dirname(os.path.abspath(a.path))
+        post_all(incoming, failed_sessions=failed_sessions)
+    if failed_sessions:
         raise SystemExit(2)
 
 
@@ -446,18 +447,23 @@ def _publish_v2_session(h, S, check):
         print(f"[field] {session_name}: v2 clock assessment publish failed: {e}")
 
 
-def post_all(incoming):
+def post_all(incoming, *, failed_sessions=()):
     h = _hub()
     if not h:
         print("[field] HJ_URL / HJ_RUNNER_TOKEN not set: nothing posted"); return
     import hashlib
     for S in sorted(p for p in glob.glob(os.path.join(incoming, "*")) if os.path.exists(os.path.join(p, "fsp", "check.json"))):
+        if os.path.abspath(S) in failed_sessions:
+            continue
         try:
             require_arrived_session(S)  # re-check source bytes before publishing even aggregate FIELD status
+            c = json.loads(Path(S, "fsp", "check.json").read_text())
+            if not isinstance(c, dict):
+                raise ValueError("check.json must contain a session report")
         except Exception as e:
             print(f"[field] refusing to post {os.path.basename(S)}: {e}")
             continue
-        c = json.load(open(os.path.join(S, "fsp", "check.json"))); n = os.path.basename(S)
+        n = os.path.basename(S)
         size = lambda pat: sum(os.path.getsize(p) for p in glob.glob(os.path.join(S, pat), recursive=True) if os.path.isfile(p))
         streams = {"ring": size("ubr-ring/*"), "spine": size("spine/*"), "video": size("clips/*/video/*") + size("video/*"), "heavy": size("clips/*/heavy/*"),
                    "audio": size("clips/*/audio/*") + size("audio/*"), "logs": size("ubr-logs/*") + size("*.jsonl"), "shadow": size("shadow/**/*")}
