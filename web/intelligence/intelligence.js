@@ -74,8 +74,8 @@ async function load(){
   renderTelemetry();renderWorld();renderFleet();renderMemory();renderRuns();renderAssurance();
   $('#boundary').textContent='FIELD SEALED';
   $('#source-note').textContent='PUBLIC PROJECTION · FIELD RECORDS PRIVATE';
-  $('#connection').innerHTML='<i></i> CONNECTED';
-  $('#updated').textContent='UPDATED '+new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+  $('#connection').innerHTML='<i></i> API ONLINE';
+  $('#updated').textContent='API SYNCED '+new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
  }catch(e){$('#connection').innerHTML='<i class="error"></i> API ERROR';$('#source-note').textContent=e.message;}
  finally{b.disabled=false;}
 }
