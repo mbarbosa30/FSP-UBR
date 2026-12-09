@@ -7,7 +7,7 @@ const model = (name, map50, latency, patch = {}) => ({
   id: name, map50, latency,
   sha: 'a'.repeat(64), fingerprint: 'labels+pixels:v1', scorer: 3,
   classes: ['person', 'vehicle'],
-  ev: { test_set_sha256: 'a'.repeat(64), test_set_fingerprint: 'labels+pixels:v1', scorer_version: 3,
+  ev: { ms_per_image: latency, latency_metric: 'mean', test_set_sha256: 'a'.repeat(64), test_set_fingerprint: 'labels+pixels:v1', scorer_version: 3,
         resolution: 640, inference: { hardware_id: 'DGX-H100', backend: 'onnxruntime', precision: 'fp16', batch_size: 1 } },
   arch: { classes: ['person', 'vehicle'] }, ...patch
 });
