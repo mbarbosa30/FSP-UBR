@@ -59,7 +59,14 @@ def test_sim_train_and_eval_post_and_sign(tmp_path, hub, fsp_home):
     import sign; sign.keygen(str(fsp_home / "signing.key"))
     data = coco_set(tmp_path / "coco"); out = tmp_path / "run"; env = env_for(data, url)
     run("train_detector.py", "--data", data, "--out", out, "--epochs", "3", "--name", "t", "--public", env=env)
+    cfg = json.load(open(out / "config.json"))
+    assert cfg["experiment"]["schema"] == "fsp.training-experiment/0.2"
+    assert "environment" in cfg["experiment"] and "machine" in cfg["environment"]
+    assert "model_config" in cfg["architecture"]
+    assert cfg["training"]["optimizer_settings_verified"] is False
+    assert "not exposed by the wrapper" in cfg["training"]["optimizer"]
     summ = json.load(open(out / "summary.json"))
+    assert "environment" in summ and "machine" in summ["environment"]
     assert summ["label"] == "SIM" and summ["attestation"]["signed"] and summ["attestation"]["step"] == "train"
     start = next(b for b in got if b["kind"] == "run_start"); assert start["run"]["visibility"] == "public"
     end = next(b for b in got if b["kind"] == "run_end"); assert end["summary"]["attestation"]["manifest_sha256"] == summ["attestation"]["manifest_sha256"]
@@ -69,6 +76,8 @@ def test_sim_train_and_eval_post_and_sign(tmp_path, hub, fsp_home):
     assert any(b["ctype"] == "image/jpeg" for b in blobs)   # SIM replay frames still go out
     ev = next(json.loads(base64.b64decode(b["b64"])) for b in blobs if b["key"].startswith("evals/"))
     assert ev["label"] == "SIM" and ev["attestation"]["signed"] and "map50" in ev
+    assert ev["latency_p50_ms"] is not None and ev["latency_p95_ms"] is not None
+    assert ev["inference"]["batch_size"] == 1 and "hardware_id" in ev["inference"]
     op = ev["operating_points"]; assert op["label"] == "SIM" and op["budgets_fp_per_1k_frames"] == [1, 5, 10]
     pc = ev["pr_curve"]; assert pc["label"] == "SIM" and pc["by_class"] and all(len(v) <= 41 and all(0 <= r <= 1 and 0 <= p <= 1 for r, p, _ in v) for v in pc["by_class"].values())
     assert all(set(v) == {"1", "5", "10"} for v in op["by_class"].values())

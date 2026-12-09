@@ -1,4 +1,4 @@
-"""Checks and summarises a field session from a UBR rover (fsp.field-session/1, fieldkit/rover/README.md) and turns it into
+"""Checks and summarises a field session from a UBR rover (fsp.field-session/2, fieldkit/rover/README.md) and turns it into
 training inputs. Runs on the DGX where the sessions arrive (/data/shared/field/incoming/<session>/); reads in place, copies
 nothing elsewhere.
 
@@ -7,14 +7,14 @@ nothing elsewhere.
 
 Writes into <session>/fsp/:
   check.json      manifest verified, files, durations, topic rates and gaps, clock state, what is missing
-  nav_obs.jsonl   one row per ~15 m stretch driven: seconds, metres, Wh (battery V x I), slip (wheel against odometry),
+  nav_obs.jsonl   one row per ~15 m stretch driven: seconds, metres, discharge/charge Wh, command tracking; slip is withheld until calibrated
                   pitch and roll from the IMU, commanded vs actual speed, tags in force (surface, weather): the navigation
                   stage's ground costs, measured (FIELD)
   labels.jsonl    tagged windows (intruder walk-ins, false alarms, misses, stuck) for detection and false-alarm rates
   frames.txt      the command that extracts frames for labelling with gym/ingest_robot.py
 Needs: pip install rosbags (pure Python; reads the MCAP bag with the message definitions stored in it).
 """
-import argparse, glob, hashlib, json, math, os, sys
+import argparse, glob, hashlib, json, math, os, re, sys
 from collections import defaultdict
 
 
@@ -27,14 +27,79 @@ def sha256(p, bs=1 << 20):
 
 
 def verify(S):
-    bad, n = [], 0
-    for line in open(os.path.join(S, "MANIFEST.sha256")):
-        h, rel = line.rstrip("\n").split("  ", 1); n += 1
-        p = os.path.join(S, rel)
-        if not os.path.exists(p) or sha256(p) != h:
-            bad.append(rel)
-    return n, bad
+    """Verify every declared raw artifact and reject unsafe, missing, modified or undeclared files."""
+    from pathlib import Path, PurePosixPath
+    root = Path(S).resolve()
+    manifest_path = root / "MANIFEST.sha256"
+    bad, n, listed = [], 0, set()
+    if manifest_path.is_symlink():
+        return 0, ["MANIFEST.sha256 must not be a symlink"]
+    if not manifest_path.is_file():
+        return 0, ["MANIFEST.sha256 missing"]
+    for line_no, line in enumerate(manifest_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        n += 1
+        parts = line.split("  ", 1)
+        if len(parts) != 2 or not re.fullmatch(r"[a-fA-F0-9]{64}", parts[0]):
+            bad.append(f"manifest line {line_no}: malformed SHA-256 entry")
+            continue
+        digest, rel = parts
+        relpath = PurePosixPath(rel)
+        if relpath.is_absolute() or not rel or any(part in ("", ".", "..") for part in relpath.parts):
+            bad.append(f"manifest line {line_no}: unsafe relative path {rel!r}")
+            continue
+        if rel in listed:
+            bad.append(f"manifest line {line_no}: duplicate path {rel}")
+            continue
+        listed.add(rel)
+        p = root.joinpath(*relpath.parts)
+        try:
+            resolved = p.resolve(strict=True)
+            resolved.relative_to(root)
+        except (OSError, ValueError, RuntimeError):
+            bad.append(f"{rel}: missing or escapes session directory")
+            continue
+        if p.is_symlink() or not resolved.is_file():
+            bad.append(f"{rel}: not a regular non-symlink file")
+            continue
+        if sha256(str(resolved)) != digest.lower():
+            bad.append(f"{rel}: SHA-256 mismatch")
+    if "session.json" not in listed:
+        bad.append("session.json is not covered by the manifest")
+    controls = {"MANIFEST.sha256", "CLOSED", "ARRIVED", "UPLOADED"}
+    for p in root.rglob("*"):
+        rel = p.relative_to(root).as_posix()
+        if rel.startswith("fsp/") or any(part.startswith(".") for part in PurePosixPath(rel).parts) or rel in controls:
+            continue
+        if p.is_symlink():
+            bad.append(f"{rel}: symlink is not allowed in raw session data")
+            continue
+        if not p.is_file():
+            continue
+        if rel not in listed:
+            bad.append(f"{rel}: file is not covered by MANIFEST.sha256")
+    return n, sorted(set(bad))
 
+
+def require_arrived_session(S):
+    """Only process a closed session whose uploader recorded successful DGX-side hash verification."""
+    closed = os.path.join(S, "CLOSED")
+    arrived = os.path.join(S, "ARRIVED")
+    if os.path.islink(closed) or not os.path.isfile(closed):
+        raise ValueError("session is not closed (regular CLOSED marker missing)")
+    if os.path.islink(arrived) or not os.path.isfile(arrived):
+        raise ValueError("session has not completed DGX arrival verification (regular ARRIVED marker missing)")
+    try:
+        ses = json.load(open(os.path.join(S, "session.json"), encoding="utf-8"))
+    except Exception as e:
+        raise ValueError(f"session.json is unreadable: {e}")
+    if ses.get("format") != "fsp.field-session/2":
+        raise ValueError(f"unsupported field session format: {ses.get('format')!r}")
+    n, bad = verify(S)
+    if bad:
+        raise ValueError(f"session integrity verification failed ({len(bad)} issues): " + "; ".join(bad[:8]))
+    return ses, n
 
 def tags_in_force(events):
     """-> list of (t_ns, state dict) changes from surface / weather / light tags; intervals from *_start / *_end."""
@@ -88,7 +153,7 @@ def read_bag(S):
             elif c.msgtype == "sensor_msgs/msg/Imu":
                 q = m.orientation; out["imu"].append((t, q.x, q.y, q.z, q.w, m.linear_acceleration.z))
             elif c.msgtype == "sensor_msgs/msg/BatteryState":
-                out["bat"].append((t, float(m.voltage), float(m.current), float(m.percentage)))
+                out["bat"].append((t, float(m.voltage), -float(m.current), float(m.percentage)))  # normalize: positive current means charging
             elif c.msgtype == "sensor_msgs/msg/JointState" and len(m.velocity):
                 out["wheels"].append((t, [float(x) for x in m.velocity]))
             elif "Twist" in c.msgtype:
@@ -115,7 +180,7 @@ def read_ubr_ring(S):
                     if k == "odom":
                         out["odom"].append((t, d["x"], d["y"], d.get("v", 0.0)))
                     elif k == "battery":
-                        out["bat"].append((t, float(d.get("v") or 0), float(abs(d.get("a") or 0)), float(d.get("pct") or 0)))
+                        out["bat"].append((t, float(d.get("v") or 0), float(d.get("a") or 0), float(d.get("pct") or 0)))  # UBR positive current means charging
                     elif k == "imu":   # roll and pitch in radians: as a quaternion for pitch_roll()
                         r_, p_, y_ = d.get("roll", 0), d.get("pitch", 0), d.get("yaw", 0)
                         cr, sr, cp, sp, cy, sy = math.cos(r_ / 2), math.sin(r_ / 2), math.cos(p_ / 2), math.sin(p_ / 2), math.cos(y_ / 2), math.sin(y_ / 2)
@@ -153,24 +218,30 @@ def stretches(d, changes, wheel_radius=None, seg_m=15.0):
         if acc >= seg_m:
             t0, t1 = od[i0][0], od[i][0]; dt = (t1 - t0) / 1e9
             P = [x for x in bat if t0 <= x[0] <= t1]
-            wh = sum(abs(a[1] * a[2]) * (b[0] - a[0]) / 1e9 for a, b in zip(P, P[1:])) / 3600 if len(P) > 1 else None
+            wh_discharge = sum(max(0.0, -(a[1] * a[2])) * (b[0] - a[0]) / 3.6e12 for a, b in zip(P, P[1:])) if len(P) > 1 else None
+            wh_charge = sum(max(0.0, a[1] * a[2]) * (b[0] - a[0]) / 3.6e12 for a, b in zip(P, P[1:])) if len(P) > 1 else None
             pr = [pitch_roll(x[1:5]) for x in imu if t0 <= x[0] <= t1]
             v_cmd = mean_in(cmd, t0, t1, lambda x: abs(x[1])); v_act = acc / dt if dt > 0 else None
-            rows.append({"t0_ns": t0, "t1_ns": t1, "s": round(dt, 2), "m": round(acc, 2), "wh": round(wh, 4) if wh is not None else None,
+            rows.append({"t0_ns": t0, "t1_ns": t1, "s": round(dt, 2), "m": round(acc, 2),
+                         "wh": round(wh_discharge, 4) if wh_discharge is not None else None,
+                         "wh_discharge": round(wh_discharge, 4) if wh_discharge is not None else None,
+                         "wh_charge": round(wh_charge, 4) if wh_charge is not None else None,
+                         "energy_current_convention": "positive=charging; negative=discharging",
                          "pitch_abs_deg": round(sum(abs(p) for p, _ in pr) / len(pr), 2) if pr else None, "roll_abs_deg": round(sum(abs(r) for _, r in pr) / len(pr), 2) if pr else None,
-                         "v_cmd": round(v_cmd, 3) if v_cmd is not None else None, "v_act": round(v_act, 3) if v_act else None,
-                         "slip": round(1 - v_act / v_cmd, 3) if v_cmd and v_act and v_cmd > 0.05 else None, **{"tag_" + k: v for k, v in state_at(changes, t0).items()},
-                         "label": "FIELD"})
+                         "v_cmd": round(v_cmd, 3) if v_cmd is not None else None, "v_act": round(v_act, 3) if v_act is not None else None,
+                         "command_tracking_error_mps": round(v_cmd - v_act, 3) if v_cmd is not None and v_act is not None else None,
+                         "slip": None, "slip_status": "not measured: calibrated wheel radius, wheel mapping and turn-aware odometry are required",
+                         **{"tag_" + k: v for k, v in state_at(changes, t0).items()}, "label": "FIELD"})
             i0, acc = i, 0.0
     return rows
 
 
 def process(S, force=False):
+    # Integrity and verified-arrival checks happen before decoding, labels, replay or hub posting.
+    ses, n = require_arrived_session(S)
     out = os.path.join(S, "fsp"); os.makedirs(out, exist_ok=True)
     if os.path.exists(os.path.join(out, "check.json")) and not force:
         print(f"[field] {os.path.basename(S)} already processed (--force to redo)"); return
-    ses = json.load(open(os.path.join(S, "session.json")))
-    n, bad = verify(S) if os.path.exists(os.path.join(S, "MANIFEST.sha256")) else (0, ["MANIFEST.sha256"])
     events = [json.loads(l) for l in open(os.path.join(S, "events.jsonl"))] if os.path.exists(os.path.join(S, "events.jsonl")) else []
     changes, windows = tags_in_force(events)
     got = read_bag(S) if glob.glob(os.path.join(S, "spine", "*.mcap")) + glob.glob(os.path.join(S, "bag", "*.mcap")) else None
@@ -193,7 +264,11 @@ def process(S, force=False):
     missing = [k for k, ok in {"odometry": bool(d.get("odom")), "imu": bool(d.get("imu")), "battery": bool(d.get("bat")), "commanded speed": bool(d.get("cmd")),
                                "video": bool(glob.glob(S + "/video/*.mkv") + glob.glob(S + "/clips/*/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav") + glob.glob(S + "/clips/*/audio/*.wav")) or not (ses.get("streams") or {}).get("audio"), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
     check = {"session": os.path.basename(S), "format": ses.get("format"), "robot": ses.get("robot"), "site": ses.get("site"), "started": ses.get("started"), "duration_h": round((ses.get("duration_s") or 0) / 3600, 2),
-             "manifest": {"files": n, "bad": bad}, "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
+             "manifest": {"files": n, "bad": []}, "arrival_verified": True,
+              "source_manifest_sha256": sha256(os.path.join(S, "MANIFEST.sha256")),
+              "clock_sync": {"robot_clocks": ses.get("clocks"), "video_timestamp_basis": ((ses.get("streams") or {}).get("video") or {}).get("timestamps"),
+                             "cross_sensor_alignment": "not certified by session arrival; use explicit sync-clap calibration before frame-level claims"},
+              "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
              "walk_ins": sum(1 for w in windows if w["kind"] == "intruder"), "false_alarm_tags": sum(1 for w in windows if w["kind"] == "false_alarm"),
              "clips": {"moments": len(clips), "kept": sum(1 for c in clips if c.get("kept")), "by_reason": {r: sum(1 for c in clips if c["reasons"][0]["reason"] == r) for r in sorted({c["reasons"][0]["reason"] for c in clips})},
                        "random_kept": sum(1 for c in clips if c.get("kept") and c["reasons"][0]["reason"] == "random")},
@@ -211,7 +286,7 @@ def process(S, force=False):
         json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
     except Exception as e:
         print(f"[field] divergence skipped: {e}")
-    print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest {'ok' if not bad else 'BAD: ' + ', '.join(bad[:5])}"
+    print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest verified ({n} files)"
           + (f"; missing: {', '.join(missing)}" if missing else ""))
 
 
@@ -219,14 +294,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("path"); ap.add_argument("--all", action="store_true"); ap.add_argument("--force", action="store_true")
     ap.add_argument("--post", action="store_true", help="post counts for the status page (private FIELD runs)")
     a = ap.parse_args()
-    for S in (sorted(p for p in glob.glob(os.path.join(a.path, "*")) if os.path.exists(os.path.join(p, "CLOSED"))) if a.all else [a.path]):
+    sessions = (sorted(p for p in glob.glob(os.path.join(a.path, "*"))
+                        if os.path.isfile(os.path.join(p, "CLOSED")) and os.path.isfile(os.path.join(p, "ARRIVED")))
+                if a.all else [a.path])
+    failures = 0
+    for S in sessions:
         try:
             process(S, a.force)
         except Exception as e:
-            print(f"[field] {os.path.basename(S)} failed: {e}")
-    if a.post:
+            failures += 1
+            print(f"[field] {os.path.basename(S)} rejected: {e}")
+    if a.post and not failures:
         post_all(a.path if a.all else os.path.dirname(a.path.rstrip("/")))
-
+    if failures:
+        raise SystemExit(2)
 
 
 
@@ -254,6 +335,11 @@ def post_all(incoming):
         print("[field] HJ_URL / HJ_RUNNER_TOKEN not set: nothing posted"); return
     import hashlib
     for S in sorted(p for p in glob.glob(os.path.join(incoming, "*")) if os.path.exists(os.path.join(p, "fsp", "check.json"))):
+        try:
+            require_arrived_session(S)  # re-check source bytes before publishing even aggregate FIELD status
+        except Exception as e:
+            print(f"[field] refusing to post {os.path.basename(S)}: {e}")
+            continue
         c = json.load(open(os.path.join(S, "fsp", "check.json"))); n = os.path.basename(S)
         size = lambda pat: sum(os.path.getsize(p) for p in glob.glob(os.path.join(S, pat), recursive=True) if os.path.isfile(p))
         streams = {"ring": size("ubr-ring/*"), "spine": size("spine/*"), "video": size("clips/*/video/*") + size("video/*"), "heavy": size("clips/*/heavy/*"),

@@ -12,9 +12,9 @@ import eval_detector
 
 def _eval(**over):
     out = {"map50": 0.907, "map50_ci95": [0.88, 0.92], "scorer": {"version": 3},
-           "test_set_sha256": "d45f1db4", "test_set_fingerprint": "fp",
+           "test_set_sha256": "d45f1db4", "test_set_fingerprint": "labels+pixels:v1",
            "resolution": 512, "size": "nano", "recall": {"person": 0.9},
-           "ms_per_image": 10.3, "images": 472, "label": "SIM"}
+           "ms_per_image": 10.3, "latency_p50_ms": 14.2, "latency_p95_ms": 18.7, "latency_metric": "p95", "images": 472, "label": "SIM"}
     out.update(over)
     return out
 
@@ -24,6 +24,8 @@ def test_card_eval_keeps_the_bootstrap_interval_and_scorer():
     assert card["map50_ci95"] == [0.88, 0.92]
     assert card["map50"] == 0.907
     assert card["scorer_version"] == 3
+    assert card["latency_p95_ms"] == 18.7 and card["latency_metric"] == "p95"
+    assert card["test_set_fingerprint"] == "labels+pixels:v1"
     assert card["run_id"] == "run-v7"
 
 

@@ -39,9 +39,9 @@ where ffmpeg exists, the MJPEG stream in a RAM ring.
 | Shadow | rover or DGX | our detector on the same camera, logging every detection (on the DGX over the clips when the rover has no memory to spare) | `shadow/logs/*.jsonl` |
 | Close | rover | end time, clip summary, SHA-256 of every file | `MANIFEST.sha256`, `CLOSED` |
 | Upload | rover → DGX | only when charging and on Wi-Fi or wired; metadata first, clips by priority, then spine; resumable | `/data/shared/field/incoming/<session>/` |
-| Verify | DGX | `sha256sum -c` on the manifest before the rover marks it uploaded | `ARRIVED` (DGX), `UPLOADED` (rover) |
-| Check | DGX | `gym/field_session.py`: rates, gaps, km, clips, what is missing | `fsp/check.json` |
-| Ground | DGX | per 15 m stretch: time, metres, Wh, slip, pitch, surface tag | `fsp/nav_obs.jsonl` |
+| Verify | DGX | `sha256sum -c` on the complete manifest; the processor independently re-hashes every declared file and rejects missing, modified, unsafe or undeclared raw files | `ARRIVED` (DGX), `UPLOADED` (rover) |
+| Check | DGX | `gym/field_session.py` processes only `CLOSED` + `ARRIVED` sessions and re-verifies integrity before decoding or publishing | `fsp/check.json` |
+| Ground | DGX | per 15 m stretch: time, metres, discharge/charge Wh, command tracking, pitch and surface tags; wheel slip is withheld until wheel radius, wheel mapping and turn-aware odometry are calibrated | `fsp/nav_obs.jsonl` |
 | Labels | DGX | tagged windows and kept clips, to label | `fsp/labels.jsonl` |
 | Divergence | DGX | ours vs the robot's alerts vs the operator's tags; measured ground vs the simulator | `fsp/divergence.json` |
 | Train (next) | DGX | not yet: the full run does not read field sessions today. Next: ground costs from `nav_obs`, labelled frames for the detector, measured false-alarm rates and simulator parameters | hub runs (FIELD rows) |
@@ -66,7 +66,7 @@ where ffmpeg exists, the MJPEG stream in a RAM ring.
   system.jsonl                      every 10 s: load, GPU %, free memory, temperatures, free disk, bytes written
   shadow/                           card.json (which model), config.yaml, logs/*.jsonl, status.json
   MANIFEST.sha256                   "<sha256>  <relative path>" for every file
-  CLOSED                            written last on the rover
+  CLOSED                            written last on the rover\n  ARRIVED                           written on the DGX only after the complete remote manifest verifies
 ```
 
 `FSP_MODE=full` (calibration days) records every stream continuously: `bag/` with all topics, and `video/` and `audio/`
@@ -93,7 +93,7 @@ One JSON object per line: `{"t_ns": 1796731319617575765, "t": "2026-12-09T21:30:
 
 | Tag | Use |
 |---|---|
-| `sync` | clap in view of the camera at start and end: aligns video, audio and ROS clocks (added by `fsp start` / `fsp stop`) |
+| `sync` | clap in view of the camera at start and end: candidate anchors for later video/audio/ROS clock calibration; automatic offset estimation is not yet implemented |
 | `intruder_start` / `intruder_end` | a person walks in and leaves; `arg` = distance and route |
 | `false_alarm`, `missed` | the robot alerted on nothing; someone was there and it did not alert |
 | `stuck`, `freed` | the rover stopped on the ground; it was freed |
@@ -152,7 +152,7 @@ Tags are always kept.
 |---|---|
 | Power | charging: `FSP_POWER_CMD`, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else `BatteryState.power_supply_status`, else a mains supply. A dock that reports nothing counts while no session records. |
 | Network | the interface to the DGX (under Tailscale, the default route) is Wi-Fi (`wl*`) or wired (`en*`, `eth*`) and not metered. Cellular (`wwan*`, `ppp*`, `usb*`, `rmnet*`): metadata only. |
-| Order | `session.json`, tags, clip index, health → clips by priority → spine → manifest. The gate is checked again between batches. |
+| Order | `session.json`, tags, clip index and health → clips by priority → shadow logs → UBR logs and incident ring → spine/video/audio → any future manifest-listed streams → manifest + CLOSED last. Every manifest entry is planned exactly once; the gate is checked again between batches. |
 | Transfer | `rsync --partial --append-verify` over SSH, bandwidth limit 20 MB/s, lowest CPU and disk priority, every 5 min (systemd timer). |
 
 ## 8. Shadow mode
@@ -175,8 +175,8 @@ Boxes are normalised xyxy.
 
 ## 9. On the DGX: outputs
 
-**`fsp/nav_obs.jsonl`**, one line per ~15 m driven: `t0_ns`, `t1_ns`, `s`, `m`, `wh` (battery V × I), `pitch_abs_deg`,
-`roll_abs_deg`, `v_cmd`, `v_act`, `slip` (1 − actual / commanded), `tag_surface`, `tag_weather`, `tag_light`, `label: FIELD`.
+**`fsp/nav_obs.jsonl`**, one line per ~15 m driven: `t0_ns`, `t1_ns`, `s`, `m`, `wh` (discharge energy), `wh_discharge`, `wh_charge`,
+`pitch_abs_deg`, `roll_abs_deg`, `v_cmd`, `v_act`, `command_tracking_error_mps`, and `slip: null` with an explicit calibration reason. Current is normalized so positive means charging and negative means discharging. `tag_surface`, `tag_weather`, `tag_light`, `label: FIELD` are retained. Do not treat command tracking error as wheel slip.
 
 **`fsp/labels.jsonl`**: tagged windows `{"kind": "intruder", "t0_ns", "t1_ns", "arg"}` and kept clips
 `{"kind": "clip", "clip", "t0_ns", "t1_ns", "prio", "reasons"}`.
@@ -184,9 +184,9 @@ Boxes are normalised xyxy.
 **`fsp/divergence.json`**:
 - `perception`: per tagged walk-in, found by both, ours only, theirs only, neither; each detection rate with a 95 % Wilson
   interval; outside walk-ins, sightings and alerts per hour from each, and every disagreement with its clip; shadow speed.
-- `world`: per surface tag, measured pace, Wh per km and slip against the simulator's values, as a ratio (1.0 = right).
+- `world`: per surface tag, measured pace and discharge Wh per km against simulator assumptions. Wheel slip is explicitly not measured until wheel radius, wheel mapping and turn-aware odometry are calibrated.
 
-**`fsp/check.json`**: manifest result, topic rates and largest gaps, km, stretches, walk-ins, clips by reason, what is missing.
+**`fsp/check.json`**: verified arrival marker, source-manifest SHA-256, integrity result, topic rates and largest gaps, km, stretches, walk-ins, clips by reason, what is missing, and explicit clock-alignment caveats. A verified file transfer is not proof that camera frame time is aligned to ROS/sensor time.
 
 ## 10. Commands
 

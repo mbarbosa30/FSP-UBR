@@ -130,7 +130,7 @@ def main(S):
                       "pace_ratio": round((s / m) / a["pace_s_per_m"], 2) if a and m else None,
                       "wh_ratio": round((sum(wh) / (m / 1000)) / a["wh_per_km"], 2) if a and wh and m else None}
     out = {"session": os.path.basename(S), "label": "FIELD", "perception": perception, "world": world,
-           "read": "ratio 1.0 = the simulator was right on that ground; 1.5 = reality is 50% slower or costlier than it assumes"}
+           "read": "ratio 1.0 = the simulator was right on that ground; 1.5 = reality is 50% slower or costlier than it assumes; slip is omitted until calibrated"}
     os.makedirs(os.path.join(S, "fsp"), exist_ok=True); json.dump(out, open(os.path.join(S, "fsp", "divergence.json"), "w"), indent=1)
     P = perception
     print(f"[divergence] {out['session']}: {n} walk-ins: both {P['both']}, ours only {P['ours_only']}, theirs only {P['theirs_only']}, neither {P['neither']}; "

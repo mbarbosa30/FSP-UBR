@@ -275,13 +275,20 @@ async function ingest(env, body) {
   }
   if (k === 'run_start') {
     const r = body.run || {}; if (!r.id || !r.name) return err(400, 'run needs id and name');
-    // Dataset privacy is inherited. Unknown dataset IDs fail closed rather than becoming public by omission.
-    let datasetRestricted = false;
-    if (r.dataset_id) {
-      const ds = await db.prepare("SELECT visibility, summary, card FROM items WHERE type = 'dataset' AND id = ?").bind(r.dataset_id).first();
-      datasetRestricted = !ds || (ds.visibility || 'public') !== 'public' || fieldRow(ds);
-    }
-    const runVisibility = isField(r) || isField(r.config) || datasetRestricted ? 'private' : (r.visibility || 'private');
+    // Privacy is inherited from every referenced artifact. Unknown references fail closed:
+    // a public run must never reveal the existence or metadata of a private/unknown model or suite.
+    const restrictedItem = async (type, id) => {
+      if (!id) return false;
+      const item = await db.prepare('SELECT visibility, summary, card FROM items WHERE type = ? AND id = ?').bind(type, id).first();
+      return !item || (item.visibility || 'public') !== 'public' || fieldRow(item);
+    };
+    const [datasetRestricted, modelRestricted, suiteRestricted] = await Promise.all([
+      restrictedItem('dataset', r.dataset_id),
+      restrictedItem('model', r.model_id),
+      restrictedItem('suite', r.suite_id)
+    ]);
+    const runVisibility = isField(r) || isField(r.config) || datasetRestricted || modelRestricted || suiteRestricted
+      ? 'private' : (r.visibility || 'private');
     const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(r.id, r.name, r.kind || 'train', runVisibility, r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', noPaths(JSON.stringify(r.config || {})), '{}', r.started || t).run().catch(e => ({ error: e }));
     if (ins.error) return err(409, 'a run with this id already exists');

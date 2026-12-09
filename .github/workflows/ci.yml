@@ -36,6 +36,24 @@ jobs:
         run: |
           bash -n gym/quickstart.sh gym/field_eval.sh gym/fsp_full.sh web/get/gym.sh web/get/rover.sh
           sh -n tools/pack_gym.sh
+          bash -n tools/pack_rover.sh
+      - name: Verify pinned gym and rover bundles
+        run: |
+          sh tools/pack_gym.sh
+          gym_expected=$(sed -n 's/^GYM_SHA256="\([0-9a-f]*\)"/\1/p' web/get/gym.sh)
+          gym_actual=$(sha256sum web/get/fsp-gym.tar.gz | cut -d' ' -f1)
+          test "$gym_expected" = "$gym_actual"
+          tar -tzf web/get/fsp-gym.tar.gz | grep -Fxq 'gym/field_session.py'
+          tar -xOf web/get/fsp-gym.tar.gz gym/field_session.py | cmp - gym/field_session.py
+          bash tools/pack_rover.sh
+          rover_expected=$(sed -n 's/^ROVER_SHA256="\([0-9a-f]*\)"/\1/p' web/get/rover.sh)
+          rover_actual=$(sha256sum web/get/fsp-rover.tar.gz | cut -d' ' -f1)
+          test "$rover_expected" = "$rover_actual"
+          tar -tzf web/get/fsp-rover.tar.gz | grep -Fxq 'rover/fsp_gate.py'
+          tar -tzf web/get/fsp-rover.tar.gz | grep -Fxq 'rover/edge/shadow.py'
+          tar -xOf web/get/fsp-rover.tar.gz rover/fsp_gate.py | cmp - fieldkit/rover/fsp_gate.py
+          tar -xOf web/get/fsp-rover.tar.gz rover/edge/shadow.py | cmp - edge/shadow.py
+          git checkout -- web/get/fsp-gym.tar.gz web/get/fsp-gym.tar.gz.sha256 web/get/gym.sh web/get/fsp-rover.tar.gz web/get/rover.sh
       - name: Whitespace and conflict-marker check
         run: |
           git diff --check
@@ -53,10 +71,14 @@ jobs:
         run: |
           node --check web/hub/hub.js
           node --check web/hub/lab.js
+          node --check web/hub/runpage.js
+          node --check web/hub/lab-metrics.js
           node --check worker/index.js
           node --check simulator/src/p-plan.js
       - name: Worker privacy tests
         run: node worker/test_field.mjs
+      - name: Model Lab comparison contract
+        run: node web/hub/lab-metrics.test.mjs
       - name: Simulator planner tests
         run: |
           cd simulator

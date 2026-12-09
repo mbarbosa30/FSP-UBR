@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
 const W = (await import('./index.js')).default;
 const raw = new sqlite.DatabaseSync(':memory:');
-for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+for (const f of ['0001_init.sql', '0002_blobs.sql', '0003_live.sql', '0004_query_indexes.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
 class Stmt {
   constructor(sql, args = []) { this.sql = sql; this.args = args; }
   bind(...a) { return new Stmt(this.sql, a); }
@@ -18,6 +18,12 @@ const call = async (path, body, token) => { const r = await W.fetch(new Request(
 const post = b => call('/api/ingest', b, 'runner-t');
 let bad = 0; const ok = (c, m) => { console.log((c ? 'ok    ' : 'FAIL  ') + m); if (!c) bad++; };
 const b64 = s => Buffer.from(s).toString('base64');
+
+const usesIndex = (sql, index, args = []) => raw.prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).some(x => String(x.detail || '').includes(index));
+ok(usesIndex('SELECT * FROM items WHERE type = ? ORDER BY updated DESC', 'items_type_updated', ['model']), 'item catalogue ordering uses type/update index');
+ok(usesIndex('SELECT * FROM runs ORDER BY started DESC LIMIT 500', 'runs_started'), 'run history ordering uses started index');
+ok(usesIndex('SELECT * FROM telemetry WHERE t >= ? ORDER BY t', 'telemetry_t', ['2026-01-01T00:00:00Z']), 'telemetry time-window scan uses time index');
+ok(usesIndex("SELECT * FROM jobs WHERE status = 'queued' AND (node IS NULL OR node = ?) ORDER BY created LIMIT 1", 'jobs_status_created', ['dgx']), 'queued job claim uses status/created index');
 
 ok((await call('/api/ingest', { kind: 'metrics' }))[0] === 401, 'auth unchanged: ingest without a token is refused');
 await post({ kind: 'run_start', run: { id: 'run-sim1', name: 'sim', visibility: 'public', config: { source: 'synthetic' } } });
@@ -44,6 +50,21 @@ await post({ kind: 'run_start', run: { id: 'run-field-dataset', name: 'must inhe
 await post({ kind: 'run_start', run: { id: 'run-unknown-dataset', name: 'unknown dataset fails closed', visibility: 'public', dataset_id: 'missing/dataset', config: {} } });
 ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-field-dataset'").get().visibility === 'private', 'run referencing a FIELD dataset inherits private visibility');
 ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-dataset'").get().visibility === 'private', 'run referencing an unknown dataset fails closed');
+
+await post({ kind: 'item', item: { type: 'model', id: 'm/public', name: 'public model', visibility: 'public', card: {} } });
+await post({ kind: 'item', item: { type: 'model', id: 'm/private', name: 'private model', visibility: 'private', card: {} } });
+await post({ kind: 'item', item: { type: 'suite', id: 's/public', name: 'public suite', visibility: 'public', card: {} } });
+await post({ kind: 'item', item: { type: 'suite', id: 's/private', name: 'private suite', visibility: 'private', card: {} } });
+await post({ kind: 'run_start', run: { id: 'run-public-refs', name: 'public refs', visibility: 'public', model_id: 'm/public', suite_id: 's/public' } });
+await post({ kind: 'run_start', run: { id: 'run-private-model', name: 'private model ref', visibility: 'public', model_id: 'm/private' } });
+await post({ kind: 'run_start', run: { id: 'run-private-suite', name: 'private suite ref', visibility: 'public', suite_id: 's/private' } });
+await post({ kind: 'run_start', run: { id: 'run-unknown-model', name: 'unknown model ref', visibility: 'public', model_id: 'missing/model' } });
+await post({ kind: 'run_start', run: { id: 'run-unknown-suite', name: 'unknown suite ref', visibility: 'public', suite_id: 'missing/suite' } });
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-public-refs'").get().visibility === 'public', 'run with explicitly public model and suite stays public');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-private-model'").get().visibility === 'private', 'run referencing a private model inherits privacy');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-private-suite'").get().visibility === 'private', 'run referencing a private suite inherits privacy');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-model'").get().visibility === 'private', 'run referencing an unknown model fails closed');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-suite'").get().visibility === 'private', 'run referencing an unknown suite fails closed');
 await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-field-dataset', t: new Date().toISOString(), gpu_util: 50 } });
 await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-sim1', t: new Date().toISOString(), gpu_util: 40 } });
 let [, telemetry] = await call('/api/telemetry');
