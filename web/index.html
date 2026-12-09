@@ -81,7 +81,7 @@
 <tr><th scope="row">Field lap timing</th><td>Matched rover intervals benchmark travel timing. The input data and timing report stay on the DGX.</td><td>Checks speed, turn and wait assumptions. <a href="/hub/#/run/run-906e34c9">DGX benchmark</a></td></tr>
 <tr><th scope="row">Patrol and navigation</th><td>Rover measurements parameterize simulated patrol episodes. Simulated drives supply navigation training data.</td><td>The route-cost model feeds the patrol policy. Imitation and PPO train on simulated episodes. Human takeovers have yet to enter training.</td></tr>
 <tr><th scope="row">Detector and office incident</th><td>The published RF-DETR Small runs train on synthetic RGB. The native office export is indexed for alignment and review.</td><td>The office incident stays outside detector training. A ten-class comparison requires the exact UBR checkpoint and independently reviewed field labels.</td></tr>
-<tr><th scope="row">Engrams and capabilities</th><td>Storage contracts and APIs exist for episodic, spatial and capability records.</td><td>Verified session-to-engram consolidation and retrieval in patrol replay are unimplemented. Simulator-local route memory is available in the navigation benchmark.</td></tr>
+<tr><th scope="row">Engrams and capabilities</th><td>The private timing replay creates provisional engrams from earlier laps and scores retrieval on later laps.</td><td>Compares timing with and without memory. Patrol still needs verified cross-session retrieval and a replay on independent routes.</td></tr>
 </tbody></table></div>
 </article>
 <header class="heading"><span>Detector and patrol analysis</span><div><h2>What the evidence says</h2></div></header>

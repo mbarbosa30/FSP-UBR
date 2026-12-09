@@ -130,6 +130,9 @@ if [ -f "$lap_inputs" ] || [ -n "${FSP_LAP_INPUTS:-}" ]; then
   (umask 077; unset FSP_FIELD_SIM; "$PY" "$GYM/lap_benchmark.py" --inputs "$lap_inputs" --out "$FULL_DIR/private/lab-lap-timing.json") || {
     say "private lab-lap comparison failed; inspect the specified frozen inputs"; exit 1
   }
+  if ! (umask 077; "$PY" "$GYM/lap_memory.py" --timing "$FULL_DIR/private/lab-lap-timing.json" --out "$FULL_DIR/private/lap-memory-replay.json"); then
+    say "private lap memory replay failed; training continues with the timing report"
+  fi
 else
   say "lab-lap timing benchmark skipped: private inputs unavailable"
 fi

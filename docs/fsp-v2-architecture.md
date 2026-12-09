@@ -119,6 +119,16 @@ The DGX's existing `gym/field_session.py --post` path now emits a compact privat
 
 The same step records a clock-calibration assessment. Two or more sync-clap markers produce a `candidate` record only; without a fitted offset and measured uncertainty it is never called calibrated. World snapshots therefore remain `time_alignment.status=unknown` until a separate calibration implementation proves alignment. Operator tags remain labels for review, not verified ground truth. Engrams are intentionally not auto-created from one session; consolidation must associate episodes and verify outcomes first.
 
+## Private route-memory replay
+
+The DGX benchmark can now test whether remembered route timings predict later laps. When frozen lap inputs are supplied, the full launcher scores the timings and writes `private/lap-memory-replay.json` before detector training. To replay a completed job's timing report:
+
+```sh
+python3 gym/lap_memory.py --timing /path/to/lab-lap-timing.json --out /path/to/lap-memory-replay.json
+```
+
+The first lap seeds provisional, private FIELD engrams with archive and interval references. Later laps are scored before their observations enter the ledger. The report compares the calibrated simulator, a single correction learned from all earlier intervals, and segment-specific corrections learned from matching intervals. It records the retrieved engram IDs for each prediction. Confidence is zero because transfer confidence has not been established. This repeated-route experiment exercises memory retrieval and ablation offline. Autonomous patrol, cross-site retrieval, automatic verification and publishing to the hub are subsequent integration and validation work.
+
 ## Learning rates and safety
 
 - Fast adaptation: local state, sensor confidence and temporary operational context.
