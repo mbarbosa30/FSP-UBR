@@ -94,7 +94,7 @@ body{background:var(--bg);color:var(--ink)}
 
   <p class="note"><b>Lean for tomorrow.</b> No tags and no claps during the pilot. The recorder captures motion, energy, sensors and camera moments around the robot’s own alerts and unsure detections. Labeling happens offline from the video afterwards. A rover appears on the live status page about 5 minutes after install, once it can reach the DGX. Until then “No rover has reported yet” is expected. If a rover still has not appeared after about 5 minutes, check the install on the rover finished and the rover can reach the DGX, then check the live status page below — a rover only shows up once it can reach the DGX.</p>
 
-  <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status of each rover</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline</a></p>
+  <p class="lede" style="margin-top:24px"><a href="#field-live" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Aggregate live pilot status</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline</a></p>
 </div>
 </section>
 
@@ -151,7 +151,7 @@ const SIG = 'var(--sig)';
     g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" fill="var(--ink)" font-size="13">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
   s.innerHTML = g; })();
   // The FIELD rows themselves remain private. This endpoint returns only the pilot's aggregate pulse.
-  fetch('/api/field/status', {cache:'no-store'}).then(r => r.ok ? r.json() : Promise.reject(new Error('status '+r.status))).then(d => {
+  const refreshFieldPulse = () => fetch('/api/field/status', {cache:'no-store'}).then(r => r.ok ? r.json() : Promise.reject(new Error('status '+r.status))).then(d => {
     const el = document.getElementById('field-live'); if (!el) return;
     const n = Number(d.rovers_seen || 0), live = Number(d.rovers_reporting || 0), stale = Number(d.stale_rovers || 0);
     if (!n && !d.sessions_checked) { el.innerHTML = '<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The DGX receiver is ready; the first heartbeat appears after the rover can reach it (normally within 5 minutes).</p></div>'; return; }
@@ -160,6 +160,7 @@ const SIG = 'var(--sig)';
     el.innerHTML = '<div class="ds-kpi"><div><b>' + live + '/' + n + '</b><span>rovers reporting' + (stale ? ' · ' + stale + ' stale' : '') + '</span></div><div><b>' + Number(d.sessions_checked||0) + '</b><span>sessions checked</span></div><div><b>' + Number(d.hours||0).toFixed(1) + '</b><span>hours recorded</span></div><div><b>' + Number(d.km||0).toFixed(1) + ' <span class="u">km</span></b><span>distance driven</span></div><div><b>' + Number(d.walk_ins||0) + '</b><span>tagged walk-ins</span></div></div>' +
       '<div class="three" style="margin-top:12px"><div><b>' + Number(d.shadow_ready||0) + ' SHADOW PACKAGES</b><p>Model package available on reporting rovers.</p></div><div><b>' + Number(d.recording_now||0) + ' RECORDING</b><p>Sessions currently open on the fleet.</p></div><div><b>' + Number(d.pending_uploads||0) + ' PENDING UPLOADS</b><p>' + (Number(d.pending_bytes||0)/1e9).toFixed(2) + ' GB waiting · last heartbeat ' + freshness + '</p></div></div>';
   }).catch(() => { const el = document.getElementById('field-live'); if (el) el.innerHTML = '<div class="ds-empty"><span class="ds-no">–</span><p><b>Could not reach the hub.</b> The aggregate status endpoint is unavailable.</p></div>'; });
+  refreshFieldPulse(); setInterval(refreshFieldPulse, 60000);
 })();
 </script>
 <script src="/assets/fsp.js"></script>
