@@ -436,11 +436,39 @@ function rpScorecard(D) {
 }
 
 function rpCompute(D) {
-  const T = (D.tel || []).filter(x => x.t).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)); if (!T.length) return '';
-  if (new Set(T.map(x => x.t)).size < 3) return '';
-  const t0 = Date.parse(T[0].t), pts = k => T.filter(x => x[k] != null).map(x => [(Date.parse(x.t) - t0) / 60e3, x[k]]);
-  const c = rpLines([{ name: 'GPU busy %', pts: pts('gpu_util'), color: RPC.cob }, { name: 'power W', pts: pts('power_w'), color: RPC.amb }, { name: 'temperature °C', pts: pts('temp_c'), color: RPC.slate }], { w: 1236, h: 170, r: 130, yfmt: v => v.toFixed(0), xfmt: v => Math.round(v) + ' min', xname: 'minute', aria: 'training machine telemetry' });
-  return rpSection('machine', 'The training machine', 'GPU load, power and temperature while this run trains.', `<div class="rp-card">${c}</div>`);
+  const T = (D.tel || []).filter(x => x.t).sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  const run = D.det || D.r, cfg = run?.config || {}, summary = run?.summary || {};
+  const env = cfg.environment || summary.environment || {};
+  const training = cfg.training || summary.training || {};
+  const arch = cfg.architecture || summary.architecture || {};
+  const facts = [
+    ['GPU', env.gpu_name], ['GPU driver', env.gpu_driver], ['CUDA / cuDNN', [env.cuda_runtime, env.cudnn].filter(v => v != null).join(' / ')],
+    ['PyTorch / RF-DETR', [env.torch, env.rfdetr].filter(Boolean).join(' / ')], ['GPU memory', env.gpu_memory_gb != null ? env.gpu_memory_gb + ' GB' : null],
+    ['Compute capability', env.gpu_compute_capability], ['CPU', env.cpu_model], ['Device', env.model_device],
+    ['Parameter dtype', env.model_parameter_dtype], ['Python / OS', [env.python, env.platform].filter(Boolean).join(' · ')],
+    ['Architecture', [arch.family, arch.variant || arch.id].filter(Boolean).join(' · ')],
+    ['Parameters / input', [arch.params_m != null ? arch.params_m + ' M' : null, arch.input_px != null ? arch.input_px + ' px' : null].filter(Boolean).join(' · ')],
+  ].filter(([,v]) => v != null && v !== '');
+  const factGrid = facts.length ? `<div class="rp-kpis">${facts.map(([k,v]) => `<div class="rp-kpi"><b>${rpEsc(v)}</b><span>${rpEsc(k)}</span></div>`).join('')}</div>` : '<p class="rp-cs">This run predates hardware/runtime provenance capture.</p>';
+  const trainFacts = [
+    ['Epochs', training.epochs_requested], ['Batch × accumulation', training.batch_size != null ? training.batch_size + ' × ' + (training.gradient_accumulation ?? '–') : null],
+    ['Effective batch', training.effective_batch_size], ['Learning rate', training.learning_rate], ['Seed', training.seed],
+    ['Early stop', training.early_stopping ? `patience ${training.early_stopping.patience} · min ${training.early_stopping.min_epochs}` : null],
+    ['Optimizer', training.optimizer], ['Scheduler', training.scheduler], ['Precision policy', training.precision]
+  ].filter(([,v]) => v != null && v !== '');
+  const trainGrid = trainFacts.length ? `<div class="rp-kpis">${trainFacts.map(([k,v]) => `<div class="rp-kpi"><b>${rpEsc(v)}</b><span>${rpEsc(k)}</span></div>`).join('')}</div>` : '';
+  const unknown = training.optimizer_settings_verified === false
+    ? '<p class="rp-foot">Reproducibility gap: the RF-DETR wrapper does not expose resolved optimizer, scheduler, weight decay, warm-up or effective mixed-precision settings. The run records this as unknown; do not assume library defaults are identical across versions.</p>' : '';
+  const telemetry = T.length >= 3 ? (() => {
+    const t0 = Date.parse(T[0].t), pts = k => T.filter(x => x[k] != null).map(x => [(Date.parse(x.t) - t0) / 60e3, x[k]]);
+    return rpLines([{ name: 'GPU busy %', pts: pts('gpu_util'), color: RPC.cob }, { name: 'GPU power W', pts: pts('power_w'), color: RPC.amb }, { name: 'Temperature °C', pts: pts('temp_c'), color: RPC.slate }],
+      { w: 1236, h: 170, r: 130, yfmt: v => v.toFixed(0), xfmt: v => Math.round(v) + ' min', xname: 'minute', aria: 'training machine telemetry' });
+  })() : '<div class="rp-wait">No per-run machine telemetry was recorded. Hardware identity above is the host profile, not a live health trace.</div>';
+  if (!facts.length && !trainFacts.length && !T.length) return '';
+  return rpSection('machine', 'Run environment & compute', 'What actually trained the checkpoint, the settings we can prove, and the machine telemetry. DGX measurements are not rover performance.',
+    `<div class="rp-g2 wide-left"><div class="rp-card"><div class="rp-ch"><h3>Hardware and software</h3><span class="rp-tags">${rpTag('DGX')}</span></div>${factGrid}</div>
+      <div class="rp-card"><div class="rp-ch"><h3>Training recipe</h3><span class="rp-tags">${rpTag('SIM')}</span></div>${trainGrid}${unknown}</div></div>
+      <div class="rp-card" style="margin-top:14px"><div class="rp-ch"><h3>Machine load over this run</h3></div>${telemetry}</div>`);
 }
 
 function rpSection(id, title, sub, body) {
@@ -456,7 +484,7 @@ async function vRunPage(r) {
   // The nav entry follows the section heading: 'Live' only while the run is live,
   // otherwise the run's state (Failed / Finished / Stalled).
   const liveLabel = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status)] || 'Live';
-  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
+  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['machine', 'Run environment'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}
     <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
     ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${rpCompute(D)}
