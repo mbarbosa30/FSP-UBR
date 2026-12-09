@@ -434,7 +434,7 @@ async function render(top = true) {
   // never lit up at all. The router sets exactly one via FSP.setNav, and a run
   // page refines its key below: Tonight when it is the current run (or one of its
   // parts), Runs when it is a past run.
-  const TAB = { '': 'mission', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
+  const TAB = { '': 'mission', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'mission', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
   let tab = TAB[a] ?? '';
   if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
   try {
