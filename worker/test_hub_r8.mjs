@@ -66,7 +66,20 @@ ok('20s refresh promised only while running', rpJs.includes("${ls === 'running' 
 ok('old heartbeat wording gone', !rpJs.includes("'no heartbeat yet — judged by its start time'") && rpJs.includes('no heartbeat was ever reported'));
 ok('empty live metrics replaced by a plain line', rpJs.includes('No live metrics were ever reported'));
 ok('failed runs get a Failed banner', rpJs.includes('rp-failed'));
-ok('finished/failed runs with no live data get no section', rpJs.includes("if ((ls === 'finished' || ls === 'failed') && !live && r.last_heartbeat_at == null"));
+const renderLive = new Function(rpJs + '\nreturn rpLive;')();
+ok('finished/failed runs with no live data get no section',
+  ['finished', 'failed'].every(state => renderLive({ r: { live_status: state } }) === ''));
+const decisionLive = renderLive({
+  r: { status: 'running', live_stage: 'patrol', live_iter: 124 },
+  pat: { id: 'run-patrol', live_stage: 'patrol-zoo-size',
+    live_metrics: { zoo_done: 8, zoo_total: 20, zoo_budget_s: 900 },
+    summary: { patrol_decision: { ships: 'rule',
+      paired: { learned_minus_rule: { mean: -0.036, ci95: [-0.1184, 0.0529], sites: 39 } } } } }
+});
+ok('patrol decision stays visible during optional evaluation', decisionLive.includes('Keep the rule') &&
+  decisionLive.includes('-3.60 pp') && decisionLive.includes('39 held-out sites'));
+ok('strategy phase uses measured episode progress', decisionLive.includes('8 / 20 episodes') &&
+  decisionLive.includes('limit 900 s') && !decisionLive.includes('iteration 124'));
 
 // Defect 5: Lab panels no longer stretch; Data Mix has real rows.
 ok('Lab grids align to content, not stretch', /\.ml-grid-two\{[^}]*align-items:start/.test(css));

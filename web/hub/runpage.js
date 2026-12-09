@@ -43,7 +43,7 @@ function prevDetectorLabel(run) {   // "det-B 768 (full run, from ckpt) · 8 Dec
 async function rpData(r) {
   const S = r.summary || {}, links = S.links || {};
   const get = id => id ? api('/runs/' + id).then(x => x.run).catch(() => null) : Promise.resolve(null);
-  const [det, aud, pat, side, tel] = await Promise.all([get(links.detector_run), get(links.audio_run), get(links.patrol_run),
+  const [det, aud, pat, navRun, side, tel] = await Promise.all([get(links.detector_run), get(links.audio_run), get(links.patrol_run), get(links.nav_run),
     api('/runs?pipeline=' + encodeURIComponent(r.id)).then(x => { RP.membersOnly[r.id] = x.members_only || 0; return x.runs || []; }).catch(() => []),
     api('/runs/' + encodeURIComponent(r.id) + '/telemetry').then(x => x.samples || []).catch(() => [])]);
   const full = async x => x && !x.summary ? await get(x.id) : x;
@@ -61,7 +61,7 @@ async function rpData(r) {
     return { prev: p, pd, pa, pp };
   })();
   const ref = await RP.memo[r.id].catch(() => ({ prev: null }));
-  return { r, S, det, aud, pat, specs, field, study, tel, live, ...ref };
+  return { r, S, det, aud, pat, navRun, specs, field, study, tel, live, ...ref };
 }
 const rpSer = (run, ...keys) => { const s = run?.series || {}; for (const k of keys) if ((s[k] || []).length) return s[k]; return []; };
 const rpRow = (S, layer, re) => ((S.scorecard?.layers || []).find(l => l.layer === layer)?.rows || []).find(x => re.test(x.name)) || null;
@@ -378,9 +378,48 @@ function rpSpecs(D) {
      <a class="rp-more" href="#/run/${D.specs.id}">Every option and stack</a>`);
 }
 
+function rpEvidence(D) {
+  const N = D.navRun?.summary?.navigation;
+  const detector = D.S.data_card?.detector || D.det?.summary?.data_card;
+  const dataset = detector?.dataset;
+  const kit = D.pat?.config?.kit;
+  const trials = D.pat?.summary?.data_card?.training_episode_counts;
+  const fieldMix = D.pat?.config?.field_mix;
+  const navigation = N ? `<div class="rp-card"><h3>Navigation · SIM</h3>
+    <p>${rpEsc(N.missions_scored ?? '–')} missions on ${rpEsc(N.sites?.test ?? '–')} held-out sites.</p>
+    <div class="rp-kpis">${Object.entries(N.planners || {}).map(([name, p]) =>
+      `<div class="rp-kpi"><b>${rpPct(p.regret_mean, 1)}</b><span>${rpEsc(name)} · cost above the simulator’s optimum</span></div>`).join('')}</div>
+    <a class="rp-more" href="#/run/${rpEsc(D.navRun.id)}">Navigation results</a></div>` : '';
+  const detectorText = dataset ? `<p>Detector · ${detector.label === 'SIM' ? 'synthetic data' : rpEsc(detector.label || 'source unspecified')}.
+    ${rpEsc(dataset.images?.train ?? '–')} training images and ${rpEsc(dataset.images?.test ?? '–')} test images.</p>` : '';
+  const patrolText = kit?.length ? `<p>Patrol simulation · ${rpEsc(D.pat.config.rovers ?? '–')} rovers · ${rpEsc(kit.join(', '))}.
+    ${fieldMix ? `Field-calibrated simulation target: ${rpPct(fieldMix)} of training episodes.` : ''}
+    ${trials ? `Recorded episodes with field-sampled parameters: ${rpEsc(trials.ppo_parameter_sources?.field_sampled ?? 0)}.` : fieldMix ? 'Actual share unavailable in this run.' : ''}</p>` : '';
+  if (!navigation && !detectorText && !patrolText) return '';
+  return rpSection('evidence', 'Navigation and training data', 'Published comparisons and the data each model used.',
+    navigation + (detectorText || patrolText ? `<div class="rp-card"><h3>Training sources</h3>${detectorText}${patrolText}</div>` : ''));
+}
+
 function rpStrategies(D) {
   const Z = D.study?.summary?.zoo || D.pat?.summary?.zoo;
-  if (!Z) return rpSection('strat', 'Patrol strategies, ground and scale', 'Eight ways to patrol, on bigger sites and rougher ground, against an attacker who watches first.', `<div class="rp-card rp-empty">The strategy study runs after patrol training and posts here.</div>`);
+  if (!Z) {
+    const status = D.pat?.summary?.strategy_evaluation?.status;
+    const running = D.pat?.live_stage?.startsWith('patrol-zoo') && D.pat?.status === 'running';
+    const note = running ? 'The extended comparison is running. Its results are pending.'
+      : status === 'skipped' ? 'The extended comparison was not requested.'
+      : status === 'timed_out' ? 'The extended comparison reached its time limit.'
+      : status === 'failed' ? 'The extended comparison failed.'
+      : 'No extended comparison has been published for this run.';
+    const scenarios = D.pat?.summary?.scenarios;
+    const rows = Object.entries(scenarios?.learned || {}).map(([name, metric]) =>
+      [scenarios.families?.[name]?.title || name, rpPct(metric.value, 1), rpPct(scenarios.ground_station?.[name]?.value, 1)]);
+    const quick = Object.entries(D.pat?.series || {}).filter(([key, points]) => key.startsWith('suite/') && points.length);
+    const results = rows.length ? `<h3>Held-out scenarios · SIM</h3><ul>${rows.map(([name, learned, rule]) =>
+      `<li>${rpEsc(name)} · learned ${learned} · rule ${rule}</li>`).join('')}</ul>`
+      : quick.length ? `<h3>Training checks by scenario · SIM</h3><p>Each percentage uses its own scenario metric.</p><ul>${quick.map(([name, points]) =>
+        `<li>${rpEsc(name.slice(6).replaceAll('_', ' '))} · ${rpPct(points.at(-1)[1], 1)}</li>`).join('')}</ul>` : '';
+    return rpSection('strat', 'Patrol strategies, ground and scale', note, results ? `<div class="rp-card">${results}</div>` : '');
+  }
   const T = Z.titles || {}, names = Object.keys(Z.headline || {}), front = new Set(Z.pareto || []);
   // detection against exploitability
   const W = 450, H = 300, m = { l: 44, r: 16, t: 16, b: 36 };
@@ -497,9 +536,9 @@ async function vRunPage(r) {
   // otherwise the run's state (Failed / Finished / Stalled).
   const liveLabel = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status)] || 'Live';
   const machine = rpCompute(D);
-  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ...(machine ? [['machine', 'Run environment']] : []), ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
+  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ...(D.navRun?.summary?.navigation || D.S.data_card?.detector?.dataset || D.det?.summary?.data_card?.dataset || D.pat?.config?.kit?.length ? [['evidence', 'Navigation and data']] : []), ...(machine ? [['machine', 'Run environment']] : []), ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}
     <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
-    ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${machine}
+    ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpEvidence(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${machine}
     <p class="rp-colophon">Every number is simulated unless tagged field. Raw robot data never leaves its owner's machines; only metrics are posted here.</p></div>`;
 }
