@@ -460,7 +460,7 @@ async function render(top = true) {
       // audio, patrol), Runs when it is a past run — decided from the summary,
       // not guessed from the URL. The summary fetch is cached by vRun already.
       const d = await api('/summary').catch(() => null);
-      const pipes = (d?.runs || []).filter(r => r.kind === 'pipeline');
+      const pipes = d?.pipelines || (d?.runs || []).filter(r => r.kind === 'pipeline');
       const cur = pipes.find(r => r.status === 'running') || pipes[0];
       const isCur = cur && (cur.id === rest[0] || Object.values(cur.summary?.links || {}).includes(rest[0]));
       tab = isCur ? 'tonight' : 'runs';
