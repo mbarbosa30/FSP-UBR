@@ -54,3 +54,6 @@ The capability manifest is an onboarding declaration, not hardware certification
 Actual device qualification still requires fresh evidence bound to robot identity and software/runtime versions, including camera/sensor connectivity, runtime provider, sustained latency/FPS, memory/thermal limits, disconnect recovery, kill-switch behaviour and operator approval.
 
 FSP remains read-only and shadow-only. This gate does not authorize ROS commands, robot motion or OTA activation. OTA remains disabled until a trusted dock/idle interlock and owner-controlled activation path are available.
+
+
+The legacy `--runs` argument to `gym/deploy_package.py` remains accepted for script compatibility, but is ignored. Only the explicitly supplied `--run` is packaged.
