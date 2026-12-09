@@ -31,7 +31,7 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q gym edge fsp_patrol fsp_audio runner fieldkit
       - name: Python regression suites
-        run: python -m pytest -q gym/tests edge/tests
+        run: python -m pytest -q gym/tests edge/tests runner/tests
       - name: Shell syntax
         run: |
           bash -n gym/quickstart.sh gym/field_eval.sh gym/fsp_full.sh web/get/gym.sh web/get/rover.sh
