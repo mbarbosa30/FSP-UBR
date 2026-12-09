@@ -82,13 +82,13 @@ body{background:var(--bg);color:var(--ink)}
     </div>
     <div>
       <p class="lab">2 · On each rover, once</p>
-      <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<you>@<dgx> bash<br>fsp-shadow pull && fsp-shadow bench</code>
-      <p>The exact line from step 1. It asks for your DGX password once. Builds the TensorRT engine. Our model then logs beside UBR’s and decides nothing.</p>
+      <code class="cl">curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=&lt;you&gt;@&lt;dgx&gt; bash<br># only after SHADOW GATE = READY<br>fsp-shadow pull && fsp-shadow bench</code>
+      <p>The exact line from step 1 installs the recorder and uploader. Run the two shadow commands only when the live Shadow Gate below says READY; then it pulls the signed model and benchmarks it. Shadow never controls the rover.</p>
     </div>
     <div>
       <p class="lab">3 · During the pilot</p>
       <code class="cl">fsp-record start --site S01 --note "Santa Margarida"</code>
-      <p>That is all. Plug in at the end. Data uploads by itself when charging on Wi-Fi. Labels are added later from the videos.</p>
+      <p>If automatic recording has not started, use this to open a session. If the recorder is already running, do not start a second one. Upload happens while charging on Wi-Fi; labels are added later from video.</p>
     </div>
   </div>
 
@@ -100,7 +100,7 @@ body{background:var(--bg);color:var(--ink)}
 
 <section class="sec"><div class="in">
   <span class="kick">Tonight at S01 · live from the DGX</span>
-  <div id="field-live"><div class="ds-empty"><span class="ds-no">–</span><p><b>Checking the DGX…</b> Rover counts appear here once the first session is checked.</p></div></div>
+  <div id="field-live"><div class="ds-empty"><span class="ds-no">–</span><p><b>Checking the DGX…</b> Rover counts appear here once the first session is checked.</p></div></div><p id="shadow-release" class="note">SHADOW GATE · CHECKING…</p>
   <p class="note">Counts only — the data stays on UBR's machines. Pilot starts 9 Dec 2026.</p>
 </div></section>
 
@@ -153,6 +153,7 @@ const SIG = 'var(--sig)';
   // The FIELD rows themselves remain private. This endpoint returns only the pilot's aggregate pulse.
   const refreshFieldPulse = () => fetch('/api/field/status', {cache:'no-store'}).then(r => r.ok ? r.json() : Promise.reject(new Error('status '+r.status))).then(d => {
     const el = document.getElementById('field-live'); if (!el) return;
+    const gate = document.getElementById('shadow-release'); if (gate) gate.textContent = 'SHADOW GATE · ' + String(d.shadow_release_status || 'pending').toUpperCase() + ' · ' + String(d.shadow_release_note || 'Waiting for release evidence');
     const n = Number(d.rovers_seen || 0), live = Number(d.rovers_reporting || 0), stale = Number(d.stale_rovers || 0);
     if (!n && !d.sessions_checked) { el.innerHTML = '<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The DGX receiver is ready; the first heartbeat appears after the rover can reach it (normally within 5 minutes).</p></div>'; return; }
     const ago = d.latest_report_at ? Math.max(0, Math.round((Date.now()-Date.parse(d.latest_report_at))/60000)) : null;
