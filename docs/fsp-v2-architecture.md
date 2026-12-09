@@ -93,7 +93,7 @@ D1 stores compact, queryable metadata and evidence summaries only. Large approve
 
 ## API surface
 
-Runner-authenticated writes use the existing `POST /api/ingest` endpoint with the new kinds:
+The DGX-side `runner.hj.Hub` client exposes `publish_world_snapshot`, `publish_engram`, `publish_clock_calibration`, `publish_robot_capability` and `publish_patrol_evaluation`. These are explicit publishing hooks; the existing detector/patrol jobs do not fabricate world states or engrams. Runner-authenticated writes use the existing `POST /api/ingest` endpoint with the new kinds:
 
 - `world_snapshot` with `snapshot`
 - `engram` with `engram`
