@@ -26,7 +26,8 @@ async function commandRoom(){
  const pipes=runs.filter(r=>r.kind==='pipeline').sort((a,b)=>Date.parse(b.started)-Date.parse(a.started));
  const current=pipes.find(r=>r.status==='running')||pipes[0]||null;
  const run=current;
- const liveData=run&&run.status==='running'?await api('/runs/'+encodeURIComponent(run.id)+'/live').catch(()=>null):null;\n const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status));
+ const liveData=run&&run.status==='running'?await api('/runs/'+encodeURIComponent(run.id)+'/live').catch(()=>null):null;
+ const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status));
  const items=d.items||[],tel=(d.telemetry||[]).slice().sort((a,b)=>Date.parse(a.t)-Date.parse(b.t)),last=tel[tel.length-1];
  const age=last?(Date.now()-Date.parse(last.t))/60000:Infinity,fresh=age<5;
  const det=items.find(x=>x.id==='hj/patrol-det-b-full'),pol=items.find(x=>x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen'),rule=items.find(x=>x.id==='fsp/patrol-ground-station'),aud=items.find(x=>x.id==='hj/audio-seld-crnn');
