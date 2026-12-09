@@ -72,6 +72,8 @@ jobs:
           node --check web/hub/hub.js
           node --check web/hub/lab.js
           node --check web/hub/runpage.js
+          node --check web/hub/next.js
+          node --check web/hub/physical.js
           node --check web/hub/lab-metrics.js
           node --check worker/index.js
           node --check simulator/src/p-plan.js
