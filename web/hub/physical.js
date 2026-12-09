@@ -5,6 +5,11 @@ const pxEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&
 const pxNum = (v, d = 1) => v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(d);
 const pxAge = t => { const s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000)); return s < 90 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; };
 const pxStatus = s => ({done:['done','ok'],running:['running','live'],failed:['failed','bad'],skipped:['skipped','muted'],cancelled:['cancelled','bad'],queued:['queued','muted']})[s] || [s || 'not reported','muted'];
+function pxGateBanner(r) {
+  const st=r?.summary?.stages||{}, exp=st.export||{}, deploy=st.deploy||{};
+  if(exp.status!=='failed' && deploy.status!=='skipped' && deploy.status!=='failed') return '';
+  return `<a class="px-run-alert" href="#/physical"><span>RELEASE BLOCKED</span><b>ONNX parity failed · edge deployment skipped</b><i>Open Physical AI ↗</i></a>`;
+}
 function pxSpark(samples, key, title, unit, color, digits = 0) {
   const pts = (samples || []).map(x => [Date.parse(x.t), Number(x[key])]).filter(x => Number.isFinite(x[0]) && Number.isFinite(x[1])).slice(-180);
   if (!pts.length) return `<article class="px-spark"><div class="px-spark-head"><span>${pxEsc(title)}</span><b>—</b></div><p class="px-muted">No samples published</p></article>`;
