@@ -19,6 +19,8 @@ The product is organised around five operational questions:
 
 The existing repository already provides the Three.js simulator, sensor/radio fault models, scenario and episode contracts, DGX runner, model/evaluation cards, run telemetry, private FIELD handling and a public-safe Cloudflare observatory. This v2 foundation adds typed records and read APIs without replacing those systems.
 
+The production Wrangler configuration keeps invocation logs enabled and enables persisted Workers traces at 10% head sampling. This is intentionally sampled because Cloudflare traces contribute to account-level observability usage; increase the rate only after checking volume and cost.
+
 The production topology remains:
 
 - **Robot / field recorder:** capture, local perception, localisation, safe motion and signed session packaging.
