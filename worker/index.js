@@ -229,6 +229,7 @@ async function getObservatory(env, demo) {
 
   let children = [], metrics = {};
   if (p && pipeline) {
+    const summary = parse(p.summary, {});
     const rawLinks = summary.links || {};
     const candidateIds = [...new Set(Object.values(rawLinks).filter(x => typeof x === 'string'))].slice(0, 12);
     let childRows = [];
