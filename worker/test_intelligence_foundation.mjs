@@ -40,13 +40,17 @@ ok(st===200 && body.visibility==='private','engram defaults to private');
 [st,body]=await post({kind:'engram',engram:{engram_id:'mem-public-1',site_ref:'site-demo',memory_type:'spatial',status:'verified',evidence_class:'REPLAY',confidence:0.88,content:{zone:'north'},provenance:{source_refs:['snap-sim-1'],verified_by:'operator:review'},visibility:'public'}});
 ok(st===200 && body.visibility==='public','explicitly public REPLAY engram accepted');
 [st,body]=await post({kind:'engram',engram:{engram_id:'mem-sensitive-1',site_ref:'site-demo',memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{email:'person@example.com'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
-ok(st===200 && body.visibility==='private','sensitive identifiers cannot be published through public memory');
+ok(st===400,'memory ingest rejects personal identifiers instead of storing them');
 let [,memory]=await call('/api/memory'); ok(memory.memories.length===1 && memory.memories[0].id==='mem-public-1','public memory API excludes private engrams');
 
 [st]=await post({kind:'clock_calibration',calibration:{id:'clock-bad',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',method:'cross-correlation',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{}}});
 ok(st===400,'calibrated clock record requires offset and uncertainty');
 [st,body]=await post({kind:'clock_calibration',calibration:{id:'clock-1',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',offset_ms:12.4,uncertainty_ms:2.1,method:'hardware-trigger',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{samples:100}}});
 ok(st===200 && body.visibility==='private','clock calibration is always private');
+[st,body]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-calibrated-1',site_ref:'site-private',session_id:'session-1',observed_at:now,evidence_class:'FIELD',time_status:'calibrated',clock_domain:'camera-clock',calibration_ref:'clock-1',frame_id:'map',state:{tracks:1},provenance:{},visibility:'public'}});
+ok(st===200 && body.visibility==='private','calibrated FIELD world snapshot is accepted only as private evidence');
+let [,calibratedPrivate]=await call('/api/world',null,'runner-t');
+ok(calibratedPrivate.snapshots.some(x=>x.id==='snap-calibrated-1' && x.calibration_ref==='clock-1'),'world snapshot retains its calibration provenance link');
 let [clockPublic]=await call('/api/clock-calibrations'); ok(clockPublic===404,'anonymous cannot read clock calibration details');
 let [clockRunner,clockData]=await call('/api/clock-calibrations',null,'runner-t'); ok(clockRunner===200 && clockData.calibrations.length===1,'runner can read calibration records');
 
