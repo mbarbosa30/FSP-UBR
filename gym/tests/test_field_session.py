@@ -124,7 +124,7 @@ def test_v2_field_aggregate_is_private_and_never_claims_clock_calibration(tmp_pa
     session.mkdir()
     (session / "ARRIVED").write_text("")
     (session / "events.jsonl").write_text(
-        '{"tag":"sync","t_ns":1000000000}\\n{"tag":"sync","t_ns":2000000000}\\n'
+        '{"tag":"sync","t_ns":1000000000}\n{"tag":"sync","t_ns":2000000000}\n'
     )
     manifest_sha = hashlib.sha256(b"verified source manifest").hexdigest()
 
