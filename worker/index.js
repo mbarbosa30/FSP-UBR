@@ -227,7 +227,7 @@ async function getObservatory(env, demo) {
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
   const { results } = await env.DB.prepare(`WITH safe AS (
       SELECT t.node, t.t, t.gpu_util, t.mem_gb, t.power_w, t.temp_c, t.disk_used_pct, t.run_id,
-        ROW_NUMBER() OVER (PARTITION BY CAST(strftime('%s', t.t) AS INTEGER) / 1800 ORDER BY t.t DESC) AS sample_rank
+        ROW_NUMBER() OVER (PARTITION BY t.node, CAST(strftime('%s', t.t) AS INTEGER) / 1800 ORDER BY t.t DESC) AS sample_rank
       FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id
       WHERE t.t >= ? AND (t.run_id IS NULL OR (
         COALESCE(r.visibility, '') = 'public'
@@ -239,9 +239,17 @@ async function getObservatory(env, demo) {
     )
     SELECT node, t, gpu_util, mem_gb, power_w, temp_c, disk_used_pct, run_id
     FROM safe WHERE sample_rank = 1 ORDER BY t`).bind(since).all();
+  const samples = results.map(x => aliasRow(env, x));
+  const perNode = new Map();
+  for (const x of samples) {
+    const v = perNode.get(x.node) || { node: x.node, count: 0, latest: null };
+    v.count++; if (!v.latest || Date.parse(x.t) > Date.parse(v.latest)) v.latest = x.t;
+    perNode.set(x.node, v);
+  }
+  const telemetryNode = [...perNode.values()].sort((a, b) => b.count - a.count || Date.parse(b.latest) - Date.parse(a.latest))[0]?.node || null;
   return {
-    counts, items, pipeline, run_count: stats?.n || 0, field_claims: 0,
-    telemetry: results.map(x => aliasRow(env, x))
+    counts, items, pipeline, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
+    telemetry: telemetryNode ? samples.filter(x => x.node === telemetryNode) : []
   };
 }
 async function getRunTelemetry(env, demo, r, id) {
