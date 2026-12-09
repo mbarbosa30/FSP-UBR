@@ -190,4 +190,7 @@ ok(obs.counts.robot >= 1 && obs.counts.model >= 1 && obs.items.some(x => x.id ==
 ok(!obs.items.some(x => x.id === 'm/field-observatory') && obs.run_count > 0, 'observatory excludes FIELD items while reporting public run count');
 ok(obs.telemetry_node && obs.telemetry.length === 1 && obs.telemetry[0].gpu_util === 57 && obs.telemetry[0].run_id === 'run-observatory-pipeline', 'observatory downsamples telemetry per node and excludes FIELD-run samples before bucketing');
 ok(!('runs' in obs) && !('results' in obs) && !('jobs' in obs), 'observatory payload omits full run archive, result matrix and job archive');
+let [, home] = await call('/api/home');
+ok(home.runs > 0 && home.counts.model >= 1 && home.last && typeof home.last.name === 'string', 'story home returns counts and a compact latest-run summary');
+ok(Object.keys(home.last.summary || {}).every(k => k === 'label'), 'story home does not return the full latest-run summary payload');
 process.exit(bad ? 1 : 0);
