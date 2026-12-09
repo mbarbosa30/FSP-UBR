@@ -187,6 +187,11 @@ npx wrangler d1 migrations apply hugging-jorge --remote
 The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. **Remote state verified 2026-12-09 02:10 UTC:** the D1 ledger contains `0001_init.sql`, `0002_blobs.sql`, `0004_query_indexes.sql` and `0003_live.sql`. The nine live-run columns and all 15 indexes defined by `0004_query_indexes.sql` were verified in the remote schema. Note that the ledger timestamps show `0004` applied before `0003`; both are already recorded and their schema objects exist, so do not reapply or manually reorder them. Check the live ledger and schema before future migrations.
 
 
+### Public Observatory read model
+
+`GET /api/observatory` is the public read model for the root dashboard. It returns aggregate registry counts, selected public robot/model cards, the latest public pipeline summary, and the primary public telemetry node over a 72-hour window. Telemetry is plotted at one sample per 30-minute bucket; the response preserves raw sample count, exact GPU/temperature peaks and coverage. FIELD-run telemetry and private cards are excluded before aggregation. The full run, results and job archives remain on their dedicated endpoints and are not sent to the landing page.
+
+
 ## Production integration audit (2026-12-09)
 
 - **DGX → Worker → D1:** live run heartbeats and DGX telemetry are arriving through the runner API. The registry currently shows one telemetry node; this is not evidence that field rovers are connected.
