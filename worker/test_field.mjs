@@ -181,8 +181,8 @@ putHomeItem.run('model','hj/private-field','Private FIELD model','private','must
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,status,config,summary,started,last_heartbeat_at,live_stage,live_progress) VALUES (?,?,?,?,?,?,?,?,?,?,?)").run('run-home-pipeline','Home pipeline','pipeline','public','running','{}',JSON.stringify({stages:{render:{status:'done'},train:{status:'done'},eval:{status:'done'},export:{status:'done'},patrol:{status:'running'},field_fa:{status:'pending'}}}),homeNow,homeNow,'patrol',0.6);
 for (let i = 0; i < 200; i++) raw.prepare("INSERT INTO telemetry (node,t,run_id,gpu_util,mem_gb,power_w,temp_c,disk_used_pct) VALUES (?,?,?,?,?,?,?,?)").run('node-home',new Date(Date.now()-(200-i)*1000).toISOString(),null,i%100,4,120,30+(i%10),20);
 let [, home] = await call('/api/home');
-ok(home.latestPipeline?.id === 'run-home-pipeline' && home.latestPipeline.live_progress === 0.6, 'home payload includes latest public pipeline and heartbeat progress');
+ok(home.latestPipeline?.id === 'run-home-pipeline' && home.latestPipeline.live_progress === 0.6 && home.recentRuns?.[0]?.id === 'run-home-pipeline', 'home payload includes latest public pipeline, heartbeat progress and recent runs');
 ok(home.items.some(x => x.type === 'robot') && home.items.some(x => x.type === 'dataset') && home.items.some(x => x.id === 'hj/patrol-det-b-full') && !home.items.some(x => x.id === 'hj/private-field'), 'home payload returns only required public cards and excludes private FIELD models');
 ok(home.telemetry.length === 140 && home.telemetryCount === 200 && home.telemetryPeak.gpu_util_max === 99 && home.telemetryPeak.latest_t, 'home telemetry is downsampled with exact raw count and peak retained');
-ok(home.telemetry.every(x => !('node' in x)) && !('results' in home) && !('jobs' in home), 'home payload omits machine identifiers, result archive and jobs');
+ok(home.telemetry.every(x => !('node' in x)) && !('results' in home) && !('jobs' in home) && home.registryCount === 3 && home.resultCount === 0 && home.nodesCount >= 1, 'home payload omits machine identifiers, result archive and jobs while retaining aggregate counts');
 process.exit(bad ? 1 : 0);
