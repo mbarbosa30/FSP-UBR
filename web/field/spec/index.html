@@ -15,15 +15,11 @@ rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();
 if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
-<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="/assets/fsp.css">
 <style>
 .doc{max-width:980px}.doc h1{font-size:clamp(36px,5vw,64px);font-weight:300;font-stretch:110%;letter-spacing:-.03em;line-height:1.02;margin:0 0 20px}
 .doc h2{font-size:26px;font-weight:400;margin:64px 0 16px;padding-top:24px;border-top:1px solid var(--line)}.doc h3{font-size:18px;font-weight:600;margin:36px 0 12px}
 .doc p,.doc li{font-size:15.5px;line-height:1.6;color:var(--body);max-width:72ch}.doc ul{padding-left:20px}
-.doc table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0 8px}.doc th{text-align:left;font-size:12px;font-weight:500;color:var(--mut);padding:0 14px 8px 0;border-bottom:1px solid var(--ink)}
-.doc td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;color:var(--body);line-height:1.45}
 .doc code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;color:var(--ink)}
 .doc pre{background:var(--bg2);border-radius:10px;padding:18px 22px;overflow:auto;font-size:13px;line-height:1.6}.doc pre code{font-size:13px}
 .doc strong{color:var(--ink);font-weight:600}
@@ -52,132 +48,32 @@ reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.2: it
 <h2>2. What the rover already records, and what we add</h2>
 <p>The recorder looks for UBR's own recorders first and copies from them; it records a stream itself only when the robot
 does not already keep it. On UGV-001-3 (Jetson Orin NX 8 GB, JetPack 7, ROS 2 Jazzy; data copied 5 Dec 2026):</p>
-<table>
-<thead>
-<tr>
-<th>Stream</th>
-<th>UBR already keeps</th>
-<th>Measured size</th>
-<th>FSP does</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Camera (left eye 672 × 376, 10 fps, H.264)</td>
-<td>black box: <code>seg-&lt;start ms&gt;-v.mkv</code>, one minute each</td>
-<td>~0.4 GB an hour</td>
-<td>copies the minutes around each moment into a clip; never opens the camera or the stream</td>
-</tr>
-<tr>
-<td>Odometry 20 Hz, IMU 44 Hz, wheels 50 Hz, battery V and A 5 Hz, cliff and proximity, lidar (points 0.5 Hz, 36-sector ring), status, health</td>
-<td>incident ring: <code>seg-&lt;n&gt;-&lt;ms&gt;.ndjson.gz</code>, 30 s each, ~10 min deep</td>
-<td>~20 MB an hour</td>
-<td>copies every closed segment as it appears: the continuous spine</td>
-</tr>
-<tr>
-<td>Alerts (motion with the VLM's label, person, tilt, failed orders), orders, 1 Hz status</td>
-<td>link logs: <code>events.jsonl</code>, <code>runs.jsonl</code>, <code>status.jsonl</code></td>
-<td>a few MB a day</td>
-<td>copies the session's lines at stop; triggers clips from them</td>
-</tr>
-<tr>
-<td>Operator tags</td>
-<td>none</td>
-<td></td>
-<td><code>fsp tag</code></td>
-</tr>
-<tr>
-<td>Our detector</td>
-<td>none</td>
-<td></td>
-<td>shadow on the robot when memory allows (≥ 2.5 GB free), else on the DGX over the clips</td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term">Camera (left eye 672 × 376, 10 fps, H.264)</div><div><b>UBR already keeps</b>black box: <code>seg-&lt;start ms&gt;-v.mkv</code>, one minute each</div><div><b>Measured size</b>~0.4 GB an hour</div><div><b>FSP does</b>copies the minutes around each moment into a clip; never opens the camera or the stream</div></div>
+<div class="ds-row"><div class="term">Odometry 20 Hz, IMU 44 Hz, wheels 50 Hz, battery V and A 5 Hz, cliff and proximity, lidar (points 0.5 Hz, 36-sector ring), status, health</div><div><b>UBR already keeps</b>incident ring: <code>seg-&lt;n&gt;-&lt;ms&gt;.ndjson.gz</code>, 30 s each, ~10 min deep</div><div><b>Measured size</b>~20 MB an hour</div><div><b>FSP does</b>copies every closed segment as it appears: the continuous spine</div></div>
+<div class="ds-row"><div class="term">Alerts (motion with the VLM's label, person, tilt, failed orders), orders, 1 Hz status</div><div><b>UBR already keeps</b>link logs: <code>events.jsonl</code>, <code>runs.jsonl</code>, <code>status.jsonl</code></div><div><b>Measured size</b>a few MB a day</div><div><b>FSP does</b>copies the session's lines at stop; triggers clips from them</div></div>
+<div class="ds-row"><div class="term">Operator tags</div><div><b>UBR already keeps</b>none</div><div><b>Measured size</b><span class=mut>—</span></div><div><b>FSP does</b><code>fsp tag</code></div></div>
+<div class="ds-row"><div class="term">Our detector</div><div><b>UBR already keeps</b>none</div><div><b>Measured size</b><span class=mut>—</span></div><div><b>FSP does</b>shadow on the robot when memory allows (≥ 2.5 GB free), else on the DGX over the clips</div></div>
+</div>
 <p>Not on UGV-001-3: microphones, radar, GNSS. The camera finds a seated person at about 5 to 6 m (person boxes need ~90 px).
 Memory: the robot's Cosmos vision model holds ~4.3 GB; ~1.5 GB was free, so on -3 the shadow runs on the DGX.
 Disk: 128 GB NVMe (80 GB app partition); the black box keeps 5 GB free. No ffmpeg on the robot, and none is needed.</p>
 <p>A robot without these recorders gets the same session format from the FSP recorder itself: a ROS 2 bag spine (MCAP) and,
 where ffmpeg exists, the MJPEG stream in a RAM ring.</p>
 <h2>3. Pipeline</h2>
-<table>
-<thead>
-<tr>
-<th>Step</th>
-<th>Where</th>
-<th>What</th>
-<th>Output</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Record</td>
-<td>rover</td>
-<td>UBR's ring copied continuously; black-box minutes around moments; link-log lines at stop</td>
-<td>session folder</td>
-</tr>
-<tr>
-<td>Shadow</td>
-<td>rover or DGX</td>
-<td>our detector on the same camera, logging every detection (on the DGX over the clips when the rover has no memory to spare)</td>
-<td><code>shadow/logs/*.jsonl</code></td>
-</tr>
-<tr>
-<td>Close</td>
-<td>rover</td>
-<td>end time, clip summary, SHA-256 of every file</td>
-<td><code>MANIFEST.sha256</code>, <code>CLOSED</code></td>
-</tr>
-<tr>
-<td>Upload</td>
-<td>rover → DGX</td>
-<td>only when charging and on Wi-Fi or wired; metadata first, clips by priority, then spine; resumable</td>
-<td><code>/data/shared/field/incoming/&lt;session&gt;/</code></td>
-</tr>
-<tr>
-<td>Verify</td>
-<td>DGX</td>
-<td><code>sha256sum -c</code> on the manifest before the rover marks it uploaded</td>
-<td><code>ARRIVED</code> (DGX), <code>UPLOADED</code> (rover)</td>
-</tr>
-<tr>
-<td>Check</td>
-<td>DGX</td>
-<td><code>gym/field_session.py</code>: rates, gaps, km, clips, what is missing</td>
-<td><code>fsp/check.json</code></td>
-</tr>
-<tr>
-<td>Ground</td>
-<td>DGX</td>
-<td>per 15 m stretch: time, metres, Wh, slip, pitch, surface tag</td>
-<td><code>fsp/nav_obs.jsonl</code></td>
-</tr>
-<tr>
-<td>Labels</td>
-<td>DGX</td>
-<td>tagged windows and kept clips, to label</td>
-<td><code>fsp/labels.jsonl</code></td>
-</tr>
-<tr>
-<td>Divergence</td>
-<td>DGX</td>
-<td>ours vs the robot's alerts vs the operator's tags; measured ground vs the simulator</td>
-<td><code>fsp/divergence.json</code></td>
-</tr>
-<tr>
-<td>Train (next)</td>
-<td>DGX</td>
-<td>not yet: the full run does not read field sessions today. Next: ground costs from <code>nav_obs</code>, labelled frames for the detector, measured false-alarm rates and simulator parameters</td>
-<td>hub runs (FIELD rows)</td>
-</tr>
-<tr>
-<td>Package</td>
-<td>DGX → rover</td>
-<td>the best detector as ONNX + thresholds + card; the rover pulls it on the dock</td>
-<td><code>/data/shared/field/models/current/</code></td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term">Record</div><div><b>Where</b>rover</div><div><b>What</b>UBR's ring copied continuously; black-box minutes around moments; link-log lines at stop</div><div><b>Output</b>session folder</div></div>
+<div class="ds-row"><div class="term">Shadow</div><div><b>Where</b>rover or DGX</div><div><b>What</b>our detector on the same camera, logging every detection (on the DGX over the clips when the rover has no memory to spare)</div><div><b>Output</b><code>shadow/logs/*.jsonl</code></div></div>
+<div class="ds-row"><div class="term">Close</div><div><b>Where</b>rover</div><div><b>What</b>end time, clip summary, SHA-256 of every file</div><div><b>Output</b><code>MANIFEST.sha256</code>, <code>CLOSED</code></div></div>
+<div class="ds-row"><div class="term">Upload</div><div><b>Where</b>rover → DGX</div><div><b>What</b>only when charging and on Wi-Fi or wired; metadata first, clips by priority, then spine; resumable</div><div><b>Output</b><code>/data/shared/field/incoming/&lt;session&gt;/</code></div></div>
+<div class="ds-row"><div class="term">Verify</div><div><b>Where</b>DGX</div><div><b>What</b><code>sha256sum -c</code> on the manifest before the rover marks it uploaded</div><div><b>Output</b><code>ARRIVED</code> (DGX), <code>UPLOADED</code> (rover)</div></div>
+<div class="ds-row"><div class="term">Check</div><div><b>Where</b>DGX</div><div><b>What</b><code>gym/field_session.py</code>: rates, gaps, km, clips, what is missing</div><div><b>Output</b><code>fsp/check.json</code></div></div>
+<div class="ds-row"><div class="term">Ground</div><div><b>Where</b>DGX</div><div><b>What</b>per 15 m stretch: time, metres, Wh, slip, pitch, surface tag</div><div><b>Output</b><code>fsp/nav_obs.jsonl</code></div></div>
+<div class="ds-row"><div class="term">Labels</div><div><b>Where</b>DGX</div><div><b>What</b>tagged windows and kept clips, to label</div><div><b>Output</b><code>fsp/labels.jsonl</code></div></div>
+<div class="ds-row"><div class="term">Divergence</div><div><b>Where</b>DGX</div><div><b>What</b>ours vs the robot's alerts vs the operator's tags; measured ground vs the simulator</div><div><b>Output</b><code>fsp/divergence.json</code></div></div>
+<div class="ds-row"><div class="term">Train (next)</div><div><b>Where</b>DGX</div><div><b>What</b>not yet: the full run does not read field sessions today. Next: ground costs from <code>nav_obs</code>, labelled frames for the detector, measured false-alarm rates and simulator parameters</div><div><b>Output</b>hub runs (FIELD rows)</div></div>
+<div class="ds-row"><div class="term">Package</div><div><b>Where</b>DGX → rover</div><div><b>What</b>the best detector as ONNX + thresholds + card; the rover pulls it on the dock</div><div><b>Output</b><code>/data/shared/field/models/current/</code></div></div>
+</div>
 <h2>4. Session folder</h2>
 <pre><code>&lt;robot&gt;-&lt;YYYYMMDD-HHMMSS&gt;/          UTC start time
   session.json
@@ -200,96 +96,29 @@ where ffmpeg exists, the MJPEG stream in a RAM ring.</p>
 <p><code>FSP_MODE=full</code> (calibration days) records every stream continuously: <code>bag/</code> with all topics, and <code>video/</code> and <code>audio/</code>
 at the top level in 300 s segments.</p>
 <h3>session.json</h3>
-<table>
-<thead>
-<tr>
-<th>Field</th>
-<th>Meaning</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>format</code></td>
-<td><code>fsp.field-session/2</code></td>
-</tr>
-<tr>
-<td><code>robot</code>, <code>host</code>, <code>site</code>, <code>note</code></td>
-<td>robot id, hostname, site code, free text</td>
-</tr>
-<tr>
-<td><code>started</code>, <code>started_ns</code>, <code>ended</code>, <code>ended_ns</code>, <code>duration_s</code></td>
-<td>UTC times (ISO and ns since epoch, robot clock)</td>
-</tr>
-<tr>
-<td><code>mode</code></td>
-<td><code>clips</code> or <code>full</code></td>
-</tr>
-<tr>
-<td><code>ring</code></td>
-<td><code>segment_s</code>, <code>ring_s</code>, <code>pre_s</code>, <code>post_s</code>, <code>budget_gb_per_h</code>, <code>random_min</code></td>
-</tr>
-<tr>
-<td><code>streams</code></td>
-<td><code>spine</code> (topics), <code>heavy</code> (topics), <code>video</code> (source URL, codec, timestamp note), <code>audio</code> (device, channels, rate)</td>
-</tr>
-<tr>
-<td><code>clocks</code></td>
-<td>NTP / chrony state at start: how far the clocks can be trusted</td>
-</tr>
-<tr>
-<td><code>versions</code></td>
-<td>OS, L4T, kernel, ROS distro, ROS_DOMAIN_ID, Python, recorder version</td>
-</tr>
-<tr>
-<td><code>clips</code></td>
-<td>at close: moments, kept, by reason, bytes</td>
-</tr>
-<tr>
-<td><code>files</code>, <code>tags</code>, <code>recorder_logs_tail</code></td>
-<td>counts at close; the last lines of any recorder error</td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term"><code>format</code></div><div><b>Meaning</b><code>fsp.field-session/2</code></div></div>
+<div class="ds-row"><div class="term"><code>robot</code>, <code>host</code>, <code>site</code>, <code>note</code></div><div><b>Meaning</b>robot id, hostname, site code, free text</div></div>
+<div class="ds-row"><div class="term"><code>started</code>, <code>started_ns</code>, <code>ended</code>, <code>ended_ns</code>, <code>duration_s</code></div><div><b>Meaning</b>UTC times (ISO and ns since epoch, robot clock)</div></div>
+<div class="ds-row"><div class="term"><code>mode</code></div><div><b>Meaning</b><code>clips</code> or <code>full</code></div></div>
+<div class="ds-row"><div class="term"><code>ring</code></div><div><b>Meaning</b><code>segment_s</code>, <code>ring_s</code>, <code>pre_s</code>, <code>post_s</code>, <code>budget_gb_per_h</code>, <code>random_min</code></div></div>
+<div class="ds-row"><div class="term"><code>streams</code></div><div><b>Meaning</b><code>spine</code> (topics), <code>heavy</code> (topics), <code>video</code> (source URL, codec, timestamp note), <code>audio</code> (device, channels, rate)</div></div>
+<div class="ds-row"><div class="term"><code>clocks</code></div><div><b>Meaning</b>NTP / chrony state at start: how far the clocks can be trusted</div></div>
+<div class="ds-row"><div class="term"><code>versions</code></div><div><b>Meaning</b>OS, L4T, kernel, ROS distro, ROS_DOMAIN_ID, Python, recorder version</div></div>
+<div class="ds-row"><div class="term"><code>clips</code></div><div><b>Meaning</b>at close: moments, kept, by reason, bytes</div></div>
+<div class="ds-row"><div class="term"><code>files</code>, <code>tags</code>, <code>recorder_logs_tail</code></div><div><b>Meaning</b>counts at close; the last lines of any recorder error</div></div>
+</div>
 <h3>events.jsonl (operator tags)</h3>
 <p>One JSON object per line: <code>{"t_ns": 1796731319617575765, "t": "2026-12-09T21:30:12Z", "tag": "intruder_start", "arg": "20m-north"}</code>.</p>
-<table>
-<thead>
-<tr>
-<th>Tag</th>
-<th>Use</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>sync</code></td>
-<td>clap in view of the camera at start and end: aligns video, audio and ROS clocks (added by <code>fsp start</code> / <code>fsp stop</code>)</td>
-</tr>
-<tr>
-<td><code>intruder_start</code> / <code>intruder_end</code></td>
-<td>a person walks in and leaves; <code>arg</code> = distance and route</td>
-</tr>
-<tr>
-<td><code>false_alarm</code>, <code>missed</code></td>
-<td>the robot alerted on nothing; someone was there and it did not alert</td>
-</tr>
-<tr>
-<td><code>stuck</code>, <code>freed</code></td>
-<td>the rover stopped on the ground; it was freed</td>
-</tr>
-<tr>
-<td><code>surface &lt;kind&gt;</code>, <code>weather &lt;kind&gt;</code>, <code>light &lt;kind&gt;</code></td>
-<td>conditions from now on</td>
-</tr>
-<tr>
-<td><code>note &lt;text&gt;</code></td>
-<td>anything else</td>
-</tr>
-<tr>
-<td><code>session_start</code>, <code>session_stop</code></td>
-<td>written by the recorder</td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term"><code>sync</code></div><div><b>Use</b>clap in view of the camera at start and end: aligns video, audio and ROS clocks (added by <code>fsp start</code> / <code>fsp stop</code>)</div></div>
+<div class="ds-row"><div class="term"><code>intruder_start</code> / <code>intruder_end</code></div><div><b>Use</b>a person walks in and leaves; <code>arg</code> = distance and route</div></div>
+<div class="ds-row"><div class="term"><code>false_alarm</code>, <code>missed</code></div><div><b>Use</b>the robot alerted on nothing; someone was there and it did not alert</div></div>
+<div class="ds-row"><div class="term"><code>stuck</code>, <code>freed</code></div><div><b>Use</b>the rover stopped on the ground; it was freed</div></div>
+<div class="ds-row"><div class="term"><code>surface &lt;kind&gt;</code>, <code>weather &lt;kind&gt;</code>, <code>light &lt;kind&gt;</code></div><div><b>Use</b>conditions from now on</div></div>
+<div class="ds-row"><div class="term"><code>note &lt;text&gt;</code></div><div><b>Use</b>anything else</div></div>
+<div class="ds-row"><div class="term"><code>session_start</code>, <code>session_stop</code></div><div><b>Use</b>written by the recorder</div></div>
+</div>
 <h3>clip.json and clips.jsonl</h3>
 <pre><code class="language-json">{&quot;id&quot;: &quot;20261209T221412Z-uncertain&quot;, &quot;t0&quot;: 1796766832.1, &quot;t1&quot;: 1796766862.4, &quot;prio&quot;: 0.95, &quot;kept&quot;: true, &quot;bytes&quot;: 18734211,
  &quot;reasons&quot;: [{&quot;reason&quot;: &quot;uncertain&quot;, &quot;t&quot;: 1796766852.1, &quot;detail&quot;: {&quot;source&quot;: &quot;shadow&quot;, &quot;class&quot;: &quot;person&quot;, &quot;score&quot;: 0.41}},
@@ -299,165 +128,47 @@ at the top level in 300 s segments.</p>
 <code>clips.jsonl</code> has one line per moment window, including those not kept (<code>kept: false</code>, <code>bytes: 0</code>).</p>
 <h2>5. Topics (robots without UBR's recorders)</h2>
 <p>Picked by message type from <code>ros2 topic list -t</code>, so new sensors are included without a config change.</p>
-<table>
-<thead>
-<tr>
-<th>Spine (continuous, full rate)</th>
-<th>Ring (saved as clips)</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>nav_msgs/Odometry</code>, <code>sensor_msgs/JointState</code>, <code>sensor_msgs/Imu</code></td>
-<td><code>sensor_msgs/PointCloud2</code></td>
-</tr>
-<tr>
-<td><code>geometry_msgs/Twist</code>, <code>TwistStamped</code> (commanded)</td>
-<td><code>sensor_msgs/CompressedImage</code></td>
-</tr>
-<tr>
-<td><code>sensor_msgs/BatteryState</code>, the vehicle state topic</td>
-<td><code>sensor_msgs/Image</code> (only with <code>FSP_RAW_IMAGES=1</code>)</td>
-</tr>
-<tr>
-<td><code>tf2_msgs/TFMessage</code>, <code>sensor_msgs/Range</code> (XM125 radar), <code>LaserScan</code></td>
-<td>the MJPEG stream <code>/clean</code> (ffmpeg, not ROS)</td>
-</tr>
-<tr>
-<td><code>sensor_msgs/NavSatFix</code>, <code>diagnostic_msgs/DiagnosticArray</code>, <code>/rosout</code></td>
-<td>the microphones (ALSA, not ROS)</td>
-</tr>
-<tr>
-<td>custom types whose name says state, status, battery, mode, goal, route, alert, event</td>
-<td></td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term"><code>nav_msgs/Odometry</code>, <code>sensor_msgs/JointState</code>, <code>sensor_msgs/Imu</code></div><div><b>Ring (saved as clips)</b><code>sensor_msgs/PointCloud2</code></div></div>
+<div class="ds-row"><div class="term"><code>geometry_msgs/Twist</code>, <code>TwistStamped</code> (commanded)</div><div><b>Ring (saved as clips)</b><code>sensor_msgs/CompressedImage</code></div></div>
+<div class="ds-row"><div class="term"><code>sensor_msgs/BatteryState</code>, the vehicle state topic</div><div><b>Ring (saved as clips)</b><code>sensor_msgs/Image</code> (only with <code>FSP_RAW_IMAGES=1</code>)</div></div>
+<div class="ds-row"><div class="term"><code>tf2_msgs/TFMessage</code>, <code>sensor_msgs/Range</code> (XM125 radar), <code>LaserScan</code></div><div><b>Ring (saved as clips)</b>the MJPEG stream <code>/clean</code> (ffmpeg, not ROS)</div></div>
+<div class="ds-row"><div class="term"><code>sensor_msgs/NavSatFix</code>, <code>diagnostic_msgs/DiagnosticArray</code>, <code>/rosout</code></div><div><b>Ring (saved as clips)</b>the microphones (ALSA, not ROS)</div></div>
+<div class="ds-row"><div class="term">custom types whose name says state, status, battery, mode, goal, route, alert, event</div><div><b>Ring (saved as clips)</b><span class=mut>—</span></div></div>
+</div>
 <p><code>FSP_TOPICS_EXTRA</code> adds topics, <code>FSP_TOPICS_EXCLUDE</code> (regular expression) removes them. Custom message definitions are
 stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
 <h2>6. What becomes a clip</h2>
-<table>
-<thead>
-<tr>
-<th>Priority</th>
-<th>Moment</th>
-<th>Source</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1.00</td>
-<td>operator tag</td>
-<td><code>events.jsonl</code></td>
-</tr>
-<tr>
-<td>0.95</td>
-<td>uncertain detection: score 0.25 to 0.60</td>
-<td>shadow log, a detections topic, or the robot's events</td>
-</tr>
-<tr>
-<td>0.90</td>
-<td>the robot's own alert (motion labelled <code>nothing</code> is one of its false alarms: 778 of 808 motion alerts in the 5 Dec copy)</td>
-<td>UBR <code>events.jsonl</code></td>
-</tr>
-<tr>
-<td>0.80</td>
-<td>detection (person, vehicle, animal, anomaly, fence damage), at most one per 20 s</td>
-<td>shadow log or a detections topic</td>
-</tr>
-<tr>
-<td>0.80</td>
-<td>stall: status says moving or turning, measured speed near zero for 3 s</td>
-<td>UBR <code>status.jsonl</code> (or Twist against Odometry)</td>
-</tr>
-<tr>
-<td>0.70</td>
-<td>tilt beyond 15° (or a jolt, from the IMU on robots without UBR's status)</td>
-<td>UBR <code>status.jsonl</code></td>
-</tr>
-<tr>
-<td>0.60</td>
-<td>sound 6 times above the running noise floor</td>
-<td>microphones</td>
-</tr>
-<tr>
-<td>0.50</td>
-<td>the DGX stops answering</td>
-<td>TCP to port 22</td>
-</tr>
-<tr>
-<td>0.40</td>
-<td>voltage sag of 1 V, battery crossing 30 % and 15 %</td>
-<td>BatteryState</td>
-</tr>
-<tr>
-<td>0.30</td>
-<td>random, about every 10 min</td>
-<td>timer: the unconditioned base rate for honest statistics</td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term">1.00</div><div><b>Moment</b>operator tag</div><div><b>Source</b><code>events.jsonl</code></div></div>
+<div class="ds-row"><div class="term">0.95</div><div><b>Moment</b>uncertain detection: score 0.25 to 0.60</div><div><b>Source</b>shadow log, a detections topic, or the robot's events</div></div>
+<div class="ds-row"><div class="term">0.90</div><div><b>Moment</b>the robot's own alert (motion labelled <code>nothing</code> is one of its false alarms: 778 of 808 motion alerts in the 5 Dec copy)</div><div><b>Source</b>UBR <code>events.jsonl</code></div></div>
+<div class="ds-row"><div class="term">0.80</div><div><b>Moment</b>detection (person, vehicle, animal, anomaly, fence damage), at most one per 20 s</div><div><b>Source</b>shadow log or a detections topic</div></div>
+<div class="ds-row"><div class="term">0.80</div><div><b>Moment</b>stall: status says moving or turning, measured speed near zero for 3 s</div><div><b>Source</b>UBR <code>status.jsonl</code> (or Twist against Odometry)</div></div>
+<div class="ds-row"><div class="term">0.70</div><div><b>Moment</b>tilt beyond 15° (or a jolt, from the IMU on robots without UBR's status)</div><div><b>Source</b>UBR <code>status.jsonl</code></div></div>
+<div class="ds-row"><div class="term">0.60</div><div><b>Moment</b>sound 6 times above the running noise floor</div><div><b>Source</b>microphones</div></div>
+<div class="ds-row"><div class="term">0.50</div><div><b>Moment</b>the DGX stops answering</div><div><b>Source</b>TCP to port 22</div></div>
+<div class="ds-row"><div class="term">0.40</div><div><b>Moment</b>voltage sag of 1 V, battery crossing 30 % and 15 %</div><div><b>Source</b>BatteryState</div></div>
+<div class="ds-row"><div class="term">0.30</div><div><b>Moment</b>random, about every 10 min</div><div><b>Source</b>timer: the unconditioned base rate for honest statistics</div></div>
+</div>
 <p>Disk budget: <code>FSP_CLIP_GB_PER_H</code> (1.5 GB) per hour, spent by priority: as it fills, only higher-priority moments are kept.
 Tags are always kept.</p>
 <h2>7. Uploads</h2>
-<table>
-<thead>
-<tr>
-<th>Condition</th>
-<th>Rule</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Power</td>
-<td>charging: <code>FSP_POWER_CMD</code>, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else <code>BatteryState.power_supply_status</code>, else a mains supply. A dock that reports nothing counts while no session records.</td>
-</tr>
-<tr>
-<td>Network</td>
-<td>the interface to the DGX (under Tailscale, the default route) is Wi-Fi (<code>wl*</code>) or wired (<code>en*</code>, <code>eth*</code>) and not metered. Cellular (<code>wwan*</code>, <code>ppp*</code>, <code>usb*</code>, <code>rmnet*</code>): metadata only.</td>
-</tr>
-<tr>
-<td>Order</td>
-<td><code>session.json</code>, tags, clip index, health → clips by priority → spine → manifest. The gate is checked again between batches.</td>
-</tr>
-<tr>
-<td>Transfer</td>
-<td><code>rsync --partial --append-verify</code> over SSH, bandwidth limit 20 MB/s, lowest CPU and disk priority, every 5 min (systemd timer).</td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term">Power</div><div><b>Rule</b>charging: <code>FSP_POWER_CMD</code>, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else <code>BatteryState.power_supply_status</code>, else a mains supply. A dock that reports nothing counts while no session records.</div></div>
+<div class="ds-row"><div class="term">Network</div><div><b>Rule</b>the interface to the DGX (under Tailscale, the default route) is Wi-Fi (<code>wl*</code>) or wired (<code>en*</code>, <code>eth*</code>) and not metered. Cellular (<code>wwan*</code>, <code>ppp*</code>, <code>usb*</code>, <code>rmnet*</code>): metadata only.</div></div>
+<div class="ds-row"><div class="term">Order</div><div><b>Rule</b><code>session.json</code>, tags, clip index, health → clips by priority → spine → manifest. The gate is checked again between batches.</div></div>
+<div class="ds-row"><div class="term">Transfer</div><div><b>Rule</b><code>rsync --partial --append-verify</code> over SSH, bandwidth limit 20 MB/s, lowest CPU and disk priority, every 5 min (systemd timer).</div></div>
+</div>
 <h2>8. Shadow mode</h2>
 <p>The package (<code>/data/shared/field/models/current/</code>, pulled to <code>/etc/fsp-rover/shadow/</code> on the dock):</p>
-<table>
-<thead>
-<tr>
-<th>File</th>
-<th>Content</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>model.onnx</code></td>
-<td>RF-DETR detector, input 512 × 512, outputs <code>dets</code> and <code>labels</code></td>
-</tr>
-<tr>
-<td><code>card.json</code></td>
-<td><code>fsp.shadow-package/1</code>: model SHA-256, labels, input size, source run, why this model, test mAP50 and recall intervals on the shared test set, thresholds per class at 5 false positives per 1,000 frames</td>
-</tr>
-<tr>
-<td><code>labels.json</code></td>
-<td>class names in output order</td>
-</tr>
-<tr>
-<td><code>build_engine.sh</code></td>
-<td><code>trtexec --fp16</code> on the Jetson (engines are tied to the device)</td>
-</tr>
-<tr>
-<td><code>MANIFEST.sha256</code></td>
-<td>checked before the package replaces the one in use</td>
-</tr>
-</tbody>
-</table>
+<div class="ds-rows">
+<div class="ds-row"><div class="term"><code>model.onnx</code></div><div><b>Content</b>RF-DETR detector, input 512 × 512, outputs <code>dets</code> and <code>labels</code></div></div>
+<div class="ds-row"><div class="term"><code>card.json</code></div><div><b>Content</b><code>fsp.shadow-package/1</code>: model SHA-256, labels, input size, source run, why this model, test mAP50 and recall intervals on the shared test set, thresholds per class at 5 false positives per 1,000 frames</div></div>
+<div class="ds-row"><div class="term"><code>labels.json</code></div><div><b>Content</b>class names in output order</div></div>
+<div class="ds-row"><div class="term"><code>build_engine.sh</code></div><div><b>Content</b><code>trtexec --fp16</code> on the Jetson (engines are tied to the device)</div></div>
+<div class="ds-row"><div class="term"><code>MANIFEST.sha256</code></div><div><b>Content</b>checked before the package replaces the one in use</div></div>
+</div>
 <p>On the DGX, <code>gym/shadow_replay.py</code> runs the same package over every uploaded camera minute (2 frames a second) when the
 rover ran no shadow, and writes the same log. On a rover with memory to spare it scores at most 2 frames a second within 25 % of the compute (nice 19, GPU memory cap 768 MB). Each
 scored frame is one line in <code>shadow/logs/*.jsonl</code>:

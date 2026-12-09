@@ -4,7 +4,7 @@
 //   Robots  (#/robots)  other robots and upgrades on the same simulated sites
 // Older pages stay reachable (runs, results, machines) from the footer and from links on these views.
 
-const V4 = { cob: 'var(--sig)', rust: 'var(--mut)', grn: '#7d8575', vio: 'var(--ink)', ref: 'var(--mut)', ref2: 'var(--line2)', now: 'var(--ink)', ink: 'var(--ink)', mut: 'var(--mut)', line: 'var(--line)', paper: 'var(--bg)' };
+const V4 = { cob: 'var(--sig)', rust: 'var(--mut)', grn: '#949c97', vio: 'var(--ink)', ref: 'var(--mut)', ref2: 'var(--line2)', now: 'var(--ink)', ink: 'var(--ink)', mut: 'var(--mut)', line: 'var(--line)', paper: 'var(--bg)' };
 const V4_TZ = 'Europe/Lisbon';
 const v4Clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: V4_TZ });
 const v4Day = t => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: V4_TZ });
@@ -209,8 +209,8 @@ function v4Dumbbell(pc) {   // hearing per class: recall against precision, the 
   const w = v4W(560), rh = 30, lw = 130, h = 30 + R.length * rh, X = v => lw + (w - lw - 50) * v; let g = '';
   for (const v of [0, .5, 1]) g += `<line x1="${X(v)}" x2="${X(v)}" y1="18" y2="${h}" class="v4-grid"/><text x="${X(v)}" y="12" text-anchor="middle" class="v4-ax">${v * 100}%</text>`;
   R.forEach(([k, v], i) => { const y = 30 + i * rh; g += `<text x="${lw - 10}" y="${y + 4}" text-anchor="end" class="v4-row">${v4Esc(k.replace(/_/g, ' '))}</text><line x1="${X(Math.min(v.recall, v.precision))}" x2="${X(Math.max(v.recall, v.precision))}" y1="${y}" y2="${y}" stroke="${V4.ref2}" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="${X(v.recall)}" cy="${y}" r="5.5" fill="${V4.cob}" data-tip="${v4Esc(k)}: finds ${Math.round(v.recall * 100)}% of these sounds"/><circle cx="${X(v.precision)}" cy="${y}" r="5.5" fill="#fff" stroke="${V4.rust}" stroke-width="2" data-tip="${v4Esc(k)}: ${Math.round(v.precision * 100)}% of its alerts are real"/>`; });
-  return `<svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Hearing by sound: found against alerts that are real">${g}</svg><p class="v4-key"><span><i style="background:${V4.cob};border-radius:50%;width:10px;height:10px"></i>share of these sounds it finds</span><span><i style="border:2px solid ${V4.rust};border-radius:50%;background:#fff;width:10px;height:10px"></i>share of its alerts that are real</span></p>`;
+    <circle cx="${X(v.recall)}" cy="${y}" r="5.5" fill="${V4.cob}" data-tip="${v4Esc(k)}: finds ${Math.round(v.recall * 100)}% of these sounds"/><circle cx="${X(v.precision)}" cy="${y}" r="5.5" fill="#eceee9" stroke="${V4.rust}" stroke-width="2" data-tip="${v4Esc(k)}: ${Math.round(v.precision * 100)}% of its alerts are real"/>`; });
+  return `<svg class="v4-svg" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Hearing by sound: found against alerts that are real">${g}</svg><p class="v4-key"><span><i style="background:${V4.cob};border-radius:50%;width:10px;height:10px"></i>share of these sounds it finds</span><span><i style="border:2px solid ${V4.rust};border-radius:50%;background:#eceee9;width:10px;height:10px"></i>share of its alerts that are real</span></p>`;
 }
 
 

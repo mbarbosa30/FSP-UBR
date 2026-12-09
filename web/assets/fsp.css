@@ -39,9 +39,9 @@ a{color:inherit;text-decoration:none}p{margin:0}h1,h2,h3{margin:0;font-weight:in
 .fh nav .sep{width:1px;align-self:stretch;background:var(--line);margin:12px 8px;flex:none}
 .live-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:560;color:var(--ink)!important;white-space:nowrap;margin-left:6px}
 .live-pill i{width:8px;height:8px;border-radius:50%;background:var(--sig);box-shadow:0 0 0 0 var(--sig-soft);animation:live 2.2s var(--ease) infinite}
-.live-pill.stalled i{background:#b7791f;animation:none;box-shadow:none}
-.live-pill.failed{border-color:rgba(185,28,28,.5)}.live-pill.failed i{background:#b91c1c;animation:none;box-shadow:none}
-.live-pill.finished i{background:#8a8f98;animation:none;box-shadow:none}
+.live-pill.stalled i{background:var(--amb);animation:none;box-shadow:none}
+.live-pill.failed{border-color:var(--bad)}.live-pill.failed i{background:var(--bad);animation:none;box-shadow:none}
+.live-pill.finished i{background:var(--faint);animation:none;box-shadow:none}
 .live-pill:hover{border-color:var(--ink)}
 .theme{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;flex:none}
 .theme:hover{border-color:var(--ink)}.theme svg{width:18px;height:18px}
@@ -99,3 +99,78 @@ svg.ins .t{fill:var(--ink);font-weight:560}
 .sh{margin-bottom:var(--s-head)}
 .big{font-size:var(--t-num-xl)}.mid{font-size:var(--t-num-l)}
 .split{gap:clamp(48px,7vw,120px)}
+
+/* ===== ROUND 13 · THE DESIGN SYSTEM — single source of truth =====
+   Night-first dark. One vivid orange (--sig), one pale mint (--mint),
+   one grotesk (Archivo), one mono (IBM Plex Mono), one 1200px column,
+   one gutter clamp(20px,4vw,48px). Every page imports this file; per-page
+   colours, fonts and spacings are deleted, not overridden. Day is the
+   explicit opt-in ([data-theme=day]). Charts are hand-drawn SVG in the
+   same language everywhere: thin rules, small-caps labels, orange for
+   what needs a look, mint for what is measured and fine, hatch for
+   what is assumed or not yet proven. */
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-display:swap;font-weight:400;src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Mono';font-style:normal;font-display:swap;font-weight:500;src:url(/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
+:root{
+  --fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  --wrap:1200px;
+  --ok:#9fd8b8;--bad:#ff8a7a;--amb:#f2b04d;
+  --card:#141a18;--well:#18201d;
+  --r-lg:16px;--r-md:12px;--r-sm:8px;
+}
+[data-theme=day]{--ok:#2e7d4f;--bad:#b91c1c;--amb:#b7791f;--card:#ffffff;--well:#eef0f3}
+/* one pill language for run state, everywhere: Live / Stalled / Failed / Finished / Connected.
+   The dot is the meaning — orange pulsing for live, amber for stalled, red for failed,
+   grey for finished, mint for merely connected. Never a bare colour word. */
+.ds-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font:500 12.5px/1 var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--ink);white-space:nowrap}
+.ds-pill i{width:8px;height:8px;border-radius:50%;background:var(--mint);flex:none}
+.ds-pill.is-live i{background:var(--sig);animation:live 2.2s var(--ease) infinite}
+.ds-pill.is-stalled{border-color:var(--amb);color:var(--amb)}.ds-pill.is-stalled i{background:var(--amb)}
+.ds-pill.is-failed{border-color:var(--bad);color:var(--bad)}.ds-pill.is-failed i{background:var(--bad)}
+.ds-pill.is-finished i{background:var(--faint)}
+/* one empty-state language: never a bare dash. A big 0, what is missing, and why. */
+.ds-empty{padding:36px 0;border-top:1px solid var(--line);display:flex;gap:20px;align-items:baseline;flex-wrap:wrap}
+.ds-empty .ds-no{font-weight:200;font-size:clamp(44px,5vw,64px);letter-spacing:-.04em;line-height:1;color:var(--sig)}
+.ds-empty p{margin:0;max-width:52ch;color:var(--body);font-size:15px;line-height:1.55}
+.ds-empty p b{color:var(--ink);font-weight:560}
+/* one card, one KPI grid, one chapter numeral */
+.ds-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px 22px;min-width:0}
+.ds-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.ds-kpi>div{background:var(--card);padding:18px 20px}
+.ds-kpi b{display:block;font-weight:200;font-size:clamp(32px,3.4vw,44px);letter-spacing:-.04em;line-height:1;color:var(--ink)}
+.ds-kpi span{font-size:13px;color:var(--mut);display:block;margin-top:8px;line-height:1.45}
+.ds-kpi b .u{font-size:15px;font-weight:400;letter-spacing:0;color:var(--mut)}
+.ds-chapter{display:block;font-size:clamp(64px,7.5vw,112px);font-weight:720;font-stretch:118%;letter-spacing:-.04em;line-height:1.02;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:28px;padding-bottom:10px}
+.ds-num{font-weight:200;letter-spacing:-.045em;line-height:.9;font-variant-numeric:tabular-nums}
+/* one chart language: SVG axes, labels and legend, shared by every page */
+svg.ds-ch{width:100%;height:auto;display:block;overflow:visible}
+svg.ds-ch text{font:400 12.5px var(--fm);fill:var(--mut)}
+svg.ds-ch .ax{stroke:var(--line);stroke-width:1}
+svg.ds-ch .gd{stroke:var(--line);stroke-width:1}
+.ds-legend{display:flex;flex-wrap:wrap;gap:14px;font:400 12.5px var(--fm);color:var(--mut);margin-top:10px}
+.ds-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+/* horizontal bars with a 95% whisker: the bar is the value, the whisker its interval */
+.ds-bar{display:grid;grid-template-columns:minmax(120px,1fr) 2fr auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.ds-bar:last-child{border-bottom:0}
+.ds-bar .tr{position:relative;height:10px;border-radius:99px;background:var(--well)}
+.ds-bar .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--sig);border-radius:99px}
+.ds-bar .tr em{position:absolute;top:-3px;bottom:-3px;border-left:2px solid var(--mint);border-right:2px solid var(--mint);background:rgba(159,216,184,.25)}
+.ds-bar b{font-weight:560;font-variant-numeric:tabular-nums}
+.ds-bar small{color:var(--mut);font-weight:400}
+/* the table replacement: definition rows, first column the term, the rest labelled */
+.ds-rows{display:grid;gap:0;border-top:1px solid var(--line)}
+.ds-row{display:grid;grid-template-columns:minmax(160px,.8fr) repeat(auto-fit,minmax(140px,1fr));gap:8px 24px;padding:16px 0;border-bottom:1px solid var(--line);align-items:start}
+.ds-row>div b{display:block;font-size:12px;font-stretch:125%;font-weight:500;letter-spacing:.02em;color:var(--mut);margin-bottom:4px}
+.ds-row>div{font-size:14.5px;line-height:1.5;color:var(--body)}
+.ds-row .term{font-weight:560;color:var(--ink);font-size:15px}
+.ds-row code{font:400 13px var(--fm);color:var(--ink);word-break:break-word}
+@media (max-width:720px){.ds-row{grid-template-columns:1fr}}
+/* topographic site diagram: contour rules, glowing patrol route, orange markers */
+.ds-site{width:100%;height:auto;display:block;overflow:visible}
+.ds-site text{font:400 12px var(--fm);fill:var(--mut)}
+.ds-site .contour{fill:none;stroke:var(--line);stroke-width:1}
+.ds-site .route{fill:none;stroke:var(--sig);stroke-width:1.8;stroke-dasharray:5 6;opacity:.85}
+.ds-site .mk{fill:var(--sig)}
+.ds-site .mk-ring{fill:none;stroke:var(--sig);stroke-opacity:.45}
+.ds-site .mk-stale{fill:var(--amb)}
+.ds-site .mk-stale-ring{fill:none;stroke:var(--amb);stroke-opacity:.45}

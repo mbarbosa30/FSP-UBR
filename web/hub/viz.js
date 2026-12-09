@@ -2,7 +2,7 @@
 // huggingJorge viz: light, hand-built SVG charts for the full-run story. Hairline grids, 1.5 px data strokes, adaptive
 // scales that fit the data (with a faint 0-to-1 context strip where zooming could mislead), deltas and reference lines.
 // No dependencies. Every chart returns an SVG string with role="img" and an aria-label; numbers keep their labels outside.
-const VA = '#1d4ed8', VB = '#c2410c', VC = ['#1d4ed8', '#c2410c', '#0f766e', '#7c3aed', '#b91c1c', '#4d7c0f', '#0369a1', '#be185d'];
+const VA = '#9fd8b8', VB = '#ff6a2b', VC = ['#9fd8b8', '#ff6a2b', '#0f766e', '#7c3aed', '#b91c1c', '#4d7c0f', '#0369a1', '#be185d'];
 const vw = w => MOB() ? Math.max(300, Math.min(w, innerWidth - 56)) : w;
 function fitDomain(vals, { clamp = null, minSpan = 0, pad = 0.18, include = [] } = {}) {   // a domain that hugs the data, padded, never narrower than minSpan
   const v = [...vals, ...include].filter(x => x != null && isFinite(x)); if (!v.length) return [0, 1];

@@ -49,10 +49,10 @@ function raceChart({ tonight, last, ref, refName = 'rule', lastWhen = 'last run'
   let g = '', note = '';
   for (const t of ticks(y0, y1, 4)) g += `<line class="gd" x1="${P.l}" x2="${W - P.r}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${fmt(t)}</text>`;
   for (const t of ticks(x0, x1, mob ? 3 : 5)) g += `<text x="${X(t)}" y="${H - 10}" text-anchor="middle">${mob ? '' : xname + ' '}${Math.round(t) + 1}</text>`;
-  if (ref != null) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#f47230" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - P.r + 8}" y="${Y(ref) + 4}" style="fill:#f47230;font-size:11.5px">${esc(refName)} ${fmt(ref)}</text>`;
-  if (smooth && tonight?.length > 4) g += `<path d="${path(tonight)}" fill="none" stroke="#86b6ff" stroke-opacity=".25" stroke-width="1"/>`;
+  if (ref != null) g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#ff6a2b" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - P.r + 8}" y="${Y(ref) + 4}" style="fill:#ff6a2b;font-size:11.5px">${esc(refName)} ${fmt(ref)}</text>`;
+  if (smooth && tonight?.length > 4) g += `<path d="${path(tonight)}" fill="none" stroke="#9fd8b8" stroke-opacity=".25" stroke-width="1"/>`;
   if (L.length) { g += `<path d="${path(L)}" fill="none" stroke="rgba(238,242,248,.45)" stroke-width="1.8" stroke-dasharray="6 4"/>`; const e = L.at(-1); g += `<text x="${X(e[0]) + 8}" y="${Y(e[1]) + 4}" style="font-size:11.5px;fill:var(--dim)">${esc(lastWhen)} ${fmt(e[1])}</text>`; }
-  if (T.length) { g += `<path d="${path(T)}" fill="none" stroke="#86b6ff" stroke-width="2.6"/>`; const e = T.at(-1); g += `<circle cx="${X(e[0])}" cy="${Y(e[1])}" r="5" fill="#86b6ff" stroke="#0f1b31" stroke-width="2"/><text x="${X(e[0]) + 9}" y="${Y(e[1]) < P.t + 20 ? Y(e[1]) + 18 : Y(e[1]) - 8}" style="font-size:12px;fill:var(--ink);font-weight:500">${esc(nowName)} ${fmt(e[1])}</text>`;
+  if (T.length) { g += `<path d="${path(T)}" fill="none" stroke="#9fd8b8" stroke-width="2.6"/>`; const e = T.at(-1); g += `<circle cx="${X(e[0])}" cy="${Y(e[1])}" r="5" fill="#9fd8b8" stroke="#0f1b31" stroke-width="2"/><text x="${X(e[0]) + 9}" y="${Y(e[1]) < P.t + 20 ? Y(e[1]) + 18 : Y(e[1]) - 8}" style="font-size:12px;fill:var(--ink);font-weight:500">${esc(nowName)} ${fmt(e[1])}</text>`;
     const m = L.find(q => q[0] === e[0]) || L.filter(q => q[0] <= e[0]).at(-1);
     if (m) { const d = e[1] - m[1]; note = `<p class="race-n ${d >= 0 ? 'up' : 'dn'}">${Math.abs(d) < 1e-9 ? 'Level with' : d > 0 ? 'Ahead of' : 'Behind'} ${esc(vsName)}${Math.abs(d) < 1e-9 ? '' : ` by <b>${(dfmt || fmt)(Math.abs(d))}</b>`} at the same ${xname} (${xname} ${Math.round(e[0]) + 1}).</p>`; } }
   return note + `<svg class="ch vz race" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tonight against the last finished run">${g}</svg>`;
@@ -65,6 +65,6 @@ function nightPulse(samples) {
   const last = s.at(-1), W = 300, H = 44, t0 = Date.parse(s[0].t), t1 = Date.parse(last.t);
   const line = (key, mx, col) => { const pts = s.filter(x => x[key] != null); if (pts.length < 2) return ''; return `<path d="${pts.map((x, i) => (i ? 'L' : 'M') + (W * (Date.parse(x.t) - t0) / Math.max(1, t1 - t0)).toFixed(1) + ' ' + (H - 3 - (H - 6) * Math.min(1, x[key] / mx)).toFixed(1)).join('')}" fill="none" stroke="${col}" stroke-width="1.6"/>`; };
   const mxW = Math.max(50, ...s.map(x => x.power_w || 0));
-  return `<div class="im-pulse"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${line('gpu_util', 100, '#86b6ff')}${line('power_w', mxW, '#f5b041')}</svg>
+  return `<div class="im-pulse"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${line('gpu_util', 100, '#9fd8b8')}${line('power_w', mxW, '#f5b041')}</svg>
     <div><b>${last.gpu_util ?? '–'}%</b><span>GPU busy</span></div><div><b>${last.power_w != null ? Math.round(last.power_w) : '–'} W</b><span>GPU power</span></div><div><b>${last.temp_c ?? '–'}°</b><span>GPU temperature</span></div><div><b>${kwh < 1 ? (kwh * 1000).toFixed(0) + ' Wh' : kwh.toFixed(2) + ' kWh'}</b><span>energy so far</span></div></div>`;
 }

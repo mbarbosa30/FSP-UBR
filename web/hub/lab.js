@@ -125,7 +125,7 @@ async function nxLab() {
     for(let i=0;i<=4;i++){const y=ymin+(ymax-ymin)*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" class="ml-gridline"/><text x="${L-12}" y="${Y(y)+4}" text-anchor="end" class="ml-axis-text">${y.toFixed(0)}%</text>`;}
     for(let i=0;i<=4;i++){const x=xmin+(xmax-xmin)*i/4;g+=`<text x="${X(x)}" y="${H-B+22}" text-anchor="middle" class="ml-axis-text">${x.toFixed(0)}</text>`;}
     const points=pareto.map((m,i)=>{
-      const x=X(m.latency),y=Y(m.map50*100), colour=['#ef6a3a','#376ee6','#168a80','#8860c8','#a77b2a'][i%5];
+      const x=X(m.latency),y=Y(m.map50*100), colour=['#ff6a2b','#9fd8b8','#eceee9','#f2b04d','#ff8a7a'][i%5];
       const whisker=m.ci ? `<line x1="${x}" x2="${x}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[1]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[0]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/>` : '';
       return `<g>${whisker}<circle cx="${x}" cy="${y}" r="8" fill="${colour}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}%${m.ci ? ` (95% bootstrap CI ${(m.ci[0]*100).toFixed(1)}–${(m.ci[1]*100).toFixed(1)}%)` : ' (no interval stored — scored before intervals were recorded)'} · HOST latency ${m.latency.toFixed(1)} ms · test ${esc0(String(m.sha || '').slice(0, 8))} · ${m.scorer == null ? 'scorer not recorded' : 'scorer v' + esc0(m.scorer)}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
     }).join('');
@@ -143,7 +143,7 @@ async function nxLab() {
   // panel now lists every registered dataset card with its real frame count, so the
   // panel earns its height instead of borrowing the neighbour's.
   const datasetRows = datasets.map(d => { const c = cardOf(d), n = countImages([d]), lab = String(c.label || c.source || 'unknown');
-    const col = /^(SIM|SYNTHETIC)/i.test(lab) ? '#356fdc' : /^FIELD/i.test(lab) ? '#d66b41' : 'var(--dim)';
+    const col = /^(SIM|SYNTHETIC)/i.test(lab) ? '#9fd8b8' : /^FIELD/i.test(lab) ? '#ff6a2b' : 'var(--dim)';
     return `<div class="ml-run"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${col}"></span><span><b>${esc0(d.name || d.id)}</b><small>${esc0(lab)}${c.version ? ' · v' + esc0(c.version) : ''}</small></span><i>${n ? fmtN(n) + ' frames' : 'no frame count'}</i></div>`; }).join('');
   const datasetBar = totalImages ? `
     <div class="ml-stack"><span style="width:${pctBar}%"></span><i style="width:${100-pctBar}%"></i></div>
@@ -185,18 +185,33 @@ async function nxLab() {
       <div class="ml-panel-head"><div><span class="ml-eyebrow">06 / CALIBRATION</span><h2>Can you trust its confidence?</h2></div></div>
       <p class="ml-footnote" style="margin:0">No calibration bins stored with the filtered models yet.</p>
     </section>`;
+  // round 13: Jetson latency where measured — the on-robot build, not HOST.
+  // Models with no Jetson build say so honestly instead of borrowing HOST numbers.
+  const jet = models.filter(m => m.card && m.card.jetson && number(m.card.jetson.latency_ms));
+  const jetPanel = jet.length ? `
+    <section class="ml-panel" style="margin-top:12px">
+      <div class="ml-panel-head"><div><span class="ml-eyebrow">08 / ON THE ROBOT</span><h2>Jetson latency, measured on the robot</h2></div><span class="ml-metric">${jet.length} model${jet.length === 1 ? '' : 's'} with a Jetson build</span></div>
+      <p class="ml-footnote" style="margin:0 0 12px">Latency of the on-robot build, per model. HOST latency elsewhere on this page is not robot latency.</p>
+      ${typeof barsH === 'function' ? barsH(jet.map(m => [m.name, m.card.jetson.latency_ms, '#ff6a2b']), { fmt: v => v.toFixed(0) + ' ms' }) : ''}
+      <p class="ml-footnote">${jet.map(m => `${m.name}: ${m.card.jetson.board || 'Jetson'} · ${m.card.jetson.precision || ''}${m.card.jetson.power_w != null ? ' · ' + m.card.jetson.power_w + ' W' : ''}`).join('<br>')}</p>
+      <p class="ml-footnote">${models.length - jet.length} scored model${models.length - jet.length === 1 ? '' : 's'} on this page ${models.length - jet.length === 1 ? 'has' : 'have'} no Jetson build measured yet.</p>
+    </section>` : `
+    <section class="ml-panel" style="margin-top:12px">
+      <div class="ml-panel-head"><div><span class="ml-eyebrow">08 / ON THE ROBOT</span><h2>Jetson latency, measured on the robot</h2></div></div>
+      <p class="ml-footnote" style="margin:0">Not measured on the robot yet — no scored model carries a Jetson build. HOST latency elsewhere on this page is not robot latency.</p>
+    </section>`;
   return `
     <section class="ml-hero">
       <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Choose models by evidence,<br>not by architecture hype.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
       <div class="ml-hero-art"><svg viewBox="0 0 430 280" role="img" aria-label="FSP model and robot evidence architecture">
-        <defs><linearGradient id="mlg" x1="0" x2="1"><stop offset="0" stop-color="#f06b3d"/><stop offset="1" stop-color="#d94a2f"/></linearGradient></defs>
-        <path d="M25 218H400" stroke="#66717b" stroke-opacity=".35" stroke-width="1"/><path d="M50 205L118 154L190 185L255 107L326 139L386 56" fill="none" stroke="url(#mlg)" stroke-width="2.4" stroke-linecap="round"/>
-        <g fill="#f06b3d"><circle cx="50" cy="205" r="5"/><circle cx="118" cy="154" r="5"/><circle cx="190" cy="185" r="5"/><circle cx="255" cy="107" r="5"/><circle cx="326" cy="139" r="5"/><circle cx="386" cy="56" r="5"/></g>
-        <g fill="#f5f7fb" stroke="#aab5c4" stroke-width="1"><rect x="22" y="24" width="100" height="46" rx="8"/><rect x="164" y="24" width="100" height="46" rx="8"/><rect x="306" y="24" width="100" height="46" rx="8"/></g>
-        <g fill="#29313b" font-size="11" font-family="IBM Plex Mono,monospace" text-anchor="middle"><text x="72" y="43">DATA</text><text x="72" y="57">contracts</text><text x="214" y="43">MODEL</text><text x="214" y="57">families</text><text x="356" y="43">EVIDENCE</text><text x="356" y="57">gates</text></g>
-        <g stroke="#c5ccd6" stroke-width="1.5" fill="none"><path d="M122 47H163M264 47H305"/><path d="M214 71V100L255 107"/></g>
-        <g transform="translate(325 177)" stroke="#f06b3d" stroke-width="2" fill="none"><rect x="0" y="0" width="54" height="30" rx="7"/><circle cx="13" cy="34" r="6"/><circle cx="43" cy="34" r="6"/><path d="M10 0V-10H44V0M27 -10V-19M44 -10L56 -17"/></g>
-        <text x="350" y="260" text-anchor="middle" fill="#9aa5b4" font-size="10" font-family="IBM Plex Mono,monospace">ROBOT · SHADOW ONLY</text>
+        <defs><linearGradient id="mlg" x1="0" x2="1"><stop offset="0" stop-color="#ff6a2b"/><stop offset="1" stop-color="#d9430b"/></linearGradient></defs>
+        <path d="M25 218H400" stroke="#949c97" stroke-opacity=".35" stroke-width="1"/><path d="M50 205L118 154L190 185L255 107L326 139L386 56" fill="none" stroke="url(#mlg)" stroke-width="2.4" stroke-linecap="round"/>
+        <g fill="#ff6a2b"><circle cx="50" cy="205" r="5"/><circle cx="118" cy="154" r="5"/><circle cx="190" cy="185" r="5"/><circle cx="255" cy="107" r="5"/><circle cx="326" cy="139" r="5"/><circle cx="386" cy="56" r="5"/></g>
+        <g fill="#141a18" stroke="#5e6762" stroke-width="1"><rect x="22" y="24" width="100" height="46" rx="8"/><rect x="164" y="24" width="100" height="46" rx="8"/><rect x="306" y="24" width="100" height="46" rx="8"/></g>
+        <g fill="#eceee9" font-size="11" font-family="IBM Plex Mono,monospace" text-anchor="middle"><text x="72" y="43">DATA</text><text x="72" y="57">contracts</text><text x="214" y="43">MODEL</text><text x="214" y="57">families</text><text x="356" y="43">EVIDENCE</text><text x="356" y="57">gates</text></g>
+        <g stroke="#5e6762" stroke-width="1.5" fill="none"><path d="M122 47H163M264 47H305"/><path d="M214 71V100L255 107"/></g>
+        <g transform="translate(325 177)" stroke="#ff6a2b" stroke-width="2" fill="none"><rect x="0" y="0" width="54" height="30" rx="7"/><circle cx="13" cy="34" r="6"/><circle cx="43" cy="34" r="6"/><path d="M10 0V-10H44V0M27 -10V-19M44 -10L56 -17"/></g>
+        <text x="350" y="260" text-anchor="middle" fill="#949c97" font-size="10" font-family="IBM Plex Mono,monospace">ROBOT · SHADOW ONLY</text>
       </svg></div>
     </section>
     <section class="ml-section-head"><div><span class="ml-eyebrow">01 / ARCHITECTURE MAP</span><h2>What actually exists in the stack</h2></div><p>Capability labels are explicit. An inference adapter is not a training recipe; a TensorRT engine is not a portable model family.</p></section>
@@ -225,6 +240,7 @@ async function nxLab() {
       </article>
     </section>
     ${calPanel}
+    ${jetPanel}
     <section class="ml-method">
       <span class="ml-eyebrow">07 / MODEL SELECTION CONTRACT</span>
       <h2>One comparable experiment, one defensible decision.</h2>
@@ -242,13 +258,13 @@ async function nxLab() {
             <rect x="8" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="83" y="36" font-weight="600">Held-out test frames</text><text x="83" y="54" fill="var(--mut)">frozen set, never trained on</text>
             <rect x="192" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="267" y="36" font-weight="600">Match at IoU ≥ 0.5</text><text x="267" y="54" fill="var(--mut)">a hit is half-overlapping truth</text>
             <rect x="376" y="14" width="150" height="52" rx="8" fill="var(--p1)" stroke="var(--line2)"/><text x="451" y="36" font-weight="600">Per-class AP</text><text x="451" y="54" fill="var(--mut)">one score per class</text>
-            <rect x="560" y="14" width="152" height="52" rx="8" fill="#e8f2ff" stroke="#376ee6"/><text x="636" y="36" font-weight="600">mAP50</text><text x="636" y="54" fill="var(--mut)">mean over classes</text>
+            <rect x="560" y="14" width="152" height="52" rx="8" fill="#141a18" stroke="#9fd8b8"/><text x="636" y="36" font-weight="600">mAP50</text><text x="636" y="54" fill="var(--mut)">mean over classes</text>
           </g>
-          <g stroke="#66717b" stroke-width="1.6" fill="none"><path d="M158 40h34M342 40h34M526 40h34"/></g>
+          <g stroke="#949c97" stroke-width="1.6" fill="none"><path d="M158 40h34M342 40h34M526 40h34"/></g>
           <g font-size="12" fill="var(--mut)"><text x="8" y="96">Recall is read at confidence 0.35. Intervals: Clopper-Pearson for one rate,</text>
           <text x="8" y="114">Newcombe for a change between two, per-image bootstrap for mAP50.</text>
           <text x="8" y="132">Comparable only when all three match: same test-set fingerprint · same scorer version · same class map.</text></g>
-          <rect x="8" y="152" width="704" height="46" rx="8" fill="#fff4e5" stroke="#d99a3d"/>
+          <rect x="8" y="152" width="704" height="46" rx="8" fill="#1f2825" stroke="#f2b04d"/>
           <g font-size="12"><text x="24" y="172" font-weight="600">SIM only.</text><text x="24" y="190" fill="var(--mut)">Every score on this page was measured on rendered frames. FIELD scores from real robots are not published here.</text></g>
         </svg>
         <figcaption>How a score is made, and when two scores may be compared.</figcaption>

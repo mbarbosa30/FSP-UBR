@@ -7,7 +7,7 @@
 // strategy colours follow the entity, never its rank (validated: dataviz validate_palette.js, light, adjacent pairs pass;
 // four slots are under 3:1 on white, so every mark is also direct-labelled and every chart has a table view)
 const ST_ORDER = ['learned', 'rule', 'info_gain', 'fixed', 'randomized', 'sectors', 'reactive', 'random'];
-const ST_COL = { learned: '#257de0', rule: '#f47230', info_gain: '#00b894', fixed: '#f2a600', randomized: '#ee7fac', sectors: '#008a17', reactive: '#6a4ce2', random: '#ec4647' };
+const ST_COL = { learned: '#9fd8b8', rule: '#f47230', info_gain: '#00b894', fixed: '#f2a600', randomized: '#ee7fac', sectors: '#008a17', reactive: '#6a4ce2', random: '#ec4647' };
 const stName = (zoo, k) => (zoo?.titles || {})[k] || k.replace('_', ' ');
 const stKeys = zoo => ST_ORDER.filter(k => zoo?.headline?.[k]);
 const p0 = v => v == null ? '–' : (v * 100).toFixed(0) + '%';
@@ -127,7 +127,7 @@ function simGapChart(gap) {
   const e = Object.entries(gap).filter(([, v]) => v != null).slice(0, 10);
   if (!e.length) return '';
   const nm = k => k.replace(/_/g, ' ').replace('deg', '°').replace('shake ', 'shake, ');
-  return barsH(e.map(([k, v]) => [nm(k), v, v > 1 ? '#c2410c' : v > 0.5 ? '#b7791f' : '#2e7d4f']), { w: 560, fmt: v => v.toFixed(2) });
+  return barsH(e.map(([k, v]) => [nm(k), v, v > 1 ? '#ff6a2b' : v > 0.5 ? '#f2b04d' : '#9fd8b8']), { w: 560, fmt: v => v.toFixed(2) });
 }
 
 function trustTable(zoo) {   // was a 9-column table: now one small bar panel per measure, same numbers, no scrolling sideways
@@ -173,7 +173,7 @@ function terrainChart(zoo, { w = 640, h = 300 } = {}) {
 function miniDots(vals, { w = 200, h = 34, fmt = p0 } = {}) {   // one dot per strategy on a 0..max line
   const v = vals.filter(x => x[1] != null); if (!v.length) return '';
   const mx = Math.max(...v.map(x => x[1])) || 1, X = x => 8 + (w - 16) * x / mx;
-  return `<svg viewBox="0 0 ${w} ${h}" class="mini"><line x1="8" x2="${w - 8}" y1="${h / 2}" y2="${h / 2}" stroke="var(--line2)" stroke-width="2"/>${v.map(([k, x]) => `<circle cx="${X(x).toFixed(1)}" cy="${h / 2}" r="${k === 'learned' || k === 'rule' ? 6.5 : 4.5}" fill="${ST_COL[k] || '#888'}" stroke="var(--p1)" stroke-width="1.5" data-tip="${esc(k)}: ${esc(fmt(x))}"/>`).join('')}</svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" class="mini"><line x1="8" x2="${w - 8}" y1="${h / 2}" y2="${h / 2}" stroke="var(--line2)" stroke-width="2"/>${v.map(([k, x]) => `<circle cx="${X(x).toFixed(1)}" cy="${h / 2}" r="${k === 'learned' || k === 'rule' ? 6.5 : 4.5}" fill="${ST_COL[k] || '#949c97'}" stroke="var(--p1)" stroke-width="1.5" data-tip="${esc(k)}: ${esc(fmt(x))}"/>`).join('')}</svg>`;
 }
 function miniLine(series, { w = 200, h = 54 } = {}) {   // series: [[k, [[x, y]...]]], shared y 0..1
   const xs = series.flatMap(([, p]) => p.map(q => q[0])); if (!xs.length) return '';
@@ -229,7 +229,7 @@ function trustChapter(pat, S, sig) {
     L ? kn(L.wh_per_detection != null ? (+L.wh_per_detection).toFixed(0) + '<small> Wh</small>' : '–', 'energy per intruder found', tagsOf('SIM', 'ASSUMED'), `${L.wh_per_km ?? '–'} Wh/km driven`) : ''].join('');
   const six = zoo ? `<div class="after six-w"><h3 class="ah">The six new tests ${tagsOf('SIM', 'ASSUMED')}${P._study ? ` <span class="dim" style="font-weight:400">from a strategy study run beside this one${(zoo.policy || '').match(/saved (\S+ \S+)/) ? ', with the learned policy saved ' + esc(zoo.policy.match(/saved (\S+ \S+)/)[1]) : ''}</span>` : ''}</h3>${sixTests(zoo, off)}</div>` : '';
   const SX = P._specs?.X, top = SX?.sensitivity?.[0];
-  const specLink = SX ? `<div class="after"><h3 class="ah">What to improve on the rover ${tagsOf('SIM', 'ASSUMED')}</h3><a class="six-t" style="text-decoration:none;max-width:560px;min-height:0;border:1px solid var(--line);border-radius:10px" href="#/run/${esc(P._specs.id)}"><b class="six-h">Hardware and software spec sweep</b><span class="six-s">Camera, computer, battery, speed, sensors, fleet size, charging and traction, one at a time against the rover as now${top ? `. Moves detection most: ${esc(top.title.toLowerCase())}` : ''}.</span><span class="six-s" style="color:var(--acc,#257de0);font-weight:600">Open the sweep</span></a></div>` : '';
+  const specLink = SX ? `<div class="after"><h3 class="ah">What to improve on the rover ${tagsOf('SIM', 'ASSUMED')}</h3><a class="six-t" style="text-decoration:none;max-width:560px;min-height:0;border:1px solid var(--line);border-radius:10px" href="#/run/${esc(P._specs.id)}"><b class="six-h">Hardware and software spec sweep</b><span class="six-s">Camera, computer, battery, speed, sensors, fleet size, charging and traction, one at a time against the rover as now${top ? `. Moves detection most: ${esc(top.title.toLowerCase())}` : ''}.</span><span class="six-s" style="color:var(--acc,#9fd8b8);font-weight:600">Open the sweep</span></a></div>` : '';
   const after = six + specLink + (zoo ? `<div class="after" id="c55-pareto"><h3 class="ah">The strategy map ${tagsOf('SIM', 'ASSUMED')} <abbr class="gl info" tabindex="0" data-tip="${glq('Eight ways to patrol the same unseen sites with the same intruders: a random walk, a fixed loop, a loop that answers alerts, sectors, randomized coverage, information gain (Bayesian search), the ground-station rule and the learned policy. Up: intruders found. Left: fewer windows for an attacker who watched the patrol first. Dot size: energy per intruder found.')}">how to read</abbr></h3>${strategyMap(zoo)}</div>` : '');
   const dets = [];
   if (zoo) dets.push(sdet('c55-att', 'The attacker and the rule', 'attack windows per strategy, route predictability, site-paired difference against the rule',

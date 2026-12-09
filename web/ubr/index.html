@@ -6,16 +6,15 @@
 <title>Private · How this plugs into UBR · FSP</title>
 <meta name="robots" content="noindex, nofollow, noarchive">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='8' width='20' height='16' rx='6' fill='%23ffb000'/%3E%3Ccircle cx='12.5' cy='15' r='2' fill='%2307090a'/%3E%3Ccircle cx='19.5' cy='15' r='2' fill='%2307090a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/fsp.css">
 <style>
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
 @media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
 
-@font-face{font-family:'IBM Plex Sans';font-weight:300;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-300-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Sans';font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Sans';font-weight:500 700;font-display:swap;src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Archivo';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2-variations'),url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(/fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-:root{--night:#111416;--n2:#171b1d;--n3:#1d2224;--line:rgba(236,232,224,.1);--bone:#ece8e0;--mut:#a7ada9;--amb:#ffb000;--ok:#4fd07f;--bad:#ff5a4a;--f:'IBM Plex Sans',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;--w:1180px}
+:root{--night:#0d1110;--n2:#141a18;--n3:#18201d;--line:rgba(236,238,233,.12);--bone:#eceee9;--mut:#949c97;--amb:#ff6a2b;--ok:#9fd8b8;--bad:#ff8a7a;--f:'Archivo',system-ui,-apple-system,sans-serif;--fm:'IBM Plex Mono',ui-monospace,Menlo,monospace;--w:1200px}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:70px}html,body{overflow-x:clip}
 body{margin:0;background:var(--night);color:var(--bone);font:17px/1.6 var(--f);font-weight:400;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}img{display:block;max-width:100%}
@@ -36,7 +35,7 @@ nav .wrap{display:flex;align-items:center;height:64px;gap:28px}
 .links a{font-size:14px;color:var(--mut);white-space:nowrap;transition:color .2s}.links a:hover,.links a.on{color:var(--bone)}
 .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:500;border:1px solid rgba(241,237,229,.28);white-space:nowrap;transition:background .2s,border-color .2s,transform .2s;cursor:pointer}
 .btn:hover{border-color:var(--bone);transform:translateY(-1px)}
-.btn.a{background:var(--amb);border-color:var(--amb);color:#140e00}.btn.a:hover{background:#ffc233}
+.btn.a{background:var(--amb);border-color:var(--amb);color:#fff}.btn.a:hover{background:var(--sig)}
 .btn.sm{height:36px;padding:0 15px;font-size:14px}
 .hero{position:relative;min-height:100svh;display:flex;align-items:flex-end;overflow:hidden}
 .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.06);animation:drift 24s ease-in-out infinite alternate}
@@ -61,7 +60,7 @@ section{padding:clamp(80px,12vw,150px) 0;position:relative}
 .card .k{font:500 12px var(--fm);color:var(--amb);letter-spacing:.1em;margin-bottom:26px;display:block}
 .card p{color:var(--mut);font-size:15.5px;margin-top:10px}
 .big{font-size:clamp(44px,5vw,64px);font-weight:500;letter-spacing:-.03em;line-height:1;color:var(--bone)}
-.src{font:400 12px var(--fm);color:#858c88;margin-top:18px}
+.src{font:400 12px var(--fm);color:var(--mut);margin-top:18px}
 .fig{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--n2);margin:0}
 .fig img{width:100%;aspect-ratio:16/9;object-fit:cover;transition:transform .8s}
 .fig:hover img{transform:scale(1.03)}
@@ -113,7 +112,7 @@ section{padding:clamp(80px,12vw,150px) 0;position:relative}
 .docs a{display:flex;flex-direction:column;justify-content:space-between;min-height:200px}
 .docs a:hover{border-color:var(--amb);transform:translateY(-2px)}
 .docs .ar{font:400 18px var(--fm);color:var(--amb);margin-top:20px}
-footer{border-top:1px solid var(--line);padding:40px 0 60px;color:#858c88;font-size:13.5px}
+footer{border-top:1px solid var(--line);padding:40px 0 60px;color:var(--mut);font-size:13.5px}
 footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 .rv{opacity:0;transform:translateY(24px);transition:opacity .8s ease,transform .8s ease}.rv.in{opacity:1;transform:none}
 .menu{display:none;background:none;color:inherit;font:inherit}
@@ -124,9 +123,9 @@ footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){.hero img{animation:none}.rv{opacity:1;transform:none}}
 a:focus-visible,button:focus-visible{outline:2px solid var(--amb);outline-offset:3px}
 
-.skip{position:absolute;left:12px;top:-60px;z-index:50;background:var(--amb);color:#140e00;padding:10px 14px;border-radius:8px;font-weight:500}.skip:focus{top:10px}
+.skip{position:absolute;left:12px;top:-60px;z-index:50;background:var(--amb);color:#fff;padding:10px 14px;border-radius:8px;font-weight:500}.skip:focus{top:10px}
 .st{display:inline-block;font:500 11px/1 var(--fm);letter-spacing:.1em;text-transform:uppercase;padding:4px 6px;border-radius:4px;margin-left:8px;vertical-align:middle}
-.st.now{color:var(--ok);background:rgba(79,208,127,.12)}.st.next{color:var(--amb);background:rgba(255,176,0,.12)}.st.sim{color:#8fc7ff;background:rgba(143,199,255,.12)}
+.st.now{color:var(--ok);background:color-mix(in srgb, var(--mint) 12%, transparent)}.st.next{color:var(--amb);background:color-mix(in srgb, var(--sig) 12%, transparent)}.st.sim{color:var(--mint);background:color-mix(in srgb, var(--mint) 12%, transparent)}
 .loop .st{margin:10px 0 0;display:inline-block}
 a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;font:500 13px var(--fm);color:var(--amb)}
 .cards a.card{display:block}

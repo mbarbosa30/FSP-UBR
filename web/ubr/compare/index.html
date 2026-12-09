@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Private · Detector replay · SIM</title>
 <meta name="robots" content="noindex, nofollow, noarchive">
+<link rel="stylesheet" href="/assets/fsp.css">
 <style>
-:root{--night:#111416;--n2:#171b1d;--line:rgba(236,232,224,.14);--bone:#ece8e0;--mut:#a7ada9;--amb:#ffb000}
+:root{--night:#0d1110;--n2:#141a18;--line:rgba(236,238,233,.14);--bone:#eceee9;--mut:#949c97;--amb:#ff6a2b}
 *{box-sizing:border-box}body{margin:0;background:var(--night);color:var(--bone);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:14px 22px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:14px;align-items:center}
-h1{font-size:17px;margin:0;font-weight:600}.tag{font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;background:var(--amb);color:#140e00;padding:5px 8px;border-radius:4px}
-main{padding:18px 22px;max-width:1280px;margin:0 auto}
+h1{font-size:17px;margin:0;font-weight:600}.tag{font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;background:var(--amb);color:#fff;padding:5px 8px;border-radius:4px}
+main{padding:18px 22px;max-width:1200px;margin:0 auto}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
 button,select,label.f{background:var(--n2);color:var(--bone);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font:inherit;min-height:40px;cursor:pointer}
 button:hover,select:hover{border-color:var(--bone)}
@@ -37,7 +38,7 @@ button:hover,select:hover{border-color:var(--bone)}
 </div>
 </main>
 <script>
-const COL=['#ffb000','#38c8ff','#ff6fb5','#7ee07e','#c9a0ff'];
+const COL=['#ff6a2b','#9fd8b8','#eceee9','#f2b04d','#ff8a7a'];   // round 13: one model per shared-system colour
 let D=null,fr=[],i=0,on={},gtOn=true,timer=null;
 const $=id=>document.getElementById(id),im=$('im'),cv=$('cv');
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{init(JSON.parse(r.result))}catch(x){alert('not a frames.json: '+x.message)}};r.readAsText(f)};
@@ -65,7 +66,7 @@ function show(){if(!fr.length){$('meta').textContent='no frames match';return}co
     cols.append(el('div',{className:'card'},[el('h2',{textContent:`${m.name}: ${L.length} detections`,style:'color:'+COL[k%COL.length]}),el('ul',{},L.slice(0,12).map(d=>el('li',{textContent:`${d.c}${d.raw!==d.c?' ('+d.raw+')':''} ${d.s.toFixed(2)}`})))]))});
   cols.append(el('div',{className:'card'},[el('h2',{textContent:`ground truth: ${f.gt.length} boxes`}),el('ul',{},f.gt.slice(0,12).map(g=>el('li',{textContent:g.c+(g.small?' (too small to score)':'')})))]))}
 function draw(){if(!fr.length)return;const f=fr[i],W=im.naturalWidth,H=im.naturalHeight;if(!W)return;cv.width=W;cv.height=H;const c=cv.getContext('2d'),s=f.scale;c.clearRect(0,0,W,H);c.lineWidth=Math.max(2,W/320);c.font=Math.max(11,W/55)+'px sans-serif';
-  if(gtOn){c.strokeStyle='#fff';c.setLineDash([6,4]);f.gt.forEach(g=>{const b=g.b;c.strokeRect(b[0]*s,b[1]*s,(b[2]-b[0])*s,(b[3]-b[1])*s)});c.setLineDash([])}
+  if(gtOn){c.strokeStyle='#eceee9';c.setLineDash([6,4]);f.gt.forEach(g=>{const b=g.b;c.strokeRect(b[0]*s,b[1]*s,(b[2]-b[0])*s,(b[3]-b[1])*s)});c.setLineDash([])}
   D.models.forEach((m,k)=>{if(!on[m.name])return;const col=COL[k%COL.length];c.strokeStyle=col;c.fillStyle=col;(f.models[m.name]||[]).forEach(d=>{const b=d.b,off=k*3;c.strokeRect(b[0]*s+off,b[1]*s+off,(b[2]-b[0])*s,(b[3]-b[1])*s);c.fillText(d.c+' '+d.s.toFixed(2),b[0]*s+off+2,b[1]*s+off-3)})})}
 </script>
 </body>

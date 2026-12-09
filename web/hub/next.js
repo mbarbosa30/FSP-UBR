@@ -66,7 +66,7 @@ const nxDots = f => { let g = ''; const on = Math.round(25 * Math.max(0, Math.mi
 function nxTwin(pat) {
   const T = pat?.summary?.twin; if (!T?.race) return '';
   const R = T.race, names = { learned: 'learned patrol', ubr_loop: "UBR's loop", ground_station_rule: 'old rule' };
-  const sty = { learned: { color: 'var(--ink)', w: 2.4 }, ubr_loop: { color: 'var(--sig)', w: 2 }, ground_station_rule: { color: '#8a8a82', dash: '4 4', w: 1.6, ref: true } };
+  const sty = { learned: { color: 'var(--ink)', w: 2.4 }, ubr_loop: { color: 'var(--sig)', w: 2 }, ground_station_rule: { color: '#949c97', dash: '4 4', w: 1.6, ref: true } };
   const ser = key => Object.keys(R).map(p => ({ name: names[p] || p, pts: Object.entries(R[p]).map(([n, v]) => [+n, v[key]]).filter(x => x[1] != null).sort((a, b) => a[0] - b[0]), ...(sty[p] || {}) }));
   const v = (T.verdict || []).map(x => `<li><b>${x.rovers} rovers</b><span>${names[x.best] || x.best} finds ${Math.round((x.best_rate || 0) * 100)}% · UBR's loop ${Math.round((x.loop_rate || 0) * 100)}%</span></li>`).join('');
   const site = T.site || {};
@@ -208,7 +208,7 @@ function nxSightFan(by) {
     bands.forEach((b, j) => {
       const c = P.find(x => x.band === b && x.tod === t), ri = r0 + j * rw, ro = ri + rw - 2; if (!c) return;
       const v = c.passes / c.trials, [x0, y0] = pt(a0, ro), [x1, y1] = pt(a1, ro), [x2, y2] = pt(a1, ri), [x3, y3] = pt(a0, ri), [tx, ty] = pt((a0 + a1) / 2, (ri + ro) / 2);
-      g += `<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" fill="${ramp(v)}" stroke="var(--bg)" stroke-width="2" data-tip="People ${v4Esc(b)} away at ${t}: ${c.passes} of ${c.trials} found"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-fc" style="fill:${v > .6 ? '#fff' : 'var(--ink)'}">${Math.round(v * 100)}</text>`;
+      g += `<path d="M${x0} ${y0}A${ro} ${ro} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${ri} ${ri} 0 0 0 ${x3} ${y3}Z" fill="${ramp(v)}" stroke="var(--bg)" stroke-width="2" data-tip="People ${v4Esc(b)} away at ${t}: ${c.passes} of ${c.trials} found"/><text x="${tx}" y="${ty + 4}" text-anchor="middle" class="nx-fc" style="fill:${v > .6 ? '#eceee9' : 'var(--ink)'}">${Math.round(v * 100)}</text>`;
       if (mids[b] != null) curve.push([mids[b], v]);
     });
     const [lx, ly] = pt((a0 + a1) / 2, r0 + bands.length * rw + 16), an = tods.length > 1 && i === 0 ? 'end' : tods.length > 1 && i === tods.length - 1 ? 'start' : 'middle'; g += `<text x="${lx}" y="${ly}" text-anchor="${an}" class="nx-fl">${t}</text>`;
@@ -277,13 +277,13 @@ async function nxRobots() {
 const nxStale = v => { const t = Math.max(0, Math.min(1, v / 15)), a = [222, 221, 216], b = [238, 75, 15]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`; };
 function nxSiteMap(m, stale, tracks, w = 620) {
   if (!m?.obst) return ''; const G = m.grid, k = w / G; let g = '';
-  m.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#' && x > 1 && y > 1 && x < G - 2 && y < G - 2) g += `<rect x="${x * k}" y="${y * k}" width="${k + .3}" height="${k + .3}" fill="#d9ddd8"/>`; });
-  const TC = ['var(--ink)', 'var(--sig)', '#7a7a74', '#b3b1aa'];
+  m.obst.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#' && x > 1 && y > 1 && x < G - 2 && y < G - 2) g += `<rect x="${x * k}" y="${y * k}" width="${k + .3}" height="${k + .3}" fill="#949c97"/>`; });
+  const TC = ['var(--ink)', 'var(--sig)', '#949c97', '#c8cec9'];
   Object.values(tracks || {}).forEach((t, i) => { g += `<polyline points="${t.map(([x, y]) => `${(x + .5) * k},${(y + .5) * k}`).join(' ')}" fill="none" stroke="${TC[i % TC.length]}" stroke-width="1.8" stroke-opacity=".7" stroke-linejoin="round"/>`; });
   (m.segs || []).forEach(([x, y], i) => { const v = stale?.[i] ?? 0; g += `<rect x="${(x + .1) * k}" y="${(y + .1) * k}" width="${k * .8}" height="${k * .8}" rx="${k * .2}" fill="${nxStale(v)}" data-tip="Fence segment ${i + 1}: ${Math.round(v)} min since a rover last saw it"/>`; });
   (m.keys || []).forEach(([x, y], i) => { const X = (x + .5) * k, Y = (y + .5) * k, r = k * 1.3; g += `<polygon points="${X},${Y - r} ${X + r},${Y} ${X},${Y + r} ${X - r},${Y}" fill="var(--ink)" stroke="var(--bg)" data-tip="Key spot ${i + 1}"/>`; });
   (m.docks || []).forEach(([x, y]) => { g += `<rect x="${(x - .6) * k}" y="${(y - .6) * k}" width="${k * 2.2}" height="${k * 2.2}" rx="2" fill="var(--ink)" data-tip="Dock"/>`; });
-  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:var(--ink);width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#111814;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
+  const lg = `<p class="v4-key"><span><i style="background:${nxStale(0)}"></i>just watched</span><span><i style="background:${nxStale(7)}"></i>7 min</span><span><i style="background:${nxStale(15)}"></i>15 min or more</span><span><i style="background:var(--ink);width:10px;height:10px;transform:rotate(45deg);border-radius:1px"></i>key spot</span><span><i style="background:#141a18;width:10px;height:10px;border-radius:2px"></i>dock</span>${Object.keys(tracks || {}).map((r, i) => `<span><i style="height:3px;background:${TC[i % TC.length]};border-radius:0"></i>rover ${v4Esc(r)}</span>`).join('')}</p>`;
   return `<svg class="v4-svg" viewBox="0 0 ${w} ${w}" style="max-width:${w}px" role="img" aria-label="Site from above: fence coloured by minutes unwatched, docks, key spots and rover routes">${g}</svg>${lg}`;
 }
 function nxStrip(stale, w = 460) {   // fence segments (rows) through the shift (columns)

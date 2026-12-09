@@ -329,7 +329,7 @@ async function vFullRun(r) {
     const W = 260, H = 56, xs = pts.map(q => q[0]), ys = pts.map(q => q[1]).concat(ref != null ? [ref] : []); const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = lo ?? Math.min(...ys), y1 = hi ?? Math.max(...ys);
     const X = v => 4 + (W - 8) * (v - x0) / Math.max(1e-9, x1 - x0), Y = v => H - 6 - (H - 12) * (v - y0) / Math.max(1e-9, y1 - y0);
     const d = pts.map((q, k) => (k ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join(''), e = pts.at(-1);
-    return `<svg class="im-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ref != null ? `<line x1="4" x2="${W - 4}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#f47230" stroke-width="1.2" stroke-dasharray="4 3"/>` : ''}<path d="${d} L${X(e[0])} ${H - 4} L${X(pts[0][0])} ${H - 4}Z" fill="rgba(134,182,255,.12)"/><path d="${d}" fill="none" stroke="#86b6ff" stroke-width="1.8"/><circle cx="${X(e[0])}" cy="${Y(e[1])}" r="3.5" fill="#86b6ff"/></svg>`; };
+    return `<svg class="im-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ref != null ? `<line x1="4" x2="${W - 4}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#f47230" stroke-width="1.2" stroke-dasharray="4 3"/>` : ''}<path d="${d} L${X(e[0])} ${H - 4} L${X(pts[0][0])} ${H - 4}Z" fill="rgba(134,182,255,.12)"/><path d="${d}" fill="none" stroke="#9fd8b8" stroke-width="1.8"/><circle cx="${X(e[0])}" cy="${Y(e[1])}" r="3.5" fill="#9fd8b8"/></svg>`; };
   const dayOf = x => { try { return new Date(x.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); } catch { return ''; } };
   const PR = prevRef || {}, pD = PR.detector_run, pA = PR.audio_run, pP = PR.patrol_run;
   const prevCard = id => {

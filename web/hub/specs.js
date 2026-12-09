@@ -1,7 +1,7 @@
 // The hardware and software spec sweep (fsp_patrol/specs.py): which change to the rover helps patrol most, for its cost and
 // its energy. One spec at a time against the rover as now (site-paired), then three stacks on base and very rough sites.
 const SPEC_ORDER = ['camera', 'night', 'hearing', 'compute', 'battery', 'speed', 'kit', 'rovers', 'charger', 'traction', 'habits', 'terrain'];
-const SPEC_COL = { camera: '#257de0', compute: '#6a4ce2', battery: '#008a17', speed: '#f2a600', kit: '#00b894', rovers: '#f47230', charger: '#ee7fac', traction: '#ec4647', night: '#3b3f9e', hearing: '#0f8f8f', habits: '#8a6d1d', terrain: '#7a4a2a' };
+const SPEC_COL = { camera: '#9fd8b8', compute: '#6a4ce2', battery: '#9fd8b8', speed: '#f2b04d', kit: '#00b894', rovers: '#f47230', charger: '#ee7fac', traction: '#ff8a7a', night: '#3b3f9e', hearing: '#0f8f8f', habits: '#8a6d1d', terrain: '#7a4a2a' };
 const ptsOf = d => d == null ? '–' : (d >= 0 ? '+' : '−') + Math.abs(d * 100).toFixed(1) + ' pts';
 const cuOf = d => d == null ? '–' : d === 0 ? 'same cost' : (d > 0 ? '+' : '−') + Math.abs(d) + ' cost units';
 
@@ -14,7 +14,7 @@ function specTornado(X, W0) {   // per spec: its worst and best option, in detec
   let g = `<line x1="${Xd(0)}" x2="${Xd(0)}" y1="${P.t - 6}" y2="${h - P.b + 4}" stroke="var(--line2)" stroke-width="1.5"/><text x="${Xd(0)}" y="${h - 10}" text-anchor="middle">as now</text>`;
   const tk = Math.round(m * 0.8 * 20) / 20; if (tk) for (const t of [-tk, tk]) g += `<text x="${Xd(t)}" y="${h - 10}" text-anchor="middle">${ptsOf(t)}</text>`;
   S.forEach((s, i) => {
-    const y = P.t + rh * i + (mob ? 40 : rh / 2), col = SPEC_COL[s.spec] || '#888';
+    const y = P.t + rh * i + (mob ? 40 : rh / 2), col = SPEC_COL[s.spec] || '#949c97';
     if (mob) g += `<text x="${x0}" y="${y - 22}" style="fill:var(--ink);font-weight:600">${esc(s.title)}</text><text x="${x0}" y="${y - 9}" style="font-size:11px">${esc(shortOpt(s.low.label))} → ${esc(shortOpt(s.high.label))}</text>`;
     else { const nar = w < 800, so = l => { const t = shortOpt(l); return nar && t.length > 22 ? t.slice(0, 21) + '…' : t; };
       g += `<text x="0" y="${y + 4}" style="fill:var(--ink);font-weight:600">${esc(nar && s.title.length > 14 ? s.title.split(' ')[0] : s.title)}</text><text x="${cT + cL - 14}" y="${y + 4}" text-anchor="end" style="font-size:11.5px"><title>${esc(s.low.label)}</title>${esc(so(s.low.label))}</text><text x="${w - cR + 14}" y="${y + 4}" style="font-size:11.5px"><title>${esc(s.high.label)}</title>${esc(so(s.high.label))}</text>`; }
@@ -48,7 +48,7 @@ function specMap(D) {   // cost against detection: every option, the rover as no
     const x = X(p.cost_units), y = Y(p.detect_rate), tip = `${esc(p.label)}: ${p0(p.detect_rate)} found, ${p.cost_units} cost units, ${p.wh_per_detection ?? '–'} Wh per intruder found${front.has(p.name) ? ' · best trade-off' : ''}`;
     if (p.spec === 'base') g += `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="var(--ink)" stroke-width="2.5" data-tip="${tip}"/><text x="${x + 13}" y="${y + 4}" style="fill:var(--ink);font-weight:600">as now</text>`;
     else if (p.spec === 'stack') { g += `<path d="M${x} ${y - 9}L${x + 9} ${y}L${x} ${y + 9}L${x - 9} ${y}Z" fill="var(--ink)" stroke="var(--p1)" stroke-width="2" data-tip="${tip}"/>`; labs.push({ x, y, t: p.label }); }
-    else g += `<circle cx="${x}" cy="${y}" r="${front.has(p.name) ? 6.5 : 5}" fill="${SPEC_COL[p.spec] || '#888'}" stroke="var(--p1)" stroke-width="1.5" data-tip="${tip}"/>`;
+    else g += `<circle cx="${x}" cy="${y}" r="${front.has(p.name) ? 6.5 : 5}" fill="${SPEC_COL[p.spec] || '#949c97'}" stroke="var(--p1)" stroke-width="1.5" data-tip="${tip}"/>`;
   }
   const bx = X(D.base?.cost_units ?? 0), by = Y(D.base?.detect_rate ?? 0); labs.sort((a, b) => a.y - b.y); let prev = -1e9;
   for (const l of labs) { let ly = Math.max(l.y + 4, prev + 15); if (Math.abs(ly - by - 4) < 12 && Math.abs(l.x - bx) < 90) ly = by + 20; prev = ly; g += `<text x="${l.x + 14}" y="${ly}" style="fill:var(--ink);font-size:11.5px">${esc(l.t)}</text>`; }
@@ -133,7 +133,7 @@ function platformFig(X) {   // other robots: change in intruders found, hours pe
   let g = `<text x="${Xd(0)}" y="12" text-anchor="middle" style="font-size:11px">intruders found vs this rover</text><text x="${c2[0]}" y="12" style="font-size:11px">hours per charge</text><text x="${c3[0]}" y="12" style="font-size:11px">stuck per 6 h</text>`;
   g += `<line x1="${Xd(0)}" x2="${Xd(0)}" y1="${top}" y2="${h - 8}" stroke="var(--line2)" stroke-width="1.5"/>`;
   rows.forEach((r, i) => {
-    const y = top + rh * i + (mob ? 52 : rh / 2), col = r.base ? 'var(--ink)' : r.d >= 0 ? '#008a17' : '#ec4647', sure = r.ci && (r.ci[0] > 0 || r.ci[1] < 0);
+    const y = top + rh * i + (mob ? 52 : rh / 2), col = r.base ? 'var(--ink)' : r.d >= 0 ? '#9fd8b8' : '#ff8a7a', sure = r.ci && (r.ci[0] > 0 || r.ci[1] < 0);
     const sub = r.p ? [r.p.price_usd ? '$' + r.p.price_usd : '', r.p.battery_wh ? r.p.battery_wh + ' Wh' : '', r.p.mass_kg ? r.p.mass_kg + ' kg' : '', r.p.eye_m ? 'eye ' + r.p.eye_m + ' m' : '', (r.p.kit || []).join(' + ')].filter(Boolean).join(' · ') : 'camera + radar + lidar';
     g += mob ? `<text x="0" y="${y - 32}" style="fill:var(--ink);font-weight:600">${esc(r.label)}</text><text x="0" y="${y - 18}" style="font-size:11px">${esc(sub)}</text>`
              : `<text x="0" y="${y - 2}" style="fill:var(--ink);font-weight:600"><title>${esc(r.p?.notes || '')}</title>${esc(r.label.length > 34 ? r.label.slice(0, 33) + '…' : r.label)}</text><text x="0" y="${y + 13}" style="font-size:11px">${esc(sub.length > 44 ? sub.slice(0, 43) + '…' : sub)}</text>`;
@@ -141,7 +141,7 @@ function platformFig(X) {   // other robots: change in intruders found, hours pe
     if (r.ci) g += `<line x1="${Xd(r.ci[0])}" x2="${Xd(r.ci[1])}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2.5" stroke-opacity=".5"/>`;
     g += `<circle cx="${Xd(r.d)}" cy="${y}" r="${r.base ? 5 : 7}" fill="${sure || r.base ? col : 'var(--p1)'}" stroke="${col}" stroke-width="2" data-tip="${esc(r.label)}: ${r.base ? 'the reference' : ptsOf(r.d) + ' (95% ' + ptsOf(r.ci?.[0]) + ' to ' + ptsOf(r.ci?.[1]) + ')'}"/>`;
     if (!r.base) g += `<text x="${Xd(r.d)}" y="${y - 11}" text-anchor="middle" style="font-size:11px">${ptsOf(r.d)}</text>`;
-    g += `<g transform="translate(0 ${y})">${bar(c2, r.h, hM, '#257de0', r.h != null ? r.h + ' h' : '')}${bar(c3, r.st, sM, '#f2a600', r.st ?? '')}</g>`;
+    g += `<g transform="translate(0 ${y})">${bar(c2, r.h, hM, '#9fd8b8', r.h != null ? r.h + ' h' : '')}${bar(c3, r.st, sM, '#f2b04d', r.st ?? '')}</g>`;
   });
   return `<svg class="ch vz" viewBox="0 0 ${w} ${h}" style="max-width:${w}px" role="img" aria-label="Other robots against this rover: intruders found, hours per charge, stuck per 6 hours">${g}</svg>`;
 }
