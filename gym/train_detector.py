@@ -651,7 +651,7 @@ def main():
                    "best_map50_is_gym_scorer": False,
                    "epochs_done": len(sent), "time_capped": capped["hit"],
                    "seed": a.seed, "architecture_id": architecture["id"], "architecture": architecture,
-                   "training": training_spec, "dataset_fingerprints": fingerprints,
+                   "training": training_spec, "dataset_fingerprints": fingerprints, "environment": environment,
                    "scorer_version": __import__("detscore").SCORER_VERSION}   # best_map50 kept for old readers
         try:   # content hashes, hash chain and (with ~/.fsp/signing.key) a signature; never stops a run
             import glob as _glob, provenance
