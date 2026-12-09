@@ -79,6 +79,8 @@ jobs:
           node --check simulator/src/p-plan.js
       - name: Worker privacy tests
         run: node worker/test_field.mjs
+      - name: Observatory first-render contract
+        run: node worker/test_observatory_contract.mjs
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
       - name: Simulator planner tests
