@@ -335,7 +335,7 @@ def main():
         # Forward the same beat, throttled to 60 s inside pipeline.py; never
         # raises, never blocks training. Post-stage beats (zoo, twin race) are
         # liveness only (frac None): the Worker keeps the previous progress.
-        _HB_STATE["stage"] = stage or _HB_STATE["stage"]
+        if stage and stage != "patrol": _HB_STATE["stage"] = stage
         if metrics is not None: _HB_STATE["metrics"] = metrics
         if log_tail is not None: _HB_STATE["log_tail"] = log_tail
         if not _PIPE["dir"]:
