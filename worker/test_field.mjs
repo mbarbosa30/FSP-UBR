@@ -206,7 +206,7 @@ raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,st
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'detect_rate',0.22);
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'stale_share',0.74);
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-fld2',1,1796780000,'detect_rate',0.99);
-let [, observatory] = await call('/api/observatory');
+let [, observatory] = await call('/api/observatory?fresh=learning-test');
 ok(observatory.pipeline?.id === 'run-observatory-pipeline', 'observatory selects the active public pipeline');
 ok(observatory.pipeline?.summary?.stages?.export?.status === 'failed', 'observatory exposes release-gate stage state');
 ok(observatory.children.some(x => x.id === 'run-ob-child'), 'observatory resolves linked public child runs');
