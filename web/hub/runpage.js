@@ -484,9 +484,10 @@ async function vRunPage(r) {
   // The nav entry follows the section heading: 'Live' only while the run is live,
   // otherwise the run's state (Failed / Finished / Stalled).
   const liveLabel = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status)] || 'Live';
-  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ['machine', 'Run environment'], ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
+  const machine = rpCompute(D);
+  const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ...(machine ? [['machine', 'Run environment']] : []), ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}
     <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
-    ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${rpCompute(D)}
+    ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${machine}
     <p class="rp-colophon">Every number is simulated unless tagged field. Raw robot data never leaves its owner's machines; only metrics are posted here.</p></div>`;
 }
