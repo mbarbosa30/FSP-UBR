@@ -15,7 +15,9 @@ function identity(model) {
     classes: classes || null,
     input_px: ev.resolution ?? inf.resolution ?? arch.input_px ?? arch.input_size ?? card.input_px ?? null,
     hardware: inf.hardware_id || inf.hardware || ev.hardware_id || ev.hardware || card.host_hardware || null,
+    hardware_label: inf.hardware_label || inf.hardware || card.host_hardware || null,
     backend: inf.backend || ev.backend || card.backend || null,
+    backend_label: inf.backend_label || inf.backend || card.backend || null,
     precision: inf.precision || ev.precision || card.precision || null,
     batch_size: inf.batch_size ?? ev.batch_size ?? card.batch_size ?? null,
     latency_metric: ev.latency_metric || (ev.latency_p95_ms != null ? 'p95' : ev.ms_per_image != null ? 'mean' : null)
