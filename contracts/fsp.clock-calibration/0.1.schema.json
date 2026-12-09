@@ -77,5 +77,34 @@
     "evidence": {
       "type": "object"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "calibrated"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "offset_ms": {
+            "type": "number"
+          },
+          "uncertainty_ms": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "offset_ms",
+          "uncertainty_ms"
+        ]
+      }
+    }
+  ]
 }
