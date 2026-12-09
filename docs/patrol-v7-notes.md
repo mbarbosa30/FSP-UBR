@@ -60,7 +60,7 @@ hyper-parameters — those are decisions for the v7 run, listed as such.
   rather than one long run. The expensive parts are the final eval, zoo and
   suite — keep them, they are the only numbers that decide shipping.
 
-## What to measure in tomorrow's Santa Margarida pilot (2026-12-09, shadow mode)
+## What to measure in the S01 field pilot (2026-12-09, shadow mode)
 
 Shadow mode decides nothing; the pilot's job is to replace assumed numbers with
 measured ones. Log, per rover and per shift (FIELD):

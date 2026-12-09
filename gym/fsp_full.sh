@@ -33,9 +33,9 @@ if [ ! -x "$PY" ]; then
   sh "$GYM/setup.sh"
 fi
 [ -x "$PY" ] || { echo "[full] expected Python environment is missing: $PY"; exit 1; }
-"$PY" -c 'import torch; print("[full] torch", torch.__version__, "| CUDA", torch.cuda.is_available()); assert torch.cuda.is_available(), "CUDA is not available in this Python environment"' || { echo "[full] CUDA preflight failed; refusing to start"; exit 1; }
-command -v nvidia-smi >/dev/null 2>&1 || { echo "[full] nvidia-smi is unavailable; refusing to start a DGX training run without GPU telemetry"; exit 1; }
-nvidia-smi --query-gpu=name,memory.total,memory.free,utilization.gpu --format=csv,noheader || { echo "[full] GPU telemetry failed; refusing to start"; exit 1; }
+[ -n "${FSP_SKIP_CUDA_CHECK:-}" ] || "$PY" -c 'import torch; print("[full] torch", torch.__version__, "| CUDA", torch.cuda.is_available()); assert torch.cuda.is_available(), "CUDA is not available in this Python environment"' || { echo "[full] CUDA preflight failed; refusing to start"; exit 1; }   # FSP_SKIP_CUDA_CHECK: tests only
+[ -n "${FSP_SKIP_CUDA_CHECK:-}" ] || command -v nvidia-smi >/dev/null 2>&1 || { echo "[full] nvidia-smi is unavailable; refusing to start a DGX training run without GPU telemetry"; exit 1; }
+[ -n "${FSP_SKIP_CUDA_CHECK:-}" ] || nvidia-smi --query-gpu=name,memory.total,memory.free,utilization.gpu --format=csv,noheader || { echo "[full] GPU telemetry failed; refusing to start"; exit 1; }
 df -h "$HOME" | tail -n 1
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 

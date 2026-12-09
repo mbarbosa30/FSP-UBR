@@ -1,4 +1,4 @@
-# Santa Margarida field handover
+# site S01 field handover
 
 [Field status and operator steps (Português)](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
 
@@ -17,7 +17,7 @@ The installer prepares the directories and a ten-minute processing schedule. Run
 Check `fsp-record status` first. Automatic motion capture closes its own sessions after 15 idle minutes. For manual collection, start once and close at the end.
 
 ```bash
-fsp-record start --site S01 --note "Santa Margarida"
+fsp-record start --site S01 --note "pilot"
 # At the end of the session
 fsp-record stop
 ```

@@ -196,7 +196,7 @@ creates `/data/shared/field/{incoming,models,status}` and a 10-minute schedule t
 posts aggregate counts to the [Field status page](/field/) when hub credentials are configured.
 Rover, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<user>@<dgx> bash`. It asks for
 the DGX password once (to authorise the rover's key). The `fsp-auto` service then starts a session when UBR's status says
-moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. For manual capture, run `fsp-record start --site S01 --note "Santa Margarida"` and close the session with `fsp-record stop`.
+moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. For manual capture, run `fsp-record start --site S01 --note "pilot"` and close the session with `fsp-record stop`.
 Each rover sends a heartbeat (`fsp.rover-status/1`: recording, upload gate, disk, memory, the robot's recorders found,
 shadow model, sessions waiting) to `status/<robot>.json` on the DGX whenever it can reach it.
 Settings: `/etc/fsp-rover.env` on the rover; every setting has a working default except the robot id and the DGX.

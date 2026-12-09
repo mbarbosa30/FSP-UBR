@@ -16,7 +16,7 @@ These laps support retrospective timing analysis. A fresh shift with a predictio
 
 Install the receiver and rover kit once. During the pilot, record through human handovers, close a manually started session at the end, and dock for verified upload. On the DGX, review the telemetry and retained clips, then mark the control intervals the team can confirm. Capture can proceed while shadow inference is unavailable. Shadow logs observations and leaves control with UBR.
 
-[Three field steps and live status](https://fsp-ubr.marco-149.workers.dev/field/) · [Pilot handover](docs/santa-margarida-pilot.md) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
+[Three field steps and live status](https://fsp-ubr.marco-149.workers.dev/field/) · [Pilot handover](docs/pilot-s01.md) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
 
 ## For engineers
 

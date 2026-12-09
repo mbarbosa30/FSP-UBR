@@ -53,7 +53,7 @@ def _prepared(tmp_path, url):   # a detector trained and scored by hand, then FS
                AUDIO_PRESET="tiny", NO_OPEN_CLIPS="1", AUDIO_ENGINE="freefield", AUDIO_DATA=str(home / "fsp-data-audio"),
                LISTEN_EPS="1", LISTEN_FLEET_SITES="1", ZOO_SITES="2", ATTACK_SITES="1", SIZE_SITES="1", ZOO_SIZES="48x2", ZOO_WORKERS="1", TERRAIN_SITES="1", VAL_SITES="2", SPECS_SITES="1", SPECS_HARD_SITES="1", SPECS_EPS="1", NO_CAMERA="1", SPECS_WORKERS="1", GYM_SHA256="test-bundle", FULL_RECIPE="fsp-full-v3")   # same recipe as the run it resumes
     (tmp_path / "field.json").write_text(json.dumps({"source": "test", "cfg": {"camera_px": {"f_px": 400, "person_m": 1.7, "px50": 120, "hill": 8, "looks": 1.5}, "v_cap": 0.4, "look_s": 5.0}}))
-    env.update(FSP_FIELD=str(tmp_path / "field.json"), FIELD_SITES="1", FIELD_EPS="1", FIELD_CELL="5")
+    env.update(FSP_SKIP_CUDA_CHECK="1", FSP_FIELD=str(tmp_path / "field.json"), FIELD_SITES="1", FIELD_EPS="1", FIELD_CELL="5")
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
     run = lambda *a: subprocess.run([sys.executable, *map(str, a)], capture_output=True, text=True, env=env)
     r = run(os.path.join(GYM, "train_detector.py"), "--data", data, "--out", det, "--epochs", "2", "--name", "t", "--public"); assert r.returncode == 0, r.stderr[-2000:]

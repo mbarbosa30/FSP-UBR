@@ -141,7 +141,7 @@ def test_v2_field_aggregate_is_private_and_never_claims_clock_calibration(tmp_pa
 
     hub = Hub()
     check = {
-        "site": "SANTA-MARGARIDA",
+        "site": "SITE-CONFIDENTIAL",
         "started": "2026-12-09T00:00:00Z",
         "duration_h": 1.5,
         "km": 2.4,
@@ -162,11 +162,11 @@ def test_v2_field_aggregate_is_private_and_never_claims_clock_calibration(tmp_pa
     world = hub.world[0]
     assert world["evidence_class"] == "FIELD"
     assert world["visibility"] == "private"
-    assert world["site_ref"] != "SANTA-MARGARIDA"
+    assert world["site_ref"] != "SITE-CONFIDENTIAL"
     assert world["time_alignment"]["status"] == "unknown"
     assert world["state"]["distance_km"] == 2.4
     assert world["state"]["manifest_verified"] is True
-    assert "SANTA-MARGARIDA" not in json.dumps(world)
+    assert "SITE-CONFIDENTIAL" not in json.dumps(world)
 
     assert len(hub.calibrations) == 1
     calibration = hub.calibrations[0]
