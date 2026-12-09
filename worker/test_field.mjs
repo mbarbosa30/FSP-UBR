@@ -172,7 +172,7 @@ for (let i = 0; i < 205; i++) await hb('run-cap', { stage: 'patrol', iter: i, pr
 let [, liveCap] = await call('/api/runs/run-cap/live', null, 'runner-t');
 ok(liveCap.live_series.length === 200 && liveCap.live_series[0].iter === 5 && liveCap.live_series[199].iter === 204, 'live series keeps only the last 200 heartbeat points');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-  .run('run-ob-pipe','observatory pipeline','pipeline','public','{"source":"synthetic"}','{"label":"SIM","stages":{"export":{"status":"failed","note":"parity missing"},"patrol":{"status":"running"}},"links":{"patrol_run":"run-ob-child","nav_run":"run-ob-nav"}}','2026-12-09T01:00:00.000Z','running',new Date().toISOString(),'patrol',0.61,'{"detect_rate":0.22}');
+  .run('run-ob-pipe','observatory pipeline','pipeline','public','{"source":"synthetic"}','{"label":"SIM","stages":{"export":{"status":"failed","note":"parity missing"},"patrol":{"status":"running"}},"links":{"patrol_run":"run-ob-child","nav_run":"run-ob-nav","field_run":"run-fld2"}}','2026-12-09T01:00:00.000Z','running',new Date().toISOString(),'patrol',0.61,'{"detect_rate":0.22}');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
   .run('run-ob-child','observatory patrol','train','public','{"source":"synthetic"}','{}','2026-12-09T01:01:00.000Z','running',new Date().toISOString(),'patrol',0.16,'{"detect_rate":0.22}');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status) VALUES (?,?,?,?,?,?,?,?)")
