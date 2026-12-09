@@ -151,7 +151,7 @@ class Hub:
             print(f"[hj] heartbeat {run_id}: {e} (dropped)", file=sys.stderr)
             return None
 
-    def publish_intelligence(self, kind, key, record):
+    def publish_intelligence(self, kind, record):
         """Publish one compact FSP v2 intelligence record through the runner API.
 
         The Worker performs authoritative schema, size and privacy checks. This client
@@ -176,19 +176,19 @@ class Hub:
         return self.ingest({"kind": kind, allowed[kind]: item})
 
     def publish_world_snapshot(self, snapshot):
-        return self.publish_intelligence("world_snapshot", "snapshot", snapshot)
+        return self.publish_intelligence("world_snapshot", snapshot)
 
     def publish_engram(self, engram):
-        return self.publish_intelligence("engram", "engram", engram)
+        return self.publish_intelligence("engram", engram)
 
     def publish_clock_calibration(self, calibration):
-        return self.publish_intelligence("clock_calibration", "calibration", calibration)
+        return self.publish_intelligence("clock_calibration", calibration)
 
     def publish_robot_capability(self, profile):
-        return self.publish_intelligence("robot_capability", "profile", profile)
+        return self.publish_intelligence("robot_capability", profile)
 
     def publish_patrol_evaluation(self, evaluation):
-        return self.publish_intelligence("patrol_evaluation", "evaluation", evaluation)
+        return self.publish_intelligence("patrol_evaluation", evaluation)
 
     def publish(self, type_, id_, name, card, summary="", visibility="public"):
         if self.field or _is_field((card or {}).get("source")) or _is_field((card or {}).get("label")):
