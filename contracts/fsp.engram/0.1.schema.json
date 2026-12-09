@@ -25,7 +25,7 @@
     },
     "site_ref": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+      "pattern": "^[a-fA-F0-9]{16,64}$"
     },
     "memory_type": {
       "enum": [
