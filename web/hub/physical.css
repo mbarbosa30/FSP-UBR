@@ -48,7 +48,7 @@
 .px-loop-step small{font-size:10px;color:var(--mut);line-height:1.45;display:block;margin-top:5px}
 .px-state{font:500 9px var(--fm);letter-spacing:.07em;text-transform:uppercase;color:var(--mut);white-space:nowrap}
 .px-state.ok,.px-state.live{color:var(--mint)}.px-state.bad{color:#ff8a7a}.px-state.muted{color:var(--mut)}
-.px-state.sim{color:var(--mint)}
+.px-state.sim{color:var(--mint)}.px-state.stale,.px-state.missing{color:#f2b04d}
 .px-telemetry{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .px-spark{min-width:0;background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:13px}
 .px-spark-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
