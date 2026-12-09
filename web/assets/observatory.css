@@ -249,3 +249,4 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .patrol-table th, .patrol-table td { padding: 10px 12px; border-top: 1px solid var(--line); text-align: right }
 .patrol-table th:first-child, .patrol-table thead th:first-child { text-align: left; font-weight: 500 }
 .patrol-table thead th { font-weight: 400; color: var(--muted); border-top: 0 }
+#an-patrol svg { max-width: 760px }
