@@ -44,7 +44,8 @@ function renderPipeline(){
  $('#pipeline-name').textContent=p.name||p.id;
  const pct=Math.max(0,Math.min(100,Number(p.live_progress||0)*100));
  const age=p.heartbeat_age_s==null?'NO HEARTBEAT':Math.floor(p.heartbeat_age_s/60)+'M SINCE HEARTBEAT';
- $('#pipeline-meta').textContent=p.id+' · '+String(p.live_stage||'—').toUpperCase()+' · '+age;
+ const hidden=Number(state.observatory.members_only||0);
+ $('#pipeline-meta').textContent=p.id+' · '+String(p.live_stage||'—').toUpperCase()+' · '+age+(hidden?' · '+hidden+' PRIVATE RUN HIDDEN':'');
  $('#pipeline-state').textContent=String(p.live_status||p.status||'unknown').toUpperCase();
  $('#pipeline-state').className='pipeline-state '+(p.live_status==='stalled'?'stalled':p.live_status==='failed'?'failed':'');
  $('#pipeline-progress').style.width=pct+'%';
@@ -86,6 +87,7 @@ function renderRuns(){
  $('#count-runs').textContent=runs.length+' RUNS';
  const running=runs.filter(x=>x.status==='running').length,done=runs.filter(x=>x.status==='done').length,failed=runs.filter(x=>['failed','cancelled'].includes(x.status)).length;
  $('#run-summary').innerHTML='<div><b>'+runs.length+'</b><span>VISIBLE RUNS</span></div><div><b>'+running+'</b><span>RUNNING</span></div><div><b>'+done+'</b><span>COMPLETED</span></div><div><b>'+failed+'</b><span>FAILED / STOPPED</span></div>';
+ const hidden=Number(state.observatory.members_only||0),hint=$('#private-hint');hint.hidden=!(hidden&&state.observatory.role==='public');hint.textContent=hidden+' linked run'+(hidden===1?' is':'s are')+' private and intentionally excluded from this public view.';
  const preferred=state.observatory.pipeline?.summary?.links||{};
  const preferredId=preferred.patrol_run||preferred.detector_run||preferred.audio_run;
  if(!state.selectedRunId||!runs.some(x=>x.id===state.selectedRunId))state.selectedRunId=runs.some(x=>x.id===preferredId)?preferredId:(runs.find(x=>x.kind!=='pipeline')||runs[0])?.id||null;
