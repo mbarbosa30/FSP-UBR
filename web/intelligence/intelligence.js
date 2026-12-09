@@ -194,8 +194,8 @@ async function load(){
   state.runs=r.runs||[];state.samples=t.samples||[];state.nodes=t.nodes||[];state.results=res.results||[];state.evals=ev.evals||[];state.models=mod.items||[];state.fieldStatus=field;
   state.demo=[o,w,f,m,a,r,t,res,ev,mod,field].some(x=>x.demo);
   renderPortfolio();renderPipeline();renderLearningLoop();renderFieldPulse();renderModelLens();renderTelemetry();renderWorld();renderFleet();renderMemory();renderRuns();renderSimulation();renderAssurance();
-  $('#boundary').textContent='FIELD SEALED';
-  $('#source-note').textContent=(o.role||'public').toUpperCase()+' VIEW · FIELD RECORDS PRIVATE';
+  $('#boundary').textContent='RAW FIELD SEALED';
+  $('#source-note').textContent=(o.role||'public').toUpperCase()+' VIEW · PUBLIC SIM + AGGREGATE FIELD · RAW FIELD PRIVATE';
   $('#connection').innerHTML='<i></i> API ONLINE';
   $('#updated').textContent='API SYNCED '+new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   await loadRunDetail(state.selectedRunId);
