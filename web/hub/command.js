@@ -3,7 +3,7 @@ const piE = s => String(s == null ? '' : s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 const piN = (v,d=1) => v == null || !Number.isFinite(+v) ? '—' : (+v).toFixed(d);
 const piP = (v,d=1) => v == null || !Number.isFinite(+v) ? '—' : (+v*100).toFixed(d)+'%';
 const piAgo = t => {const s=Math.max(0,(Date.now()-Date.parse(t))/1000);return s<90?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?(s/3600).toFixed(1)+' h ago':Math.round(s/86400)+' d ago';};
-const piTone = s => s==='done'?'good':s==='running'?'live':s==='failed'?'bad':s==='skipped'?'quiet':'wait';
+const piTone = s => s==='done'||s==='finished'?'good':s==='running'?'live':s==='failed'?'bad':s==='skipped'?'quiet':'wait';
 function piK(label,value,note,tone){return '<div class="pi-kpi"><span>'+label+'</span><b>'+value+'</b><small class="'+(tone||'')+'">'+note+'</small></div>';}
 function piSpark(rows,key,color,unit){
  const p=(rows||[]).filter(x=>x&&x[key]!=null&&Number.isFinite(+x[key])).map(x=>+x[key]);
@@ -13,7 +13,7 @@ function piSpark(rows,key,color,unit){
  return '<svg viewBox="0 0 '+w+' '+h+'" class="pi-spark" role="img" aria-label="'+piE(key)+' time series"><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.4" stroke-linecap="round"/><circle cx="'+X(p.length-1)+'" cy="'+Y(p[p.length-1])+'" r="3.5" fill="'+color+'"/><text x="4" y="'+(h-1)+'">'+piN(lo,0)+unit+'</text><text x="'+(w-4)+'" y="'+(h-1)+'" text-anchor="end">'+piN(hi,0)+unit+'</text></svg>';
 }
 function piStages(stages){
- const order=[['render','World'],['train','Perception'],['eval','Evaluation'],['export','Runtime parity'],['audio','Acoustics'],['patrol','Embodied policy'],['deploy','Release']];
+ const order=[['render','World synthesis'],['train','Perception training'],['eval','Sealed evaluation'],['export','Runtime parity'],['patrol','Embodied policy'],['field_fa','Field verification'],['posted','Evidence publish']];
  return '<div class="pi-stages">'+order.map(([k,n])=>{const s=stages[k]||{},st=s.status||'pending';return '<div class="pi-stage '+piTone(st)+'"><i></i><div><b>'+n+'</b><small>'+piE(st)+'</small></div>'+(s.note?'<em title="'+piE(s.note)+'">'+piE(s.note)+'</em>':'')+'</div>';}).join('')+'</div>';
 }
 function piRecall(recall){
@@ -21,23 +21,26 @@ function piRecall(recall){
  return '<div class="pi-bars">'+rows.map(([k,v])=>'<div><span>'+piE(k.replace(/_/g,' '))+'</span><i><b style="width:'+Math.max(0,Math.min(100,v*100))+'%"></b></i><strong>'+piP(v,0)+'</strong></div>').join('')+'</div>';
 }
 async function commandRoom(){
- const pair=await Promise.all([api('/summary'),api('/runs').catch(()=>({runs:[]}))]),d=pair[0],runs=pair[1].runs||d.runs||[];
+ const d=await api('/summary'),runs=d.runs||[];
  setMode(d);
  const pipes=runs.filter(r=>r.kind==='pipeline').sort((a,b)=>Date.parse(b.started)-Date.parse(a.started));
  const current=pipes.find(r=>r.status==='running')||pipes[0]||null;
- let run=current;if(current){const q=await api('/runs/'+encodeURIComponent(current.id)).catch(()=>null);if(q&&q.run)run=q.run;}
- const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status));
+ let run=current;if(current&&current.status==='running'){const q=await api('/runs/'+encodeURIComponent(current.id)).catch(()=>null);if(q&&q.run)run=q.run;}
+ const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status==='done'?'finished':run.status));
  const items=d.items||[],tel=(d.telemetry||[]).slice().sort((a,b)=>Date.parse(a.t)-Date.parse(b.t)),last=tel[tel.length-1];
  const age=last?(Date.now()-Date.parse(last.t))/60000:Infinity,fresh=age<5;
  const det=items.find(x=>x.id==='hj/patrol-det-b-full'),pol=items.find(x=>x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen'),rule=items.find(x=>x.id==='fsp/patrol-ground-station'),aud=items.find(x=>x.id==='hj/audio-seld-crnn');
  const de=det&&det.card&&det.card.eval||{},pe=pol&&pol.card&&pol.card.eval||{},be=rule&&rule.card&&rule.card.eval||{},ae=aud&&aud.card&&aud.card.eval||{},lm=run&&run.live_metrics||{};
- const ex=stages.export||{},dp=stages.deploy||{},blocked=ex.status==='failed'||dp.status==='skipped';
+ const ex=stages.export||{},pat=stages.patrol||{},field=stages.field_fa||{},blocked=ex.status!=='done'||pat.status==='failed'||pat.status==='skipped'||field.status==='skipped'||field.status==='failed';
  const detect=lm.detect_rate!=null?lm.detect_rate:pe.detect_rate,ttd=lm.ttd_median_s!=null?lm.ttd_median_s:pe.ttd_median_s,stale=lm.stale_share!=null?lm.stale_share:pe.stale_share,fa=lm.false_alerts_per_h!=null?lm.false_alerts_per_h:pe.false_alerts_per_h;
- const fence=de.range_check&&de.range_check['fence damage within 15 m'],progress=run&&run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):0;
- const stage=run&&(run.live_stage||'between stages')||'no active pipeline';
+ const fence=de.range_check&&de.range_check['fence damage within 15 m'];
+ const stageRows=Object.entries(stages),terminal=stageRows.filter(([,v])=>['done','skipped'].includes(v.status)).length;
+ const progress=run&&run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):stageRows.length?terminal/stageRows.length:0;
+ const failedStage=stageRows.find(([,v])=>v.status==='failed')?.[0],lastDone=stageRows.filter(([,v])=>v.status==='done').at(-1)?.[0];
+ const stage=run&&(run.live_stage||failedStage||lastDone||'between stages')||'no active pipeline';
  const node=last&&last.node?'Compute node · '+last.node:'No compute node';
  const runsHtml=pipes.slice(0,5).map(r=>'<a class="pi-run" href="#/run/'+piE(r.id)+'"><i class="'+piTone(r.status)+'"></i><span><b>'+piE(r.name)+'</b><small>'+piE(r.id)+' · '+piE(new Date(r.started).toLocaleString())+'</small></span><em>'+piE(r.status)+'</em></a>').join('');
- const alert=blocked?'<div class="pi-alert"><b>RELEASE BLOCKED · ONNX PARITY</b><p>'+piE(ex.note||dp.note||'Export parity did not pass; promotion must remain blocked.')+'</p><a href="#/run/'+piE(run.id)+'">Inspect run evidence ↗</a></div>':'';
+ const alert=blocked?'<div class="pi-alert"><b>RELEASE BLOCKED · FIELD / RUNTIME GATE</b><p>'+piE(ex.note||pat.note||field.note||'One or more qualification stages did not pass; promotion must remain blocked.')+'</p><a href="#/run/'+piE(run.id)+'">Inspect run evidence ↗</a></div>':'';
  const hero='<section class="pi-hero"><div><div class="pi-eyebrow"><i></i> FSP / PHYSICAL INTELLIGENCE OBSERVATORY</div><h1>Robots that learn<br><span>from the physical world.</span></h1><p>One evidence loop from sensing and embodied behaviour to DGX training, sealed evaluation and deployment readiness.</p><div class="pi-hero-state"><b class="'+(live==='running'?'live':live==='stalled'||live==='failed'?'bad':'')+'">'+piE(live||'no run')+'</b><span>'+piE(run?run.name:'No full run yet')+'</span><code>'+piE(run?run.id:'—')+'</code></div><div class="pi-progress"><div><span>PIPELINE PROGRESS</span><b>'+(progress*100).toFixed(1)+'%</b></div><i><b style="width:'+(progress*100)+'%"></b></i><small>Stage: '+piE(stage)+(run&&run.last_heartbeat_at?' · heartbeat '+piAgo(run.last_heartbeat_at):'')+'</small></div></div><div class="pi-loop"><svg viewBox="0 0 340 280" role="img" aria-label="Sense, infer, plan, act and learn closed loop"><defs><linearGradient id="piGrad"><stop stop-color="#ff6a2b"/><stop offset="1" stop-color="#9fd8b8"/></linearGradient></defs><circle cx="170" cy="132" r="96" fill="none" stroke="rgba(255,255,255,.13)" stroke-dasharray="2 7"/><path d="M170 36 A96 96 0 1 1 84 177" fill="none" stroke="url(#piGrad)" stroke-width="3"/><circle cx="170" cy="132" r="51" fill="#141b18" stroke="rgba(255,255,255,.25)"/><text x="170" y="128" text-anchor="middle">PHYSICAL</text><text x="170" y="145" text-anchor="middle">INTELLIGENCE</text><g><circle cx="170" cy="36" r="21"/><text x="170" y="40">SENSE</text><circle cx="261" cy="91" r="21"/><text x="261" y="95">INFER</text><circle cx="226" cy="224" r="21"/><text x="226" y="228">PLAN</text><circle cx="114" cy="224" r="21"/><text x="114" y="228">ACT</text><circle cx="79" cy="91" r="21"/><text x="79" y="95">LEARN</text></g><text x="170" y="270" text-anchor="middle" class="pi-loop-caption">FIELD FEEDBACK CLOSES THE LOOP</text></svg><small>ROBOT ↔ ENVIRONMENT ↔ MODEL</small></div></section>';
  const kpis='<section class="pi-kpis">'+piK('COMPUTE NODES',(d.nodes||[]).length,fresh?'telemetry fresh':'last sample '+(last?piAgo(last.t):'never'),fresh?'good':'warn')+piK('TELEMETRY',tel.length.toLocaleString(),'samples · last 72 hours')+piK('EVALUATION CELLS',(d.results||[]).length.toLocaleString(),'latest scenario results')+piK('REGISTRY',items.length.toLocaleString(),(d.counts&&d.counts.model||0)+' models · '+(d.counts&&d.counts.dataset||0)+' datasets')+piK('DETECTOR mAP50',piP(de.map50,1),'held-out synthetic test')+piK('FIELD PROOF','NOT YET','no public rover session stream','warn')+'</section>';
  const telemetry='<section class="pi-panel pi-telemetry"><header><div><div class="pi-eyebrow">01 / MACHINE REALITY</div><h2>Compute pulse</h2><p>'+piE(node)+' · last sample '+(last?piAgo(last.t):'never')+'</p></div><b class="pi-status '+(fresh?'good':'warn')+'">'+(fresh?'LIVE TELEMETRY':'STALE FEED')+'</b></header><div class="pi-charts">'+[['gpu_util','GPU utilisation','%','#ff6a2b'],['mem_gb','GPU memory',' GB','#9fd8b8'],['temp_c','GPU temperature','°C','#f2b04d'],['power_w','GPU power',' W','#ff8a7a']].map(([k,n,u,c])=>'<article><div><span>'+n+'</span><b>'+(last&&last[k]!=null?piN(last[k],1)+u:'—')+'</b></div>'+piSpark(tel.slice(-120),k,c,u)+'</article>').join('')+'</div><small class="pi-note">DGX host telemetry is not rover telemetry. Run heartbeats and machine sensor samples are monitored separately.</small></section>';
