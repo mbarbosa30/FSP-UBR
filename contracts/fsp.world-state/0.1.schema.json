@@ -130,5 +130,35 @@
       ],
       "pattern": "^[a-fA-F0-9]{64}$"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "time_alignment": {
+            "properties": {
+              "status": {
+                "const": "calibrated"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        "required": [
+          "time_alignment"
+        ]
+      },
+      "then": {
+        "properties": {
+          "time_alignment": {
+            "required": [
+              "calibration_ref"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }
