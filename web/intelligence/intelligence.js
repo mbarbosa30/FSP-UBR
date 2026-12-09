@@ -27,7 +27,14 @@ function renderTelemetry(){
  chart($('#gpu-chart'),rows,'gpu_util','%',100);
  chart($('#mem-chart'),rows,'mem_gb','GB');
  chart($('#temp-chart'),rows,'temp_c','°C');
- $('#telemetry-meta').textContent=rows.length+' SAMPLES · 24H';
+ const meta=$('#telemetry-meta');
+ if(!rows.length){meta.textContent='NO TELEMETRY';meta.classList.remove('stale');return;}
+ const ageMinutes=Math.max(0,Math.floor((Date.now()-dateMs(latest))/60000));
+ const ageLabel=ageMinutes>=60?Math.floor(ageMinutes/60)+'H '+(ageMinutes%60)+'M':ageMinutes+'M';
+ const lastUtc=new Date(dateMs(latest)).toISOString().slice(11,16)+'Z';
+ const stale=ageMinutes>30;
+ meta.textContent=rows.length+' SAMPLES · '+(stale?'STALE ':'FRESH ')+ageLabel+' · '+lastUtc;
+ meta.classList.toggle('stale',stale);
 }
 function empty(text){return '<div class="empty">'+esc(text)+'</div>'}
 function renderWorld(){
