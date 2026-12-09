@@ -49,7 +49,7 @@ function renderLearning(sum){
  const policy=(sum.items||[]).find(x=>x.type==='model'&&x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen')?.card?.eval||{};
  let message='No current patrol snapshot is available. Training diagnostics must remain separate from held-out model-card evidence.';
  if(live.detect_rate!=null&&policy.detect_rate!=null){
-   const worse=[],better=[],cmp=(label,a,b,lower,show)=>{if(a==null||b==null)return;(lower?a<b:a>b?better:worse).push(label+' '+show(a)+' vs '+show(b));};
+   const worse=[],better=[],cmp=(label,a,b,lower,show)=>{if(a==null||b==null)return;const good=lower?a<b:a>b;(good?better:worse).push(label+' '+show(a)+' vs '+show(b));};
    cmp('detection',live.detect_rate,policy.detect_rate,false,v=>pct(v,1));
    cmp('stale share',live.stale_share,policy.stale_share,true,v=>pct(v,1));
    cmp('median TTD',live.ttd_median_s,policy.ttd_median_s,true,v=>fmt(v,0)+'s');
