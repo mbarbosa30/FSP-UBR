@@ -14,29 +14,42 @@
  <a class="brand" href="/" aria-label="FSP home"><span class="mark">F</span><span>FSP <small>INTELLIGENCE</small></span></a>
  <nav aria-label="Views">
   <button class="active" data-view="world">Overview</button>
+  <button data-view="experiments">Training</button>
+  <button data-view="simulation">Simulation</button>
   <button data-view="fleet">Fleet</button>
   <button data-view="memory">Memory</button>
-  <button data-view="experiments">Experiments</button>
   <button data-view="assurance">Assurance</button>
  </nav>
  <div class="top-actions"><span class="connection" id="connection"><i></i> CONNECTING</span><button id="refresh" class="refresh" aria-label="Refresh data">↻</button></div>
 </header>
 <main>
  <section class="page-head">
-  <div><div class="eyebrow"><span class="filament"></span> PHYSICAL INTELLIGENCE / <span id="updated">API SYNCING</span></div><h1>The world, in motion.</h1></div>
+  <div><div class="eyebrow"><span class="filament"></span> PHYSICAL INTELLIGENCE / <span id="updated">API SYNCING</span></div><h1>Physical intelligence, measured.</h1></div>
   <div class="boundary"><span>DATA BOUNDARY</span><b id="boundary">FIELD SEALED</b></div>
  </section>
- <section class="kpis" aria-label="Live compute metrics">
-  <article><span>GPU UTILIZATION</span><strong id="gpu-value">—</strong><small>DGX · %</small></article>
-  <article><span>GPU MEMORY</span><strong id="memory-value">—</strong><small>GB in use</small></article>
-  <article><span>POWER</span><strong id="power-value">—</strong><small>watts</small></article>
-  <article><span>TEMPERATURE</span><strong id="temp-value">—</strong><small>°C</small></article>
+ <section class="kpis portfolio-kpis" aria-label="Experiment inventory">
+  <article><span>TRAINING RUNS</span><strong id="portfolio-runs">—</strong><small>tracked in D1</small></article>
+  <article><span>METRIC POINTS</span><strong id="portfolio-metrics">—</strong><small>training & evaluation</small></article>
+  <article><span>SCENARIO CELLS</span><strong id="portfolio-results">—</strong><small>latest scored results</small></article>
+  <article><span>MODEL CARDS</span><strong id="portfolio-models">—</strong><small>registered models</small></article>
  </section>
  <section class="view active" id="view-world">
+  <section class="pipeline-panel" aria-label="Current pipeline">
+   <div class="pipeline-head"><div><span class="eyebrow">ACTIVE PIPELINE</span><h2 id="pipeline-name">Loading pipeline…</h2><p id="pipeline-meta">—</p></div><div class="pipeline-state" id="pipeline-state">—</div></div>
+   <div class="pipeline-progress"><span id="pipeline-progress"></span></div>
+   <div class="pipeline-stages" id="pipeline-stages"></div>
+  </section>
+  <section class="kpis compute-kpis" aria-label="DGX live measurements">
+   <article><span>GPU UTILIZATION</span><strong id="gpu-value">—</strong><small>percent</small></article>
+   <article><span>GPU MEMORY</span><strong id="memory-value">—</strong><small>GB in use</small></article>
+   <article><span>POWER</span><strong id="power-value">—</strong><small>watts</small></article>
+   <article><span>TEMPERATURE</span><strong id="temp-value">—</strong><small>°C</small></article>
+  </section>
   <div class="section-head"><div><span class="eyebrow">01 / SYSTEM PULSE</span><h2>Compute over time</h2></div><span class="meta" id="telemetry-meta">24H QUERY</span></div>
   <div class="charts">
    <article class="chart-card chart-main"><div class="chart-head"><div><span>GPU LOAD</span><b id="gpu-latest">—</b></div><span class="unit">%</span></div><div class="chart" id="gpu-chart"><div class="chart-empty">Waiting for telemetry</div></div></article>
    <article class="chart-card"><div class="chart-head"><div><span>MEMORY</span><b id="mem-latest">—</b></div><span class="unit">GB</span></div><div class="chart" id="mem-chart"><div class="chart-empty">—</div></div></article>
+   <article class="chart-card"><div class="chart-head"><div><span>POWER</span><b id="power-latest">—</b></div><span class="unit">W</span></div><div class="chart" id="power-chart"><div class="chart-empty">—</div></div></article>
    <article class="chart-card"><div class="chart-head"><div><span>THERMAL</span><b id="temp-latest">—</b></div><span class="unit">°C</span></div><div class="chart" id="temp-chart"><div class="chart-empty">—</div></div></article>
   </div>
   <div class="section-head lower"><div><span class="eyebrow">02 / WORLD MODEL</span><h2>Observed state</h2></div><span class="meta" id="world-status">NO SNAPSHOTS</span></div>
@@ -52,16 +65,31 @@
   <div class="record-grid" id="memory-list"><div class="empty">No consolidated memories yet.</div></div>
  </section>
  <section class="view" id="view-experiments">
-  <div class="section-head"><div><span class="eyebrow">05 / EXPERIMENTS</span><h2>Training & evaluation</h2></div><span class="meta" id="count-runs">0 RUNS</span></div>
+  <div class="section-head"><div><span class="eyebrow">02 / MODEL TRAINING</span><h2>Runs & learning curves</h2></div><span class="meta" id="count-runs">0 RUNS</span></div>
   <div class="run-kpis" id="run-summary"></div>
-  <div class="record-grid" id="run-list"><div class="empty">No public runs.</div></div>
+  <div class="private-hint" id="private-hint" hidden></div>
+  <div class="training-panel">
+   <div class="training-toolbar"><label for="run-select">RUN</label><select id="run-select"><option>Loading runs…</option></select><label for="metric-select">METRIC</label><select id="metric-select"><option>—</option></select></div>
+   <div class="run-detail-head"><div><h3 id="run-detail-name">Select a run</h3><p id="run-detail-meta">—</p></div><div id="run-detail-status" class="pipeline-state">—</div></div>
+   <div class="run-detail-metrics" id="run-detail-metrics"></div>
+   <div class="training-chart" id="training-chart"><div class="chart-empty">Select a run to inspect its measurements</div></div>
+  </div>
+  <div class="section-head lower"><div><span class="eyebrow">RUN ARCHIVE</span><h2>Experiments</h2></div><span class="meta">SIM / DGX / FIELD</span></div>
+  <div class="record-grid" id="run-list"><div class="empty">No runs.</div></div>
+ </section>
+ <section class="view" id="view-simulation">
+  <div class="section-head"><div><span class="eyebrow">03 / SIMULATION BENCH</span><h2>Scenario performance</h2></div><span class="meta" id="simulation-meta">—</span></div>
+  <div class="training-toolbar"><label for="suite-select">EVALUATION SUITE</label><select id="suite-select"><option>Loading suites…</option></select></div>
+  <div class="simulation-matrix" id="simulation-matrix"><div class="empty">Loading scenario results…</div></div>
+  <div class="section-head lower"><div><span class="eyebrow">MODEL EVIDENCE</span><h2>Evaluation snapshots</h2></div><span class="meta" id="evaluation-meta">—</span></div>
+  <div class="record-grid" id="evaluation-list"><div class="empty">No evaluation artefacts.</div></div>
  </section>
  <section class="view" id="view-assurance">
   <div class="section-head"><div><span class="eyebrow">06 / ASSURANCE</span><h2>Evidence, not assumptions</h2></div><span class="meta">FAIL-CLOSED</span></div>
   <div class="assurance-note"><span>!</span><p>Evaluation is not deployment authorization. FIELD evidence stays private; hardware qualification and owner approval remain separate gates.</p></div>
   <div class="record-grid" id="assurance-list"><div class="empty">No mission-level evaluations published.</div></div>
  </section>
- <footer><span>FSP / PHYSICAL INTELLIGENCE</span><span id="source-note">PUBLIC PROJECTION · FIELD SEALED</span><a href="/hub/">MODEL LAB ↗</a></footer>
+ <footer><span>FSP / PHYSICAL INTELLIGENCE</span><span id="source-note">PUBLIC PROJECTION · FIELD SEALED</span><nav><a href="/hub/">MODEL LAB ↗</a><a href="/sim/">SIMULATOR ↗</a></nav></footer>
 </main>
 <script src="/intelligence/intelligence.js"></script>
 </body></html>

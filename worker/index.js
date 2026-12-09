@@ -216,8 +216,8 @@ function compactObservatoryItem(x) {
 
 // Compact, public-only payload for the physical-intelligence homepage. Do not send the
 // complete run archive, full result matrix, or every raw telemetry point to the landing page.
-async function getObservatory(env, demo) {
-  const allItems = await listItems(env, demo, 'public');
+async function getObservatory(env, demo, r = 'public') {
+  const allItems = await listItems(env, demo, r);
   const counts = Object.fromEntries(TYPES.map(t => [t, allItems.filter(i => i.type === t).length]));
   const coreModels = new Set([
     'hj/patrol-det-b-full',
@@ -226,7 +226,7 @@ async function getObservatory(env, demo) {
   ]);
   const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id))).map(compactObservatoryItem);
   if (demo) {
-    const runs = vis(DEMO.RUNS, 'public');
+    const runs = vis(DEMO.RUNS, r);
     const pipelines = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
     const latest = pipelines.find(x => x.status === 'running') || pipelines[0];
     const summary = latest ? (latest.summary || {}) : {};
@@ -234,7 +234,7 @@ async function getObservatory(env, demo) {
       id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
       ...liveSummary(latest), summary: { label: summary.label || null, stages: summary.stages || {} }
     } : null;
-    return { counts, items, pipeline, children: [], metrics: {}, run_count: runs.length, field_claims: 0,
+    return { counts, items, pipeline, children: [], metrics: {}, run_count: runs.length, metric_count: 0, field_claims: 0, role: r,
       telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
   }
 
@@ -243,10 +243,19 @@ async function getObservatory(env, demo) {
     AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
-  const [stats, pipelineRows] = await Promise.all([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${publicRunFilter}`).first(),
+  // Private dashboards (verified Access member, runner or admin) see all evidence classes.
+  // Anonymous callers retain the strict public/SIM projection.
+  const runFilter = canSeePrivate(r) ? '1 = 1' : publicRunFilter;
+  const metricFilter = canSeePrivate(r) ? '1 = 1' : `COALESCE(mr.visibility, 'public') = 'public'
+    AND UPPER(COALESCE(json_extract(mr.config, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(mr.config, '$.source'), '')) != 'field'
+    AND UPPER(COALESCE(json_extract(mr.summary, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(mr.summary, '$.source'), '')) != 'field'`;
+  const [stats, pipelineRows, metricStats] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${runFilter}`).first(),
     env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, live_metrics, config, summary
-      FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 12`).all()
+      FROM runs WHERE kind = 'pipeline' AND ${runFilter} ORDER BY started DESC LIMIT 12`).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM metrics m JOIN runs mr ON mr.id = m.run_id WHERE ${metricFilter}`).first()
   ]);
   const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
   let pipeline = null;
@@ -261,7 +270,7 @@ async function getObservatory(env, demo) {
     };
   }
 
-  let children = [], metrics = {};
+  let children = [], metrics = {}, membersOnly = 0;
   if (p && pipeline) {
     const summary = parse(p.summary, {});
     const rawLinks = summary.links || {};
@@ -270,7 +279,8 @@ async function getObservatory(env, demo) {
     if (candidateIds.length) {
       const marks = candidateIds.map(() => '?').join(',');
       const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
-      childRows = (childResult.results || []).filter(x => (x.visibility || 'public') === 'public' && !fieldRow(x));
+      membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => (x.visibility || 'public') !== 'public' || fieldRow(x)).length;
+      childRows = (childResult.results || []).filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
     }
     const safeIds = new Set(childRows.map(x => x.id));
     const safeLinks = Object.fromEntries(Object.entries(rawLinks).filter(([k, v]) => typeof v === 'string' && safeIds.has(v)));
@@ -305,7 +315,7 @@ async function getObservatory(env, demo) {
     }
   }
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
-  const safeTelemetry = `t.t >= ? AND (t.run_id IS NULL OR (
+  const safeTelemetry = canSeePrivate(r) ? 't.t >= ?' : `t.t >= ? AND (t.run_id IS NULL OR (
     COALESCE(r.visibility, '') = 'public'
     AND UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field'
@@ -324,15 +334,15 @@ async function getObservatory(env, demo) {
     FROM safe WHERE sample_rank = 1 ORDER BY t`).bind(since).all()
   ]);
   const primary = (nodeStats?.results || []).sort((a, b) => b.raw_count - a.raw_count || Date.parse(b.latest) - Date.parse(a.latest))[0];
-  const telemetryNode = primary ? nodeAlias(env, primary.node) : null;
-  const samples = (sampled?.results || []).map(x => aliasRow(env, x)).filter(x => x.node === telemetryNode);
+  const telemetryNode = primary ? (canSeePrivate(r) ? primary.node : nodeAlias(env, primary.node)) : null;
+  const samples = (sampled?.results || []).map(x => canSeePrivate(r) ? x : aliasRow(env, x)).filter(x => x.node === telemetryNode);
   const telemetryStats = primary ? {
     raw_count: primary.raw_count, peak_gpu: primary.peak_gpu, peak_temp: primary.peak_temp,
     plotted_bins: samples.length, coverage_pct: Math.min(100, samples.length / 144 * 100)
   } : { raw_count: 0, peak_gpu: null, peak_temp: null, plotted_bins: 0, coverage_pct: 0 };
   return {
-    counts, items, pipeline, children, metrics, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
-    telemetry_stats: telemetryStats, telemetry: samples
+    counts, items, pipeline, children, metrics, run_count: stats?.n || 0, metric_count: metricStats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
+    telemetry_stats: { ...telemetryStats, latest: primary?.latest || null }, telemetry: samples, role: r, members_only: membersOnly
   };
 }
 async function getRunTelemetry(env, demo, r, id) {
@@ -740,7 +750,7 @@ async function route(req, env, url) {
       : await env.DB.prepare('SELECT * FROM clock_calibrations ORDER BY created_at DESC LIMIT 100').all();
     return json({ ...meta, calibrations: rows.results.map(x => ({ ...x, evidence: parse(x.evidence, {}) })) });
   }
-  if (p === '/api/observatory') return json({ ...meta, role: 'public', ...(await getObservatory(env, demo)) });
+  if (p === '/api/observatory') return json({ ...meta, ...(await getObservatory(env, demo, r)) });
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));

@@ -71,4 +71,15 @@ let [,assurance]=await call('/api/assurance'); ok(assurance.evaluations.length==
 ok(st===200,'qualified evaluation can be recorded only with hardware and paired-test identity');
 let [,privateAssurance]=await call('/api/assurance',null,'runner-t'); ok(privateAssurance.evaluations.length===2 && privateAssurance.evaluations.every(x=>x.release_eligible===false),'even qualified pass evidence is not deployment authorization');
 
+
+await post({kind:'run_start',run:{id:'run-observatory-pipeline',name:'Observatory pipeline',kind:'pipeline',visibility:'public',config:{source:'synthetic'}}});
+await post({kind:'run_end',run_id:'run-observatory-pipeline',status:'running',summary:{label:'SIM',source:'synthetic',links:{patrol_run:'run-observatory-private'}}});
+await post({kind:'run_start',run:{id:'run-observatory-private',name:'Private patrol simulation',visibility:'private',config:{source:'synthetic'}}});
+await post({kind:'metrics',run_id:'run-observatory-private',step:1,values:{reward:-1,detect_rate:0.2},t:1796774562});
+await call('/api/runs/run-observatory-private/heartbeat',{stage:'patrol',iter:1,iters_total:10,progress:0.1,metrics:{reward:-1}},'runner-t');
+let [,publicObs]=await call('/api/observatory');
+ok(publicObs.pipeline?.id==='run-observatory-pipeline' && publicObs.children.length===0 && !publicObs.pipeline.summary.links.patrol_run && publicObs.members_only===1,'public observatory does not expose a private child run');
+let [,privateObs]=await call('/api/observatory',null,'runner-t');
+ok(privateObs.role==='runner' && privateObs.members_only===0 && privateObs.children.some(x=>x.id==='run-observatory-private') && privateObs.metrics['run-observatory-private']?.reward?.length===1,'authenticated observatory includes private run and its metric series');
+
 process.exit(bad?1:0);
