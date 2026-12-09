@@ -88,7 +88,7 @@ try:
     import cv2
 except Exception:   # the resize falls back to Pillow; boxes and metrics are unaffected, pixel values differ slightly
     cv2 = None
-RESIZE_IMPL = "cv2.INTER_LINEAR" if cv2 else "PIL.BILINEAR"
+RESIZE_IMPL = "cv2.INTER_LINEAR" if cv2 else "PIL.BILINEAR"  # YOLO letterbox only\nRFDETR_PREPROCESS = "uint8 RGB -> float32 [0,1] -> bilinear half-pixel resize (antialias=False) -> ImageNet normalize -> NCHW"
 
 
 def _resize(rgb, w, h):
@@ -577,7 +577,7 @@ def host_info():
         cpu = next(l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name"))
     except Exception:
         cpu = platform.processor()
-    return {"label": "HOST (this machine, not the robot computer)", "platform": platform.platform(), "cpu": cpu, "python": platform.python_version(), "resize": RESIZE_IMPL}
+    return {"label": "HOST (this machine, not the robot computer)", "platform": platform.platform(), "cpu": cpu, "python": platform.python_version(), "resize": RESIZE_IMPL, "rfdetr_preprocess": RFDETR_PREPROCESS}
 
 
 def pct(v):
@@ -801,7 +801,7 @@ def main():
              f"when two model classes map onto one dataset class (car and truck to vehicle) their boxes are merged and overlapping ones (IoU above {a.dedupe_iou}) collapse to the stronger one; a one-to-one class is never touched.",
              f"scorer: gym/detscore.py v{SCORER_VERSION}, the same code eval_detector.py runs. Small ground truth never counts and can never push AP above 1.",
              "a model is only scored on classes its class map covers. A dataset class it cannot name is not counted as a miss for 'own', and is left out of 'common'.",
-             f"resize implementation: {RESIZE_IMPL}. For .pth the rfdetr package does its own resize. Input size per model: " + ", ".join(f"{m.name} {m.size or '?'} ({(m.info or {}).get('resolution_source', 'n/a')})" for m in models) + ".",
+             f"RF-DETR ONNX preprocessing: {RFDETR_PREPROCESS}. YOLO letterbox resize: {RESIZE_IMPL}. For .pth, RF-DETR uses its package preprocessing. Input size per model: " + ", ".join(f"{m.name} {m.size or '?'} ({(m.info or {}).get('resolution_source', 'n/a')})" for m in models) + ".",
              "latency is HOST: this machine, batch 1, preprocess + inference + decode. It is not a robot-computer number. Inference path per model: " + ", ".join(f"{m.name} {(m.info or {}).get('mode', 'n/a')}" for m in models) + ".",
              "class maps are proposals until the model owner confirms them." ]
     for m in models:
