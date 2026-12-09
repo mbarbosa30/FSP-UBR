@@ -25,7 +25,7 @@ def main(S, pkg, fps=2.0):
                 continue   # the same black-box minute can sit in two clips
             done.add(b)
             try:
-                t0 = int(b.split("-")[1]) / 1000.0; rate = 10.0
+                t0 = int(os.path.splitext(b)[0].split("-")[1]) / 1000.0; rate = 10.0
             except Exception:
                 t0, rate = os.path.getmtime(v) - 60, None
             cap = cv2.VideoCapture(v); src_fps = rate or cap.get(cv2.CAP_PROP_FPS) or 10.0; step = max(1, int(round(src_fps / fps))); i = 0

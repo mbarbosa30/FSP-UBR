@@ -14,9 +14,10 @@ camera reader, no extra ROS subscribers, almost no CPU or memory.
   python3 fsp_ubr.py ringcopy <session> -> runs until <session>/.stopping: copies each closed ring segment into ubr-ring/
   python3 fsp_ubr.py logslice <session> -> copies the link-log lines of the session window into ubr-logs/
 """
-import glob, gzip, json, os, shutil, sys, time
+import glob, gzip, json, os, re, shutil, sys, time
 
 E = os.environ.get
+BLACKBOX_SEGMENT = re.compile(r"seg-([0-9]+)(?:-av|-v)?\.mkv")
 
 
 def _find(patterns, roots):
@@ -29,12 +30,14 @@ def _find(patterns, roots):
 
 def discover():
     roots = [E("FSP_UBR_ROOT")] if E("FSP_UBR_ROOT") else sorted(set(glob.glob("/home/*/")) | {os.path.expanduser("~/")})
-    deep = ["*/seg-*-v.mkv", "*/*/seg-*-v.mkv", "*/*/*/seg-*-v.mkv", "*/*/*/*/seg-*-v.mkv", "*/*/*/*/*/seg-*-v.mkv"]
+    deep = ["*/" * depth for depth in range(1, 6)]
     out = {}
     bb = E("FSP_UBR_BLACKBOX") or None
     if not bb:   # the folder with the most one-minute segments that is not inside an incident
         c = {}
-        for p in _find(deep, roots):
+        for p in _find([prefix + "seg-*.mkv" for prefix in deep], roots):
+            if not BLACKBOX_SEGMENT.fullmatch(os.path.basename(p)) or not os.path.isfile(p):
+                continue
             d = os.path.dirname(p)
             if "/incident" not in d:
                 c[d] = c.get(d, 0) + 1
@@ -42,14 +45,14 @@ def discover():
     out["blackbox"] = bb
     ring = E("FSP_UBR_RING") or None
     if not ring:   # the live ring: seg-*.ndjson.gz beside a run.json, not a saved incident
-        for p in _find([x.replace("seg-*-v.mkv", "run.json") for x in deep], roots):
+        for p in _find([prefix + "run.json" for prefix in deep], roots):
             d = os.path.dirname(p)
             if glob.glob(os.path.join(d, "seg-*.ndjson.gz")):
                 ring = d; break
     out["ring"] = ring
     logs = E("FSP_UBR_LOGS") or None
     if not logs:
-        for p in _find([x.replace("seg-*-v.mkv", "events.jsonl") for x in deep], roots):
+        for p in _find([prefix + "events.jsonl" for prefix in deep], roots):
             d = os.path.dirname(p)
             if os.path.exists(os.path.join(d, "status.jsonl")):
                 logs = d; break
@@ -60,11 +63,11 @@ def discover():
 def bb_segments(bb, t0, t1, seg_s=60.0):
     """Black-box segments overlapping [t0, t1], by the start time in their names (ms)."""
     out = []
-    for p in glob.glob(os.path.join(bb, "seg-*-v.mkv")):
-        try:
-            s = int(os.path.basename(p).split("-")[1]) / 1000.0
-        except Exception:
+    for p in glob.glob(os.path.join(bb, "seg-*.mkv")):
+        match = BLACKBOX_SEGMENT.fullmatch(os.path.basename(p))
+        if not match or not os.path.isfile(p):
             continue
+        s = int(match[1]) / 1000.0
         if s <= t1 and s + seg_s >= t0:
             out.append(p)
     return sorted(out)

@@ -108,7 +108,8 @@ def main(S):
     hours = max(1e-9, (max([r["t"] for r in frames] or [0]) - min([r["t"] for r in frames] or [0])) / 3600) if frames else None
     disagree = [{"t": round(c[0], 2), "who": "ours only", "clip": clip_at(c[0])} for c in o_out if not any(abs(t - c[0]) <= pad for t in t_out)] + \
                [{"t": round(t, 2), "who": "theirs only", "clip": clip_at(t)} for t in t_out if not any(abs(c[0] - t) <= pad for c in o_out)]
-    lat = sorted(r.get("latency_ms", 0) for r in frames)
+    latencies = (frame.get("latency_ms") for frame in frames)
+    lat = sorted(value for value in latencies if type(value) in (int, float) and math.isfinite(value) and value >= 0)
     perception = {"walk_ins": n, "both": k(lambda r: r["ours"] and r["theirs"]), "ours_only": k(lambda r: r["ours"] and not r["theirs"]),
                   "theirs_only": k(lambda r: r["theirs"] and not r["ours"]), "neither": k(lambda r: not r["ours"] and not r["theirs"]),
                   "ours_found": {"k": k(lambda r: r["ours"]), "n": n, "ci95": wilson(k(lambda r: r["ours"]), n)},
