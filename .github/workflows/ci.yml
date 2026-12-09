@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, codex/reliability-ux-hardening-2026-12]
+    branches: [main, codex/reliability-ux-hardening-2026-12, feat/fsp-intelligence-observatory-redesign-ingestion]
   workflow_dispatch:
 
 permissions:
