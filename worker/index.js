@@ -443,7 +443,7 @@ async function overviewData(env, demo, r) {
       latest_run: compactRun(runs[0]), current_pipeline: compactRun(current),
       evidence: { metrics_rows: null, metric_runs: null, metric_keys: null, result_rows: results.length },
       field: { field_runs: runs.filter(fieldRow).length, rover_streams: nodes.filter(n => /rover|ugv|uav|robot/i.test(String(n.id) + ' ' + String(n.name) + ' ' + String(n.hw || ''))).length },
-      telemetry: { nodes, samples: samples.slice(-96), latest_at: samples.at(-1)?.t || null,
+      telemetry: { nodes, samples: samples.slice(-96), sample_count: samples.length, latest_at: samples.at(-1)?.t || null,
         age_s: samples.length ? Math.max(0, Math.floor((Date.now() - Date.parse(samples.at(-1).t)) / 1000)) : null }
     };
   }
@@ -465,7 +465,7 @@ async function overviewData(env, demo, r) {
   ).map(({ run_visibility, run_config, run_summary, ...x }) => canSeePrivate(r) ? x : aliasRow(env, x));
   const stride = Math.max(1, Math.ceil(rawSamples.length / 96));
   const samples = rawSamples.filter((x, i) => i % stride === 0 || i === rawSamples.length - 1);
-  const ids = [...new Set(rawSamples.map(x => x.node).filter(Boolean))];
+  const ids = [...new Set((telemetryRows.results || []).filter(x => canSeePrivate(r) || !x.run_id || (x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary }))).map(x => x.node).filter(Boolean))];
   const cfg = parse(env.NODES_JSON, []);
   const nodes = canSeePrivate(r) ? ids.map(id => cfg.find(n => n.id === id) || { id, name: id }) : publicNodes(env, ids.map(id => ({ id, mem_total_gb: cfg.find(n => n.id === id)?.mem_total_gb })));
   const latest = rawSamples.at(-1);
@@ -477,7 +477,7 @@ async function overviewData(env, demo, r) {
     evidence: { metrics_rows: metricStats?.n || 0, metric_runs: metricStats?.runs || 0, metric_keys: metricStats?.keys || 0,
       result_rows: resultStats?.n || 0, result_suites: resultStats?.suites || 0, result_scenarios: resultStats?.scenarios || 0 },
     field: { field_runs: runs.filter(fieldRow).length, rover_streams: roverStreams },
-    telemetry: { nodes, samples, latest_at: latest?.t || null,
+    telemetry: { nodes, samples, sample_count: rawSamples.length, latest_at: latest?.t || null,
       age_s: latest ? Math.max(0, Math.floor((Date.now() - Date.parse(latest.t)) / 1000)) : null }
   };
 }
