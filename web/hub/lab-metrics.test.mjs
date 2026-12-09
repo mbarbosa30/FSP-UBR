@@ -30,3 +30,6 @@ const missingRuntime = model('G', .91, 35, { ev: { ...a.ev, inference: { resolut
 assert.equal(M.runtimeKey(missingRuntime), null, 'unknown runtime identity must not be silently grouped');
 assert.ok(M.mismatchFields(a, missingRuntime).includes('hardware'));
 console.log('Model Lab comparison contract: ok');
+
+const p95 = model('P95', .90, 45, { ev: { ...a.ev, latency_metric: 'p95', latency_p95_ms: 45, ms_per_image: undefined } });
+assert.notEqual(M.runtimeKey(a), M.runtimeKey(p95), 'mean and p95 latency statistics are not mixed');
