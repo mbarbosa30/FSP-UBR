@@ -142,5 +142,29 @@
       ],
       "format": "date-time"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "source_refs",
+              "verified_by"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }
