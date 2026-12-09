@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fsp-ubr.marco-149.workers.dev/contracts/fsp.clock-calibration/0.1.schema.json",
+  "title": "FSP clock calibration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "session_id",
+    "stream_id",
+    "clock_domain",
+    "method",
+    "version",
+    "status",
+    "evidence_class",
+    "evidence"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fsp.clock-calibration/0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "session_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "stream_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "clock_domain": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "offset_ms": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "uncertainty_ms": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "method": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "status": {
+      "enum": [
+        "uncalibrated",
+        "candidate",
+        "calibrated",
+        "failed"
+      ]
+    },
+    "evidence_class": {
+      "enum": [
+        "SIM",
+        "REPLAY",
+        "FIELD",
+        "QUALIFIED"
+      ]
+    },
+    "evidence": {
+      "type": "object"
+    }
+  }
+}
