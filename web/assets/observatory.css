@@ -270,6 +270,10 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 #an-crossed td.an-crossed-cell { text-align: center; background: color-mix(in srgb, var(--plot) var(--level), var(--surface)) }
 #an-crossed td.an-crossed-cell[data-negative=true] { background: color-mix(in srgb, var(--accent) var(--level), var(--surface)) }
 .an-crossed-cell b { font: 600 15px var(--mono); white-space: nowrap }
+#an-crossed td.an-crossed-infeasible { background: repeating-linear-gradient(135deg, var(--surface), var(--surface) 6px, color-mix(in srgb, var(--muted) 14%, var(--surface)) 6px, color-mix(in srgb, var(--muted) 14%, var(--surface)) 12px) }
+.an-crossed-infeasible b { white-space: normal; font-size: 12px }
+#an-crossed .an-assumed { color: var(--accent); font-weight: 600 }
+#an-crossed-assumed { margin: 8px 0; font-size: 13px }
 .an-chart { margin: 20px 0 16px; padding: clamp(14px, 3vw, 28px); border: 1px solid var(--line); background: var(--surface); border-radius: 12px }
 .an-chart h4 { margin: 0; font-size: clamp(18px, 3vw, 24px); letter-spacing: -.025em }
 .an-chart figcaption .note { margin: 6px 0 0 }

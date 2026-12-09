@@ -15,12 +15,29 @@
     wh_per_detection: { label: 'Wh per detection', format: v => v.toFixed(1) },
     fresh_m_per_wh: { label: 'Fresh fence metres per Wh', format: v => v.toFixed(1) },
     detections_per_rover_h: { label: 'Detections per rover-hour', format: v => v.toFixed(3) },
-    fleet_false_alerts_per_h: { label: 'False alerts per fleet-hour', format: v => v.toFixed(2) },
+    fleet_false_alerts_per_h: { label: 'Raw sensor false alarms per fleet-hour (before confirmation)', format: v => v.toFixed(2) },
+    confirmed_rate: { label: 'Confirmed share of intruders', format: percent },
+    false_confirmed_per_h: { label: 'Confirmed false alerts per fleet-hour', format: v => v.toFixed(3) },
     stuck_per_6h: { label: 'Stuck events per shift', format: v => v.toFixed(2) },
     stranded_per_6h: { label: 'Stranded robots per shift', format: v => v.toFixed(2) },
     delta: { label: 'Paired detection difference vs rule', format: signedPoints },
   };
   let report;
+
+  function assumedTag(platform) {
+    const list = report.assumed_specs?.[platform] || [];
+    return list.length ? '<small class="an-assumed" title="' + escape(list.join('; ')) + '">ASSUMED specs: ' + list.length + '</small>' : '';
+  }
+
+  function renderAssumed() {
+    const specs = report.assumed_specs;
+    if (!specs) return;
+    let box = root.querySelector('#an-crossed-assumed');
+    if (!box) { box = document.createElement('details'); box.id = 'an-crossed-assumed'; root.querySelector('#an-crossed-note').after(box); }
+    box.innerHTML = '<summary>ASSUMED specs behind these results</summary>' + Object.entries(report.axes.platform).map(([k, name]) =>
+      '<p><b>' + escape(name) + '</b></p><ul>' + (specs[k] || []).map(x => '<li>' + escape(x) + '</li>').join('') + '</ul>').join('') +
+      '<p class="note">None of these has a datasheet or field measurement behind it yet. Cells marked cannot hold the fence use the best-case lap rule: ' + escape(report.feasibility_rule || '') + '.</p>';
+  }
 
   function optionList(options) {
     return Object.entries(options).map(([v, name]) => `<option value="${escape(v)}">${escape(name)}</option>`).join('');
@@ -32,7 +49,8 @@
     const { grid, terrain, rovers } = Object.fromEntries(['grid','terrain','rovers'].map(k => [k, Number(filters[k].value)]));
     const slice = report.cells.filter(c => c.grid === grid && c.terrain === terrain && c.rovers === rovers);
     const value = cell => metric === 'delta' ? cell.vs_rule?.mean : cell.metrics[metric];
-    const values = slice.map(value).filter(Number.isFinite);
+    const holds = cell => !cell.feasibility?.infeasible;
+    const values = slice.filter(holds).map(value).filter(Number.isFinite);
     const lo = Math.min(0, ...values), hi = Math.max(0, ...values);
     const color = v => metric === 'delta' ? (Math.abs(v) / (Math.max(hi,-lo) || 1)) : (v - lo) / (hi - lo || 1);
     const axes = report.axes;
@@ -42,6 +60,11 @@
       const sensorNames = kit === 'camera' ? 'camera' : report.configured_kits[platform].join(', ');
       const cells = Object.keys(axes.strategy).map(strategy => {
         const cell = slice.find(row => row.platform === platform && row.kit === kit && row.strategy === strategy);
+        if (cell && !holds(cell)) {
+          const f = cell.feasibility;
+          return '<td class="an-crossed-cell an-crossed-infeasible"><b>Cannot hold the fence at this site</b><small>' +
+            escape('best-case lap ' + f.lap_s_median.toLocaleString('en') + ' s, limit ' + f.max_stale_s + ' s · not a detection rate') + '</small></td>';
+        }
         const v = cell && value(cell);
         if (!Number.isFinite(v)) return '<td>—</td>';
         const paired = cell.vs_rule;
@@ -50,7 +73,7 @@
           : `${cell.detection_events}/${cell.events} detections`;
         return `<td class="an-crossed-cell" data-negative="${v < 0}" style="--level:${Math.round(color(v) * 55)}%"><b>${metrics[metric].format(v)}</b><small>${escape(detail)}</small></td>`;
       });
-      return `<tr><th scope="row">${escape(name)}<small>${escape(kitName)} · ${escape(sensorNames)}</small></th>${cells.join('')}</tr>`;
+      return `<tr><th scope="row">${escape(name)}<small>${escape(kitName)} · ${escape(sensorNames)}</small>${assumedTag(platform)}</th>${cells.join('')}</tr>`;
     })).join('');
     root.querySelector('caption').textContent = metrics[metric].label;
     root.querySelector('#an-crossed-note').textContent = metric === 'delta'
@@ -60,17 +83,21 @@
 
   async function load() {
     try {
-      const response = await fetch('/assets/patrol-crossed-v1.json');
+      let response = await fetch('/assets/patrol-crossed-v2.json');
+      if (!response.ok) response = await fetch('/assets/patrol-crossed-v1.json');
       if (!response.ok) throw new Error('Benchmark unavailable');
       report = await response.json();
-      if (report.schema !== 'fsp.patrol-crossed/1' || report.completed_episodes !== report.planned_episodes ||
+      if (!['fsp.patrol-crossed/1', 'fsp.patrol-crossed/2'].includes(report.schema)) throw new Error('Benchmark schema unknown');
+      if (!report.cells.some(c => c.metrics.confirmed_rate !== undefined)) { delete metrics.confirmed_rate; delete metrics.false_confirmed_per_h; }
+      if ( report.completed_episodes !== report.planned_episodes ||
           report.cells.length !== report.planned_cells) throw new Error('Benchmark incomplete');
       filters.grid.innerHTML = optionList(Object.fromEntries(report.axes.grid.map(g => [g,`${g * report.cell_m} m square`])));
       filters.terrain.innerHTML = optionList(report.axes.terrain);
       filters.rovers.innerHTML = optionList(Object.fromEntries(report.axes.rovers.map(r => [r,String(r)])));
       filters.metric.innerHTML = optionList(Object.fromEntries(Object.entries(metrics).map(([k,v]) => [k,v.label])));
       for (const select of Object.values(filters)) select.disabled = false;
-      status.textContent = `${report.cells.length} configurations · ${report.completed_episodes} simulated shifts · ${report.site_seeds.length} paired site seeds per cell`;
+      status.textContent = `${report.cells.length} configurations · ${report.completed_episodes} simulated shifts · ${report.site_seeds.length} paired site seeds per cell · SIM`;
+      renderAssumed();
       render();
     } catch (error) {
       status.textContent = error.message;

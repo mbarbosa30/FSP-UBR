@@ -104,6 +104,28 @@ for _k, _v in list(PLATFORMS.items()):
     if "base" in _v:
         PLATFORMS[_k] = {**PLATFORMS[_v["base"]], **{k: v for k, v in _v.items() if k != "base"}}
 OPTIONS["platform"] = {"now": ("This rover (as calibrated)", 0), **{k: (v["label"], 0) for k, v in PLATFORMS.items()}}
+# Spec values that no maker datasheet or measurement backs: every one is ASSUMED (A) until a field log or a datasheet replaces it.
+# Reports carry this list (assumed_for) so a result that rests on them says so. Maker figures (R) are not listed.
+ASSUMED = {
+    "now": ["sensor ranges, detection chances and false-alarm rates (env.CFG sensors)", "charge power 150 W", "idle draw 15 W"],
+    "go2": ["patrol speed 1.0 m/s on asphalt and paving, lower on other surfaces", "walking and standing draw (idle 70 W, 60-110 W moving)",
+            "camera detection chance and 26 m reach", "head camera height 0.35 m", "stuck chances per surface",
+            "sensor ranges, detection chances and false-alarm rates (env.CFG sensors)"],
+    "beast": ["battery pack 33 Wh (3 x 18650, 3 Ah each, not included in the kit)", "idle draw 7 W and charge power 15 W",
+              "surface speeds below the 0.35 m/s maker top speed", "driving draw per surface", "stuck chances per surface",
+              "camera reach 10 m and detection chance", "mic1 false-alarm rate 2/h, range 22 m and detection chances"],
+    "beast_ros2": ["battery pack 33 Wh (3 x 18650, 3 Ah each, not included in the kit)", "idle draw 14 W and charge power 15 W",
+                   "surface speeds below the 0.35 m/s maker top speed", "driving draw per surface", "stuck chances per surface",
+                   "camera reach 14 m and detection chance", "D500 lidar range 8 m and detection chances",
+                   "mic1 false-alarm rate 2/h, range 22 m and detection chances"],
+}
+
+
+def assumed_for(platform):
+    """The ASSUMED spec values behind a platform's results."""
+    return list(ASSUMED.get(platform, []))
+
+
 NOT_UPGRADES = {"rovers", "platform"}   # whole-fleet changes: never picked into a stack of upgrades
 
 
