@@ -55,7 +55,7 @@
 .ph-host-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 0 14px}
 .ph-host-metrics>div{border-top:1px solid var(--line);padding-top:8px}.ph-host-metrics small{display:block;font-size:9px;color:var(--dim)}
 .ph-host-metrics b{display:block;font:500 17px var(--fm);margin-top:4px}
-.ph-chart{display:block;width:100%;height:auto;overflow:visible}.ph-grid{stroke:var(--line);stroke-width:1}.ph-axis{font:9px var(--fm);fill:var(--dim)}
+.ph-chart{display:block;width:100%;height:auto;overflow:visible}.ph-gridline{stroke:var(--line);stroke-width:1}.ph-axis{font:9px var(--fm);fill:var(--dim)}
 .ph-chart-empty{padding:34px 10px;text-align:center;color:var(--dim);font-size:11px;border:1px dashed var(--line2);border-radius:6px}
 .ph-data-number{display:flex;align-items:baseline;gap:10px;padding:18px 0 10px}.ph-data-number b{font:400 38px var(--fm);letter-spacing:-.06em}
 .ph-data-number span{font-size:11px;color:var(--mut)}.ph-split{height:8px;border-radius:10px;background:var(--p3);overflow:hidden}
