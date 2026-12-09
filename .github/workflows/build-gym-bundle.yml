@@ -11,6 +11,7 @@ on:
       - "fieldkit/**"
       - "edge/**"
       - "tools/pack_gym.sh"
+      - "tools/pack_rover.sh"
   workflow_dispatch:
 
 permissions:
@@ -28,13 +29,15 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
-      - name: Build deterministic pinned bundle
-        run: sh tools/pack_gym.sh
-      - name: Commit refreshed bundle and checksum
+      - name: Build deterministic pinned bundles
+        run: |
+          sh tools/pack_gym.sh
+          bash tools/pack_rover.sh
+      - name: Commit refreshed bundles and checksums
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/get/fsp-gym.tar.gz web/get/fsp-gym.tar.gz.sha256 web/get/gym.sh
+          git add web/get/fsp-gym.tar.gz web/get/fsp-gym.tar.gz.sha256 web/get/gym.sh web/get/fsp-rover.tar.gz web/get/rover.sh
           if git diff --cached --quiet; then
             echo "Gym bundle is already current"
             exit 0
