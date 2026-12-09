@@ -194,7 +194,8 @@ await post({ kind: 'run_start', run: { id: 'run-observatory-pipeline', name: 'Ob
 raw.prepare("UPDATE runs SET summary = ? WHERE id = ?").run(JSON.stringify({ label: 'SIM', stages: { render: { status: 'done' }, export: { status: 'failed', note: 'ONNX parity failed' }, patrol: { status: 'running' } } }), 'run-observatory-pipeline');
 await hb('run-observatory-pipeline', { stage: 'patrol', progress: 0.617 });
 await post({ kind: 'run_start', run: { id: 'run-observatory-field', name: 'Private field pipeline', kind: 'pipeline', visibility: 'public', config: { label: 'FIELD' } } });
-const obsNow = Date.now();
+// Keep both public fixtures in the same 30-minute bucket even when CI starts at a boundary.
+const obsNow = Math.floor(Date.now() / 1800e3) * 1800e3 - 120e3;
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-pipeline', t: new Date(obsNow - 60e3).toISOString(), gpu_util: 42, temp_c: 61 } });
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-pipeline', t: new Date(obsNow).toISOString(), gpu_util: 57, temp_c: 64 } });
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-field', t: new Date(obsNow + 1e3).toISOString(), gpu_util: 99, temp_c: 88 } });
