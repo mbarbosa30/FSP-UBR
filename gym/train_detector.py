@@ -17,7 +17,7 @@ filled in before it is trained on, and its run is always private on the hub (onl
 At the end the best checkpoint, config and any .onnx are hashed, chained and signed (gym/provenance.py, gym/sign.py)
 and the attestation rides along in summary.json and the hub summary.
 """
-import argparse, hashlib, json, os, platform, random, re, signal, sys, time
+import argparse, hashlib, json, os, platform, random, re, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import quiet; quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE=1 keeps them
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
@@ -215,6 +215,77 @@ def liveness_payload(last_epoch, last_metrics, last_map50, epochs_total):
     return last_epoch, progress, last_metrics, tail
 
 
+
+def runtime_environment(model=None, rfdetr_module=None):
+    """Capture hardware/software identity without storing hostnames or local filesystem paths."""
+    out = {"python": platform.python_version(), "platform": platform.platform(), "machine": platform.machine()}
+    cpu = platform.processor() or None
+    if not cpu:
+        try:
+            for line in open("/proc/cpuinfo", encoding="utf-8"):
+                if line.lower().startswith(("model name", "hardware")):
+                    cpu = line.split(":", 1)[-1].strip()
+                    break
+        except Exception:
+            pass
+    out["cpu_model"] = cpu
+    try:
+        import torch
+        out.update({"torch": str(torch.__version__), "cuda_runtime": str(torch.version.cuda) if torch.version.cuda else None,
+                    "cudnn": torch.backends.cudnn.version() if hasattr(torch.backends, "cudnn") else None,
+                    "default_dtype": str(torch.get_default_dtype()).replace("torch.", "")})
+        if torch.cuda.is_available():
+            idx = torch.cuda.current_device()
+            props = torch.cuda.get_device_properties(idx)
+            out.update({"gpu_name": torch.cuda.get_device_name(idx),
+                        "gpu_memory_gb": round(props.total_memory / (1024 ** 3), 2),
+                        "gpu_compute_capability": f"{props.major}.{props.minor}"})
+            try:
+                out["gpu_driver"] = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
+                    capture_output=True, text=True, timeout=3
+                ).stdout.strip().splitlines()[0]
+            except Exception:
+                out["gpu_driver"] = None
+        if model is not None:
+            for obj in (model, getattr(model, "model", None), getattr(getattr(model, "model", None), "model", None)):
+                try:
+                    p = next(obj.parameters())
+                    out["model_parameter_dtype"] = str(p.dtype).replace("torch.", "")
+                    out["model_device"] = str(p.device)
+                    break
+                except Exception:
+                    continue
+    except Exception as e:
+        out["torch_probe"] = f"unavailable: {type(e).__name__}"
+    out["rfdetr"] = getattr(rfdetr_module, "__version__", None) if rfdetr_module is not None else None
+    return out
+
+
+def serializable_model_config(model):
+    """Keep scalar/list/dict architecture settings; never serialize model objects or tensors."""
+    cfg = getattr(model, "model_config", None)
+    if cfg is None:
+        return None
+    try:
+        import dataclasses
+        raw = dataclasses.asdict(cfg) if dataclasses.is_dataclass(cfg) else vars(cfg)
+    except Exception:
+        return None
+    def clean(v, depth=0):
+        if depth > 4:
+            return None
+        if v is None or isinstance(v, (str, int, float, bool)):
+            return v
+        if isinstance(v, dict):
+            return {str(k): clean(x, depth + 1) for k, x in v.items()
+                    if isinstance(x, (str, int, float, bool, list, tuple, dict)) or x is None}
+        if isinstance(v, (list, tuple)):
+            return [clean(x, depth + 1) for x in v if isinstance(x, (str, int, float, bool, list, tuple, dict)) or x is None]
+        return None
+    return clean(raw)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="COCO folder with train/ valid/ (test/)")
@@ -279,6 +350,8 @@ def main():
     if a.resolution and res != a.resolution:
         print(f"[gym] warning: requested --resolution {a.resolution} but the model reports {res}: summary.json records both (resolution_requested vs resolution); eval_detector.py scores at the recorded resolution")
     print(f"[gym] RF-DETR {a.size} at {res}x{res} input")
+    environment = runtime_environment(model, rfdetr)
+    model_config = serializable_model_config(model)
     try:
         params_m = round(sum(p.numel() for p in model.model.model.parameters()) / 1e6, 1)
     except Exception:
@@ -293,15 +366,19 @@ def main():
     prev_best = previous_best_ref((fingerprints.get("test") or {}).get("sha256"))   # the earlier best model, scored before training: a reference line on the live curve
     architecture = {"id": f"rfdetr.{a.size}", "family": "RF-DETR", "variant": a.size,
                     "model_class": cls, "params_m": params_m, "input_px": res,
-                    "decoder": "DETR query decoder", "runtime": "PyTorch"}
+                    "decoder": "DETR query decoder", "runtime": "PyTorch", "model_config": model_config}
     training_spec = {"epochs_requested": a.epochs, "batch_size": a.batch, "gradient_accumulation": a.accum,
                      "effective_batch_size": a.batch * a.accum, "learning_rate": a.lr,
-                     "optimizer": "RF-DETR library default", "seed": a.seed,
+                     "optimizer": "RF-DETR library default; resolved optimizer settings are not exposed by the wrapper",
+                     "scheduler": "RF-DETR library default; resolved scheduler settings are not exposed by the wrapper",
+                     "precision": "RF-DETR library default; effective autocast precision is not exposed by the wrapper",
+                     "optimizer_settings_verified": False, "seed": a.seed,
                      "determinism": "seeded; GPU kernels may remain nondeterministic",
                      "early_stopping": {"patience": a.patience, "min_delta": a.min_delta, "min_epochs": a.min_epochs},
                      "time_limit_minutes": a.max_minutes}
-    experiment = {"schema": "fsp.training-experiment/0.1", "architecture": architecture,
+    experiment = {"schema": "fsp.training-experiment/0.2", "architecture": architecture,
                   "training": training_spec, "dataset_fingerprints": fingerprints,
+                  "environment": environment,
                   "code": {"rfdetr": getattr(rfdetr, "__version__", None), "python": platform.python_version(),
                            "platform": platform.platform()}}
     json.dump({"name": a.name, "model_id": a.model_id, "dataset_id": a.dataset_id, "parent_run": parent_run, "params_m": params_m, "images": split_counts,
