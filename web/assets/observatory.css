@@ -214,3 +214,9 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .test-agenda article {border-top:1px solid var(--line);padding-top:12px}
 .test-agenda p {margin:8px 0;color:var(--muted)}
 .test-agenda a {font-size:13px;text-decoration:underline}
+#condition-study {margin:24px 0}
+#condition-deltas {max-width:820px}
+.condition-row {display:grid;grid-template-columns:90px minmax(0,1fr) 64px;gap:12px;align-items:center;font:12px var(--mono);padding:3px 0}
+.condition-row strong {text-align:right;font-weight:400}
+.delta-track {position:relative;height:16px;background:linear-gradient(to right,transparent calc(50% - .5px),var(--muted) 50%,transparent calc(50% + 1px))}
+.delta-track i {position:absolute;height:4px;top:6px}

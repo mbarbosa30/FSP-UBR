@@ -110,11 +110,39 @@
     plotReliability();
   }
 
+  function compareConditions(base, current) {
+    const rows = Object.entries(current.false_alarms_per_image || {}).flatMap(([condition,rate]) => {
+      const prior = base.false_alarms_per_image?.[condition];
+      return Number.isFinite(rate) && Number.isFinite(prior) ? [{condition,rate,prior,delta:rate-prior}] : [];
+    }).sort((a,b) => b.delta-a.delta);
+    const host = byId('condition-deltas');
+    host.replaceChildren();
+    byId('condition-study').hidden = !rows.length;
+    const extent = Math.max(.001,...rows.map(row=>Math.abs(row.delta)));
+    for (const {condition,rate,prior,delta} of rows) {
+      const row = document.createElement('div'), label = document.createElement('span');
+      const track = document.createElement('div'), bar = document.createElement('i'), value = document.createElement('strong');
+      row.className = 'condition-row';
+      label.textContent = condition.replaceAll('-',' ');
+      track.className = 'delta-track';
+      const size = Math.abs(delta)/extent*50;
+      bar.style.left = (delta<0 ? 50-size : 50)+'%';
+      bar.style.width = size+'%';
+      bar.style.background = delta>0 ? 'var(--accent)' : 'var(--plot)';
+      track.append(bar);
+      value.textContent = (delta>0?'+':'')+delta.toFixed(3);
+      row.title = 'Baseline '+prior.toFixed(3)+' → candidate '+rate.toFixed(3);
+      row.append(label,track,value);
+      host.append(row);
+    }
+  }
+
   let comparisonKey;
   async function compare(e) {
     const key = e?.run_id + '/' + e?.test_set_sha256;
     if (comparisonKey === key) return;
     byId('compare-measures').replaceChildren();
+    byId('condition-study').hidden = true;
     byId('compare-foot').textContent = '';
     if (!e?.run_id || !/^[0-9a-f]{64}$/.test(e.test_set_sha256 || '')) {
       byId('compare-context').textContent = 'Awaiting a fingerprinted evaluation.';
@@ -152,6 +180,7 @@
       byId('compare-context').textContent = current.images + ' SIM images · ' + current.resolution + ' px · scorer v' + current.scorer.version + ' · ' + current.test_set_sha256.slice(0,12);
       byId('compare-foot').textContent = 'Baseline ' + base.run_id + ' → ' + current.run_id +
         '. Observed differences. A paired uncertainty estimate is still required for the gain.';
+      compareConditions(base,current);
       comparisonKey = key;
     } catch { byId('compare-context').textContent = 'Comparison unavailable. Retrying on refresh.'; }
   }
