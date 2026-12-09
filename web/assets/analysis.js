@@ -23,7 +23,7 @@ let data, view = 'conditions', runId;
 let registry;
 const benchmark = q('#an-benchmark'), benchmarkRun = q('#an-benchmark-run');
 const requestedBenchmark = new URLSearchParams(location.search).get('benchmark');
-if (['hardware', 'navigation', 'patrol', 'field'].includes(requestedBenchmark)) benchmark.value = requestedBenchmark;
+if (['hardware', 'navigation', 'patrol', 'field', 'hearing'].includes(requestedBenchmark)) benchmark.value = requestedBenchmark;
 const number = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '—';
 const interval = ci => ci?.length === 2 ? ci.map(v => pc(v, 1)).join(' to ') : '—';
 const runUrl = id => '/hub/#/run/' + encodeURIComponent(id);
@@ -87,6 +87,7 @@ function fleetChart({ scaling }) {
 function benchmarkChart(type, s) {
   if (type === 'hardware') return hardwareChart(s);
   if (type === 'patrol') return fleetChart(s);
+  if (type === 'hearing') return hearingChart(s.audio);
   if (type === 'navigation') {
     const rows = Object.entries(s.navigation.planners || {}).map(([name,x]) => ({name:label(name), value:x.regret_mean, ci:x.regret_ci95, highlight:name === 'learned'}));
     return barChart('Route cost above the simulated optimum', 'Smaller is better. Whiskers show 95% intervals across the benchmark missions.', rows);
@@ -94,6 +95,38 @@ function benchmarkChart(type, s) {
   const names = { assumed:'Default simulator', fielded:'Calibrated rover', hd720:'Calibrated + HD720', hd1080_small:'HD1080 + small-object model', software:'Software changes', best:'Combined upgrades' };
   const rows = (s.field_check.rows || []).filter(r => Object.hasOwn(names,r.key)).map(r => ({name:names[r.key], value:r.found, highlight:r.key === 'fielded'}));
   return barChart('What changes after rover calibration', 'Simulated share of events detected, for the defaults, the calibrated rover and selected upgrades.', rows, { percentages:true });
+}
+
+function hearingChart(audio) {
+  const points = hearingPoints(audio).filter(([, p]) => Number.isFinite(p.recall) && Number.isFinite(p.test_false_alarms_per_h));
+  const base = audio.false_alarms?.per_hour, recall = audio.pooled?.recall;
+  const hasDefault = Number.isFinite(base) && Number.isFinite(recall);
+  if (!points.length && !hasDefault) return '';
+  const values = points.map(([, p]) => p.test_false_alarms_per_h).concat(hasDefault ? [base] : []);
+  const limit = Math.max(5, Math.ceil(Math.max(...values) / 5) * 5);
+  const left = 54, right = 610, top = 27, bottom = 236;
+  const x = v => left + v / limit * (right - left), y = v => bottom - v * (bottom - top);
+  const grid = [0,.25,.5,.75,1].map(f => `<path d="M${left} ${y(f)}H${right} M${x(f*limit)} ${top}V${bottom}" stroke="var(--line)" fill="none"/><text x="${left-7}" y="${y(f)+4}" text-anchor="end">${pc(f)}</text><text x="${x(f*limit)}" y="${bottom+19}" text-anchor="middle">${number(f*limit,1)}</text>`).join('');
+  const marks = points.map(([budget,p]) => {
+    const px = x(p.test_false_alarms_per_h), py = y(p.recall), ci = p.recall_ci95;
+    const whisker = ci?.length === 2 ? `<path d="M${px} ${y(ci[0])}V${y(ci[1])}" stroke="var(--accent)"/>` : '';
+    return whisker + `<circle tabindex="0" cx="${px}" cy="${py}" r="5" fill="var(--accent)"><title>Validation budget ${esc(budget)} per hour · test ${number(p.test_false_alarms_per_h,2)} per hour · ${pc(p.recall,1)} recall</title></circle>`;
+  }).join('');
+  const defaultMark = hasDefault ? `<circle tabindex="0" cx="${x(base)}" cy="${y(recall)}" r="6" fill="var(--plot)"><title>Default threshold · ${number(base,2)} false alarms/hour · ${pc(recall,1)} recall</title></circle>` : '';
+  const plot = `<svg viewBox="0 0 640 282" role="img" aria-label="Simulated hearing recall against observed held-out test false alarms per hour">${grid}${marks}${defaultMark}<text x="${left}" y="15">Recall</text><text x="${right}" y="278" text-anchor="end">Observed test false alarms per hour</text></svg>`;
+  const legend = '<div class="an-legend"><span>● Default threshold</span><span class="an-legend-accent">● Tuned on validation</span></div>';
+  return chartCard('Hearing recall versus false alarms', 'Each threshold was assessed on simulated test audio. The horizontal axis uses observed test rates, even when they exceeded the validation budget.', plot, legend);
+}
+
+function hearingPoints(audio) {
+  return Object.entries(audio.operating_points?.all_classes || {}).sort(([a],[b]) => Number(a) - Number(b));
+}
+
+function hearingTables({ audio }) {
+  return evidenceTable('Threshold operating points', ['Validation budget / h', 'Threshold', 'Test recall', '95% recall interval', 'Observed test false alarms / h'],
+    hearingPoints(audio).map(([v,p]) => [v,number(p.threshold,3),pc(p.recall,1),interval(p.recall_ci95),number(p.test_false_alarms_per_h,2)])) +
+    evidenceTable('Detection and localization by sound', ['Class', 'Test events', 'Recall', 'Precision', 'Median direction error'],
+      Object.entries(audio.per_class || {}).map(([key,v]) => [label(key),v.n,pc(v.recall,1),pc(v.precision,1),audio.doa?.by_class?.[key]?.median_deg == null ? '—' : number(audio.doa.by_class[key].median_deg) + '°']));
 }
 
 function evidenceTable(title, columns, rows) {
@@ -144,7 +177,7 @@ function fieldTable({ field_check: f }) {
 function renderBenchmarks() {
   if (!registry) return;
   const type = benchmark.value, selected = benchmarkRun.value;
-  const matches = { hardware: s => s.specs, navigation: s => s.navigation, patrol: s => s.scenarios || s.scaling || s.patrol?.learned, field: s => s.field_check };
+  const matches = { hardware: s => s.specs, navigation: s => s.navigation, patrol: s => s.scenarios || s.scaling || s.patrol?.learned, field: s => s.field_check, hearing: s => s.audio };
   const rows = registry.filter(r => r.status === 'done' && matches[type](r.summary || {}));
   benchmarkRun.innerHTML = rows.map(r => `<option value="${esc(r.id)}">${esc(day(r.started))} · ${esc(r.name || r.id)} · ${esc(short(r.id))}</option>`).join('');
   benchmarkRun.disabled = !rows.length;
@@ -153,11 +186,63 @@ function renderBenchmarks() {
   const scope = s.specs ? `Reference: ${s.specs.sites}. Larger rough sites: ${s.specs.hard_sites}.` :
     s.navigation ? `Terrain levels: ${(s.navigation.sites?.terrain_levels || []).join(', ') || 'unreported'}.` :
     s.field_check ? `Sites: ${s.field_check.sites}. Rover calibration and simulated upgrade assumptions.` :
+    s.audio ? 'Four-microphone simulation.' :
     s.scaling?.note || '';
   q('#an-benchmark-status').innerHTML = r ? `${rows.length} completed public ${rows.length === 1 ? 'run' : 'runs'} · ${esc(s.label || 'SIM')} · ${esc(scope)} <a href="${esc(runUrl(r.id))}">Open source run</a>` : 'No completed public runs in this category.';
   q('#an-benchmark-chart').innerHTML = r ? benchmarkChart(type, s) : '';
   q('#an-benchmark-tables').hidden = !r;
-  q('#an-benchmark-results').innerHTML = r ? { hardware: hardwareTables, navigation: navigationTables, patrol: patrolTables, field: fieldTable }[type](s) : '';
+  q('#an-benchmark-results').innerHTML = r ? { hardware: hardwareTables, navigation: navigationTables, patrol: patrolTables, field: fieldTable, hearing: hearingTables }[type](s) : '';
+}
+
+const pipelineSelect = q('#an-pipeline');
+const pipelineStages = [
+  ['render','Dataset'], ['train','Vision training','detector_run'], ['eval','Vision evaluation','detector_run'],
+  ['export','Export'], ['audio','Hearing','audio_run'], ['nav','Navigation','nav_run'],
+  ['patrol','Patrol','patrol_run'], ['field_fa','Field replay'], ['posted','Scorecard'],
+];
+const stageLabel = { done:'Done', running:'Running', failed:'Failed', skipped:'Skipped', cancelled:'Cancelled', unknown:'Unreported' };
+
+function stageState(run, key) {
+  const state = run.summary.stages?.[key]?.status;
+  return Object.hasOwn(stageLabel, state) ? state : 'unknown';
+}
+
+function renderPipelineEvidence() {
+  const pipelines = registry.filter(r => r.summary?.kind === 'pipeline');
+  const chosen = pipelineSelect.value;
+  const current = pipelines.find(r => r.id === chosen) || pipelines[0];
+  const counts = [
+    ['pipelines', pipelines.length],
+    ['scored detectors', registry.filter(r => Number.isFinite(r.summary?.test_map50)).length],
+    ['hearing evaluations', registry.filter(r => r.summary?.audio && r.status === 'done').length],
+    ['navigation studies', registry.filter(r => r.summary?.navigation && r.status === 'done').length],
+    ['hardware studies', registry.filter(r => r.summary?.specs && r.status === 'done').length],
+    ['calibration studies', registry.filter(r => r.summary?.field_check && r.status === 'done').length],
+  ];
+  q('#an-registry-status').textContent = `${registry.length} visible run records · ${counts.filter(([, n]) => n).map(([name,n]) => `${n} ${name}`).join(' · ')}`;
+  pipelineSelect.innerHTML = pipelines.map(r => `<option value="${esc(r.id)}">${esc(day(r.started))} · ${esc(r.name || r.id)} · ${esc(short(r.id))}</option>`).join('');
+  pipelineSelect.disabled = !current;
+  q('#an-pipeline-history').hidden = !current;
+  if (!current) {
+    q('#an-pipeline-map').textContent = 'No visible pipeline records.';
+    q('#an-pipeline-matrix').textContent = '';
+    return;
+  }
+  pipelineSelect.value = current.id;
+  const visible = new Set(registry.map(r => r.id));
+  const items = pipelineStages.map(([key,name,link]) => {
+    const state = stageState(current,key);
+    const target = current.summary.links?.[link];
+    const content = `<span>${esc(name)}</span><strong>${stageLabel[state]}</strong>`;
+    return `<li data-state="${state}">${visible.has(target) ? `<a href="${esc(runUrl(target))}">${content}</a>` : content}</li>`;
+  }).join('');
+  q('#an-pipeline-map').innerHTML = `<ol class="an-pipeline-flow" aria-label="Published stages for selected pipeline">${items}</ol><p class="note"><a href="${esc(runUrl(current.id))}">Open selected pipeline</a> · ${esc(current.live_status || current.status)}${current.live_stage ? ' · ' + esc(label(current.live_stage)) : ''}</p>`;
+  const columns = pipelineStages.map(([,name]) => `<th scope="col">${esc(name)}</th>`).join('');
+  const rows = pipelines.map(r => `<tr><th scope="row"><a href="${esc(runUrl(r.id))}">${esc(r.name || r.id)}</a><small>${esc(day(r.started))} · ${esc(short(r.id))}</small></th>${pipelineStages.map(([key]) => {
+    const state = stageState(r,key);
+    return `<td><span class="an-stage" data-state="${state}">${stageLabel[state]}</span></td>`;
+  }).join('')}</tr>`).join('');
+  q('#an-pipeline-matrix').innerHTML = `<table class="patrol-table an-evidence"><thead><tr><th scope="col">Pipeline</th>${columns}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 async function loadBenchmarks() {
@@ -166,6 +251,7 @@ async function loadBenchmarks() {
     if (!response.ok) throw new Error('API ' + response.status);
     registry = (await response.json()).runs;
     renderBenchmarks();
+    renderPipelineEvidence();
     const jobs = registry.filter(r => r.summary?.kind === 'pipeline').slice(0, 3);
     q('#an-job-list').innerHTML = jobs.map(r => {
       const state = r.live_status || r.status;
@@ -175,6 +261,7 @@ async function loadBenchmarks() {
   } catch (error) {
     q('#an-benchmark-status').textContent = 'The run registry is unavailable. Use the source run links below.';
     q('#an-job-list').textContent = 'Pipeline status unavailable.';
+    q('#an-registry-status').textContent = 'Run inventory unavailable.';
     console.error(error);
   }
 }
@@ -322,6 +409,7 @@ root.addEventListener('click', e => {
 root.addEventListener('change', e => { if (e.target.id === 'an-run') { runId = e.target.value; render(); } });
 benchmark.addEventListener('change', renderBenchmarks);
 benchmarkRun.addEventListener('change', renderBenchmarks);
+pipelineSelect.addEventListener('change', renderPipelineEvidence);
 load();
 loadBenchmarks();
 setInterval(load, 120000);

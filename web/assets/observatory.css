@@ -254,6 +254,17 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .an-evidence th, .an-evidence td { vertical-align: top }
 #an-lineage-title + .heat-wrap td, .an-evidence td:nth-child(2) { text-align: left }
 #an-benchmark-run { max-width: min(440px, 74vw) }
+#an-pipeline { max-width: min(440px, 74vw) }
+.an-evidence-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 12px 0 }
+.an-pipeline-flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); gap: 8px; padding: 0; margin: 16px 0; list-style: none }
+.an-pipeline-flow li { border: 1px solid var(--line); background: var(--surface); padding: 10px; min-height: 60px; border-radius: 6px }
+.an-pipeline-flow li span, .an-pipeline-flow li strong { display: block }
+.an-pipeline-flow li span { font-size: 13px }
+.an-pipeline-flow li strong, .an-stage { font: 12px var(--mono); color: var(--muted) }
+.an-pipeline-flow [data-state=done] strong, .an-stage[data-state=done] { color: var(--plot) }
+.an-pipeline-flow [data-state=running] strong, .an-stage[data-state=running],
+.an-pipeline-flow [data-state=failed] strong, .an-stage[data-state=failed] { color: var(--accent) }
+#an-pipeline-matrix th small { display: block; color: var(--muted) }
 .an-chart { margin: 20px 0 16px; padding: clamp(14px, 3vw, 28px); border: 1px solid var(--line); background: var(--surface); border-radius: 12px }
 .an-chart h4 { margin: 0; font-size: clamp(18px, 3vw, 24px); letter-spacing: -.025em }
 .an-chart figcaption .note { margin: 6px 0 0 }

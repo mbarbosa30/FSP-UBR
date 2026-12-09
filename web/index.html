@@ -64,8 +64,15 @@
 </details></section>
 <section data-workspace="analysis" hidden>
 <header class="heading"><span>Experiment results</span><div><h2>Robotics benchmarks</h2></div></header>
+<article class="an-wide" aria-labelledby="an-pipeline-title">
+<div class="an-bar"><h3 id="an-pipeline-title">Pipeline evidence map</h3><div class="an-controls"><label>Pipeline <select id="an-pipeline" disabled></select></label></div></div>
+<p id="an-registry-status" class="note" role="status">Reading the public run registry…</p>
+<nav class="an-evidence-links" aria-label="Specialized analytics"><a href="#learning">Training and compute</a><a href="/hub/#/lab">Model Lab</a><a href="/hub/#/runs">Run registry</a><a href="#evidence">Field evidence and qualification</a></nav>
+<div id="an-pipeline-map"></div>
+<details id="an-pipeline-history" hidden><summary>Compare stage status across pipeline runs</summary><div id="an-pipeline-matrix" class="heat-wrap"></div></details>
+</article>
 <article class="an-wide" aria-labelledby="an-evidence-title">
-<div class="an-bar"><h3 id="an-evidence-title">Compare completed runs</h3><div class="an-controls"><label>Benchmark <select id="an-benchmark"><option value="hardware">Robots, hardware and capacity</option><option value="navigation">Navigation and terrain</option><option value="patrol">Patrol, scenarios and fleet size</option><option value="field">Rover calibration</option></select></label><label>Run <select id="an-benchmark-run" disabled></select></label></div></div>
+<div class="an-bar"><h3 id="an-evidence-title">Compare completed runs</h3><div class="an-controls"><label>Benchmark <select id="an-benchmark"><option value="hardware">Robots, hardware and capacity</option><option value="navigation">Navigation and terrain</option><option value="patrol">Patrol, scenarios and fleet size</option><option value="field">Rover calibration</option><option value="hearing">Hearing and false alarms</option></select></label><label>Run <select id="an-benchmark-run" disabled></select></label></div></div>
 <p id="an-benchmark-status" class="note" role="status">Loading published comparisons…</p>
 <div id="an-benchmark-chart"></div>
 <details id="an-benchmark-tables" hidden><summary>View all values and scenario results</summary><div id="an-benchmark-results" class="heat-wrap"></div></details>
