@@ -17,6 +17,7 @@
 .pi-pill{font:500 9px var(--fm);letter-spacing:.12em;padding:6px 8px;border:1px solid var(--line2);border-radius:4px}
 .pi-pill.running{color:var(--mint);border-color:color-mix(in srgb,var(--mint) 55%,var(--line))}
 .pi-pill.failed{color:var(--sig);border-color:var(--sig)}
+.pi-pill.stalled{color:#d39a43;border-color:#d39a43}
 .pi-run-card h2{font-size:22px;font-weight:450;line-height:1.2;letter-spacing:-.025em;margin:22px 0 8px}
 .pi-run-meta{font-size:10px;color:var(--mut);overflow-wrap:anywhere;margin:0 0 28px}
 .pi-progress-head{font-size:11px;color:var(--body);margin-bottom:9px}
@@ -58,7 +59,7 @@
 .pi-fresh i{width:7px;height:7px;border-radius:50%;background:var(--mut)}
 .pi-fresh.fresh i{background:var(--mint);box-shadow:0 0 8px var(--mint)}
 .pi-fresh.stale i{background:var(--sig)}
-.pi-chart-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.pi-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pi-chart-grid>div:first-child{grid-column:1/-1}
 .pi-chart-grid>div{border-top:1px solid var(--line);padding-top:12px}
 .pi-chart-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .pi-chart-title b{font-size:11px;font-weight:500;color:var(--body)}
