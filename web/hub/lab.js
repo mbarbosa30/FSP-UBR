@@ -151,14 +151,25 @@ async function nxLab() {
   // panel. The row no longer stretches (see .ml-grid-two align-items:start), and the
   // panel now lists every registered dataset card with its real frame count, so the
   // panel earns its height instead of borrowing the neighbour's.
-  const datasetRows = datasets.map(d => { const c = cardOf(d), n = countImages([d]), lab = String(c.label || c.source || 'unknown');
+  const splitCounts = c => {
+    const raw = c.splits?.images ?? c.images ?? c.split_images ?? {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {train:0, valid:0, test:0};
+    return {train:number(raw.train) || 0, valid:number(raw.valid) || 0, test:number(raw.test) || 0};
+  };
+  const datasetRows = datasets.map(d => {
+    const c = cardOf(d), stats = c.splits || c, n = countImages([d]), lab = String(c.label || c.source || 'unknown');
     const col = /^(SIM|SYNTHETIC)/i.test(lab) ? '#9fd8b8' : /^FIELD/i.test(lab) ? '#ff6a2b' : 'var(--dim)';
-    return `<div class="ml-run"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${col}"></span><span><b>${esc0(d.name || d.id)}</b><small>${esc0(lab)}${c.version ? ' · v' + esc0(c.version) : ''}</small></span><i>${n ? fmtN(n) + ' frames' : 'no frame count'}</i></div>`; }).join('');
+    const sp = splitCounts(c), st = sp.train + sp.valid + sp.test;
+    const classes = stats.classes || c.classes || [], profiles = Object.keys(stats.by_profile || c.by_profile || {});
+    const splitBar = st ? `<div class="ml-splitbar" role="img" aria-label="Train ${sp.train}, validation ${sp.valid}, test ${sp.test}"><i style="width:${sp.train/st*100}%;background:#ff6a2b"></i><i style="width:${sp.valid/st*100}%;background:#d9a85d"></i><i style="width:${sp.test/st*100}%;background:#9fd8b8"></i></div><small>train ${fmtN(sp.train)} · valid ${fmtN(sp.valid)} · test ${fmtN(sp.test)}</small>` : '';
+    const coverage = [classes.length ? classes.length + ' classes' : null, profiles.length ? profiles.length + ' camera profiles' : null].filter(Boolean).join(' · ');
+    return `<div class="ml-run ml-dataset-row"><span style="width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:${col}"></span><span class="ml-dataset-info"><b>${esc0(d.name || d.id)}</b><small>${esc0(lab)}${c.version ? ' · v' + esc0(c.version) : ''}${coverage ? ' · ' + esc0(coverage) : ''}</small>${splitBar}</span><i>${n ? fmtN(n) + ' frames' : 'no frame count'}</i></div>`;
+  }).join('');
   const datasetBar = totalImages ? `
     <div class="ml-stack"><span style="width:${pctBar}%"></span><i style="width:${100-pctBar}%"></i></div>
     <div class="ml-legend"><span><b></b> SIM ${fmtN(simImages)} frames</span><span><b></b> FIELD ${fmtN(fieldImages)} frames</span></div>
     ${datasetRows ? `<div class="ml-run-list" style="margin-top:12px">${datasetRows}</div>` : ''}
-    <p class="ml-footnote">Counts come from registered dataset cards (frames). The audio dataset publishes no frame count. FIELD remains private and no FIELD dataset card is registered yet.</p>
+    <p class="ml-footnote">Counts are per registered dataset-card snapshot, not deduplicated unique images; compare versions before summing. Split bars show train / validation / test only where the card publishes counts. FIELD cards and raw samples remain private.</p>
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
   const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params_m ?? a.arch.params) ?? 1e18) - (number(b.arch.params_m ?? b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
   const shown = activeModels.slice(0, LAB_F.limit);
