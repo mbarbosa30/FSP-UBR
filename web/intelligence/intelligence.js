@@ -124,7 +124,7 @@ function renderRuns(){
  }).join(''):empty('No visible runs.');
 }
 function renderRunDetail(){
- const run=state.runDetail;if(!run){$('#run-detail-name').textContent='Select a run';$('#run-detail-meta').textContent='—';$('#run-detail-status').textContent='—';$('#run-detail-metrics').innerHTML='';$('#training-chart').innerHTML=empty('No run detail available.');return}
+ const run=state.runDetail;if(!run){$('#run-detail-name').textContent='Select a run';$('#run-detail-meta').textContent='—';$('#run-detail-status').textContent='—';$('#run-detail-metrics').innerHTML='';$('#training-chart').innerHTML=empty('No run detail available.');$('#training-atlas').innerHTML=empty('Select a run to map its learning dynamics.');return}
  $('#run-detail-name').textContent=run.name||run.id;
  const stage=run.live_stage?String(run.live_stage).toUpperCase():'—',iter=run.live_iter!=null?(run.live_iter+'/'+(run.live_iters_total||'?')):run.live_epoch!=null?'EPOCH '+run.live_epoch:'—';
  $('#run-detail-meta').textContent=run.id+' · '+stage+' · '+iter+' · '+(run.model_id||'no model id');
