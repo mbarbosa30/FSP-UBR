@@ -28,6 +28,10 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 
 Live site: see the Cloudflare section below. The earlier claude.ai artifacts (landing page, simulator, integration spec) are drafts and are not linked here; they should be private.
 
+## FSP v2 — Physical Intelligence Observatory
+
+The v2 architecture introduces the World, Fleet, Memory, Experiments and Assurance model. The additive implementation foundation is documented in [docs/fsp-v2-architecture.md](docs/fsp-v2-architecture.md), with versioned contracts under `contracts/`, a private-by-default D1 migration (`0005_intelligence_foundation.sql`) and runner-authenticated APIs for world snapshots, engrams, clock calibration, robot capabilities and patrol evaluations. These APIs store compact metadata only; raw sensor media stays on owner infrastructure. A passing evaluation is never deployment authorization.
+
 ## Simulator
 
 Five site twins (port, substation, forest edge, airbase, training lab) with UGV, UAV and humanoid patrols, plus:
