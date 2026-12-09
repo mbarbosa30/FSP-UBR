@@ -52,6 +52,6 @@ function paretoFrontier(rows) {
     (b.map50 > a.map50 || b.latency < a.latency)));
 }
 
-const api = { REQUIRED_QUALITY, REQUIRED_RUNTIME, identity, qualityKey, runtimeKey, mismatchFields, paretoFrontier };
-if (typeof globalThis !== 'undefined') globalThis.FSP_LAB_METRICS = api;
-if (typeof module !== 'undefined' && module.exports) module.exports = api;
+const labMetricsApi = { REQUIRED_QUALITY, REQUIRED_RUNTIME, identity, qualityKey, runtimeKey, mismatchFields, paretoFrontier };
+if (typeof globalThis !== 'undefined') globalThis.FSP_LAB_METRICS = labMetricsApi;
+if (typeof module !== 'undefined' && module.exports) module.exports = labMetricsApi;
