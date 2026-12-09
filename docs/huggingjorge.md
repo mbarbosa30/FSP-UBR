@@ -25,7 +25,7 @@ coordinates and file paths out of everything you publish.
 
 ## Setup status
 
-- **Deploys:** `.github/workflows/deploy-worker.yml` deploys the `fsp-ubr` Worker and static assets on pushes to `main`. Configure the GitHub repository secret `CLOUDFLARE_API_TOKEN` first. The account ID is a non-secret constant in the workflow. The token should be scoped to the target account with Workers Scripts Write permission. Cloudflare Workers Builds (native Git integration) is a separate option; it was not connected during the 2026-12-09 account audit.
+- **Deploys:** Cloudflare Workers Builds is connected to this GitHub repository's `main` branch and automatically runs `npx wrangler deploy` for matching pushes. This is the single production deployment path; no repository-level `CLOUDFLARE_API_TOKEN` secret or second GitHub Actions deploy workflow is required. GitHub Actions runs quality gates separately. Native Workers Builds was verified from the connected Cloudflare account on 2026-12-09; recent `main` builds completed successfully. Preview deployments are disabled until a separate preview D1 database and isolated Worker environment are configured, so pull requests cannot accidentally use production D1.
 - **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
   cards; it is bound in `wrangler.jsonc`.
 - **Secrets (Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Variables and Secrets):** `RUNNER_TOKEN`
