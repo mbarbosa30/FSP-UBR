@@ -115,3 +115,63 @@ def test_manifest_rejects_symlinked_raw_file(tmp_path):
         out.write(f"{digest}  external.txt\\n")
     _, bad = field_session.verify(str(s))
     assert any("symlink is not allowed" in x or "not a regular non-symlink" in x for x in bad)
+
+
+def test_v2_field_aggregate_is_private_and_never_claims_clock_calibration(tmp_path):
+    import hashlib
+
+    session = tmp_path / "r1-20261209"
+    session.mkdir()
+    (session / "ARRIVED").write_text("")
+    (session / "events.jsonl").write_text(
+        '{"tag":"sync","t_ns":1000000000}\\n{"tag":"sync","t_ns":2000000000}\\n'
+    )
+    manifest_sha = hashlib.sha256(b"verified source manifest").hexdigest()
+
+    class Hub:
+        def __init__(self):
+            self.world = []
+            self.calibrations = []
+
+        def publish_world_snapshot(self, record):
+            self.world.append(record)
+
+        def publish_clock_calibration(self, record):
+            self.calibrations.append(record)
+
+    hub = Hub()
+    check = {
+        "site": "SANTA-MARGARIDA",
+        "started": "2026-12-09T00:00:00Z",
+        "duration_h": 1.5,
+        "km": 2.4,
+        "stretches": 160,
+        "walk_ins": 3,
+        "false_alarm_tags": 1,
+        "windows": 4,
+        "clips": {"moments": 10, "kept": 8},
+        "topics": {"/odom": {"hz": 10}},
+        "manifest": {"files": 4, "bad": []},
+        "missing": ["audio"],
+        "source_manifest_sha256": manifest_sha,
+        "clock_sync": {"video_timestamp_basis": "wall_clock"},
+    }
+    field_session._publish_v2_session(hub, str(session), check)
+
+    assert len(hub.world) == 1
+    world = hub.world[0]
+    assert world["evidence_class"] == "FIELD"
+    assert world["visibility"] == "private"
+    assert world["site_ref"] != "SANTA-MARGARIDA"
+    assert world["time_alignment"]["status"] == "unknown"
+    assert world["state"]["distance_km"] == 2.4
+    assert world["state"]["manifest_verified"] is True
+    assert "SANTA-MARGARIDA" not in json.dumps(world)
+
+    assert len(hub.calibrations) == 1
+    calibration = hub.calibrations[0]
+    assert calibration["status"] == "candidate"
+    assert calibration["evidence_class"] == "FIELD"
+    assert "offset_ms" not in calibration
+    assert "uncertainty_ms" not in calibration
+    assert calibration["evidence"]["sync_marker_count"] == 2
