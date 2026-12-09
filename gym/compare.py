@@ -88,7 +88,8 @@ try:
     import cv2
 except Exception:   # the resize falls back to Pillow; boxes and metrics are unaffected, pixel values differ slightly
     cv2 = None
-RESIZE_IMPL = "cv2.INTER_LINEAR" if cv2 else "PIL.BILINEAR"  # YOLO letterbox only\nRFDETR_PREPROCESS = "uint8 RGB -> float32 [0,1] -> bilinear half-pixel resize (antialias=False) -> ImageNet normalize -> NCHW"
+RESIZE_IMPL = "cv2.INTER_LINEAR" if cv2 else "PIL.BILINEAR"  # YOLO letterbox only
+RFDETR_PREPROCESS = "uint8 RGB -> float32 [0,1] -> bilinear half-pixel resize (antialias=False) -> ImageNet normalize -> NCHW"
 
 
 def _resize(rgb, w, h):
