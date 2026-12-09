@@ -163,7 +163,10 @@
               "calibration_ref"
             ]
           }
-        }
+        },
+        "required": [
+          "session_id"
+        ]
       }
     }
   ]
