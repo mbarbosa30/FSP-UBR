@@ -41,7 +41,7 @@ function renderLearning(sum){
  drawLearningChart('#learn-false',values('false_alerts_per_h'),'#e77b70',0,5);
  drawLearningChart('#learn-reward',values('reward'),'#f36a3d',null,null);
  const nav=navRun?.summary?.navigation?.planners,curve=navRun?.summary?.navigation?.curve||[],learned=nav?.learned,shortest=nav?.shortest;
- setText('#learn-nav-value',learned?pct(1-learned.regret_mean,1):'—');
+ setText('#learn-nav-value',learned?pct(learned.regret_mean,1):'—');
  drawLearningChart('#learn-nav',curve.map(x=>x.regret),'#9ed6b7',0,.25);
  setText('#learn-nav-detail',learned&&shortest?'Learned '+pct(learned.regret_mean,1)+' regret vs shortest '+pct(shortest.regret_mean,1)+' · '+(learned.n||0)+' held-out missions · '+fmt(learned.stucks_per_km,2)+' stuck/km':'No linked navigation comparison available.');
  const policy=(sum.items||[]).find(x=>x.type==='model'&&x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen')?.card?.eval||{};
