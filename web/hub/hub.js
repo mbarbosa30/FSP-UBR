@@ -434,7 +434,7 @@ async function render(top = true) {
   // never lit up at all. The router sets exactly one via FSP.setNav, and a run
   // page refines its key below: Tonight when it is the current run (or one of its
   // parts), Runs when it is a past run.
-  const TAB = { '': 'tonight', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
+  const TAB = { '': 'mission', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
   let tab = TAB[a] ?? '';
   if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
   try {
@@ -447,7 +447,7 @@ async function render(top = true) {
     const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', watch: '#/evaluate/watch', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
     if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
     if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
-    if (!a) html = await nxRun();
+    if (!a) html = await nxMissionControl();
     else if (a === 'evidence') html = await nxEvidence() + await evPictures();
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
@@ -463,7 +463,7 @@ async function render(top = true) {
       const pipes = (d?.runs || []).filter(r => r.kind === 'pipeline');
       const cur = pipes.find(r => r.status === 'running') || pipes[0];
       const isCur = cur && (cur.id === rest[0] || Object.values(cur.summary?.links || {}).includes(rest[0]));
-      tab = isCur ? 'tonight' : 'runs';
+      tab = isCur ? 'mission' : 'runs';
       if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab); }
     else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : '<div class="empty">Not found</div>';
     else if (a === 'start') html = vDocs();
