@@ -41,6 +41,7 @@ ok(st === 403, 'image tagged FIELD is refused');
 ok(st === 200, 'SIM replay frame still accepted');
 await post({ kind: 'blob', blob: { key: 'evals/run-sim2/abcdef123456.json', ctype: 'application/json', b64: b64(JSON.stringify({ label: 'FIELD', source: 'field', map50: 0.5 })) } });
 ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-sim2'").get().visibility === 'private', 'a FIELD eval makes its run private');
+ok((await call('/api/runs/run-sim2'))[0] === 404, 'a FIELD eval seals a formerly synthetic run from the public observatory');
 let [, ev] = await call('/api/evals'); ok(ev.evals.length === 0, 'FIELD eval hidden from the public');
 await post({ kind: 'run_end', run_id: 'run-sim1', status: 'done', summary: { best_map50: 0.8 } });
 [, pub] = await call('/api/runs'); ok(pub.runs.some(r => r.id === 'run-sim1'), 'SIM run_end keeps the run public');
@@ -121,7 +122,7 @@ const hb = (id, body, token = 'runner-t') => call('/api/runs/' + id + '/heartbea
 await post({ kind: 'run_start', run: { id: 'run-live1', name: 'live sim', visibility: 'public', config: { source: 'synthetic' } } });
 await post({ kind: 'run_start', run: { id: 'run-live2', name: 'live stale', visibility: 'public', config: { source: 'synthetic' } } });
 await post({ kind: 'run_start', run: { id: 'run-fld2', name: 'live field', visibility: 'public', config: { label: 'FIELD' } } });
-await post({ kind: 'run_start', run: { id: 'run-live3', name: 'live field tag', visibility: 'public', config: {} } });
+await post({ kind: 'run_start', run: { id: 'run-live3', name: 'live field tag', visibility: 'public', config: { source: 'synthetic' } } });
 ok((await hb('run-live1', { run_id: 'run-live1', stage: 'patrol', iter: 1 }, null))[0] === 401, 'heartbeat without a token is refused');
 ok((await hb('run-live1', { stage: 'patrol' }, 'wrong-t'))[0] === 401, 'heartbeat with a wrong token is refused');
 ok((await hb('run-nope', { stage: 'patrol' }))[0] === 404, 'heartbeat for an unknown run is 404');
