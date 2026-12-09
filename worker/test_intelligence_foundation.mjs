@@ -24,6 +24,10 @@ await post({kind:'run_start',run:{id:'run-pib-1',name:'PIB fixture',visibility:'
 await post({kind:'run_end',run_id:'run-pib-1',status:'done',summary:{source:'synthetic'}});
 let [st,body]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-sim-1',site_ref:'site-demo',observed_at:now,evidence_class:'SIM',time_status:'arrival_only',clock_domain:'sim-clock',frame_id:'map',confidence:0.91,state:{tracks:2},uncertainty:{position_m:0.2},provenance:{source:'sim'},source_hash:hash,visibility:'public'}});
 ok(st===200 && body.visibility==='public','SIM world snapshot accepted as explicitly public');
+[st]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-bad-clock',site_ref:'site-demo',observed_at:now,evidence_class:'SIM',time_status:'calibrated',clock_domain:'camera-clock',frame_id:'map',state:{tracks:1},provenance:{},visibility:'public'}});
+ok(st===400,'world snapshot cannot claim calibrated time without a calibration reference');
+[st]=await post({kind:'engram',engram:{engram_id:'mem-bad-verify',site_ref:'site-demo',memory_type:'episodic',status:'verified',evidence_class:'SIM',confidence:0.9,content:{event:'claimed'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===400,'verified memory requires a named verification actor');
 [st,body]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-field-1',site_ref:'site-private',observed_at:now,evidence_class:'FIELD',time_status:'unknown',clock_domain:'camera-clock',frame_id:'map',state:{tracks:1},provenance:{source:'field'},visibility:'public'}});
 ok(st===200 && body.visibility==='private','FIELD world snapshot forced private even when public requested');
 let [,pub]=await call('/api/world'); ok(pub.snapshots.length===1 && pub.snapshots[0].id==='snap-sim-1','public world API returns only public SIM/REPLAY snapshots');
@@ -33,8 +37,10 @@ ok(st===400,'world snapshot rejects out-of-range confidence');
 
 [st,body]=await post({kind:'engram',engram:{engram_id:'mem-private-1',site_ref:'site-demo',memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.6,content:{event:'test'},provenance:{source_refs:['snap-sim-1']}}});
 ok(st===200 && body.visibility==='private','engram defaults to private');
-[st,body]=await post({kind:'engram',engram:{engram_id:'mem-public-1',site_ref:'site-demo',memory_type:'spatial',status:'verified',evidence_class:'REPLAY',confidence:0.88,content:{zone:'north'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-public-1',site_ref:'site-demo',memory_type:'spatial',status:'verified',evidence_class:'REPLAY',confidence:0.88,content:{zone:'north'},provenance:{source_refs:['snap-sim-1'],verified_by:'operator:review'},visibility:'public'}});
 ok(st===200 && body.visibility==='public','explicitly public REPLAY engram accepted');
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-sensitive-1',site_ref:'site-demo',memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{email:'person@example.com'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===200 && body.visibility==='private','sensitive identifiers cannot be published through public memory');
 let [,memory]=await call('/api/memory'); ok(memory.memories.length===1 && memory.memories[0].id==='mem-public-1','public memory API excludes private engrams');
 
 [st]=await post({kind:'clock_calibration',calibration:{id:'clock-bad',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',method:'cross-correlation',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{}}});
