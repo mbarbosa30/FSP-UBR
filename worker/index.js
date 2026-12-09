@@ -269,8 +269,8 @@ async function getObservatory(env, demo) {
     let childRows = [];
     if (candidateIds.length) {
       const marks = candidateIds.map(() => '?').join(',');
-      const childResult = await env.DB.prepare('SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ') AND ' + publicRunFilter).bind(...candidateIds).all();
-      childRows = childResult.results || [];
+      const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
+      childRows = (childResult.results || []).filter(x => (x.visibility || 'public') === 'public' && !fieldRow(x));
     }
     const safeIds = new Set(childRows.map(x => x.id));
     const safeLinks = Object.fromEntries(Object.entries(rawLinks).filter(([k, v]) => typeof v === 'string' && safeIds.has(v)));
