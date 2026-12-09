@@ -103,10 +103,10 @@
       ['Synthetic dataset / source',source==='synthetic'?'done':'','Declared: '+source],
       ['Held-out evaluation',s.eval?.status==='done'?'done':'','Evaluation stage: '+statusText(s.eval?.status)],
       ['Export parity gate',s.export?.status==='failed'?'failed':s.export?.status==='done'?'done':'','ONNX parity evidence'],
-      ['Deployment qualification',s.deploy?.status==='done'?'done':s.deploy?.status==='skipped'?'failed':'','Deployment stage: '+statusText(s.deploy?.status)],
+      ['Deployment qualification',s.deploy?.status==='done'?'done':s.deploy?.status==='skipped'?'blocked':'','Deployment stage: '+statusText(s.deploy?.status)],
       ['Field validation','','No public field qualification attached']
     ];
-    $('evidence-ladder').innerHTML=rows.map(([name,cls,note])=>'<div class="evidence-step '+cls+'"><i></i><div><b>'+esc(name)+'</b><small>'+esc(note)+'</small></div><span>'+ (cls==='done'?'Recorded':cls==='failed'?'Failed':'Not proven')+'</span></div>').join('');
+    $('evidence-ladder').innerHTML=rows.map(([name,cls,note])=>'<div class="evidence-step '+cls+'"><i></i><div><b>'+esc(name)+'</b><small>'+esc(note)+'</small></div><span>'+ (cls==='done'?'Recorded':cls==='failed'?'Failed':cls==='blocked'?'Blocked':'Not proven')+'</span></div>').join('');
     $('field-foot').textContent='This run is '+source.toUpperCase()+'. A synthetic result cannot satisfy edge qualification or field validation. Private FIELD records are not exposed by the public API.';
   }
   function renderPolicy(run, live) {
