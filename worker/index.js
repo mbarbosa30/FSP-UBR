@@ -234,7 +234,7 @@ async function getObservatory(env, demo) {
       id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
       ...liveSummary(latest), summary: { label: summary.label || null, stages: summary.stages || {} }
     } : null;
-    return { counts, items, pipeline, run_count: runs.length, field_claims: 0,
+    return { counts, items, pipeline, children: [], metrics: {}, run_count: runs.length, field_claims: 0,
       telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
   }
 
@@ -245,7 +245,7 @@ async function getObservatory(env, demo) {
     AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
   const [stats, pipelineRows] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${publicRunFilter}`).first(),
-    env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, config, summary
+    env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, live_metrics, config, summary
       FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 12`).all()
   ]);
   const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
@@ -259,6 +259,50 @@ async function getObservatory(env, demo) {
       live_iter: p.live_iter ?? null, live_progress: p.live_progress ?? null,
       summary: { label: summary.label || null, stages: summary.stages || {} }
     };
+  }
+
+  let children = [], metrics = {};
+  if (p && pipeline) {
+    const summary = parse(p.summary, {});
+    const rawLinks = summary.links || {};
+    const candidateIds = [...new Set(Object.values(rawLinks).filter(x => typeof x === 'string'))].slice(0, 12);
+    let childRows = [];
+    if (candidateIds.length) {
+      const marks = candidateIds.map(() => '?').join(',');
+      const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
+      childRows = (childResult.results || []).filter(x => (x.visibility || 'public') === 'public' && !fieldRow(x));
+    }
+    const safeIds = new Set(childRows.map(x => x.id));
+    const safeLinks = Object.fromEntries(Object.entries(rawLinks).filter(([k, v]) => typeof v === 'string' && safeIds.has(v)));
+    pipeline.summary.links = safeLinks;
+    pipeline.live_metrics = parse(p.live_metrics, {});
+    children = childRows.map(x => {
+      const s = parse(x.summary, {}), live = liveSummary(x), nav = s.navigation || {};
+      return {
+        id:x.id, name:x.name, kind:x.kind, status:x.status, started:x.started,
+        live_status:live.live_status, last_heartbeat_at:live.last_heartbeat_at,
+        heartbeat_age_s:live.heartbeat_age_s, live_stage:x.live_stage ?? null,
+        live_progress:x.live_progress ?? null, live_metrics:parse(x.live_metrics, {}),
+        summary:{ label:s.label || null, navigation:nav.planners ? { planners:nav.planners, curve:(nav.curve || []).slice(-40) } : null }
+      };
+    });
+    const metricIds = children.map(x => x.id);
+    const metricKeys = ['reward','detect_rate','stale_share','false_alerts_per_h','ttd_median_s'];
+    if (metricIds.length) {
+      const marks = metricIds.map(() => '?').join(',');
+      const keyMarks = metricKeys.map(() => '?').join(',');
+      const mr = await env.DB.prepare('SELECT run_id, step, t, key, value FROM metrics WHERE run_id IN (' + marks + ') AND key IN (' + keyMarks + ') ORDER BY t LIMIT 1200').bind(...metricIds, ...metricKeys).all();
+      for (const row of mr.results || []) {
+        const bucket = (metrics[row.run_id] ||= {});
+        (bucket[row.key] ||= []).push([row.step, row.value, row.t]);
+      }
+      for (const bucket of Object.values(metrics)) for (const key of Object.keys(bucket)) {
+        const points = bucket[key], stride = Math.max(1, Math.ceil(points.length / 64));
+        const compact = points.filter((_, i) => i % stride === 0);
+        if (points.length && compact[compact.length - 1] !== points[points.length - 1]) compact.push(points[points.length - 1]);
+        bucket[key] = compact;
+      }
+    }
   }
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
   const safeTelemetry = `t.t >= ? AND (t.run_id IS NULL OR (
@@ -287,7 +331,7 @@ async function getObservatory(env, demo) {
     plotted_bins: samples.length, coverage_pct: Math.min(100, samples.length / 144 * 100)
   } : { raw_count: 0, peak_gpu: null, peak_temp: null, plotted_bins: 0, coverage_pct: 0 };
   return {
-    counts, items, pipeline, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
+    counts, items, pipeline, children, metrics, run_count: stats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
     telemetry_stats: telemetryStats, telemetry: samples
   };
 }
