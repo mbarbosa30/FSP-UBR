@@ -424,9 +424,10 @@ async function ingest(env, body) {
   const db = env.DB; const t = nowIso(); const k = body.kind;
   // FSP v2 compact intelligence records. Raw media and personal identifiers are never accepted here.
   const keyOk = x => typeof x === 'string' && /^[A-Za-z0-9._:-]{1,96}$/.test(x);
+  const siteOk = x => typeof x === 'string' && /^[a-fA-F0-9]{16,64}$/.test(x);
   const timeOk = x => typeof x === 'string' && !isNaN(Date.parse(x));
   const objectOk = x => !!x && typeof x === 'object' && !Array.isArray(x);
-  const containsForbidden = value => { const blocked = /^(base64|raw_(video|audio|image|media)|video_bytes|audio_bytes|image_bytes|frame_bytes|point_cloud|blob|email|phone|person_id|face_id|biometric_id|full_name)$/i; let found = false; const walk = (v, depth = 0) => { if (found || depth > 8 || v == null) return; if (Array.isArray(v)) { for (const x of v.slice(0, 500)) walk(x, depth + 1); return; } if (typeof v === 'object') { for (const [k, x] of Object.entries(v)) { if (blocked.test(k)) { found = true; return; } walk(x, depth + 1); } } }; walk(value); return found; };
+  const containsForbidden = value => { const blocked = /^(base64|raw_(video|audio|image|media)|video_bytes|audio_bytes|image_bytes|frame_bytes|point_cloud|blob|email|phone|person_id|face_id|biometric_id|full_name)$/i; let found = false; const walk = (v, depth = 0) => { if (found || depth > 8 || v == null) return; if (typeof v === 'string' && (v.includes('@') || v.startsWith('/') || /^[A-Za-z]:/.test(v) || (v.length > 1024 && /^[A-Za-z0-9+/=]+$/.test(v)))) { found = true; return; } if (Array.isArray(v)) { for (const x of v.slice(0, 500)) walk(x, depth + 1); return; } if (typeof v === 'object') { for (const [k, x] of Object.entries(v)) { if (blocked.test(k)) { found = true; return; } walk(x, depth + 1); } } }; walk(value); return found; };
   const boundedJson = (x, max = 64000) => { if (!objectOk(x) || containsForbidden(x)) return null; const v = noPaths(JSON.stringify(x)); return v.length <= max ? v : null; };
   const evidenceOk = x => ['SIM', 'REPLAY', 'FIELD', 'QUALIFIED'].includes(x);
   const publicSafe = value => { const blocked = /^(email|phone|address|street_address|latitude|longitude|coordinates|gps|file_path|filepath|absolute_path|face_id|biometric_id|person_id|raw_video|raw_audio|raw_image|frame_bytes|point_cloud|base64)$/i; let safe = true; const walk = (v, depth = 0) => { if (!safe || depth > 8 || v == null) return; if (Array.isArray(v)) { for (const x of v.slice(0, 500)) walk(x, depth + 1); return; } if (typeof v === 'object') { for (const [k, x] of Object.entries(v)) { if (blocked.test(k)) { safe = false; return; } walk(x, depth + 1); } return; } if (typeof v === 'string' && (v.includes('@') || v.startsWith('/') || /^[A-Za-z]:/.test(v))) safe = false; }; walk(value); return safe; };
@@ -434,7 +435,7 @@ async function ingest(env, body) {
   if (k === 'world_snapshot') {
     const x = body.snapshot || {}, time = x.time_alignment || {};
     const state = boundedJson(x.state, 64000), uncertainty = boundedJson(x.uncertainty || {}, 16000), provenance = boundedJson(x.provenance || {}, 16000);
-    if (!keyOk(x.snapshot_id) || !keyOk(x.site_ref) || !timeOk(x.observed_at) || !evidenceOk(x.evidence_class) ||
+    if (!keyOk(x.snapshot_id) || !siteOk(x.site_ref) || !timeOk(x.observed_at) || !evidenceOk(x.evidence_class) ||
         !['calibrated','arrival_only','unknown','failed'].includes(time.status) || !keyOk(time.clock_domain) ||
         typeof x.frame_id !== 'string' || !x.frame_id || x.frame_id.length > 96 || !state || !uncertainty || !provenance ||
         (x.confidence != null && (!Number.isFinite(x.confidence) || x.confidence < 0 || x.confidence > 1)) ||
@@ -448,7 +449,7 @@ async function ingest(env, body) {
   }
   if (k === 'engram') {
     const x = body.engram || {}, content = boundedJson(x.content, 32000), provenance = boundedJson(x.provenance, 16000);
-    if (!keyOk(x.engram_id) || !keyOk(x.site_ref) || !['episodic','semantic','spatial','procedural','causal','capability'].includes(x.memory_type) ||
+    if (!keyOk(x.engram_id) || !siteOk(x.site_ref) || !['episodic','semantic','spatial','procedural','causal','capability'].includes(x.memory_type) ||
         !['provisional','verified','disputed','superseded','retracted'].includes(x.status) || !evidenceOk(x.evidence_class) ||
         !Number.isFinite(x.confidence) || x.confidence < 0 || x.confidence > 1 || !content || !provenance ||
         !Array.isArray(x.provenance.source_refs) || x.provenance.source_refs.length > 64 || (x.status === 'verified' && (typeof x.provenance.verified_by !== 'string' || !x.provenance.verified_by))) return err(400, 'invalid engram contract; verified memories require verified_by and source_refs');
@@ -697,7 +698,7 @@ async function route(req, env, url) {
   if (p === '/api/world') {
     if (!env.DB) return json({ ...meta, snapshots: [] });
     const site = url.searchParams.get('site'), limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
-    if (site && !/^[A-Za-z0-9._:-]{1,96}$/.test(site)) return err(400, 'invalid site reference');
+    if (site && !/^[a-fA-F0-9]{16,64}$/.test(site)) return err(400, 'site reference must be an opaque hex token');
     const where = canSeePrivate(r) ? '1=1' : "visibility = 'public' AND evidence_class IN ('SIM','REPLAY')";
     const q = site ? dbQuery(env.DB, 'SELECT * FROM world_snapshots WHERE ' + where + ' AND site_ref = ? ORDER BY observed_at DESC LIMIT ?', [site, limit]) : dbQuery(env.DB, 'SELECT * FROM world_snapshots WHERE ' + where + ' ORDER BY observed_at DESC LIMIT ?', [limit]);
     const rows = await q;
