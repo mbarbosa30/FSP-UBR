@@ -25,7 +25,7 @@ coordinates and file paths out of everything you publish.
 
 ## Setup status
 
-- **Deploys:** the `fsp-ubr` Worker deploys automatically from GitHub on every push to `main`.
+- **Deploys:** `.github/workflows/deploy-worker.yml` deploys the `fsp-ubr` Worker and static assets on pushes to `main`. Configure GitHub repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` first. The token should be scoped to the target account with Workers Scripts Write permission. Cloudflare Workers Builds (native Git integration) is a separate option; it was not connected during the 2026-12-09 account audit.
 - **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
   cards; it is bound in `wrangler.jsonc`.
 - **Secrets (Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Variables and Secrets):** `RUNNER_TOKEN`
@@ -179,4 +179,13 @@ After merging, apply it to the remote database once from an authenticated Cloudf
 npx wrangler d1 migrations apply hugging-jorge --remote
 ```
 
-The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. Verify remote migration status before relying on the performance indexes.
+The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. **Remote reconciliation warning (2026-12-09):** the D1 ledger recorded `0001_init.sql` and `0002_blobs.sql`, while the nine columns from `0003_live.sql` were already present. Do not blindly run the full migration chain: first reconcile the missing `0003_live.sql` ledger marker after verifying all nine columns, then apply `0004_query_indexes.sql` and verify the resulting indexes.
+
+
+## Production integration audit (2026-12-09)
+
+- **DGX → Worker → D1:** live run heartbeats and DGX telemetry are arriving through the runner API. The registry currently shows one telemetry node; this is not evidence that field rovers are connected.
+- **Field evidence:** no FIELD-labelled run or dataset was present in the D1 registry at audit time. Keep SIM, ASSUMED and FIELD data explicitly separated.
+- **Binary artefacts:** the current `blobs` table stores base64 payloads in D1. Enable R2 before moving larger replay frames, audio examples, session media or other binary artefacts out of D1; keep searchable metadata and provenance in D1.
+- **Private member access:** the Worker code supports Cloudflare Access JWT validation when `ACCESS_TEAM` and `ACCESS_AUD` are configured. Those bindings were not present in the inspected Worker settings; until configured, private access relies on the separate runner/admin bearer tokens.
+- **Observability:** Worker invocation logs are enabled and persisted; traces were disabled at audit time. Add traces deliberately after checking retention and usage implications.
