@@ -141,6 +141,12 @@
         "null"
       ],
       "format": "date-time"
+    },
+    "visibility": {
+      "enum": [
+        "public",
+        "private"
+      ]
     }
   },
   "allOf": [
