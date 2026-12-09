@@ -604,9 +604,7 @@ ul.pills.no li{border-style:dashed}ul.pills.no li::before{content:"○ ";color:v
    sodium-lamp amber for what is happening now, the charts' own colours for data. */
 main:has(> .imm){max-width:none;padding:0}
 html:has(.imm){overflow-x:clip;background:var(--p1)}
-.story.imm{max-width:none;margin:0;--im-acc:var(--amb);--bg:var(--p1);--p1:var(--p1);--p2:var(--p1);--p3:var(--p1);--line:rgba(226,234,246,.12);--line2:rgba(226,234,246,.24);
-  --ink:var(--p2);--body:var(--p3);--mut:var(--mut);--dim:var(--mut);--amb:var(--mint);--sh:none;color-scheme:dark;color:var(--ink);
-  background:var(--p1)}
+.story.imm{max-width:none;margin:0;--im-acc:var(--amb);--bg:#0d1110;--p1:#141a18;--p2:#1b231f;--p3:#232c26;--line:rgba(236,238,233,.12);--line2:rgba(236,238,233,.24);--ink:#eceee9;--body:#c8cec9;--mut:#949c97;--dim:#5e6762;--amb:var(--mint);--sh:none;color-scheme:dark;color:var(--ink);background:var(--p1)}
 .im-ch:nth-child(odd){background:linear-gradient(180deg,var(--p1),var(--p1) 50%,var(--p1))}
 .imm a{color:var(--amb)}
 .im-s{position:relative;min-height:calc(100vh - 64px);display:flex;flex-direction:column;justify-content:center;padding:72px max(28px,5vw);border-top:1px solid rgba(226,234,246,.06);overflow:hidden}
@@ -963,7 +961,7 @@ details.fold{margin-top:var(--s2)}
 @font-face{font-family:'Instrument Sans';font-weight:500;font-display:swap;src:url(../fonts/instrument-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'Instrument Sans';font-weight:600;font-display:swap;src:url(../fonts/instrument-sans-latin-600-normal.woff2) format('woff2')}
 @font-face{font-family:'Instrument Sans';font-weight:700;font-display:swap;src:url(../fonts/instrument-sans-latin-700-normal.woff2) format('woff2')}
-:root{--bg:var(--bg);--ink:var(--ink);--body:var(--body);--mut:var(--mut);--line:rgba(17,24,20,.11);--f:'Archivo',system-ui,-apple-system,sans-serif}
+:root{--line:rgba(17,24,20,.11);--f:'Archivo',system-ui,-apple-system,sans-serif}
 html,body{font-size:15px;font-variant-numeric:tabular-nums}
 header.top{background:rgba(236,235,231,.92)}
 nav.tabs a{font-size:15px;font-weight:500;padding:6px 12px}nav.tabs a.on{background:none;color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink);border-radius:0}
@@ -1054,7 +1052,7 @@ footer nav{flex-wrap:wrap}
 @media (max-width:720px){.v4-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}.v4-scroll>svg{min-width:640px}.nx-mach{overflow-x:auto}.nx-mach svg{min-width:560px}}
 
 /* ---- calm minimal pass: warm grey paper, one orange, thin rings, light numerals ---- */
-:root{--bg:var(--bg);--ink:var(--ink);--body:var(--body);--mut:var(--mut);--line:rgba(20,20,20,.12);--fl:'Archivo',system-ui,sans-serif}
+:root{--line:rgba(20,20,20,.12);--fl:'Archivo',system-ui,sans-serif}
 body{background:var(--bg)}
 .v4-hero h1{font-weight:500;letter-spacing:-.02em}
 .v4-sh h2{font-weight:500;font-size:20px}
@@ -1126,11 +1124,11 @@ body,.v4-svg text{font-family:var(--f)}
 .nx-flat{border-top:1px solid var(--line);padding-top:16px}.nx-flat .v4-h4{font-weight:500;font-size:15px;margin:0 0 6px}
 
 /* one menu across FSP, and the night theme (same tokens as the story pages) */
-:root{--sig:var(--sig);--line2:rgba(20,20,20,.22)}
+:root{--line2:rgba(20,20,20,.22)}
 nav.tabs{margin-left:auto}nav.tabs a.ext{color:var(--mut)}
 .theme{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;margin-left:10px}.theme svg{width:17px;height:17px}
 .brand{color:var(--ink)}.brand b{color:var(--ink)!important}
-[data-theme=night]{color-scheme:dark;--bg:var(--bg);--p1:var(--p1);--p2:var(--p2);--p3:var(--p3);--ink:var(--ink);--body:var(--body);--mut:var(--mut);--dim:var(--dim);--line:rgba(236,238,233,.12);--line2:rgba(236,238,233,.24);--sig:var(--sig);--sh:none}
+[data-theme=night]{color-scheme:dark;--p1:var(--bg2);--p2:color-mix(in srgb,var(--bg2) 72%,var(--bg) 28%);--p3:color-mix(in srgb,var(--bg2) 52%,var(--ink) 5%);--dim:var(--faint);--amb:var(--sig);--ok:var(--mint);--bad:#ff8a7a;--c1:var(--sig);--c2:var(--mint);--c3:var(--mint);--c4:var(--mint);--c5:#ff8a7a;--c6:var(--mint);--line:rgba(236,238,233,.12);--line2:rgba(236,238,233,.24);--sh:none}
 [data-theme=night] header.top{background:rgba(13,17,16,.86)}
 [data-theme=night] .panel,[data-theme=night] .card,[data-theme=night] details.fold{background:var(--p1)!important;border-color:var(--line)!important;box-shadow:none!important}
 [data-theme=night] .v4-svg text,[data-theme=night] svg text{fill:var(--mut)}
@@ -1501,8 +1499,6 @@ a.nx-model.link:hover{border-color:var(--sig)}
    Night is the default theme (the theme script defaults to night; the toggle still offers day).
    The run page's daylight telemetry section (.rp-*) now follows the night theme too, instead
    of staying blinding white on a dark page. */
-:root{--sig:var(--sig);--mint:var(--ok)}
-[data-theme=night]{--sig:var(--sig);--mint:var(--mint)}
 nav.tabs a.on{box-shadow:inset 0 -2px 0 var(--sig)}
 .badge.live{color:var(--mint);border-color:color-mix(in srgb,var(--mint) 45%,transparent)}
 [data-theme=night] .rp{--rp-canvas:var(--bg);--rp-card:var(--p1);--rp-well:var(--p2);--rp-hair:rgba(236,238,233,.14);--rp-hair2:rgba(236,238,233,.28);--rp-ink:var(--ink);--rp-ink2:var(--body);--rp-ink3:var(--mut);--rp-cob:var(--mint);--rp-em:var(--mint);--rp-amb:var(--amb);--rp-sig:var(--bad)}
