@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fsp-ubr.marco-149.workers.dev/contracts/fsp.robot-capability/0.1.schema.json",
+  "title": "FSP robot capability profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "robot_id",
+    "profile_version",
+    "hardware_fingerprint",
+    "evidence_class",
+    "capability"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fsp.robot-capability/0.1"
+    },
+    "robot_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "profile_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "hardware_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{32,128}$"
+    },
+    "evidence_class": {
+      "enum": [
+        "SIM",
+        "REPLAY",
+        "FIELD",
+        "QUALIFIED"
+      ]
+    },
+    "measured_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "valid_until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "source_run_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 96
+    },
+    "capability": {
+      "type": "object",
+      "description": "Conditional mobility, sensor, energy, compute, communication and recovery capability."
+    }
+  }
+}
