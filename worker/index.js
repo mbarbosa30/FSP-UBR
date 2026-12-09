@@ -270,7 +270,7 @@ async function getObservatory(env, demo, r = 'public') {
     };
   }
 
-  let children = [], metrics = {};
+  let children = [], metrics = {}, membersOnly = 0;
   if (p && pipeline) {
     const summary = parse(p.summary, {});
     const rawLinks = summary.links || {};
@@ -279,6 +279,7 @@ async function getObservatory(env, demo, r = 'public') {
     if (candidateIds.length) {
       const marks = candidateIds.map(() => '?').join(',');
       const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
+      membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => (x.visibility || 'public') !== 'public' || fieldRow(x)).length;
       childRows = (childResult.results || []).filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
     }
     const safeIds = new Set(childRows.map(x => x.id));
@@ -341,7 +342,7 @@ async function getObservatory(env, demo, r = 'public') {
   } : { raw_count: 0, peak_gpu: null, peak_temp: null, plotted_bins: 0, coverage_pct: 0 };
   return {
     counts, items, pipeline, children, metrics, run_count: stats?.n || 0, metric_count: metricStats?.n || 0, field_claims: 0, telemetry_node: telemetryNode,
-    telemetry_stats: { ...telemetryStats, latest: primary?.latest || null }, telemetry: samples, role: r
+    telemetry_stats: { ...telemetryStats, latest: primary?.latest || null }, telemetry: samples, role: r, members_only: membersOnly
   };
 }
 async function getRunTelemetry(env, demo, r, id) {
