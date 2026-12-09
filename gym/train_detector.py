@@ -258,7 +258,11 @@ def runtime_environment(model=None, rfdetr_module=None):
                     continue
     except Exception as e:
         out["torch_probe"] = f"unavailable: {type(e).__name__}"
-    out["rfdetr"] = getattr(rfdetr_module, "__version__", None) if rfdetr_module is not None else None
+    try:
+        import importlib.metadata
+        out["rfdetr"] = importlib.metadata.version("rfdetr")
+    except Exception:
+        out["rfdetr"] = getattr(rfdetr_module, "__version__", None) if rfdetr_module is not None else None
     return out
 
 
