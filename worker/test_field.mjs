@@ -171,4 +171,18 @@ await post({ kind: 'run_start', run: { id: 'run-cap', name: 'cap', visibility: '
 for (let i = 0; i < 205; i++) await hb('run-cap', { stage: 'patrol', iter: i, progress: i / 204 });
 let [, liveCap] = await call('/api/runs/run-cap/live', null, 'runner-t');
 ok(liveCap.live_series.length === 200 && liveCap.live_series[0].iter === 5 && liveCap.live_series[199].iter === 204, 'live series keeps only the last 200 heartbeat points');
+// The Observatory home payload stays small, public-safe and useful to the physical-intelligence landing page.
+const homeNow = new Date().toISOString();
+const putItem = raw.prepare("INSERT INTO items (type,id,name,visibility,summary,card,updated) VALUES (?,?,?,?,?,?,?)");
+putItem.run('robot','fsp/home-rover','Home rover','public','test robot',JSON.stringify({form:'wheeled',sensors:[]}),homeNow);
+putItem.run('dataset','fsp/home-sim','Home SIM dataset','public','synthetic',JSON.stringify({source:'synthetic',label:'SIM'}),homeNow);
+putItem.run('model','hj/patrol-det-b-full','Home detector','public','detector',JSON.stringify({eval:{map50:0.5}}),homeNow);
+putItem.run('model','hj/private-field','Private FIELD model','private','must not leak',JSON.stringify({label:'FIELD',source:'field'}),homeNow);
+raw.prepare("INSERT INTO runs (id,name,kind,visibility,status,config,summary,started,last_heartbeat_at,live_stage,live_progress) VALUES (?,?,?,?,?,?,?,?,?,?,?)").run('run-home-pipeline','Home pipeline','pipeline','public','running','{}',JSON.stringify({stages:{render:{status:'done'},train:{status:'done'},eval:{status:'done'},export:{status:'done'},patrol:{status:'running'},field_fa:{status:'pending'}}}),homeNow,homeNow,'patrol',0.6);
+for (let i = 0; i < 200; i++) raw.prepare("INSERT INTO telemetry (node,t,run_id,gpu_util,mem_gb,power_w,temp_c,disk_used_pct) VALUES (?,?,?,?,?,?,?,?)").run('node-home',new Date(Date.now()-(200-i)*1000).toISOString(),null,i%100,4,120,30+(i%10),20);
+let [, home] = await call('/api/home');
+ok(home.latestPipeline?.id === 'run-home-pipeline' && home.latestPipeline.live_progress === 0.6, 'home payload includes the latest public pipeline and live progress');
+ok(home.items.some(x => x.type === 'robot') && home.items.some(x => x.type === 'dataset') && home.items.some(x => x.id === 'hj/patrol-det-b-full') && !home.items.some(x => x.id === 'hj/private-field'), 'home payload contains only the landing-page cards and never private FIELD cards');
+ok(home.telemetry.length === 140 && home.telemetryCount === 200 && home.telemetryPeak.gpu_util_max === 99 && home.telemetryPeak.latest_t, 'home telemetry is downsampled while retaining raw count and exact peaks');
+ok(home.telemetry.every(x => !('node' in x)) && !('results' in home) && !('jobs' in home), 'home payload omits machine identifiers, result archive and jobs');
 process.exit(bad ? 1 : 0);
