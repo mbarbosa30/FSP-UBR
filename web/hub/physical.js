@@ -4,7 +4,7 @@ const PX_COLORS = { signal: 'var(--sig)', mint: 'var(--mint)', amber: '#f2b04d',
 const pxEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pxNum = (v, d = 1) => v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(d);
 const pxAge = t => { const s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000)); return s < 90 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : Math.round(s / 3600) + 'h ago'; };
-const pxStatus = s => ({done:['done','ok'],running:['running','live'],failed:['failed','bad'],skipped:['skipped','muted'],cancelled:['cancelled','bad'],queued:['queued','muted']})[s] || [s || 'not reported','muted'];
+const pxStatus = s => ({done:['done','ok'],running:['running','live'],failed:['failed','bad'],skipped:['skipped','muted'],blocked:['blocked','bad'],cancelled:['cancelled','bad'],queued:['queued','muted'],reported:['reported','ok']})[s] || [s || 'not reported','muted'];
 function pxGateBanner(r) {
   const st=r?.summary?.stages||{}, exp=st.export||{}, deploy=st.deploy||{};
   if(exp.status!=='failed' && deploy.status!=='skipped' && deploy.status!=='failed') return '';
