@@ -262,6 +262,12 @@ async function getObservatory(env, demo) {
         const bucket = (metrics[row.run_id] ||= {});
         (bucket[row.key] ||= []).push([row.step, row.value, row.t]);
       }
+      for (const bucket of Object.values(metrics)) for (const key of Object.keys(bucket)) {
+        const points = bucket[key], stride = Math.max(1, Math.ceil(points.length / 64));
+        const compact = points.filter((_, i) => i % stride === 0);
+        if (points.length && compact[compact.length - 1] !== points[points.length - 1]) compact.push(points[points.length - 1]);
+        bucket[key] = compact;
+      }
     }
   }
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
