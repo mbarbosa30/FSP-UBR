@@ -442,7 +442,7 @@ async function ingest(env, body) {
         (x.source_hash != null && !/^[a-fA-F0-9]{64}$/.test(x.source_hash))) return err(400, 'invalid world_snapshot contract');
     if (x.event_time != null && !timeOk(x.event_time)) return err(400, 'event_time must be an ISO timestamp');
     if (time.status === 'calibrated') { if (!keyOk(time.calibration_ref)) return err(400, 'calibrated world snapshot requires calibration_ref'); const cal = await db.prepare("SELECT status, session_id, clock_domain, evidence_class FROM clock_calibrations WHERE id = ?").bind(time.calibration_ref).first(); if (!cal || cal.status !== 'calibrated' || cal.session_id !== x.session_id || cal.clock_domain !== time.clock_domain || cal.evidence_class !== x.evidence_class) return err(409, 'world snapshot calibration reference does not match this session, clock domain and evidence class'); }
-    const visibility = visibilityFor(x.evidence_class, x.visibility, { state: x.state, uncertainty: x.uncertainty || {}, provenance: x.provenance || {} });
+    const visibility = visibilityFor(x.evidence_class, x.visibility, x);
     await db.prepare('INSERT OR REPLACE INTO world_snapshots (id, site_ref, session_id, observed_at, event_time, evidence_class, time_status, clock_domain, calibration_ref, frame_id, transform_version, confidence, state, uncertainty, provenance, source_hash, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(x.snapshot_id, x.site_ref, keyOk(x.session_id) ? x.session_id : null, new Date(x.observed_at).toISOString(), x.event_time ? new Date(x.event_time).toISOString() : null, x.evidence_class, time.status, time.clock_domain, keyOk(time.calibration_ref) ? time.calibration_ref : null, x.frame_id, x.transform_version || null, x.confidence ?? null, state, uncertainty, provenance, x.source_hash || null, visibility, t).run();
     return json({ ok: true, id: x.snapshot_id, visibility });
@@ -452,9 +452,9 @@ async function ingest(env, body) {
     if (!keyOk(x.engram_id) || !siteOk(x.site_ref) || !['episodic','semantic','spatial','procedural','causal','capability'].includes(x.memory_type) ||
         !['provisional','verified','disputed','superseded','retracted'].includes(x.status) || !evidenceOk(x.evidence_class) ||
         !Number.isFinite(x.confidence) || x.confidence < 0 || x.confidence > 1 || !content || !provenance ||
-        !Array.isArray(x.provenance.source_refs) || x.provenance.source_refs.length > 64 || (x.status === 'verified' && (typeof x.provenance.verified_by !== 'string' || !x.provenance.verified_by))) return err(400, 'invalid engram contract; verified memories require verified_by and source_refs');
+        !Array.isArray(x.provenance.source_refs) || x.provenance.source_refs.length > 64 || !x.provenance.source_refs.every(keyOk) || (x.status === 'verified' && !keyOk(x.provenance.verified_by))) return err(400, 'invalid engram contract; verified memories require verified_by and source_refs');
     for (const z of ['event_at','valid_from','valid_to','retention_until']) if (x[z] != null && !timeOk(x[z])) return err(400, z + ' must be an ISO timestamp');
-    const visibility = visibilityFor(x.evidence_class, x.visibility, { content: x.content, provenance: x.provenance });
+    const visibility = visibilityFor(x.evidence_class, x.visibility, x);
     await db.prepare('INSERT OR REPLACE INTO engrams (id, site_ref, memory_type, subject_ref, event_at, valid_from, valid_to, status, evidence_class, confidence, content, provenance, supersedes, retention_until, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(x.engram_id, x.site_ref, x.memory_type, keyOk(x.subject_ref) ? x.subject_ref : null, x.event_at || null, x.valid_from || null, x.valid_to || null, x.status, x.evidence_class, x.confidence, content, provenance, keyOk(x.supersedes) ? x.supersedes : null, x.retention_until || null, visibility, t).run();
     return json({ ok: true, id: x.engram_id, visibility });
@@ -475,7 +475,7 @@ async function ingest(env, body) {
     if (!keyOk(x.robot_id) || !keyOk(x.profile_version) || !/^[a-fA-F0-9]{32,128}$/.test(x.hardware_fingerprint || '') ||
         !evidenceOk(x.evidence_class) || !capability || (x.measured_at != null && !timeOk(x.measured_at)) ||
         (x.valid_until != null && !timeOk(x.valid_until))) return err(400, 'invalid robot_capability contract');
-    const visibility = visibilityFor(x.evidence_class, x.visibility, { capability: x.capability });
+    const visibility = visibilityFor(x.evidence_class, x.visibility, x);
     await db.prepare('INSERT OR REPLACE INTO robot_capabilities (robot_id, profile_version, hardware_fingerprint, capability, evidence_class, measured_at, valid_until, source_run_id, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .bind(x.robot_id, x.profile_version, x.hardware_fingerprint, capability, x.evidence_class, x.measured_at || null, x.valid_until || null, keyOk(x.source_run_id) ? x.source_run_id : null, visibility, t).run();
     return json({ ok: true, robot_id: x.robot_id, profile_version: x.profile_version });
@@ -488,7 +488,7 @@ async function ingest(env, body) {
         (x.gate_verdict === 'pass' && (x.evidence_class !== 'QUALIFIED' || typeof x.hardware_profile !== 'string' || !x.hardware_profile || !/^[a-fA-F0-9]{64}$/.test(x.paired_baseline_fingerprint || '')))) return err(400, 'invalid patrol_evaluation contract; a passing gate requires QUALIFIED evidence, hardware profile and paired fingerprint');
     const run = await db.prepare('SELECT status, visibility, config, summary FROM runs WHERE id = ?').bind(x.run_id).first();
     if (!run || run.status !== 'done') return err(409, 'patrol evaluation requires an existing completed run');
-    const visibility = visibilityFor(x.evidence_class, x.visibility, { metrics: x.metrics, intervals: x.intervals || {}, gate_reasons: reasons }) === 'public' && run.visibility === 'public' && !fieldRow(run) ? 'public' : 'private';
+    const visibility = visibilityFor(x.evidence_class, x.visibility, x) === 'public' && run.visibility === 'public' && !fieldRow(run) ? 'public' : 'private';
     await db.prepare('INSERT OR REPLACE INTO patrol_evaluations (id, suite_id, scenario_id, policy_id, baseline_id, run_id, evidence_class, scenario_fingerprint, evaluator_version, hardware_profile, metrics, intervals, gate_verdict, gate_reasons, paired_baseline_fingerprint, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(x.evaluation_id, x.suite_id, x.scenario_id, x.policy_id, x.baseline_id, x.run_id, x.evidence_class, x.scenario_fingerprint.toLowerCase(), x.evaluator_version, x.hardware_profile || null, metrics, intervals, x.gate_verdict, JSON.stringify(reasons), x.paired_baseline_fingerprint || null, visibility, t).run();
     return json({ ok: true, id: x.evaluation_id, visibility, release_eligible: false, note: 'Evaluation records are evidence, not deployment authorization.' });
