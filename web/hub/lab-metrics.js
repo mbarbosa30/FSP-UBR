@@ -3,7 +3,7 @@
 // Pure comparison contracts for Model Lab. A chart must not imply comparability when
 // the underlying test, preprocessing or runtime identity is unknown.
 const REQUIRED_QUALITY = ['test_sha', 'fingerprint', 'scorer', 'classes', 'input_px'];
-const REQUIRED_RUNTIME = ['hardware', 'backend', 'precision', 'batch_size'];
+const REQUIRED_RUNTIME = ['hardware', 'backend', 'precision', 'batch_size', 'latency_metric'];
 
 function identity(model) {
   const ev = model?.ev || {}, inf = ev.inference || {}, card = model?.card || {}, arch = model?.arch || {};
@@ -17,7 +17,8 @@ function identity(model) {
     hardware: inf.hardware_id || inf.hardware || ev.hardware_id || ev.hardware || card.host_hardware || null,
     backend: inf.backend || ev.backend || card.backend || null,
     precision: inf.precision || ev.precision || card.precision || null,
-    batch_size: inf.batch_size ?? ev.batch_size ?? card.batch_size ?? null
+    batch_size: inf.batch_size ?? ev.batch_size ?? card.batch_size ?? null,
+    latency_metric: ev.latency_metric || (ev.latency_p95_ms != null ? 'p95' : ev.ms_per_image != null ? 'mean' : null)
   };
 }
 
