@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fsp-ubr.marco-149.workers.dev/contracts/fsp.world-state/0.1.schema.json",
+  "title": "FSP world-state snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "snapshot_id",
+    "site_ref",
+    "observed_at",
+    "evidence_class",
+    "time_alignment",
+    "frame_id",
+    "state",
+    "provenance"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fsp.world-state/0.1"
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "site_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$",
+      "description": "Opaque site reference; never a site name, address or filesystem path."
+    },
+    "session_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "event_time": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "evidence_class": {
+      "enum": [
+        "SIM",
+        "REPLAY",
+        "FIELD",
+        "QUALIFIED"
+      ]
+    },
+    "time_alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "clock_domain"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "calibrated",
+            "arrival_only",
+            "unknown",
+            "failed"
+          ]
+        },
+        "clock_domain": {
+          "type": "string",
+          "maxLength": 96
+        },
+        "offset_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "uncertainty_ms": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "calibration_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 96
+        }
+      }
+    },
+    "frame_id": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "transform_version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 96
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "state": {
+      "type": "object",
+      "description": "Compact derived scene state only; no raw frames, audio, point clouds or personal identifiers."
+    },
+    "uncertainty": {
+      "type": "object"
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Source hashes, model/scorer versions and derivation metadata."
+    },
+    "source_hash": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-fA-F0-9]{64}$"
+    }
+  }
+}
