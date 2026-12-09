@@ -175,3 +175,44 @@ def test_v2_field_aggregate_is_private_and_never_claims_clock_calibration(tmp_pa
     assert "offset_ms" not in calibration
     assert "uncertainty_ms" not in calibration
     assert calibration["evidence"]["sync_marker_count"] == 2
+
+
+def test_pilot_review_uses_measured_status_without_inventing_power_or_driver(tmp_path):
+    import gzip
+
+    root = _session(tmp_path / "session")
+    logs = root / "ubr-logs"
+    logs.mkdir()
+    t = 1796774400
+    records = [
+        {"ts": t, "measured_v_mps": -0.2, "batt_v": 24, "state": "moving"},
+        {"ts": t + 0.1, "measured_v_mps": 5, "vehicle_fresh": False},
+        {"ts": t + 99, "measured_v_mps": 7},
+    ]
+    (logs / "status.jsonl").write_text("\n".join(map(json.dumps, records)))
+    ring = root / "ubr-ring"
+    ring.mkdir()
+    with gzip.open(ring / "seg-test.ndjson.gz", "wt") as stream:
+        stream.write(json.dumps({"k": "battery", "t": t, "v": 24}) + "\n")
+    with (root / "MANIFEST.sha256").open("a") as out:
+        for path in [logs / "status.jsonl", ring / "seg-test.ndjson.gz"]:
+            out.write(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(root)}\n")
+    field_session.process(str(root))
+    review = json.loads((root / "fsp/pilot-review.json").read_text())
+    assert len(review["minutes"]) == 1
+    row = review["minutes"][0]
+    assert (row["speed_mps"], row["speed_source"], row["speed_samples"]) == (0.2, "rover status", 1)
+    assert row["discharge_w"] is None and row["voltage_v"] == 24
+    assert (root / "fsp/pilot-review.html").is_file()
+    assert field_session.require_arrived_session(str(root))[1] == 4
+
+
+def test_pilot_review_prefers_odometry_and_preserves_charge_direction(tmp_path):
+    import pilot_review
+
+    report = pilot_review.make({"started_ns": 10**9, "duration_s": 180},
+        {"odom": [(10**9, 0, 0, 0)], "bat": [(10**9, 24, -2, 0), (121*10**9, 24, 1, 0)]},
+        "a"*64, [], tmp_path)
+    assert [(r["start_s"], r["discharge_w"]) for r in report["minutes"]] == [(0, 48), (120, -24)]
+    assert report["minutes"][0]["speed_mps"] == 0
+    assert report["minutes"][1]["speed_mps"] is None

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field session review · FSP</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#151918;color:#f1f1e9}body{max-width:1000px;margin:auto;padding:24px}header,section{padding:18px 0;border-bottom:1px solid #414944}h1{font-size:clamp(34px,6vw,64px);letter-spacing:-.06em;line-height:1;margin:8px 0}p,small,caption{color:#b4beb8}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:7px;border-bottom:1px solid #37413c}label{display:inline-grid;gap:3px;margin:4px}input,select,button{padding:7px;color:inherit;background:#242c28;border:1px solid #828b85;font:inherit}input[type=number]{width:6em}button{cursor:pointer}a{color:#a7d6c6}.scroll{overflow:auto;max-height:24em}svg{width:100%;height:130px}#msg{min-height:1.5em;color:#ffad83}li{margin:6px 0}code{overflow-wrap:anywhere}
+</style>
+<header><small>FSP / Private field review</small><h1>Session telemetry</h1><p id="identity"></p><p id="context"></p></header>
+<section><h2>Recorded minutes</h2><label>Signal<select id="signal"><option value="speed_mps">Median absolute speed · m/s</option><option value="discharge_w">Median discharge power · W</option><option value="voltage_v">Median reported battery voltage · V</option><option value="min_memory_mb">Minimum available memory · MB</option></select></label>
+<svg viewBox="0 0 800 125" role="img" aria-label="Measured values by elapsed minute"></svg>
+<p id="extent"></p><details><summary>Compare a simulator prediction</summary><p>Load a SIM minute trace aligned to this session’s elapsed time. Green points are field measurements and orange points are predictions. Error uses matched minutes only.</p><label>Prediction JSON<input type="file" id="predict" accept=".json,application/json"></label><p id="comparison" role="status"></p></details><div class="scroll"><table><thead><tr><th>Elapsed minute</th><th>Speed (m/s)</th><th>Speed source</th><th>Discharge (W)</th><th>Voltage (V)</th><th>Free memory (MB)</th><th>Speed / power samples</th><th>Kept clips starting</th></tr></thead><tbody id="minutes"></tbody></table></div>
+<p>Blank intervals have no observations. Negative discharge power indicates charging. Clip counts describe retained moments. Review the original video locally to check image quality.</p></section>
+<section><h2>Kept moments</h2><ul id="moments"></ul></section>
+<section><h2>Control during the session</h2><p>Enter only intervals supported by a log, video or operator confirmation. All other time stays unknown. Record the whole session as held out before using it for evaluation.</p>
+<label>Session use<select id="split"><option value="unassigned">Unassigned</option><option value="development">Development</option><option value="held_out">Held out</option></select></label>
+<form id="range"><label>From (seconds)<input id="from" type="number" step="any" min="0" required></label><label>To (seconds)<input id="until" type="number" step="any" min="0" required></label>
+<label>Control<select id="mode"><option value="human">Human-driven</option><option value="autonomous">Autonomous</option></select></label>
+<label>Evidence<select id="basis"><option value="operator">Operator confirmation</option><option value="log">Control log</option><option value="video">Reviewed video</option></select></label><button>Add interval</button></form>
+<p id="coverage"></p><ul id="labels"></ul><button id="save">Export review JSON</button>
+<label>Reopen saved review<input id="restore" type="file" accept=".json,application/json"></label><p>Export the review before closing this page. Keep it with the session’s derived files on the DGX.</p><p role="status" id="msg"></p></section>
+<script type="application/json" id="report">__REPORT__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('report').textContent);
+const el=id=>document.getElementById(id);
+const fmt=n=>n==null?'—':String(Math.round(n*100)/100);
+const intervals=[];
+const length=data.duration_s;
+el('identity').textContent='Duration '+fmt(length)+' s · '+data.source_kind+' · SHA-256 '+data.source_manifest_sha256.slice(0,16);
+el('context').textContent=data.context||'';
+let prediction=null;
+function chart(){
+ const key=el('signal').value, points=data.minutes.filter(r=>Number.isFinite(r[key]));
+ const svg=document.querySelector('svg');
+ svg.replaceChildren();
+ el('extent').textContent=points.length?points.length+' observed minutes · range '+fmt(Math.min(...points.map(r=>r[key])))+' to '+fmt(Math.max(...points.map(r=>r[key]))):'No measured values for this signal.';
+ const forecast=(prediction?.minutes||[]).filter(r=>Number.isFinite(r[key]));
+ const predicted=new Map(forecast.map(r=>[r.start_s,r[key]]));
+ const matched=points.filter(r=>predicted.has(r.start_s));
+ el('comparison').textContent=prediction?(prediction.run_id+' · '+matched.length+' matched minutes · mean absolute error '+fmt(matched.length?matched.reduce((n,r)=>n+Math.abs(r[key]-predicted.get(r.start_s)),0)/matched.length:null)):'';
+ if(!points.length)return;
+ const values=[...points,...forecast].map(r=>r[key]);
+ const low=Math.min(0,...values),high=Math.max(0,...values);
+ const span=Math.max(length||0,data.minutes.at(-1).start_s+60,60);
+ for(const row of [...points,...forecast]){
+  const node=document.createElementNS(svg.namespaceURI,'circle');
+  node.setAttribute('cx',8+784*row.start_s/span);
+  node.setAttribute('cy',116-108*(row[key]-low)/(high-low||1));
+  node.setAttribute('r',3);node.setAttribute('fill',forecast.includes(row)?'#ff9869':'#a7d6c6');svg.append(node);
+ }
+}
+for(const row of data.minutes){
+ const line=el('minutes').insertRow();
+ for(const x of [row.start_s/60,row.speed_mps,row.speed_source,row.discharge_w,row.voltage_v,row.min_memory_mb,row.speed_samples+' / '+row.power_samples,row.clips]){
+  line.insertCell().textContent=typeof x==='string'?x:fmt(x);
+ }
+}
+for(const moment of data.moments){
+ const line=document.createElement('li');line.append(fmt(moment.start_s)+' s · '+(moment.reasons.join(', ')||'reason unavailable')+' ');
+ for(const url of moment.videos){const a=document.createElement('a');a.href=url;a.textContent='Open video';line.append(a,' ')}
+ if(!moment.videos.length)line.append('No saved video');
+ el('moments').append(line);
+}
+if(!data.moments.length)el('moments').textContent='No kept moments with a recorded start in this session.';
+el('predict').onchange=async e=>{try{
+ const doc=JSON.parse(await e.target.files[0].text());
+ if(doc.schema!=='fsp.sim-minute-prediction/1'||doc.source_manifest_sha256!==data.source_manifest_sha256||typeof doc.run_id!=='string'||!doc.run_id.trim()||!Array.isArray(doc.minutes)||doc.minutes.length>10000)throw Error('Prediction requires a run ID and matching source digest.');
+ const seen=new Set();
+ for(const r of doc.minutes){
+  if(!r||!Number.isInteger(r.start_s)||r.start_s<0||r.start_s%60||seen.has(r.start_s)||(length!=null&&r.start_s>length))throw Error('Invalid or duplicate elapsed minute.');
+  seen.add(r.start_s);
+ }
+ prediction=doc;chart();
+}catch(error){prediction=null;chart();el('comparison').textContent=error.message}finally{e.target.value=''}};
+el('signal').onchange=chart;chart();
+const modes=['human','autonomous'],bases=['operator','log','video'];
+function validate(rows){
+ if(!Array.isArray(rows))throw Error('Missing intervals.');
+ const clean=rows.map(r=>{
+  if(!r||!Number.isFinite(r.from_s)||!Number.isFinite(r.to_s)||r.from_s<0||r.to_s<=r.from_s||length===null||r.to_s>length||!modes.includes(r.mode)||!bases.includes(r.evidence))throw Error('Check the interval bounds, control mode and evidence.');
+  return {from_s:r.from_s,to_s:r.to_s,mode:r.mode,evidence:r.evidence};
+ }).sort((a,b)=>a.from_s-b.from_s);
+ if(clean.some((r,i)=>i>0&&r.from_s<clean[i-1].to_s))throw Error('Intervals overlap.');
+ return clean;
+}
+function render(){
+ el('labels').replaceChildren();let marked=0;
+ for(const [i,r] of intervals.entries()){
+  marked+=r.to_s-r.from_s;
+  const li=document.createElement('li'),b=document.createElement('button');
+  li.append(r.from_s+'–'+r.to_s+' s · '+r.mode+' · '+r.evidence+' ');b.textContent='Remove';
+  b.onclick=()=>{intervals.splice(i,1);render()};li.append(b);el('labels').append(li);
+ }
+ el('coverage').textContent='Reviewed '+fmt(marked)+' s · Unknown '+fmt(length===null?null:length-marked)+' s';
+}
+el('range').onsubmit=e=>{e.preventDefault();try{
+ const rows=validate([...intervals,{from_s:el('from').valueAsNumber,to_s:el('until').valueAsNumber,mode:el('mode').value,evidence:el('basis').value}]);
+ intervals.splice(0,intervals.length,...rows);render();el('msg').textContent='Interval added.';
+}catch(err){el('msg').textContent=err.message}};
+el('save').onclick=()=>{
+ const obj={schema:'fsp.control-review/1',source_manifest_sha256:data.source_manifest_sha256,session_use:el('split').value,intervals};
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
+ link.download='control-review-'+data.source_manifest_sha256.slice(0,12)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+el('restore').onchange=async e=>{try{
+ const doc=JSON.parse(await e.target.files[0].text());
+ if(doc.schema!=='fsp.control-review/1'||doc.source_manifest_sha256!==data.source_manifest_sha256||!['unassigned','development','held_out'].includes(doc.session_use))throw Error('This review does not match the session or format.');
+ const rows=validate(doc.intervals);intervals.splice(0,intervals.length,...rows);el('split').value=doc.session_use;render();el('msg').textContent='Review loaded.';
+}catch(err){el('msg').textContent=err.message}finally{e.target.value=''}};
+render();
+</script></html>

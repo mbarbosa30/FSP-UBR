@@ -16,9 +16,9 @@ def main(S, pkg, fps=2.0):
     card = json.load(open(os.path.join(pkg, "card.json")))
     det = OnnxDetector(os.path.join(pkg, "model.onnx"), decoder=card.get("decoder", "rfdetr"), labels=card["labels"], input_size=card.get("input_size", 512),
                        providers=["CUDAExecutionProvider", "CPUExecutionProvider"], intra_op_threads=4)
-    out = os.path.join(S, "shadow", "logs"); os.makedirs(out, exist_ok=True); json.dump(card, open(os.path.join(S, "shadow", "card.json"), "w"), indent=1)
+    out = os.path.join(S, "fsp", "shadow", "logs"); os.makedirs(out, exist_ok=True); json.dump(card, open(os.path.join(S, "fsp", "shadow", "card.json"), "w"), indent=1)
     done, n = set(), 0
-    with open(os.path.join(out, "replay.jsonl"), "w") as f:
+    with open(os.path.join(out, "replay.jsonl.tmp"), "w") as f:
         for v in sorted(glob.glob(os.path.join(S, "clips", "*", "video", "*.mkv")) + glob.glob(os.path.join(S, "video", "*.mkv"))):
             b = os.path.basename(v)
             if b in done:
@@ -40,6 +40,7 @@ def main(S, pkg, fps=2.0):
                     f.write(json.dumps({"seq": fr.seq, "t": round(fr.t, 3), "own": dets, "ref": None, "meta": {"source": b, "frame": i}, "latency_ms": None}) + "\n")
                 i += 1
             cap.release()
+    os.replace(os.path.join(out, "replay.jsonl.tmp"), os.path.join(out, "replay.jsonl"))
     print(f"[shadow-replay] {n} frames scored from {len(done)} video files -> {out}/replay.jsonl")
 
 

@@ -74,10 +74,11 @@ def surfaces_assumed():
 
 
 def main(S):
-    card = json.load(open(os.path.join(S, "shadow", "card.json"))) if os.path.exists(os.path.join(S, "shadow", "card.json")) else {}
+    shadow = os.path.join(S, "shadow") if glob.glob(os.path.join(S, "shadow", "logs", "*.jsonl")) else os.path.join(S, "fsp", "shadow")
+    card = json.load(open(os.path.join(shadow, "card.json"))) if os.path.exists(os.path.join(shadow, "card.json")) else {}
     thr = {k: v["threshold"] for k, v in (card.get("thresholds_at_5_fp_per_1k") or {}).items()}
-    ours = [(r["t"], d) for r in jl(os.path.join(S, "shadow", "logs", "*.jsonl")) for d in (r.get("own") or []) if d.get("label") == "person" and d.get("score", 0) >= thr.get("person", 0.5)]
-    frames = jl(os.path.join(S, "shadow", "logs", "*.jsonl"))
+    ours = [(r["t"], d) for r in jl(os.path.join(shadow, "logs", "*.jsonl")) for d in (r.get("own") or []) if d.get("label") == "person" and d.get("score", 0) >= thr.get("person", 0.5)]
+    frames = jl(os.path.join(shadow, "logs", "*.jsonl"))
     theirs_all = [(t_of(e), e) for e in jl(os.path.join(S, "robot_events.jsonl"))]
     ub = os.path.join(S, "ubr-logs", "events.jsonl")
     if os.path.exists(ub):   # UBR's link log: {"ts", "alert": {"alert": motion|person|tilt|..., "level", "label"}}

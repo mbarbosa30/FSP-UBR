@@ -221,12 +221,14 @@ def ci(xs, seed=0, B=1000):
 def score(cases, planners, n_per_site, seed):
     """Route the same missions with each planner; regret against the best possible route under the true costs."""
     out = {k: [] for k in planners}; per = {k: {"km": 0.0, "stuck_p": 0.0, "min": 0.0, "wh": 0.0} for k in planners}
+    site_ids = []
     for ci_, case in enumerate(cases):
         Wt = case.weights(case.C); Ws = {k: case.weights(f(case)) for k, f in planners.items()}
         for a, b in case.missions(n_per_site, seed + 101 * ci_):
             best = route(case.s, Wt, a, b)
             if not best:
                 continue
+            site_ids.append(ci_)
             cb = case.path_cost(best)
             for k in planners:
                 p = route(case.s, Ws[k], a, b); c_ = case.path_cost(p)
@@ -237,7 +239,7 @@ def score(cases, planners, n_per_site, seed):
     res = {}
     for k, xs in out.items():
         xs = np.array(xs); n = len(xs)
-        res[k] = {"_x": xs, "n": n, "regret_mean": float(xs.mean()), "regret_ci95": ci(xs, seed), "regret_median": float(np.median(xs)), "best_share": float((xs < 1e-9).mean()),
+        res[k] = {"_x": xs, "site_counts": [site_ids.count(i) for i in range(len(cases))], "n": n, "regret_mean": float(xs.mean()), "regret_ci95": ci(xs, seed), "regret_median": float(np.median(xs)), "best_share": float((xs < 1e-9).mean()),
                   "km": round(per[k]["km"], 2), "minutes": round(per[k]["min"], 1), "wh": round(per[k]["wh"], 1), "stucks_expected": round(per[k]["stuck_p"], 3),
                   "stucks_per_km": round(per[k]["stuck_p"] / max(1e-9, per[k]["km"]), 4)}
     return res
@@ -387,6 +389,16 @@ def main():
     # paired: the same missions routed by both planners, so the per-mission difference is what is tested
     pair = {k: {"diff_mean": float((L["_x"] - final[k]["_x"]).mean()), "diff_ci95": ci(L["_x"] - final[k]["_x"], 11), "learned_better_share": float((L["_x"] < final[k]["_x"] - 1e-9).mean()),
                 "worse_share": float((L["_x"] > final[k]["_x"] + 1e-9).mean())} for k in ("map table", "shortest")}
+    for name, result in pair.items():
+        differences = L["_x"] - final[name]["_x"]
+        offset = 0
+        site_means = []
+        for n in L["site_counts"]:
+            if n:
+                site_means.append(float(differences[offset:offset + n].mean()))
+            offset += n
+        result["site_mean_differences"] = site_means
+        result["site_equal_weight_diff_ci95"] = ci(site_means, 11) if len(site_means) >= 2 else None
     held = all(v["diff_ci95"][1] < 0 for v in pair.values())
     ev["paired"] = pair
     ev["verdict"] = {"held": bool(held), "why": f"learned {L['regret_mean']:.1%} over the best route, map table {M_['regret_mean']:.1%}, shortest {S_['regret_mean']:.1%}; paired difference against the map table {pair['map table']['diff_mean']:+.1%} [{pair['map table']['diff_ci95'][0]:+.1%}, {pair['map table']['diff_ci95'][1]:+.1%}]; n = {L['n']} missions on {a.test_sites} unseen sites"}

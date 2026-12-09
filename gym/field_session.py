@@ -16,6 +16,9 @@ Needs: pip install rosbags (pure Python; reads the MCAP bag with the message def
 """
 import argparse, glob, hashlib, json, math, os, re, sys
 from collections import defaultdict
+from pathlib import Path
+
+import pilot_review
 
 
 def sha256(p, bs=1 << 20):
@@ -153,7 +156,8 @@ def read_bag(S):
             elif c.msgtype == "sensor_msgs/msg/Imu":
                 q = m.orientation; out["imu"].append((t, q.x, q.y, q.z, q.w, m.linear_acceleration.z))
             elif c.msgtype == "sensor_msgs/msg/BatteryState":
-                out["bat"].append((t, float(m.voltage), -float(m.current), float(m.percentage)))  # normalize: positive current means charging
+                if math.isfinite(m.voltage) and m.voltage > 0 and math.isfinite(m.current):
+                    out["bat"].append((t, float(m.voltage), float(m.current), float(m.percentage)))
             elif c.msgtype == "sensor_msgs/msg/JointState" and len(m.velocity):
                 out["wheels"].append((t, [float(x) for x in m.velocity]))
             elif "Twist" in c.msgtype:
@@ -176,26 +180,20 @@ def read_ubr_ring(S):
                         d = json.loads(line)
                     except Exception:
                         continue
-                    k, t = d.get("k"), int(d.get("t", 0) * 1e9); n += 1
-                    if k == "odom":
-                        out["odom"].append((t, d["x"], d["y"], d.get("v", 0.0)))
+                    if not isinstance(d, dict) or not pilot_review.finite(d.get("t")):
+                        continue
+                    k, t = d.get("k"), int(d["t"] * 1e9); n += 1
+                    if k == "odom" and pilot_review.finite(d.get("x")) and pilot_review.finite(d.get("y")):
+                        out["odom"].append((t, d["x"], d["y"], d.get("v")))
                     elif k == "battery":
-                        out["bat"].append((t, float(d.get("v") or 0), float(d.get("a") or 0), float(d.get("pct") or 0)))  # UBR positive current means charging
+                        if pilot_review.finite(d.get("v")) and d["v"] > 0 and pilot_review.finite(d.get("a")):
+                            out["bat"].append((t, d["v"], d["a"], d.get("pct")))
                     elif k == "imu":   # roll and pitch in radians: as a quaternion for pitch_roll()
                         r_, p_, y_ = d.get("roll", 0), d.get("pitch", 0), d.get("yaw", 0)
                         cr, sr, cp, sp, cy, sy = math.cos(r_ / 2), math.sin(r_ / 2), math.cos(p_ / 2), math.sin(p_ / 2), math.cos(y_ / 2), math.sin(y_ / 2)
                         out["imu"].append((t, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy, d.get("az", 9.81)))
         except (EOFError, OSError):
             continue
-    st = os.path.join(S, "ubr-logs", "status.jsonl")   # commanded motion is not in the ring: the status state says moving or not
-    if os.path.exists(st):
-        for line in open(st):
-            try:
-                d = json.loads(line)
-            except Exception:
-                continue
-            if d.get("state") in ("moving", "turning"):
-                out["cmd"].append((int(d["ts"] * 1e9), 0.3))   # moving under command; nominal speed (UBR caps at ~0.3 m/s)
     return (out, {"ubr-ring": {"records": n}}) if n else None
 
 
@@ -240,8 +238,12 @@ def process(S, force=False):
     # Integrity and verified-arrival checks happen before decoding, labels, replay or hub posting.
     ses, n = require_arrived_session(S)
     out = os.path.join(S, "fsp"); os.makedirs(out, exist_ok=True)
-    if os.path.exists(os.path.join(out, "check.json")) and not force:
-        print(f"[field] {os.path.basename(S)} already processed (--force to redo)"); return
+    manifest_sha = sha256(os.path.join(S, "MANIFEST.sha256"))
+    check_path = Path(out, "check.json")
+    if check_path.exists() and not force and Path(out, "pilot-review.html").is_file() and Path(out, "pilot-review.json").is_file():
+        previous = json.loads(check_path.read_text())
+        if previous.get("pilot_review_schema") == "fsp.pilot-review/1" and previous.get("source_manifest_sha256") == manifest_sha:
+            return
     events = [json.loads(l) for l in open(os.path.join(S, "events.jsonl"))] if os.path.exists(os.path.join(S, "events.jsonl")) else []
     changes, windows = tags_in_force(events)
     got = read_bag(S) if glob.glob(os.path.join(S, "spine", "*.mcap")) + glob.glob(os.path.join(S, "bag", "*.mcap")) else None
@@ -273,7 +275,9 @@ def process(S, force=False):
              "clips": {"moments": len(clips), "kept": sum(1 for c in clips if c.get("kept")), "by_reason": {r: sum(1 for c in clips if c["reasons"][0]["reason"] == r) for r in sorted({c["reasons"][0]["reason"] for c in clips})},
                        "random_kept": sum(1 for c in clips if c.get("kept") and c["reasons"][0]["reason"] == "random")},
              "missing": missing, "clocks": ses.get("clocks"), "label": "FIELD", "confidential": True}
-    json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
+    report = pilot_review.make(ses, d, manifest_sha, clips, Path(S))
+    pilot_review.write(Path(out), report)
+    check["pilot_review_schema"] = report["schema"]
     open(os.path.join(out, "frames.txt"), "w").write(f"python3 gym/ingest_robot.py {S}/clips {S}/video --session {os.path.basename(S)} --fps 1   # frames for labelling\n")
     pkg = os.path.join(os.environ.get("DEPLOY_OUT", "/data/shared/field/models"), "current")
     if not glob.glob(os.path.join(S, "shadow", "logs", "*.jsonl")) and os.path.exists(os.path.join(pkg, "model.onnx")):
@@ -283,9 +287,9 @@ def process(S, force=False):
             print(f"[field] shadow replay skipped: {e}")
     try:   # where ours, the robot's own alerts and the operator's tags disagree, and where the simulator's ground was wrong
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import divergence; check["divergence"] = {k: v for k, v in divergence.main(S)["perception"].items() if k not in ("walk_in_rows", "disagreements")}
-        json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
     except Exception as e:
         print(f"[field] divergence skipped: {e}")
+    pilot_review.atomic_write(check_path, json.dumps(check, indent=1))
     print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest verified ({n} files)"
           + (f"; missing: {', '.join(missing)}" if missing else ""))
 

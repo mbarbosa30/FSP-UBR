@@ -7,7 +7,8 @@ any number of rovers. Training sites are seeds 1000+, evaluation sites are seeds
 Writes policy.pt, history.json and eval.json (learned policy against the random and ground-station baselines, same
 sites and seeds, with 95% intervals on detection rate).
 """
-import argparse, json, math, os, sys, threading, time
+import argparse, hashlib, json, math, os, sys, threading, time
+from collections import Counter
 
 import numpy as np
 import torch
@@ -148,14 +149,18 @@ def mics_from_audio(eval_path, budget="1.0"):
 def episode(net, seed, rovers, mics, policy=None, scen=None):
     """scen=(family, seed, gen): a scenario episode on a fresh procedural layout (fsp_patrol/scenarios.py)."""
     if scen:
+        source = "scenario/" + scen[0]
         import scenarios as SC
         env = SC.build(scen[0], scen[1], rovers, KIT or (["camera", "radar", "lidar"] + (["mics"] if mics else [])), gen=scen[2])
     elif TWIN and np.random.default_rng(int(seed) + 777).random() < TWIN_P:   # the real site, new intruders each seed
+        source = "site_twin"
         env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=KIT)
     else:
+        source = "procedural_site"
         env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=KIT)
     tr = []
     tot, summ = E.run(env, policy or act(net), trace=tr)
+    summ["site_source"] = source
     return tr, summ
 
 
@@ -197,11 +202,13 @@ def _field_draw(seed):
 
 def _w_episode(args):
     sd, seed, rovers, mics, scen, policy = args
-    _as(_field_draw(seed))
+    calibration_seed = _field_draw(seed)
+    _as(calibration_seed)
     if policy == "rule":
         tr, summ = episode(None, seed, rovers, mics, policy=RULE, scen=scen)
     else:
         net = Net(); net.load_state_dict(sd); net.eval(); tr, summ = episode(net, seed, rovers, mics, scen=scen)
+    summ["parameter_source"] = "field_sampled" if calibration_seed is not None else "assumed"
     if FIELD_MIX:
         _as(None)   # back to the assumed robot (matters when this runs in the main process)
     return [(np.asarray(F), int(a_), int(rv), float(r)) for F, a_, rv, r in tr], summ
@@ -377,8 +384,9 @@ def main():
         threading.Thread(target=_heartbeat_watchdog, name="fsp-patrol-heartbeat", daemon=True).start()
 
     # 1. behaviour cloning from the ground-station baseline
-    data = []; trs = []
-    for tr, _ in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
+    data = []; trs = []; clone_sources = Counter()
+    for tr, summary in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
+        clone_sources[summary["site_source"]] += 1
         data += [(F, act_) for F, act_, _, _ in tr]; trs.append(tr)
     for ep in range(4):
         np.random.shuffle(data); L = 0
@@ -513,6 +521,8 @@ def main():
             q = SC.run_suite(act(net, seed=it), a.rovers, a.kit, episodes=2, base=SC.EVAL_BASE + 500)
             live_suite = {f: v.get("value") for f, v in q.items()}
             h.update({f"suite/{f}": v for f, v in live_suite.items() if v is not None}); last_post = 0.0
+        h["site_sources"] = dict(Counter(s["site_source"] for s in S))
+        h["parameter_sources"] = dict(Counter(s["parameter_source"] for s in S))
         hist.append(h); print(json.dumps(h), flush=True)
         if run and (time.time() - last_post >= 30 or it == a.iters - 1):   # the hub gets a point at most every 30 s
             last_post = time.time()
@@ -560,9 +570,15 @@ def main():
             os.replace(ckpt + ".tmp", ckpt)
         if stopped:
             break
-    torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
     if best is not None:
-        net.load_state_dict(best[2]); print(f"[patrol] final evaluation uses the best validation policy (iter {best[1]})", flush=True)
+        net.load_state_dict(best[2])
+    evaluated_path = os.path.join(a.out, "policy.pt")
+    torch.save(net.state_dict(), evaluated_path + ".tmp")
+    os.replace(evaluated_path + ".tmp", evaluated_path)
+    with open(evaluated_path, "rb") as weights:
+        evaluated_sha = hashlib.sha256(weights.read()).hexdigest()
+    with open(os.path.join(a.out, "history.json"), "w") as history_file:
+        json.dump(hist, history_file)
     _hb("patrol-twin", "final evaluation uses the best validation policy; twin race starting", force=True)
     if TWIN:   # the race on the real site: learned, the reference, and the old rule; 2 to 6 rovers; same seeds for all
         t0t = time.time(); site_, _, kit_ = TWIN
@@ -577,7 +593,7 @@ def main():
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "reference": REF_NAME, "teacher": TEACHER_NAME, **({"twin": twin_ev} if TWIN else {}), "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
-          "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": "sampled (seeded); learned_greedy = top candidate only", "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
+          "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
     import zoo as Z
     SL, SR = ev["learned"].pop("_S"), ev["ground_station_baseline"].pop("_S"); ev["learned_greedy"].pop("_S", None); ev["random"].pop("_S", None)
@@ -649,9 +665,19 @@ def main():
         _hb("patrol-telemetry", "telemetry recorded", force=True)
     except Exception as e:
         print("[patrol] telemetry skipped:", e)
-    ev["data_card"] = {"label": "SIM", "patrol_sites": {"train": f"sites 1000-1399 (episode seed mod 400), run seed {a.seed}", "eval": "seeds 100-119, never trained on",
+    site_counts, parameter_counts = Counter(), Counter()
+    for iteration in hist:
+        site_counts.update(iteration.get("site_sources", {}))
+        parameter_counts.update(iteration.get("parameter_sources", {}))
+    ev["data_card"] = {"label": "SIM",
+                       "evaluated_weights": {"path": "policy.pt", "sha256": evaluated_sha,
+                                             "validation_iteration": best[1] if best else None, "mode": best_mode},
+                       "training_episode_counts": {"clone_site_sources": dict(clone_sources),
+                           "ppo_site_sources": dict(site_counts), "ppo_parameter_sources": dict(parameter_counts),
+                           "ppo_iterations_without_counts": sum("site_sources" not in row for row in hist)},
+                       "patrol_sites": {"train": f"see training_episode_counts; run seed {a.seed}", "eval": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}",
                                                         "telemetry": (ev.get("telemetry") or {}).get("sites")},
-                       "generator": "fsp_patrol/env.py Site (seeded grid site, no real site)", "kit": a.kit, "rovers": a.rovers,
+                       "generator": "synthetic procedural layouts and optional site twin; see measured episode counts", "kit": a.kit, "rovers": a.rovers,
                        "streams": (ev.get("telemetry") or {}).get("streams"), "param_sources": PARAM_SOURCES,
                        "telemetry": {k: (ev.get("telemetry") or {}).get(k) for k in ("schema", "sha256", "events")}}
     json.dump(ev, open(os.path.join(a.out, "eval.json"), "w"), indent=1); print(json.dumps({k: v for k, v in ev.items() if k != "telemetry"}, indent=1))
@@ -671,7 +697,7 @@ def post(hub, run, setup, model_id, ev):
     """Leaderboard fsp/patrol-sim: one scenario per setup; each cell is intruders found / arrived on the held-out sites."""
     hub.publish("suite", "fsp/patrol-sim", "Patrol on synthetic sites",
                 {"scenarios": "one per rover count and sensor kit, e.g. fsp/patrol-r2-camera-radar-lidar", "source": "synthetic",
-                 "assumed": ev["assumed"]}, summary="Intruders found out of those that arrived, 6 h on 20 held-out synthetic sites. Assumed speeds, stuck risk and detection until field data replaces them.")
+                 "assumed": ev["assumed"]}, summary="Intruders found out of those that arrived, 6 h on held-out synthetic sites. Assumed speeds, stuck risk and detection until field data replaces them.")
     hub.publish("scenario", f"fsp/{setup}", setup.replace("patrol-", "").replace("-", " · "), {"rovers": ev["rovers"], "sensors": ev.get("kit"), "source": "synthetic"},
                 summary=f"{ev['rovers']} rovers with {', '.join(ev.get('kit') or [])}, IMU slip guard, 6 h shifts.")
     for mid, key, name in ((model_id, "learned", "Patrol policy (learned)"), ("fsp/patrol-ground-station", "ground_station_baseline", "Ground-station rule"), ("fsp/patrol-random", "random", "Random moves")):
