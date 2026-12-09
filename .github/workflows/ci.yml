@@ -71,6 +71,7 @@ jobs:
         run: |
           node --check web/assets/observatory.js
           node --check web/hub/hub.js
+          node --check web/hub/command.js
           node --check web/hub/lab.js
           node --check web/hub/runpage.js
           node --check web/hub/lab-metrics.js
