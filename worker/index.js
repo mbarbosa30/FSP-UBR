@@ -418,9 +418,10 @@ async function getFieldStatus(env, demo) {
   if (demo || !env.DB) return { rovers_seen: 0, rovers_reporting: 0, stale_rovers: 0, shadow_ready: 0,
     recording_now: 0, sessions_checked: 0, verified_sessions: 0, hours: 0, km: 0, walk_ins: 0,
     clips: 0, pending_uploads: 0, pending_bytes: 0, latest_report_at: null };
-  const [rr, ss] = await Promise.all([
+  const [rr, ss, pp] = await Promise.all([
     env.DB.prepare("SELECT summary FROM runs WHERE kind = 'rover_status' ORDER BY started DESC LIMIT 100").all(),
-    env.DB.prepare("SELECT summary, started FROM runs WHERE kind = 'field_session' ORDER BY started DESC LIMIT 500").all()
+    env.DB.prepare("SELECT summary, started FROM runs WHERE kind = 'field_session' ORDER BY started DESC LIMIT 500").all(),
+    env.DB.prepare("SELECT summary FROM runs WHERE kind = 'pipeline' ORDER BY started DESC LIMIT 1").all()
   ]);
   const isFieldSummary = x => String(x?.label || '').toUpperCase() === 'FIELD' || String(x?.source || '').toLowerCase() === 'field';
   const rovers = (rr.results || []).map(x => parse(x.summary, {})).filter(x => isFieldSummary(x) && x.kind === 'rover_status');
@@ -428,6 +429,11 @@ async function getFieldStatus(env, demo) {
   const now = Date.now() / 1000;
   const times = rovers.map(x => Number(x.t || 0)).filter(Number.isFinite);
   const latest = times.length ? Math.max(...times) : 0;
+  const pipeline = parse(pp.results?.[0]?.summary, {}), stages = pipeline.stages || {};
+  const deploy = stages.deploy || {}, exportStage = stages.export || {};
+  const shadowReleaseStatus = deploy.status === 'done' ? 'ready'
+    : (deploy.status === 'skipped' || exportStage.status === 'failed' || deploy.status === 'failed') ? 'blocked' : 'pending';
+  const shadowReleaseNote = String(deploy.note || exportStage.note || (shadowReleaseStatus === 'ready' ? 'Verified package published' : shadowReleaseStatus === 'blocked' ? 'Release gate has not passed' : 'Awaiting full-test ONNX parity'));
   const hours = sessions.reduce((n, x) => n + (Number(x.hours) || 0), 0);
   const km = sessions.reduce((n, x) => n + (Number(x.km) || 0), 0);
   const walkIns = sessions.reduce((n, x) => n + (Number(x.walk_ins) || 0), 0);
@@ -446,6 +452,8 @@ async function getFieldStatus(env, demo) {
     clips,
     pending_uploads: rovers.reduce((n, x) => n + (Number(x.pending) || 0), 0),
     pending_bytes: rovers.reduce((n, x) => n + (Number(x.pending_bytes) || 0), 0),
+    shadow_release_status: shadowReleaseStatus,
+    shadow_release_note: shadowReleaseNote,
     latest_report_at: latest ? new Date(latest * 1000).toISOString() : null
   };
 }
