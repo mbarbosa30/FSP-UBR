@@ -31,7 +31,7 @@ async function commandRoom(){
  const age=last?(Date.now()-Date.parse(last.t))/60000:Infinity,fresh=age<5;
  const det=items.find(x=>x.id==='hj/patrol-det-b-full'),pol=items.find(x=>x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen'),rule=items.find(x=>x.id==='fsp/patrol-ground-station'),aud=items.find(x=>x.id==='hj/audio-seld-crnn');
  const de=det&&det.card&&det.card.eval||{},pe=pol&&pol.card&&pol.card.eval||{},be=rule&&rule.card&&rule.card.eval||{},ae=aud&&aud.card&&aud.card.eval||{},lm=run&&run.live_metrics||{};
- const ex=stages.export||{},pat=stages.patrol||{},field=stages.field_fa||{},blocked=ex.status!=='done'||pat.status==='failed'||pat.status==='skipped'||field.status==='skipped'||field.status==='failed';
+ const ex=stages.export||{},pat=stages.patrol||{},field=stages.field_fa||{},blocked=ex.status!=='done'||pat.status!=='done'||field.status!=='done';
  const detect=lm.detect_rate!=null?lm.detect_rate:pe.detect_rate,ttd=lm.ttd_median_s!=null?lm.ttd_median_s:pe.ttd_median_s,stale=lm.stale_share!=null?lm.stale_share:pe.stale_share,fa=lm.false_alerts_per_h!=null?lm.false_alerts_per_h:pe.false_alerts_per_h;
  const fence=de.range_check&&de.range_check['fence damage within 15 m'];
  const stageRows=Object.entries(stages),terminal=stageRows.filter(([,v])=>['done','skipped'].includes(v.status)).length;
