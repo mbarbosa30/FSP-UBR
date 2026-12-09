@@ -44,6 +44,21 @@ await post({ kind: 'run_start', run: { id: 'run-field-dataset', name: 'must inhe
 await post({ kind: 'run_start', run: { id: 'run-unknown-dataset', name: 'unknown dataset fails closed', visibility: 'public', dataset_id: 'missing/dataset', config: {} } });
 ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-field-dataset'").get().visibility === 'private', 'run referencing a FIELD dataset inherits private visibility');
 ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-dataset'").get().visibility === 'private', 'run referencing an unknown dataset fails closed');
+
+await post({ kind: 'item', item: { type: 'model', id: 'm/public', name: 'public model', visibility: 'public', card: {} } });
+await post({ kind: 'item', item: { type: 'model', id: 'm/private', name: 'private model', visibility: 'private', card: {} } });
+await post({ kind: 'item', item: { type: 'suite', id: 's/public', name: 'public suite', visibility: 'public', card: {} } });
+await post({ kind: 'item', item: { type: 'suite', id: 's/private', name: 'private suite', visibility: 'private', card: {} } });
+await post({ kind: 'run_start', run: { id: 'run-public-refs', name: 'public refs', visibility: 'public', model_id: 'm/public', suite_id: 's/public' } });
+await post({ kind: 'run_start', run: { id: 'run-private-model', name: 'private model ref', visibility: 'public', model_id: 'm/private' } });
+await post({ kind: 'run_start', run: { id: 'run-private-suite', name: 'private suite ref', visibility: 'public', suite_id: 's/private' } });
+await post({ kind: 'run_start', run: { id: 'run-unknown-model', name: 'unknown model ref', visibility: 'public', model_id: 'missing/model' } });
+await post({ kind: 'run_start', run: { id: 'run-unknown-suite', name: 'unknown suite ref', visibility: 'public', suite_id: 'missing/suite' } });
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-public-refs'").get().visibility === 'public', 'run with explicitly public model and suite stays public');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-private-model'").get().visibility === 'private', 'run referencing a private model inherits privacy');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-private-suite'").get().visibility === 'private', 'run referencing a private suite inherits privacy');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-model'").get().visibility === 'private', 'run referencing an unknown model fails closed');
+ok(raw.prepare("SELECT visibility FROM runs WHERE id='run-unknown-suite'").get().visibility === 'private', 'run referencing an unknown suite fails closed');
 await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-field-dataset', t: new Date().toISOString(), gpu_util: 50 } });
 await post({ kind: 'telemetry', sample: { node: 'robot-a', run_id: 'run-sim1', t: new Date().toISOString(), gpu_util: 40 } });
 let [, telemetry] = await call('/api/telemetry');
