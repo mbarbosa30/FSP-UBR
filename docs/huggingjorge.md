@@ -199,3 +199,12 @@ The migration is included in the repository and the Worker test harness. A green
 - **Binary artefacts:** the current `blobs` table stores base64 payloads in D1. Enable R2 before moving larger replay frames, audio examples, session media or other binary artefacts out of D1; keep searchable metadata and provenance in D1.
 - **Private member access:** the Worker code supports Cloudflare Access JWT validation when `ACCESS_TEAM` and `ACCESS_AUD` are configured. Those bindings were not present in the inspected Worker settings; until configured, private access relies on the separate runner/admin bearer tokens.
 - **Observability:** Worker invocation logs are enabled and persisted; traces were disabled at audit time. Add traces deliberately after checking retention and usage implications.
+
+
+## FSP v2 intelligence foundation
+
+Architecture and implementation boundaries: [docs/fsp-v2-architecture.md](fsp-v2-architecture.md). Versioned contracts are under `contracts/fsp.world-state`, `contracts/fsp.engram` and `contracts/fsp.patrol-evaluation`. Migration `0005_intelligence_foundation.sql` adds compact World, Engram, clock calibration, robot capability and patrol-evaluation records.
+
+Runner-authenticated writes use `POST /api/ingest` with kinds `world_snapshot`, `engram`, `clock_calibration`, `robot_capability` and `patrol_evaluation`. Read APIs are `GET /api/world`, `/api/memory`, `/api/fleet/capabilities` and `/api/assurance`. Clock calibration details are private at `GET /api/clock-calibrations`. Public endpoints expose only explicitly public SIM/REPLAY records; FIELD and QUALIFIED are always private. Every assurance response has `release_eligible: false`: evidence records do not authorize deployment.
+
+The migration is additive. Apply it to remote D1 only after the branch has passed CI and been merged; inspect the remote migration ledger first. Do not apply it from an unreviewed branch or enable robot-side jobs as part of this migration.

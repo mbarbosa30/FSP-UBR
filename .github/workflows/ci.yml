@@ -31,7 +31,7 @@ jobs:
       - name: Compile Python
         run: python -m compileall -q gym edge fsp_patrol fsp_audio runner fieldkit
       - name: Python regression suites
-        run: python -m pytest -q gym/tests edge/tests
+        run: python -m pytest -q gym/tests edge/tests runner/tests
       - name: Shell syntax
         run: |
           bash -n gym/quickstart.sh gym/field_eval.sh gym/fsp_full.sh web/get/gym.sh web/get/rover.sh
@@ -67,9 +67,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Validate Cloudflare Worker bundle and Wrangler config
+        run: npx --yes wrangler@4.172.1 deploy --dry-run
       - name: JavaScript syntax
         run: |
           node --check web/assets/observatory.js
+          node --check web/intelligence/intelligence.js
           node --check web/hub/hub.js
           node --check web/hub/command.js
           node --check web/hub/lab.js
@@ -77,8 +80,12 @@ jobs:
           node --check web/hub/lab-metrics.js
           node --check worker/index.js
           node --check simulator/src/p-plan.js
+      - name: Validate versioned JSON contracts
+        run: node -e "for (const f of ['contracts/fsp.world-state/0.1.schema.json','contracts/fsp.engram/0.1.schema.json','contracts/fsp.clock-calibration/0.1.schema.json','contracts/fsp.robot-capability/0.1.schema.json','contracts/fsp.patrol-evaluation/0.1.schema.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8'))"
       - name: Worker privacy tests
         run: node worker/test_field.mjs
+      - name: FSP v2 intelligence contracts and privacy
+        run: node worker/test_intelligence_foundation.mjs
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
       - name: Simulator planner tests

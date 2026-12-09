@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fsp-ubr.marco-149.workers.dev/contracts/fsp.engram/0.1.schema.json",
+  "title": "FSP engram",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engram_id",
+    "site_ref",
+    "memory_type",
+    "status",
+    "evidence_class",
+    "confidence",
+    "content",
+    "provenance"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fsp.engram/0.1"
+    },
+    "engram_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "site_ref": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{16,64}$"
+    },
+    "memory_type": {
+      "enum": [
+        "episodic",
+        "semantic",
+        "spatial",
+        "procedural",
+        "causal",
+        "capability"
+      ]
+    },
+    "subject_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 96
+    },
+    "event_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "valid_from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "valid_to": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "provisional",
+        "verified",
+        "disputed",
+        "superseded",
+        "retracted"
+      ]
+    },
+    "evidence_class": {
+      "enum": [
+        "SIM",
+        "REPLAY",
+        "FIELD",
+        "QUALIFIED"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "content": {
+      "type": "object",
+      "description": "Structured operational knowledge. No biometric identity, personal profile or raw sensor payload."
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "source_refs"
+      ],
+      "properties": {
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+          },
+          "maxItems": 64
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "model_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 96
+        },
+        "verified_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 96
+        }
+      }
+    },
+    "supersedes": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 96
+    },
+    "retention_until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "visibility": {
+      "enum": [
+        "public",
+        "private"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "provenance": {
+            "required": [
+              "source_refs",
+              "verified_by"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

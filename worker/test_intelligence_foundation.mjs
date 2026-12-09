@@ -1,0 +1,74 @@
+// FSP v2 intelligence API and privacy contract tests. Run: node worker/test_intelligence_foundation.mjs
+import { readFileSync } from 'node:fs';
+let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
+const W = (await import('./index.js')).default;
+const raw = new sqlite.DatabaseSync(':memory:');
+for (const f of ['0001_init.sql','0002_blobs.sql','0003_live.sql','0004_query_indexes.sql','0005_intelligence_foundation.sql']) raw.exec(readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8'));
+class Stmt {
+  constructor(sql, args = []) { this.sql = sql; this.args = args; }
+  bind(...a) { return new Stmt(this.sql, a); }
+  async first() { return raw.prepare(this.sql).get(...this.args) ?? null; }
+  async all() { return { results: raw.prepare(this.sql).all(...this.args) }; }
+  async run() { const r = raw.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; }
+}
+const DB = { prepare: s => new Stmt(s), batch: async xs => Promise.all(xs.map(x => x.run())) };
+const env = { DB, RUNNER_TOKEN:'runner-t', ADMIN_TOKEN:'admin-t', ASSETS:{fetch:async()=>new Response('asset')} };
+const call = async (path, body, token) => {
+ const r = await W.fetch(new Request('https://x.test'+path, body ? {method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})}} : {headers:token?{authorization:'Bearer '+token}:{}}),env);
+ return [r.status, await r.json().catch(()=>null)];
+};
+const post = b => call('/api/ingest',b,'runner-t');
+let bad=0; const ok=(c,m)=>{console.log((c?'ok    ':'FAIL  ')+m);if(!c)bad++;};
+const hash='a'.repeat(64), siteDemo='c'.repeat(24), sitePrivate='d'.repeat(24), now='2026-12-09T00:00:00.000Z';
+await post({kind:'run_start',run:{id:'run-pib-1',name:'PIB fixture',visibility:'public',config:{source:'synthetic'}}});
+await post({kind:'run_end',run_id:'run-pib-1',status:'done',summary:{source:'synthetic'}});
+let [st,body]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-sim-1',site_ref:siteDemo,observed_at:now,evidence_class:'SIM',time_alignment:{status:'arrival_only',clock_domain:'sim-clock'},frame_id:'map',confidence:0.91,state:{tracks:2},uncertainty:{position_m:0.2},provenance:{source:'sim'},source_hash:hash,visibility:'public'}});
+ok(st===200 && body.visibility==='public','SIM world snapshot accepted as explicitly public');
+[st]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-bad-clock',site_ref:siteDemo,observed_at:now,evidence_class:'SIM',time_alignment:{status:'calibrated',clock_domain:'camera-clock'},frame_id:'map',state:{tracks:1},provenance:{},visibility:'public'}});
+ok(st===400,'world snapshot cannot claim calibrated time without a calibration reference');
+[st]=await post({kind:'engram',engram:{engram_id:'mem-bad-verify',site_ref:siteDemo,memory_type:'episodic',status:'verified',evidence_class:'SIM',confidence:0.9,content:{event:'claimed'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===400,'verified memory requires a named verification actor');
+[st,body]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-field-1',site_ref:sitePrivate,observed_at:now,evidence_class:'FIELD',time_alignment:{status:'unknown',clock_domain:'camera-clock'},frame_id:'map',state:{tracks:1},provenance:{source:'field'},visibility:'public'}});
+ok(st===200 && body.visibility==='private','FIELD world snapshot forced private even when public requested');
+let [,pub]=await call('/api/world'); ok(pub.snapshots.length===1 && pub.snapshots[0].id==='snap-sim-1','public world API returns only public SIM/REPLAY snapshots');
+let [,runner]=await call('/api/world',null,'runner-t'); ok(runner.snapshots.length===2,'runner can inspect private FIELD snapshots');
+[st]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'bad-confidence',site_ref:siteDemo,observed_at:now,evidence_class:'SIM',time_alignment:{status:'unknown',clock_domain:'c'},frame_id:'map',confidence:1.2,state:{},provenance:{}}});
+ok(st===400,'world snapshot rejects out-of-range confidence');
+
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-private-1',site_ref:siteDemo,memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.6,content:{event:'test'},provenance:{source_refs:['snap-sim-1']}}});
+ok(st===200 && body.visibility==='private','engram defaults to private');
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-public-1',site_ref:siteDemo,memory_type:'spatial',status:'verified',evidence_class:'REPLAY',confidence:0.88,content:{zone:'north'},provenance:{source_refs:['snap-sim-1'],verified_by:'operator:review'},visibility:'public'}});
+ok(st===200 && body.visibility==='public','explicitly public REPLAY engram accepted');
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-location-1',site_ref:siteDemo,memory_type:'spatial',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{latitude:41.5,zone:'north'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===200 && body.visibility==='private','location-bearing memories are kept private');
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-sensitive-1',site_ref:siteDemo,memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{email:'person@example.com'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===400,'memory ingest rejects personal identifiers instead of storing them');
+[st]=await post({kind:'engram',engram:{engram_id:'mem-raw-1',site_ref:siteDemo,memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{payload:'A'.repeat(2048)},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===400,'memory ingest rejects embedded base64-like raw payloads');
+let [,memory]=await call('/api/memory'); ok(memory.memories.length===1 && memory.memories[0].id==='mem-public-1','public memory API excludes private engrams');
+
+[st]=await post({kind:'clock_calibration',calibration:{id:'clock-bad',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',method:'cross-correlation',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{}}});
+ok(st===400,'calibrated clock record requires offset and uncertainty');
+[st,body]=await post({kind:'clock_calibration',calibration:{id:'clock-1',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',offset_ms:12.4,uncertainty_ms:2.1,method:'hardware-trigger',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{samples:100}}});
+ok(st===200 && body.visibility==='private','clock calibration is always private');
+[st,body]=await post({kind:'world_snapshot',snapshot:{snapshot_id:'snap-calibrated-1',site_ref:sitePrivate,session_id:'session-1',observed_at:now,evidence_class:'FIELD',time_alignment:{status:'calibrated',clock_domain:'camera-clock',calibration_ref:'clock-1'},frame_id:'map',state:{tracks:1},provenance:{},visibility:'public'}});
+ok(st===200 && body.visibility==='private','calibrated FIELD world snapshot is accepted only as private evidence');
+let [,calibratedPrivate]=await call('/api/world',null,'runner-t');
+ok(calibratedPrivate.snapshots.some(x=>x.id==='snap-calibrated-1' && x.calibration_ref==='clock-1'),'world snapshot retains its calibration provenance link');
+let [clockPublic]=await call('/api/clock-calibrations'); ok(clockPublic===404,'anonymous cannot read clock calibration details');
+let [clockRunner,clockData]=await call('/api/clock-calibrations',null,'runner-t'); ok(clockRunner===200 && clockData.calibrations.length===1,'runner can read calibration records');
+
+[st]=await post({kind:'robot_capability',profile:{robot_id:'ugv-test',profile_version:'v1',hardware_fingerprint:'b'.repeat(64),evidence_class:'SIM',capability:{slope_deg:12},visibility:'public'}});
+ok(st===200,'versioned robot capability profile accepted');
+let [,fleet]=await call('/api/fleet/capabilities'); ok(fleet.profiles.length===1 && fleet.profiles[0].robot_id==='ugv-test','public fleet API returns only explicitly public SIM/REPLAY profiles');
+
+[st]=await post({kind:'patrol_evaluation',evaluation:{evaluation_id:'pib-bad-pass',suite_id:'suite',scenario_id:'scenario',policy_id:'policy',baseline_id:'baseline',run_id:'run-pib-1',evidence_class:'SIM',scenario_fingerprint:hash,evaluator_version:'pib-v1',metrics:{coverage:0.9},gate_verdict:'pass'}});
+ok(st===400,'SIM evaluation cannot claim a passing hardware qualification gate');
+[st,body]=await post({kind:'patrol_evaluation',evaluation:{evaluation_id:'pib-sim-1',suite_id:'suite',scenario_id:'scenario',policy_id:'policy',baseline_id:'baseline',run_id:'run-pib-1',evidence_class:'SIM',scenario_fingerprint:hash,evaluator_version:'pib-v1',metrics:{coverage:0.9},intervals:{coverage:[0.8,0.95]},gate_verdict:'not_evaluated',visibility:'public'}});
+ok(st===200 && body.visibility==='public' && body.release_eligible===false,'mission evaluation accepted without implying deployment authorization');
+let [,assurance]=await call('/api/assurance'); ok(assurance.evaluations.length===1 && assurance.evaluations[0].release_eligible===false,'public assurance API keeps release eligibility false');
+[st]=await post({kind:'patrol_evaluation',evaluation:{evaluation_id:'pib-qual-1',suite_id:'suite',scenario_id:'scenario',policy_id:'policy',baseline_id:'baseline',run_id:'run-pib-1',evidence_class:'QUALIFIED',scenario_fingerprint:hash,evaluator_version:'pib-v1',hardware_profile:'jetson-orin-nx-profile-1',metrics:{coverage:0.99},gate_verdict:'pass',paired_baseline_fingerprint:hash,visibility:'public'}});
+ok(st===200,'qualified evaluation can be recorded only with hardware and paired-test identity');
+let [,privateAssurance]=await call('/api/assurance',null,'runner-t'); ok(privateAssurance.evaluations.length===2 && privateAssurance.evaluations.every(x=>x.release_eligible===false),'even qualified pass evidence is not deployment authorization');
+
+process.exit(bad?1:0);
