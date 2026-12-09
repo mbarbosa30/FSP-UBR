@@ -214,8 +214,6 @@ async function refreshLive(){
  }catch(e){$('#connection').innerHTML='<i class="error"></i> API ERROR';}
 }
 $('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
- const copyRun=$('#copy-dgx-command');
- if(copyRun)copyRun.addEventListener('click',async()=>{const cmd=$('#dgx-recovery-command').textContent;try{await navigator.clipboard.writeText(cmd);copyRun.textContent='COPIED';}catch{copyRun.textContent='SELECT COMMAND ABOVE';}});
 
 $('#refresh').addEventListener('click',load);
 $('#run-select').addEventListener('change',e=>loadRunDetail(e.target.value));

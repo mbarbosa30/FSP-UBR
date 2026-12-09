@@ -220,12 +220,20 @@ raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,st
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'detect_rate',0.22);
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'stale_share',0.74);
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-fld2',1,1796780000,'detect_rate',0.99);
+// A long detector series must retain its newest epoch without crowding out the other metrics.
+const insertEpoch = raw.prepare('INSERT INTO metrics (run_id, step, t, key, value) VALUES (?, ?, ?, ?, ?)');
+for (let epoch = 0; epoch < 1300; epoch++) {
+  insertEpoch.run('run-ob-child', epoch, 1796780010 + epoch, 'val/map50', epoch / 1300);
+}
 let [, observatory] = await call('/api/observatory?fresh=learning-test');
 ok(observatory.pipeline?.id === 'run-observatory-pipeline', 'observatory selects the active public pipeline');
 ok(observatory.pipeline?.summary?.stages?.export?.status === 'failed', 'observatory exposes release-gate stage state');
 ok(observatory.children.some(x => x.id === 'run-ob-child'), 'observatory resolves linked public child runs');
 ok(observatory.children.find(x => x.id === 'run-ob-nav')?.summary?.navigation?.curve?.length === 2, 'observatory retains compact navigation learning curve');
 ok(observatory.metrics['run-ob-child']?.detect_rate?.[0]?.[1] === 0.22, 'observatory returns compact checkpoint time series');
+const epochs = observatory.metrics['run-ob-child']['val/map50'];
+ok(epochs.length <= 64 && epochs[0][0] === 0 && epochs.at(-1)[0] === 1299,
+  'detector series retains its first and latest epoch within the observatory payload budget');
 ok(Array.isArray(observatory.telemetry), 'observatory returns downsampled telemetry array');
 ok(!observatory.pipeline.summary.links.private_run, 'observatory omits private linked run identifiers');
 ok(!observatory.metrics['run-fld2'], 'observatory never leaks metrics for a private FIELD run');

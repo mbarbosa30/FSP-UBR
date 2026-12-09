@@ -314,20 +314,25 @@ async function getObservatory(env, demo, r = 'public') {
       };
     });
     const metricIds = children.map(x => x.id);
-    const metricKeys = ['reward','detect_rate','stale_share','false_alerts_per_h','ttd_median_s'];
+    const metricKeys = ['reward', 'detect_rate', 'stale_share', 'false_alerts_per_h', 'ttd_median_s',
+      'val/map50', 'val/map', 'train/loss'];
     if (metricIds.length) {
+      // Sample each permitted series independently and keep both endpoints on long runs.
       const marks = metricIds.map(() => '?').join(',');
       const keyMarks = metricKeys.map(() => '?').join(',');
-      const mr = await env.DB.prepare('SELECT run_id, step, t, key, value FROM metrics WHERE run_id IN (' + marks + ') AND key IN (' + keyMarks + ') ORDER BY t LIMIT 1200').bind(...metricIds, ...metricKeys).all();
-      for (const row of mr.results || []) {
+      const series = await env.DB.prepare(`WITH ranked AS (
+        SELECT run_id, key, step, value, t,
+          ROW_NUMBER() OVER series_order AS n,
+          COUNT(*) OVER (PARTITION BY run_id, key) AS total
+        FROM metrics WHERE run_id IN (${marks}) AND key IN (${keyMarks})
+        WINDOW series_order AS (PARTITION BY run_id, key ORDER BY step, t, rowid)
+      )
+      SELECT run_id, key, step, value, t FROM ranked
+      WHERE n = total OR (n - 1) % MAX(1, (total + 62) / 63) = 0
+      ORDER BY run_id, key, n`).bind(...metricIds, ...metricKeys).all();
+      for (const row of series.results || []) {
         const bucket = (metrics[row.run_id] ||= {});
         (bucket[row.key] ||= []).push([row.step, row.value, row.t]);
-      }
-      for (const bucket of Object.values(metrics)) for (const key of Object.keys(bucket)) {
-        const points = bucket[key], stride = Math.max(1, Math.ceil(points.length / 64));
-        const compact = points.filter((_, i) => i % stride === 0);
-        if (points.length && compact[compact.length - 1] !== points[points.length - 1]) compact.push(points[points.length - 1]);
-        bucket[key] = compact;
       }
     }
   }

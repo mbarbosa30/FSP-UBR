@@ -19,7 +19,7 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 | --- | --- |
 | `simulator/` | The FSP 3D simulator (three.js r170, WebGL2). `src/` holds the modules, `dist/` the built static site, `tests/` the headless Playwright checks. |
 | `site/` | The old UBR concept website sources. It is no longer served or linked from the public site, and `web/img/concept.jpg` is gone. |
-| `web/` | What Cloudflare serves: the FSP story at `/`, the huggingJorge gym at `/hub/`, the twin at `/sim/`, the end-to-end system at `/system/`, and a private proposal at `/ubr/` that only the Worker serves to signed-in members. `/fsp*`, `/ecosystem*`, `/build*` and `/research*` redirect with a 301 (`web/_redirects`). Shared design tokens, site bar and footer live in `web/assets/fsp.css` (story pages) and `web/hub/hub.css` (hub); one grotesk (Archivo), one 1200px column, one gutter, night-first. |
+| `web/` | What Cloudflare serves: the physical intelligence observatory at `/`, the huggingJorge gym at `/hub/`, the twin at `/sim/`, the end-to-end system at `/system/`, and a private proposal at `/ubr/` that only the Worker serves to signed-in members. `/fsp*`, `/ecosystem*`, `/build*` and `/research*` redirect with a 301 (`web/_redirects`). Shared design tokens, site bar and footer live in `web/assets/fsp.css` (story pages) and `web/hub/hub.css` (hub); one grotesk (Archivo), one 1200px column, one gutter, night-first. |
 | `gym/` | Train a patrol detector on the DGX in four steps: make data, convert, set up, train (see gym/README.md). |
 | `worker/`, `migrations/` | The huggingJorge API (Cloudflare Worker + D1). |
 | `runner/` | `hj.py` (log runs, metrics, results, cards) and `hj_agent.py` (machine load, approved jobs) for GPU machines. |
@@ -60,7 +60,7 @@ Open http://localhost:8766. three.js, three-mesh-bvh and the fonts are vendored 
 The site runs as one Worker, `fsp-ubr` (https://fsp-ubr.marco-149.workers.dev). First-time setup (D1, secrets, deploys from GitHub) is in [docs/huggingjorge.md](docs/huggingjorge.md).
 
 
-From the repo root, `npx wrangler deploy` serves `web/`: the FSP story at `/` and the twin at `/sim/`. Do not upload `web/` as plain static files (for example to Cloudflare Drop): `/ubr/` is private only because the Worker gates it. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
+From the repo root, `npx wrangler deploy` serves `web/`: the physical intelligence observatory at `/` and the twin at `/sim/`. Do not upload `web/` as plain static files (for example to Cloudflare Drop): `/ubr/` is private only because the Worker gates it. After rebuilding the simulator, refresh the copy with `rm -rf web/sim && cp -r simulator/dist web/sim`.
 
 ### Connect a ROS 2 system
 
@@ -76,7 +76,7 @@ A lean hub for physical AI at `/hub/`: cards for robots, twins, scenarios, datas
 
 ## Concept website
 
-`site/dist/index.html` is self-contained apart from its fonts, images and HDR files. Rebuild with the `build5.sh` logic: `index5.html` with `widgets5.js` and `site5.js` inlined. UBR's photos were removed from this repository: they belong to UBR. The concept site needs UBR's permission and their own images before anyone uses it.
+`site/dist/index.html` is self-contained apart from its fonts, images and HDR files. Rebuild with the `build5.sh` logic: `index5.html` with `widgets5.js` and `site5.js` inlined. The concept site's former UBR imagery was removed. The observatory uses the two rover photographs supplied for this redesign under `web/img/ubr-*.webp`. They illustrate the hardware. Field measurements are reported separately.
 
 ## Status
 
