@@ -95,7 +95,7 @@ def main():
         return 2
 
     cmd = [sys.executable, os.path.join(HERE, "compare.py"), "--data", data, "--split", a.split,
-           "--limit", str(a.limit), "--out", out]
+           "--limit", str(a.limit), "--resolution", str(a.res), "--out", out]
     for model in models:
         cmd += ["--model", model]
     proc = subprocess.run(cmd, check=False)
@@ -115,6 +115,16 @@ def main():
     full_test_set = a.limit == 0 and images_compared == test_images_total
 
     rows = {m.get("name"): m for m in comparison.get("models", [])}
+    # A parity score is meaningless if PyTorch and the exported graph saw different
+    # input sizes. Fail closed instead of reporting a false model regression.
+    mismatched = {}
+    for name in ["pytorch"] + required:
+        model = rows.get(name) or {}
+        size = model.get("input_size") or (model.get("inference") or {}).get("resolution")
+        if size != a.res:
+            mismatched[name] = size
+    if mismatched:
+        return fail(report_path, f"backend input resolution mismatch (expected {a.res}): {mismatched}", required, run, data, a.res)
     base = ((rows.get("pytorch") or {}).get("common") or {}).get("map50")
     if base is None:
         return fail(report_path, "PyTorch reference mAP50 is missing; parity cannot be calculated", required, run, data, a.res)
