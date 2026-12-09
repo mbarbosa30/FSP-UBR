@@ -3,77 +3,65 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090d0c">
-<title>FSP Intelligence · Physical Intelligence Observatory</title>
-<meta name="description" content="A live, evidence-labelled view of the physical world, robot fleet, operational memory, experiments and assurance.">
+<title>FSP · Intelligence</title>
+<meta name="description" content="A quiet, evidence-led view of the FSP physical intelligence system.">
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/intelligence/intelligence.css">
 </head>
 <body>
-<header class="bar">
- <a class="brand" href="/" aria-label="FSP home"><span class="mark">F</span><span>FSP <small>PHYSICAL INTELLIGENCE</small></span></a>
- <nav id="nav" aria-label="Intelligence views">
-  <button class="active" data-view="world">World</button><button data-view="fleet">Fleet</button><button data-view="memory">Memory</button><button data-view="experiments">Experiments</button><button data-view="assurance">Assurance</button>
+<header class="topbar">
+ <a class="brand" href="/" aria-label="FSP home"><span class="mark">F</span><span>FSP <small>INTELLIGENCE</small></span></a>
+ <nav aria-label="Views">
+  <button class="active" data-view="world">Overview</button>
+  <button data-view="fleet">Fleet</button>
+  <button data-view="memory">Memory</button>
+  <button data-view="experiments">Experiments</button>
+  <button data-view="assurance">Assurance</button>
  </nav>
- <div class="right"><span class="signal" id="connection"><i></i> CONNECTING</span><button id="refresh" class="refresh">Refresh ↻</button></div>
+ <div class="top-actions"><span class="connection" id="connection"><i></i> CONNECTING</span><button id="refresh" class="refresh" aria-label="Refresh data">↻</button></div>
 </header>
 <main>
- <section class="intro">
-  <div class="eyebrow"><span class="filament"></span> FSP / LIVING OPERATIONAL MEMORY <span id="updated">SYNCING</span></div>
-  <div class="intro-grid"><div><h1>A living model<br><em>of the physical world.</em></h1><p>Understand what changed, what remains uncertain, which robot can resolve it, and what the evidence can actually prove.</p></div>
-   <div class="intro-aside"><span class="micro">EVIDENCE BOUNDARY</span><strong id="boundary">SIM / REPLAY ONLY</strong><small>FIELD and QUALIFIED records remain private. Synthetic evidence is never presented as field performance.</small></div>
+ <section class="page-head">
+  <div><div class="eyebrow"><span class="filament"></span> PHYSICAL INTELLIGENCE / <span id="updated">SYNCING</span></div><h1>The world, in motion.</h1></div>
+  <div class="boundary"><span>DATA BOUNDARY</span><b id="boundary">FIELD SEALED</b></div>
+ </section>
+ <section class="kpis" aria-label="Live compute metrics">
+  <article><span>GPU UTILIZATION</span><strong id="gpu-value">—</strong><small>DGX · %</small></article>
+  <article><span>GPU MEMORY</span><strong id="memory-value">—</strong><small>GB in use</small></article>
+  <article><span>POWER</span><strong id="power-value">—</strong><small>watts</small></article>
+  <article><span>TEMPERATURE</span><strong id="temp-value">—</strong><small>°C</small></article>
+ </section>
+ <section class="view active" id="view-world">
+  <div class="section-head"><div><span class="eyebrow">01 / SYSTEM PULSE</span><h2>Compute over time</h2></div><span class="meta" id="telemetry-meta">24H QUERY</span></div>
+  <div class="charts">
+   <article class="chart-card chart-main"><div class="chart-head"><div><span>GPU LOAD</span><b id="gpu-latest">—</b></div><span class="unit">%</span></div><div class="chart" id="gpu-chart"><div class="chart-empty">Waiting for telemetry</div></div></article>
+   <article class="chart-card"><div class="chart-head"><div><span>MEMORY</span><b id="mem-latest">—</b></div><span class="unit">GB</span></div><div class="chart" id="mem-chart"><div class="chart-empty">—</div></div></article>
+   <article class="chart-card"><div class="chart-head"><div><span>THERMAL</span><b id="temp-latest">—</b></div><span class="unit">°C</span></div><div class="chart" id="temp-chart"><div class="chart-empty">—</div></div></article>
   </div>
+  <div class="section-head lower"><div><span class="eyebrow">02 / WORLD MODEL</span><h2>Observed state</h2></div><span class="meta" id="world-status">NO SNAPSHOTS</span></div>
+  <div class="record-grid" id="world-list"><div class="empty">No v2 world snapshots published.</div></div>
  </section>
- <section class="overview" aria-label="System inventory">
-  <div><span>WORLD SNAPSHOTS</span><b id="count-world">—</b><small>public evidence records</small></div>
-  <div><span>FLEET PROFILES</span><b id="count-fleet">—</b><small>versioned capability records</small></div>
-  <div><span>ENGRAMS</span><b id="count-memory">—</b><small>structured memories</small></div>
-  <div><span>EXPERIMENTS</span><b id="count-runs">—</b><small>public training runs</small></div>
-  <div><span>ASSURANCE</span><b id="count-assurance">—</b><small>mission evaluations</small></div>
+ <section class="view" id="view-fleet">
+  <div class="section-head"><div><span class="eyebrow">03 / FLEET</span><h2>Measured capability</h2></div><span class="meta" id="count-fleet">0 PROFILES</span></div>
+  <div class="record-grid" id="fleet-list"><div class="empty">No measured capability profiles yet.</div></div>
  </section>
- <section class="workspace">
-  <aside class="rail">
-   <div class="rail-label">INTELLIGENCE SYSTEM</div>
-   <button class="rail-link active" data-view="world"><span>01</span> World <i>↗</i></button>
-   <button class="rail-link" data-view="fleet"><span>02</span> Fleet <i>↗</i></button>
-   <button class="rail-link" data-view="memory"><span>03</span> Memory <i>↗</i></button>
-   <button class="rail-link" data-view="experiments"><span>04</span> Experiments <i>↗</i></button>
-   <button class="rail-link" data-view="assurance"><span>05</span> Assurance <i>↗</i></button>
-   <div class="rail-note"><span class="micro">THE RED FILAMENT</span><p>Observation → memory → hypothesis → action → verification.</p><div class="thread"><i></i><i></i><i></i><i></i><i></i></div></div>
-   <a class="back" href="/hub/">Open Model Lab ↗</a>
-   <a class="back" href="/sim/">Explore Digital Twin ↗</a>
-  </aside>
-  <div class="content">
-   <section class="view active" id="view-world">
-    <div class="view-head"><div><div class="eyebrow">01 / WORLD MODEL</div><h2>What is happening in the environment?</h2><p>A time-indexed representation of observed state, change and uncertainty. Only compact derived records are shown here.</p></div><span class="status">LIVE API</span></div>
-    <div class="feature-grid"><article class="feature world-feature"><div class="feature-top"><span>OBSERVATION STREAM</span><span id="world-status" class="pill">WAITING</span></div><div class="empty" id="world-list"><b>No world snapshots published yet.</b><span>When the DGX publishes validated scene-state records, they will appear here with their time-alignment and evidence labels.</span></div></article>
-     <article class="feature"><div class="feature-top"><span>TIME INTEGRITY</span><span class="pill warn">NOT ASSUMED</span></div><h3 id="clock-title">Capture-time alignment is not yet qualified.</h3><p>Arrival timestamps prove that data arrived. They do not prove that camera, ROS, UBR and audio describe the same physical instant.</p><div class="mini-line"><span>CALIBRATED</span><b id="clock-calibrated">0</b></div><div class="mini-line"><span>ARRIVAL-ONLY / UNKNOWN</span><b id="clock-unknown">—</b></div></article></div>
-    <div class="section-label">WHAT THE WORLD MODEL MUST PRESERVE</div><div class="principles"><div><b>01</b><strong>Spatial state</strong><span>Objects, tracks, occupancy and coordinate frames.</span></div><div><b>02</b><strong>Temporal state</strong><span>Event time, observation time and clock uncertainty.</span></div><div><b>03</b><strong>Epistemic state</strong><span>Confidence, alternative explanations and unknowns.</span></div></div>
-   </section>
-   <section class="view" id="view-fleet">
-    <div class="view-head"><div><div class="eyebrow">02 / FLEET INTELLIGENCE</div><h2>What can each robot actually do?</h2><p>Capability is conditional on the exact hardware, sensors, terrain, battery, compute and communications profile.</p></div><span class="status">VERSIONED PROFILES</span></div>
-    <div class="cards" id="fleet-list"><div class="empty"><b>No capability profiles published yet.</b><span>Catalogue specifications are not measured hardware capabilities. A robot becomes qualified only after exact-device testing.</span></div></div>
-   </section>
-   <section class="view" id="view-memory">
-    <div class="view-head"><div><div class="eyebrow">03 / ENGRAM MEMORY</div><h2>What has the system learned?</h2><p>Structured experience that can be recalled, challenged, corrected, superseded and selectively forgotten.</p></div><span class="status">PROVENANCE LINKED</span></div>
-    <div class="memory-types"><span>EPISODIC</span><span>SEMANTIC</span><span>SPATIAL</span><span>PROCEDURAL</span><span>CAUSAL</span><span>CAPABILITY</span></div>
-    <div class="cards" id="memory-list"><div class="empty"><b>No engrams published yet.</b><span>Memory is not generated by accumulating embeddings alone. Each record must retain its source, evidence class, confidence, status and verification history.</span></div></div>
-    <div class="section-label">MEMORY CONSOLIDATION</div><div class="principles"><div><b>FAST</b><strong>Local adaptation</strong><span>Temporary state and sensor confidence.</span></div><div><b>MEDIUM</b><strong>Site memory</strong><span>Verified patterns, capabilities and playbooks.</span></div><div><b>SLOW</b><strong>Model learning</strong><span>Reproducible retraining and regression gates.</span></div></div>
-   </section>
-   <section class="view" id="view-experiments">
-    <div class="view-head"><div><div class="eyebrow">04 / EXPERIMENTS</div><h2>Which models and strategies are improving?</h2><p>Training runs are not evaluation results. Compare policies only on matched scenario fingerprints, evaluator versions and hardware profiles.</p></div><span class="status">DGX / RUN LEDGER</span></div>
-    <div class="run-summary" id="run-summary"><div class="empty"><b>Loading public run ledger…</b></div></div>
-    <div class="section-label">RECENT EXPERIMENTS</div><div class="cards" id="run-list"></div>
-   </section>
-   <section class="view" id="view-assurance">
-    <div class="view-head"><div><div class="eyebrow">05 / ASSURANCE</div><h2>What can we prove is ready?</h2><p>Evidence, provenance, uncertainty, safety boundaries and exact hardware qualification.</p></div><span class="status">FAIL-CLOSED</span></div>
-    <div class="assurance-banner"><span class="gate-icon">!</span><div><b>No evaluation record grants deployment authorization.</b><p>Release eligibility remains false until a separate signed, hardware-specific qualification and owner approval exists.</p></div></div>
-    <div class="cards" id="assurance-list"><div class="empty"><b>No mission-level evaluations published yet.</b><span>The existing detector benchmark remains distinct from the future Patrol Intelligence Benchmark.</span></div></div>
-    <div class="section-label">AUTONOMY MATURITY</div><div class="stages"><div><b>A0</b><strong>Observe</strong><span>Integrity and privacy</span></div><div><b>A1</b><strong>Recommend</strong><span>Calibrated predictions</span></div><div><b>A2</b><strong>Human approve</strong><span>Reproducible simulation</span></div><div><b>A3</b><strong>Supervised</strong><span>Hardware safety evidence</span></div><div><b>A4</b><strong>Autonomous</strong><span>Separate approval required</span></div></div>
-   </section>
-   <footer class="foot"><span>FSP / PHYSICAL INTELLIGENCE OBSERVATORY</span><span id="source-note">Connecting to production Worker API…</span></footer>
-  </div>
+ <section class="view" id="view-memory">
+  <div class="section-head"><div><span class="eyebrow">04 / MEMORY</span><h2>Operational experience</h2></div><span class="meta" id="count-memory">0 ENGRAMS</span></div>
+  <div class="memory-key"><span>EPISODIC</span><span>SEMANTIC</span><span>SPATIAL</span><span>PROCEDURAL</span><span>CAUSAL</span></div>
+  <div class="record-grid" id="memory-list"><div class="empty">No consolidated memories yet.</div></div>
  </section>
+ <section class="view" id="view-experiments">
+  <div class="section-head"><div><span class="eyebrow">05 / EXPERIMENTS</span><h2>Training & evaluation</h2></div><span class="meta" id="count-runs">0 RUNS</span></div>
+  <div class="run-kpis" id="run-summary"></div>
+  <div class="record-grid" id="run-list"><div class="empty">No public runs.</div></div>
+ </section>
+ <section class="view" id="view-assurance">
+  <div class="section-head"><div><span class="eyebrow">06 / ASSURANCE</span><h2>Evidence, not assumptions</h2></div><span class="meta">FAIL-CLOSED</span></div>
+  <div class="assurance-note"><span>!</span><p>Evaluation is not deployment authorization. FIELD evidence stays private; hardware qualification and owner approval remain separate gates.</p></div>
+  <div class="record-grid" id="assurance-list"><div class="empty">No mission-level evaluations published.</div></div>
+ </section>
+ <footer><span>FSP / PHYSICAL INTELLIGENCE</span><span id="source-note">PUBLIC PROJECTION · FIELD SEALED</span><a href="/hub/">MODEL LAB ↗</a></footer>
 </main>
 <script src="/intelligence/intelligence.js"></script>
 </body></html>
