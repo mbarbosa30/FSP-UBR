@@ -145,19 +145,21 @@ function thinTelemetry(rows, max = 180) {
   for (let i = 0; i < max; i++) out.push(rows[Math.round(i * last / (max - 1))]);
   return out;
 }
-async function listRuns(env, demo, r, limit = 500) {
+async function listRuns(env, demo, r, limit = 500, kind = null) {
   const pub = x => canSeePrivate(r) ? x : aliasRow(env, x);
   const n = Math.max(1, Math.min(500, Number.isFinite(+limit) ? Math.floor(+limit) : 500));
-  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub(compactRun({ ...stripLive(x), ...liveSummary(x) }))).slice(0, n);
+  if (demo) return vis(DEMO.RUNS.filter(x => !kind || x.kind === kind), r).map(({ series, ...x }) => pub(compactRun({ ...stripLive(x), ...liveSummary(x) }))).slice(0, n);
+  const kindWhere = kind ? ' AND kind = ?' : '';
   const sql = canSeePrivate(r)
-    ? 'SELECT * FROM runs ORDER BY started DESC LIMIT ?'
+    ? `SELECT * FROM runs ${kind ? 'WHERE kind = ?' : ''} ORDER BY started DESC LIMIT ?`
     : `SELECT * FROM runs WHERE visibility = 'public'
        AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
        AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
        AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
-       AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'
+       AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'${kindWhere}
        ORDER BY started DESC LIMIT ?`;
-  const { results } = await env.DB.prepare(sql).bind(n).all();
+  const args = kind ? [kind, n] : [n];
+  const { results } = await env.DB.prepare(sql).bind(...args).all();
   return vis(results.map(x => compactRun({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r).map(pub);
 }
 async function getRun(env, demo, r, id) {
@@ -514,9 +516,9 @@ async function route(req, env, url) {
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
   if (p === '/api/summary') {
-    const [items, runs, resultsCount, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r, 12), countResults(env, demo, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
+    const [items, runs, pipelines, resultsCount, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r, 12), listRuns(env, demo, r, 5, 'pipeline'), countResults(env, demo, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
-    return json({ ...meta, counts, runs, jobs, nodes: tel.nodes, configured_nodes: tel.configured_nodes || tel.nodes, telemetry: thinTelemetry(tel.samples, 180), results_count: resultsCount, items });
+    return json({ ...meta, counts, runs, pipelines, latest_pipeline: pipelines[0] || null, jobs, nodes: tel.nodes, configured_nodes: tel.configured_nodes || tel.nodes, telemetry: thinTelemetry(tel.samples, 180), results_count: resultsCount, items });
   }
   if (p === '/api/items') return json({ ...meta, items: await listItems(env, demo, r, url.searchParams.get('type')) });
   let mt = p.match(/^\/api\/items\/(\w+)\/(.+)$/);
