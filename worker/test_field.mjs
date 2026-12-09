@@ -221,3 +221,17 @@ ok(JSON.stringify(observatory).length < 30000, 'observatory linked-run analytics
 
 
 process.exit(bad ? 1 : 0);
+
+// Aggregate-only field status is public while its underlying FIELD runs remain private.
+await post({ kind: 'run_start', run: { id: 'run-rover-status', name: 'rover private identity', kind: 'rover_status', visibility: 'private', config: { label: 'FIELD', source: 'field' } } });
+await post({ kind: 'run_end', run_id: 'run-rover-status', status: 'running', summary: { kind: 'rover_status', label: 'FIELD', robot: 'private-rover-id', site: 'S01', t: Date.now()/1000, recording: 'private-session-name', pending: 2, pending_bytes: 4096, shadow_package: 'deadbeef' } });
+await post({ kind: 'run_start', run: { id: 'run-field-session', name: 'private session identity', kind: 'field_session', visibility: 'private', config: { label: 'FIELD', source: 'field' } } });
+await post({ kind: 'run_end', run_id: 'run-field-session', status: 'done', summary: { kind: 'field_session', label: 'FIELD', robot: 'private-rover-id', site: 'S01', hours: 1.5, km: 2.25, walk_ins: 3, clips: { kept: 7 }, manifest_ok: true } });
+let [, pulse] = await call('/api/field/status');
+ok(pulse.rovers_seen === 1 && pulse.rovers_reporting === 1 && pulse.shadow_ready === 1 && pulse.recording_now === 1, 'public field pulse aggregates live rover readiness');
+ok(pulse.sessions_checked === 1 && pulse.verified_sessions === 1 && pulse.hours === 1.5 && pulse.km === 2.25 && pulse.walk_ins === 3 && pulse.clips === 7, 'public field pulse aggregates verified session outcomes');
+ok(pulse.pending_uploads === 2 && pulse.pending_bytes === 4096, 'public field pulse aggregates upload backlog');
+ok(!JSON.stringify(pulse).includes('private-rover-id') && !JSON.stringify(pulse).includes('private-session-name') && !JSON.stringify(pulse).includes('S01'), 'public field pulse does not expose rover, session or site identifiers');
+[, pub] = await call('/api/runs');
+ok(!pub.runs.some(x => x.id === 'run-rover-status' || x.id === 'run-field-session'), 'underlying FIELD status and session records remain private');
+
