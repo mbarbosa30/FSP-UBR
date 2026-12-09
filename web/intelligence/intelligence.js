@@ -6,7 +6,7 @@ const tag=e=>'<span class="tag '+(['FIELD','QUALIFIED'].includes(e)?'field':'')+
 function switchView(name){$$('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));$$('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));location.hash=name;}
 function dateMs(x){const t=x?.t;return typeof t==='number'?(t<1e12?t*1000:t):Date.parse(t||'')||0;}
 function chart(el,rows,key,unit,maxValue){
- const valid=rows.filter(x=>Number.isFinite(Number(x[key]))&&dateMs(x)>0).sort((a,b)=>dateMs(a)-dateMs(b));
+ const valid=rows.filter(x=>x[key]!=null&&x[key]!==''&&Number.isFinite(Number(x[key]))&&dateMs(x)>0).sort((a,b)=>dateMs(a)-dateMs(b));
  if(!valid.length){el.innerHTML='<div class="chart-empty">No telemetry in this window</div>';return}
  const W=720,H=190,L=8,R=8,T=10,B=25,innerW=W-L-R,innerH=H-T-B;
  const vals=valid.map(x=>Number(x[key])),max=maxValue||Math.max(1,...vals)*1.12,min=0;
