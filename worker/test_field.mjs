@@ -198,7 +198,7 @@ let [, home] = await call('/api/home');
 ok(home.runs > 0 && home.counts.model >= 1 && home.last && typeof home.last.name === 'string', 'story home returns counts and a compact latest-run summary');
 ok(Object.keys(home.last.summary || {}).every(k => k === 'label'), 'story home does not return the full latest-run summary payload');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-  .run('run-ob-pipe','observatory pipeline','pipeline','public','{"source":"synthetic"}','{"label":"SIM","stages":{"export":{"status":"failed","note":"parity missing"},"patrol":{"status":"running"}},"links":{"patrol_run":"run-ob-child","nav_run":"run-ob-nav","field_run":"run-fld2"}}','2099-01-01T00:00:00.000Z','running',new Date().toISOString(),'patrol',0.61,'{"stage_progress":0.61}');
+  .run('run-ob-pipe','observatory pipeline','pipeline','public','{"source":"synthetic"}','{"label":"SIM","stages":{"export":{"status":"failed","note":"parity missing"},"patrol":{"status":"running"}},"links":{"patrol_run":"run-ob-child","nav_run":"run-ob-nav","private_run":"run-fld2"}}','2099-01-01T00:00:00.000Z','running',new Date().toISOString(),'patrol',0.61,'{"stage_progress":0.61}');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
   .run('run-ob-child','observatory patrol','train','public','{"source":"synthetic"}','{}','2099-01-01T00:01:00.000Z','running',new Date().toISOString(),'patrol',0.16,'{"detect_rate":0.22,"stale_share":0.74}');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status) VALUES (?,?,?,?,?,?,?,?)")
@@ -213,7 +213,7 @@ ok(observatory.children.some(x => x.id === 'run-ob-child'), 'observatory resolve
 ok(observatory.children.find(x => x.id === 'run-ob-nav')?.summary?.navigation?.curve?.length === 2, 'observatory retains compact navigation learning curve');
 ok(observatory.metrics['run-ob-child']?.detect_rate?.[0]?.[1] === 0.22, 'observatory returns compact checkpoint time series');
 ok(Array.isArray(observatory.telemetry), 'observatory returns downsampled telemetry array');
-ok(!observatory.pipeline.summary.links.field_run, 'observatory omits private linked run identifiers');
+ok(!observatory.pipeline.summary.links.private_run, 'observatory omits private linked run identifiers');
 ok(!observatory.metrics['run-fld2'], 'observatory never leaks metrics for a private FIELD run');
 ok(JSON.stringify(observatory).length < 30000, 'observatory linked-run analytics payload remains compact');
 
