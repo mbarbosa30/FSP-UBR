@@ -193,7 +193,8 @@ async function getObservatory(env, demo) {
   const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id)));
   if (demo) {
     const runs = vis(DEMO.RUNS, 'public');
-    const latest = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+    const pipelines = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+    const latest = pipelines.find(x => x.status === 'running') || pipelines[0];
     const summary = latest ? (latest.summary || {}) : {};
     const pipeline = latest ? {
       id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
@@ -208,11 +209,12 @@ async function getObservatory(env, demo) {
     AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
-  const [stats, p] = await Promise.all([
+  const [stats, pipelineRows] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${publicRunFilter}`).first(),
     env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, config, summary
-      FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 1`).first()
+      FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 12`).all()
   ]);
+  const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
   let pipeline = null;
   if (p && !fieldRow({ config: parse(p.config), summary: parse(p.summary) })) {
     const summary = parse(p.summary, {}), live = liveSummary(p);
