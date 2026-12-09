@@ -195,6 +195,26 @@ def wait_and_escalate(done, kill, timeout_s=ESCALATE_AFTER_S):
     return True
 
 
+def liveness_payload(last_epoch, last_metrics, last_map50, epochs_total):
+    """(epoch, progress, metrics, log_tail) for a time-based liveness beat.
+
+    The watcher calls this every poll whether or not a new epoch finished, so
+    the hub stays Live through a ~6 min epoch instead of flipping Stalled after
+    300 s of silence (run-eec1c50b: per-epoch beats only, parent and child both
+    read stalled between epochs). Before the first finished epoch it is
+    liveness-only — no numbers are claimed; afterwards it re-sends the last
+    finished epoch's numbers, labelled as the epoch now in progress, never as a
+    new epoch. Pure and torch-free, so the cadence is unit-testable.
+    """
+    if last_epoch is None:
+        return None, None, None, "training — first epoch in progress (no finished epoch yet)"
+    progress = (last_epoch + 1) / max(1, epochs_total) if epochs_total else None
+    tail = f"epoch {last_epoch + 1} in progress"
+    if last_map50 is not None:
+        tail += f" — last finished epoch {last_epoch}: map50 {last_map50:.4f}"
+    return last_epoch, progress, last_metrics, tail
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, help="COCO folder with train/ valid/ (test/)")
@@ -349,6 +369,9 @@ def main():
     log = open(os.path.join(out, "hj_metrics.jsonl"), "a")
     best = {"map50": 0.0, "map": 0.0}
     t0 = time.time()
+    # Last finished epoch's numbers, for the time-based liveness beat below: the
+    # hub must hear from this run every minute, not only when an epoch finishes.
+    last_beat = {"epoch": None, "metrics": None, "map50": None, "progress": None, "frac": None}
 
     # RF-DETR (PyTorch Lightning) writes <out>/metrics.csv; a small thread forwards each finished epoch.
     import csv, threading
@@ -403,6 +426,14 @@ def main():
             forward_parent("train", (ep + 1) / max(1, a.epochs) if a.epochs else None,
                            metrics={k: vals[k] for k in ("val/map50", "val/map", "train/loss") if vals.get(k) is not None} | {"best_map50": best["map50"]},
                            log_tail=f"epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}", epoch=ep)
+            # Remember this epoch for the time-based liveness beat: between
+            # finished epochs the watcher re-sends these numbers, labelled as
+            # the epoch now in progress, so the run stays Live.
+            last_beat.update({"epoch": ep,
+                              "metrics": {k: vals[k] for k in ("val/map50", "val/map", "train/loss") if vals.get(k) is not None} | {"best_map50": best["map50"]},
+                              "map50": vals.get("val/map50"),
+                              "progress": (ep + 1) / max(1, a.epochs) if a.epochs else None,
+                              "frac": (ep + 1) / max(1, a.epochs) if a.epochs else None})
             sent.add(ep)
             if smp and (ep + 1) % smp["every"] == 0:
                 smp_q.put(ep)
@@ -474,10 +505,23 @@ def main():
                          args=(train_done, lambda sig: os.kill(os.getpid(), sig)),
                          daemon=True).start()
 
+    def time_beat():
+        """Liveness between finished epochs, on the watcher's 30 s poll.
+
+        Heartbeat.beat() and forward_heartbeat() each throttle to 60 s
+        internally, so this posts at most once a minute and never blocks
+        training. Never raises: hb.beat() and forward_parent() both swallow
+        hub failures by design."""
+        ep, prog, metrics, tail = liveness_payload(last_beat["epoch"], last_beat["metrics"], last_beat["map50"], a.epochs)
+        if hb:
+            hb.beat(stage="train", epoch=ep, progress=prog, metrics=metrics, log_tail=tail)
+        forward_parent("train", last_beat["frac"], metrics=metrics, log_tail=tail, epoch=ep)
+
     def watch():
         while not stop.wait(30):
             try:
                 forward()
+                time_beat()   # ~6 min epochs vs the hub's 300 s staleness rule: beat on time, not only on epoch end
                 if os.path.exists(os.path.join(out, "STOP")):
                     halt("STOP file found in the run folder")
                 why, diag = plateau()
@@ -492,6 +536,7 @@ def main():
                 print(f"[gym] metrics watcher: {e}")
 
     threading.Thread(target=watch, daemon=True).start()
+    time_beat()   # first liveness beat at training start, not after the first epoch (~6 min in)
     if a.max_minutes:
         def cap():
             if not stop.wait(a.max_minutes * 60):
