@@ -434,7 +434,7 @@ async function render(top = true) {
   // never lit up at all. The router sets exactly one via FSP.setNav, and a run
   // page refines its key below: Tonight when it is the current run (or one of its
   // parts), Runs when it is a past run.
-  const TAB = { '': 'tonight', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
+  const TAB = { '': 'tonight', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', physical: 'physical', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
   let tab = TAB[a] ?? '';
   if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
   try {
@@ -452,6 +452,7 @@ async function render(top = true) {
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
     else if (a === 'field') html = await nxFieldStatus();
+    else if (a === 'physical') html = await nxPhysical();
     else if (a === 'story') html = await nxStory();
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : '<div class="empty">Not found</div>';
@@ -490,5 +491,5 @@ let TICK = 0;   // a running run page refreshes every 20 s, everything else ever
 // refreshes only while paused or stopped — a refresh mid-play would restart it.
 setInterval(() => { TICK++; const h = location.hash, run = h.startsWith('#/run/');
   const watchPlaying = h.startsWith('#/evaluate/watch') && WATCH.timer;
-  const refreshable = !h.slice(2) || run || h === '#/runs' || h === '#/lab' || h === '#/evidence' || h === '#/field' || h === '#/story' || h.startsWith('#/evaluate/watch');
+  const refreshable = !h.slice(2) || run || h === '#/runs' || h === '#/lab' || h === '#/evidence' || h === '#/field' || h === '#/physical' || h === '#/story' || h.startsWith('#/evaluate/watch');
   if ((run && LIVE) || (TICK % 3 === 0 && refreshable && !watchPlaying)) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);
