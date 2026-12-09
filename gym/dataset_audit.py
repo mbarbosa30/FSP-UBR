@@ -87,9 +87,23 @@ def audit_dataset(root, require_manifest=True, near_dup=False):
             continue
         images = coco.get("images") or []
         anns = coco.get("annotations") or []
-        categories = {c["id"]: c.get("name", str(c["id"])) for c in coco.get("categories", [])}
+        category_rows = coco.get("categories") or []
+        category_ids = [repr(c.get("id")) for c in category_rows]
+        if len(category_ids) != len(set(category_ids)):
+            errors.append(f"{split}: duplicate category IDs")
+        image_ids = [repr(im.get("id")) for im in images]
+        if len(image_ids) != len(set(image_ids)):
+            errors.append(f"{split}: duplicate image IDs")
+        annotation_ids = [repr(ann.get("id")) for ann in anns]
+        if len(annotation_ids) != len(set(annotation_ids)):
+            errors.append(f"{split}: duplicate annotation IDs")
+        valid_image_ids = set(image_ids)
+        categories = {c["id"]: c.get("name", str(c["id"])) for c in category_rows if "id" in c}
         by_image = defaultdict(list)
         for ann in anns:
+            if repr(ann.get("image_id")) not in valid_image_ids:
+                errors.append(f"{split}: annotation {ann.get('id')} refers to missing image {ann.get('image_id')}")
+            by_image[ann.get("image_id")].append(ann)
             by_image[ann.get("image_id")].append(ann)
             cat = categories.get(ann.get("category_id"))
             if cat is None:
@@ -218,7 +232,7 @@ def enforce_strict_gate(report, root):
 
     # A requested pHash check is mandatory in strict mode. A crash is not a successful check.
     for warning in list(warnings):
-        if warning.startswith("near-duplicate check could not run"):
+        if warning.startswith("near-duplicate check could not run") or warning.startswith("dataset_card.json is missing"):
             errors.append("strict gate: " + warning)
             warnings.remove(warning)
     if report.get("near_duplicate_check", "").startswith("not run"):
