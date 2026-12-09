@@ -102,3 +102,16 @@ def test_navigation_energy_separates_discharge_and_charge_and_does_not_invent_sl
     charging = field_session.stretches(d, [])[0]
     assert charging["wh_discharge"] == 0.0
     assert charging["wh_charge"] == 0.4
+
+
+def test_manifest_rejects_symlinked_raw_file(tmp_path):
+    s = _session(tmp_path / "session")
+    target = tmp_path / "outside.txt"
+    target.write_text("external")
+    link = s / "external.txt"
+    link.symlink_to(target)
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    with (s / "MANIFEST.sha256").open("a") as out:
+        out.write(f"{digest}  external.txt\\n")
+    _, bad = field_session.verify(str(s))
+    assert any("symlink is not allowed" in x or "not a regular non-symlink" in x for x in bad)
