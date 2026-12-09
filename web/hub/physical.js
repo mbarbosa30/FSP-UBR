@@ -74,6 +74,8 @@ async function nxPhysical() {
   const stageHtml=phStageRail(stages);
   const splitTotal=Number(splits.train||0)+Number(splits.valid||0)+Number(splits.test||0);
   const trainWidth=splitTotal?100*Number(splits.train||0)/splitTotal:0;
+  const validWidth=splitTotal?100*Number(splits.valid||0)/splitTotal:0;
+  const testWidth=splitTotal?100*Number(splits.test||0)/splitTotal:0;
   const testHash=detector.test_set_sha256||dataset.test_set_sha256||'not recorded';
   const dataLabel=dataCard.label||'SIM';
   const fieldText=fieldRuns.length?fieldRuns.length+' FIELD run(s) in this view':'No FIELD runs published';
@@ -104,9 +106,9 @@ async function nxPhysical() {
     '<section class="ph-grid ph-compute-grid"><article class="ph-panel ph-compute"><div class="ph-panel-head"><div><span class="ph-index">C</span><h3>DGX machine state</h3></div><span class="ph-tag dgx">DGX</span></div>'+
     '<div class="ph-host">'+phEsc(latest?.node||'No reporting host')+'<small>'+phEsc(lastSeen)+' · '+telemetry.length.toLocaleString('en-GB')+' samples in 72 h window</small></div>'+
     '<div class="ph-host-metrics"><div><small>GPU busy</small><b>'+(gpu==null?'—':phNum(gpu,0)+'%')+'</b></div><div><small>GPU memory</small><b>'+(mem==null?'—':phNum(mem,1)+' GB')+'</b></div><div><small>GPU temperature</small><b>'+(temp==null?'—':phNum(temp,0)+'°C')+'</b></div><div><small>Board power</small><b>'+(power==null?'—':phNum(power,1)+' W')+'</b></div><div><small>Disk used</small><b>'+(disk==null?'—':phNum(disk,1)+'%')+'</b></div><div><small>Reporting nodes</small><b>'+nodeIds.length+'</b></div></div>'+
-    phLine(samples,'gpu_util','#ff6a5e','GPU utilization','%')+'</article>'+
+    '<div class="ph-telemetry-charts"><div><label>GPU utilization</label>'+phLine(samples,'gpu_util','#ff6a5e','GPU utilization','%')+'</div><div><label>GPU temperature</label>'+phLine(samples,'temp_c','#f2b04d','GPU temperature','°C')+'</div><div><label>Board power</label>'+phLine(samples,'power_w','#9fd8b8','Board power',' W')+'</div></div></article>'+
     '<article class="ph-panel ph-data"><div class="ph-panel-head"><div><span class="ph-index">D</span><h3>Data → model provenance</h3></div><span class="ph-tag sim">'+phEsc(dataLabel)+'</span></div>'+
-    '<div class="ph-data-number"><b>'+Number(splits.train||0).toLocaleString('en-GB')+'</b><span>train frames</span></div><div class="ph-split"><i style="width:'+trainWidth+'%"></i></div>'+
+    '<div class="ph-data-number"><b>'+Number(splits.train||0).toLocaleString('en-GB')+'</b><span>train frames</span></div><div class="ph-split"><i class="train" style="width:'+trainWidth+'%"></i><i class="valid" style="width:'+validWidth+'%"></i><i class="test" style="width:'+testWidth+'%"></i></div>'+
     '<div class="ph-split-labels"><span>Train '+Number(splits.train||0).toLocaleString('en-GB')+'</span><span>Valid '+Number(splits.valid||0).toLocaleString('en-GB')+'</span><span>Test '+Number(splits.test||0).toLocaleString('en-GB')+'</span></div>'+
     '<p class="ph-hash">TEST SET SHA-256 <code>'+phEsc(String(testHash).slice(0,20))+(testHash!=='not recorded'?'…':'')+'</code></p>'+
     '<p class="ph-footnote">Synthetic split metadata. The test fingerprint must remain frozen across model comparisons; this score does not establish field readiness.</p></article></section>'+
