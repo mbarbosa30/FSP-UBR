@@ -69,7 +69,7 @@ trap '' HUP
 # a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
 # marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
 # Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v7"   # v7: scene-disjoint audited datasets, provenance-preserving data merges, and a fail-closed ONNX parity gate before shadow packaging. v6: ONNX export fixed (it never wrote a file before), a shadow package for the rovers, and a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
+FULL_RECIPE="fsp-full-v8"   # v8: RF-DETR ONNX comparison preprocessing aligned with inference; DGX launcher restores credentials and verifies CUDA before starting. v7: scene-disjoint audited datasets, provenance-preserving data merges, and a fail-closed ONNX parity gate before shadow packaging. v6: ONNX export fixed (it never wrote a file before), a shadow package for the rovers, and a navigation stage learns what ground costs from driving (time, energy, getting stuck) and the patrol routes on it. v5: patrol clones and races UBR's loop (not the weaker rule) and trains 30 % on a real-site twin; detector stops when flat. v4: detector at 784 px input (far, small people), person recall by pixel height measured; patrol learns on top of the rule, validated greedy and sampled, never ships below the rule, and trains half its episodes as the calibrated robot (members-only); spec sweep compares other robots. v3: detector fine-tunes, coverage needs working sensors, strategy zoo + attacker + certificate, parity, telemetry 0.2
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -119,7 +119,7 @@ say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"
 mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null && chmod 1777 /data/shared/field/incoming /data/shared/field/status 2>/dev/null || true   # rovers send here under whichever account set them up
 export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v7 $(date +%Y-%m-%d)}"
+FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v8 $(date +%Y-%m-%d)}"
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'hb_stop 2>/dev/null; P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
 
