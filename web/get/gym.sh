@@ -49,7 +49,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="e159c59e79056bc74836d92ef98d033bbe32ee96e7c9e1b15fb952ee2d1fcdb6"
+GYM_SHA256="b661e5932e97a5a3555246c01fb019394b117c1a17bf929e858a07cdffef66bb"
 export GYM_SHA256   # the data card names the exact bundle a run used
 TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
@@ -61,7 +61,13 @@ if [ -n "${FIELD_WATCH:-}" ]; then   # the DGX side of the field pilot, set up o
   mkdir -p "$HOME/.fsp" "$HOME/fsp-field"
   if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then umask 077; printf 'HJ_URL=%s\nHJ_RUNNER_TOKEN=%s\n' "$HJ_URL" "$HJ_RUNNER_TOKEN" > "$HOME/.fsp/hub.env"; umask 022
   elif [ ! -f "$HOME/.fsp/hub.env" ]; then : > "$HOME/.fsp/hub.env"; chmod 600 "$HOME/.fsp/hub.env"; fi
-  PYF="$HOME/fsp-gym/bin/python"; [ -x "$PYF" ] || PYF=python3; "$PYF" -m pip install -q --user rosbags 2>/dev/null || "$PYF" -m pip install -q rosbags 2>/dev/null || true
+  PYF="$HOME/fsp-gym/bin/python"
+  if [ ! -x "$PYF" ]; then
+    python3 -m venv "$HOME/fsp-field-venv" || { echo "[field] could not create the field processing environment (install python3-venv)"; exit 1; }
+    PYF="$HOME/fsp-field-venv/bin/python"
+  fi
+  "$PYF" -m pip install -q rosbags || { echo "[field] could not install rosbags; receiver setup stopped rather than leaving a broken 10-minute processor"; exit 1; }
+  "$PYF" -c 'import rosbags; print("[field] MCAP reader ready")'
   LINE="*/10 * * * * set -a; . \$HOME/.fsp/hub.env; set +a; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | SRC=\$HOME/fsp-field-src FETCH_ONLY=1 bash >/dev/null 2>&1; $PYF \$HOME/fsp-field-src/gym/field_session.py --all /data/shared/field/incoming --post >> \$HOME/fsp-field/watch.log 2>&1"
   ( crontab -l 2>/dev/null | grep -v field_session.py; echo "$LINE" ) | crontab -
   "$PYF" "$SRC/gym/field_session.py" --all /data/shared/field/incoming --post >/dev/null 2>&1 || true

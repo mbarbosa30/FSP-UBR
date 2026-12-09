@@ -39,6 +39,19 @@
    <div class="pipeline-progress"><span id="pipeline-progress"></span></div>
    <div class="pipeline-stages" id="pipeline-stages"></div>
   </section>
+  <div class="section-head"><div><span class="eyebrow">01 / THE LEARNING LOOP</span><h2>From twin to field and back</h2></div><span class="meta">EVIDENCE FLOW</span></div>
+  <section class="loop-panel" id="learning-loop" aria-label="FSP learning loop diagram"><div class="chart-empty">Mapping the learning loop…</div></section>
+  <div class="section-head"><div><span class="eyebrow">02 / FIELD UPLINK</span><h2>Santa Margarida · pilot pulse</h2></div><a class="meta" href="/field/">FIELD PROTOCOL ↗</a></div>
+  <section class="field-pulse" id="field-pulse" aria-live="polite"><div class="chart-empty">Checking field receiver…</div></section>
+  <section class="run-launch" aria-label="DGX run recovery">
+   <div><span class="eyebrow">DGX / NEXT ACTION</span><h2>Resume v7 · recover the export gate</h2><p>The detector is already trained. This resumes the patrol checkpoint, reruns export/parity at matched input resolution, and only publishes shadow if the full test gate passes.</p></div>
+   <pre id="dgx-recovery-command">test -s "$HOME/.fsp/hub.env" || { echo "Run FIELD_WATCH setup first"; exit 1; }
+set -a; . "$HOME/.fsp/hub.env"; set +a
+: "${HJ_URL:=https://fsp-ubr.marco-149.workers.dev}"; export HJ_URL
+: "${HJ_RUNNER_TOKEN:?Missing runner token in ~/.fsp/hub.env}"
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | REPLACE=1 FSP_FULL=1 bash</pre>
+   <div class="run-launch-foot"><span>REPLACE stops the stale process and resumes from its saved patrol checkpoint. Run on the DGX.</span><button id="copy-dgx-command" type="button">COPY DGX COMMAND</button></div>
+  </section>
   <section class="kpis compute-kpis" aria-label="DGX live measurements">
    <article><span>GPU UTILIZATION</span><strong id="gpu-value">—</strong><small>percent</small></article>
    <article><span>GPU MEMORY</span><strong id="memory-value">—</strong><small>GB in use</small></article>
@@ -52,6 +65,8 @@
    <article class="chart-card"><div class="chart-head"><div><span>POWER</span><b id="power-latest">—</b></div><span class="unit">W</span></div><div class="chart" id="power-chart"><div class="chart-empty">—</div></div></article>
    <article class="chart-card"><div class="chart-head"><div><span>THERMAL</span><b id="temp-latest">—</b></div><span class="unit">°C</span></div><div class="chart" id="temp-chart"><div class="chart-empty">—</div></div></article>
   </div>
+  <div class="section-head lower"><div><span class="eyebrow">03 / MODEL FINGERPRINT</span><h2>Where the detector sees clearly</h2></div><span class="meta">LATEST PUBLIC SIM EVALUATION</span></div>
+  <section class="model-lens" id="model-lens"><div class="chart-empty">Loading class-level evidence…</div></section>
   <div class="section-head lower"><div><span class="eyebrow">02 / WORLD MODEL</span><h2>Observed state</h2></div><span class="meta" id="world-status">NO SNAPSHOTS</span></div>
   <div class="record-grid" id="world-list"><div class="empty">No v2 world snapshots published.</div></div>
  </section>
@@ -73,6 +88,8 @@
    <div class="run-detail-head"><div><h3 id="run-detail-name">Select a run</h3><p id="run-detail-meta">—</p></div><div id="run-detail-status" class="pipeline-state">—</div></div>
    <div class="run-detail-metrics" id="run-detail-metrics"></div>
    <div class="training-chart" id="training-chart"><div class="chart-empty">Select a run to inspect its measurements</div></div>
+   <div class="section-head lower"><div><span class="eyebrow">LEARNING DYNAMICS</span><h2>Metric atlas</h2></div><span class="meta">SAME RUN · MULTIPLE SIGNALS</span></div>
+   <div class="training-atlas" id="training-atlas"><div class="chart-empty">Select a run to map its learning dynamics.</div></div>
   </div>
   <div class="section-head lower"><div><span class="eyebrow">RUN ARCHIVE</span><h2>Experiments</h2></div><span class="meta">SIM / DGX / FIELD</span></div>
   <div class="record-grid" id="run-list"><div class="empty">No runs.</div></div>

@@ -1,6 +1,6 @@
 #!/bin/bash
 # fsp-record start [--site CODE] [--note TEXT] | stop | status
-# Records one field session (format fsp.field-session/1, see README.md). Read-only on the robot: subscribes to ROS 2 topics,
+# Records one field session (format fsp.field-session/2, see README.md). Read-only on the robot: subscribes to ROS 2 topics,
 # copies the MJPEG stream and the microphones, writes files. It never publishes, never opens the camera device, never commands.
 set -uo pipefail
 ENV_FILE="${FSP_ENV:-/etc/fsp-rover.env}"; [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }

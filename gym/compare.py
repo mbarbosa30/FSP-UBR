@@ -607,6 +607,26 @@ def backend_cell(m):
     return f"{m['arch']} / {m['backend']}{res} ({m['device']}" + (f"; {mode}" if mode and mode != "eager" else "") + ")"
 
 
+def apply_resolution(specs, resolution):
+    """Pin PyTorch to the exported graph's input size for backend parity comparisons.
+
+    ONNX and TensorRT sizes come from their fixed input tensors. A PyTorch checkpoint
+    otherwise inherits its training resolution (e.g. 768), which makes a comparison
+    against a 512-pixel export invalid even when the graph is correct.
+    """
+    if not resolution:
+        return specs
+    for spec in specs:
+        backend = spec.get("backend")
+        if backend is None:
+            raw = str(spec.get("path") or "").split(":", 1)[0]
+            ext = os.path.splitext(raw)[1].lower()
+            backend = {".onnx": "onnx", ".engine": "trt", ".plan": "trt"}.get(ext, "pth")
+        if backend == "pth":
+            spec["resolution"] = int(resolution)
+    return specs
+
+
 def parse_models(a):
     specs = []
     if a.config:
@@ -628,6 +648,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--config"); ap.add_argument("--model", action="append", help="name=path[:classmap.yaml], repeatable")
     ap.add_argument("--data"); ap.add_argument("--split"); ap.add_argument("--out", default="compare-out")
+    ap.add_argument("--resolution", type=int, default=0, help="force PyTorch models to the exported backend input size for parity comparisons")
     ap.add_argument("--conf", type=float, help="one confidence for recall and false alarms, same for every model (default 0.35)")
     ap.add_argument("--iou", type=float); ap.add_argument("--min-px", dest="min_px", type=int); ap.add_argument("--ap-conf", dest="ap_conf", type=float)
     ap.add_argument("--dedupe-iou", dest="dedupe_iou", type=float)
@@ -640,7 +661,7 @@ def main():
     ap.add_argument("--ort-providers", default=os.environ.get("ORT_PROVIDERS", ""), help="onnxruntime providers in order, e.g. cuda,cpu (default: tensorrt, cuda, cpu, whichever this build has, with a clean fallback)")
     ap.add_argument("--label", choices=["SIM", "FIELD"], help="label every number (default: FIELD when --data has a FIELD dataset card, else SIM)")
     a = ap.parse_args()
-    specs = parse_models(a)
+    specs = apply_resolution(parse_models(a), a.resolution)
     OrtRunner.wanted = [x.strip() for x in a.ort_providers.split(",") if x.strip()]
     for sp in specs:
         if a.no_optimize:

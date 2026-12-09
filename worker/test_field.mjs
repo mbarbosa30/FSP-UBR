@@ -73,6 +73,19 @@ ok(!telemetry.samples.some(x => x.run_id === 'run-field-dataset') && telemetry.s
 raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, started, status) VALUES ('run-old', 'old', 'eval', 'public', '{}', '{\"label\":\"FIELD\"}', '2026-01-01', 'done')").run();
 [, pub] = await call('/api/runs'); ok(!pub.runs.some(r => r.id === 'run-old'), 'a FIELD row stored public before this change is still hidden');
 ok((await call('/api/runs/run-old'))[0] === 404, '... also by id');
+
+// Aggregate-only field status is public while its underlying FIELD runs remain private.
+await post({ kind: 'run_start', run: { id: 'run-rover-status', name: 'rover private identity', kind: 'rover_status', visibility: 'private', config: { label: 'FIELD', source: 'field' } } });
+await post({ kind: 'run_end', run_id: 'run-rover-status', status: 'running', summary: { kind: 'rover_status', label: 'FIELD', robot: 'private-rover-id', site: 'S01', t: Date.now()/1000, recording: 'private-session-name', pending: 2, pending_bytes: 4096, shadow_package: 'deadbeef' } });
+await post({ kind: 'run_start', run: { id: 'run-field-session', name: 'private session identity', kind: 'field_session', visibility: 'private', config: { label: 'FIELD', source: 'field' } } });
+await post({ kind: 'run_end', run_id: 'run-field-session', status: 'done', summary: { kind: 'field_session', label: 'FIELD', robot: 'private-rover-id', site: 'S01', hours: 1.5, km: 2.25, walk_ins: 3, clips: { kept: 7 }, manifest_ok: true } });
+let [, pulse] = await call('/api/field/status');
+ok(pulse.rovers_seen === 1 && pulse.rovers_reporting === 1 && pulse.shadow_ready === 1 && pulse.recording_now === 1, 'public field pulse aggregates live rover readiness');
+ok(pulse.sessions_checked === 1 && pulse.verified_sessions === 1 && pulse.hours === 1.5 && pulse.km === 2.25 && pulse.walk_ins === 3 && pulse.clips === 7, 'public field pulse aggregates verified session outcomes');
+ok(pulse.pending_uploads === 2 && pulse.pending_bytes === 4096, 'public field pulse aggregates upload backlog');
+ok(!JSON.stringify(pulse).includes('private-rover-id') && !JSON.stringify(pulse).includes('private-session-name') && !JSON.stringify(pulse).includes('S01'), 'public field pulse does not expose rover, session or site identifiers');
+[, pub] = await call('/api/runs');
+ok(!pub.runs.some(x => x.id === 'run-rover-status' || x.id === 'run-field-session'), 'underlying FIELD status and session records remain private');
 // the results table only appends: a re-scored cell must count once (latest post), not twice
 await post({ kind: 'result', result: { suite_id: 's1', scenario_id: 'person@day-clear', model_id: 'm/a', run_id: 'run-sim1', trials: 1, passes: 0 } });
 await new Promise(r => setTimeout(r, 5));
