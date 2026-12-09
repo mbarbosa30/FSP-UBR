@@ -43,6 +43,15 @@
   <section class="loop-panel" id="learning-loop" aria-label="FSP learning loop diagram"><div class="chart-empty">Mapping the learning loop…</div></section>
   <div class="section-head"><div><span class="eyebrow">02 / FIELD UPLINK</span><h2>Santa Margarida · pilot pulse</h2></div><a class="meta" href="/field/">FIELD PROTOCOL ↗</a></div>
   <section class="field-pulse" id="field-pulse" aria-live="polite"><div class="chart-empty">Checking field receiver…</div></section>
+  <section class="run-launch" aria-label="DGX run recovery">
+   <div><span class="eyebrow">DGX / NEXT ACTION</span><h2>Resume v7 · recover the export gate</h2><p>The detector is already trained. This resumes the patrol checkpoint, reruns export/parity at matched input resolution, and only publishes shadow if the full test gate passes.</p></div>
+   <pre id="dgx-recovery-command">test -s "$HOME/.fsp/hub.env" || { echo "Run FIELD_WATCH setup first"; exit 1; }
+set -a; . "$HOME/.fsp/hub.env"; set +a
+: "${HJ_URL:=https://fsp-ubr.marco-149.workers.dev}"; export HJ_URL
+: "${HJ_RUNNER_TOKEN:?Missing runner token in ~/.fsp/hub.env}"
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | REPLACE=1 FSP_FULL=1 bash</pre>
+   <div class="run-launch-foot"><span>REPLACE stops the stale process and resumes from its saved patrol checkpoint. Run on the DGX.</span><button id="copy-dgx-command" type="button">COPY DGX COMMAND</button></div>
+  </section>
   <section class="kpis compute-kpis" aria-label="DGX live measurements">
    <article><span>GPU UTILIZATION</span><strong id="gpu-value">—</strong><small>percent</small></article>
    <article><span>GPU MEMORY</span><strong id="memory-value">—</strong><small>GB in use</small></article>
