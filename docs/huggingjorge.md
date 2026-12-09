@@ -6,7 +6,8 @@ training runs, machine load and benchmark evidence. It runs as one Cloudflare Wo
 
 | Path | What |
 | --- | --- |
-| `/` | The FSP story: three proofs, the training loop, the gym (`web/index.html`) |
+| `/` | Physical Intelligence Observatory: perception, autonomy, evidence, pipeline state and DGX telemetry (`web/index.html`) |
+| `/story/` | Original FSP mission narrative, preserved from the previous homepage (`web/story/index.html`) |
 | `/system/` | The end-to-end loop powered by huggingJorge, why it is different, the robot reference stack, evidence rules and sources (`web/system/`) |
 | `/ubr/` | Private proposal page. Served by the Worker only to signed-in members (Cloudflare Access) and never linked publicly (`web/ubr/`) |
 | `/sim/` | FSP twin (`web/sim/`) |
@@ -17,7 +18,7 @@ training runs, machine load and benchmark evidence. It runs as one Cloudflare Wo
 Until a D1 database is bound and holds at least one run, the API serves **public-safe demo data** and the hub shows a
 **Demo data** badge. Demo numbers are made up; nothing in them comes from customer sites.
 
-## Principle: the tests go to the data
+## Current integration boundary (2026-12-09)\n\nThe DGX runner authenticates to the Worker with `RUNNER_TOKEN` and publishes run metadata, heartbeats, metrics, results, model cards and host telemetry into D1. This is not a raw-file tunnel: rover video, audio, ROS bags and session folders stay on rover/DGX storage. The public observatory reads a compact, public-only projection; it never exposes private FIELD runs. Host GPU telemetry is not a proxy for rover compute or physical performance.\n\n## Principle: the tests go to the data
 
 Confidential twins, raw images and weights never leave the owner's machines. A runner on those machines trains and
 evaluates there and publishes only cards, fingerprints and numbers (curves, results, machine load). Keep site names,
@@ -25,13 +26,14 @@ coordinates and file paths out of everything you publish.
 
 ## Setup status
 
-- **Deploys:** `.github/workflows/deploy-worker.yml` deploys the `fsp-ubr` Worker and static assets on pushes to `main`. Configure the GitHub repository secret `CLOUDFLARE_API_TOKEN` first. The account ID is a non-secret constant in the workflow. The token should be scoped to the target account with Workers Scripts Write permission. Cloudflare Workers Builds (native Git integration) is a separate option; it was not connected during the 2026-12-09 account audit.
-- **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
-  cards; it is bound in `wrangler.jsonc`.
+- **Deploys:** Cloudflare Workers Builds native Git integration is connected to `mbarbosa30/FSP-UBR`, watching `main` from the repository root and running `npx wrangler deploy`. This is the production deployment path. Do not add a second GitHub Actions deploy workflow or store a duplicate long-lived Cloudflare API token in repository secrets.
+- **Database:** D1 `hugging-jorge` is bound in `wrangler.jsonc` and holds the registry, runs, metrics, telemetry, results and compact artifacts. The `0004_query_indexes.sql` indexes are present remotely. The `0003_live.sql` columns exist in `runs`, but its migration-ledger row is missing; reconcile that ledger before running the full remote migration chain again.
 - **Secrets (Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Variables and Secrets):** `RUNNER_TOKEN`
   lets machines post measurements; `ADMIN_TOKEN` (a different value) queues and cancels jobs and seeds the catalogue.
   The runner token never grants admin. Keep both in a password manager; rotate the runner token if it was ever shared.
-- **Optional:** Cloudflare Access on `/hub*` for your team (Zero Trust → Access → Applications).
+- **Access:** Cloudflare Access is not enabled on this account. The Worker has no `ACCESS_TEAM` / `ACCESS_AUD` bindings, so do not claim that `/ubr/` is protected by Access membership yet. The private route remains fail-closed for ordinary public requests; configure a Zero Trust organization, Access application and matching Worker variables before relying on member sessions.
+- **Object storage:** R2 is not enabled and no R2 bucket is bound. Raw rover sessions and large artifacts remain on rover/DGX storage; D1 stores metadata and compact evidence only. Enable R2 only after agreeing a private artifact-retention design and access policy.
+- **Observability:** Worker invocation logs are enabled and persistent; traces are currently disabled. No Queue or Durable Object binding is configured yet.
 
 ## Connect a machine (DGX or any GPU box)
 
@@ -74,6 +76,8 @@ Get the machine owner's approval before running the agent with jobs on shared ha
 | Method | Path | Auth | What |
 | --- | --- | --- | --- |
 | GET | `/api/health` | none | status, whether D1 is bound |
+| GET | `/api/observatory` | none | compact public homepage payload: counts, selected robot/model cards, active pipeline, primary-node telemetry downsampled to 30-minute buckets; excludes FIELD/private data and full run/result archives |
+| GET | `/api/home` | none | compact story-page counts and latest-run label; does not parse the full run archive |
 | GET | `/api/summary` | none | counts, recent runs, jobs, nodes, telemetry, results, items |
 | GET | `/api/items?type=` · `/api/items/:type/:id` | none | cards (private ones only for Access members or tokens) |
 | GET | `/api/runs` · `/api/runs/:id` | none | runs; one run with its metric series and `step_t` (when each epoch was logged), plus live fields (`live_status`, `last_heartbeat_at`, `heartbeat_age_s`, `live_stage`, `live_iter`, `live_progress`, `live_metrics`, `log_tail`) — a `running` run with no heartbeat for > 300 s reads `stalled`, a finished run never does |
