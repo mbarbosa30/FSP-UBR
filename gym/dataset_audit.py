@@ -246,7 +246,7 @@ def enforce_strict_gate(report, root):
             fn = im.get("file_name")
             row = manifest.get(fn)
             if row is None and fn:
-                base = re.sub(r"__rep\\d+(?=\\.[^.]+$)", "", fn)
+                base = re.sub(r"__rep\d+(?=\.[^.]+$)", "", fn)
                 row = manifest.get(base)
             digest = (row or {}).get("sha256")
             if not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
