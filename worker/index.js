@@ -167,7 +167,7 @@ async function getResults(env, demo, suite, r = 'public') {
   const visible = canSeePrivate(r) ? results : results.filter(x => {
     if (x.run_id) return projectVisible({ visibility: x.run_visibility, config: x.run_config, summary: x.run_summary })
       && (x.model_visibility == null || projectVisible({ visibility: x.model_visibility, card: parse(x.model_card, {}) }));
-    return x.model_visibility == null || projectVisible({ visibility: x.model_visibility, card: parse(x.model_card, {}) });
+    return x.model_visibility === 'public' && projectVisible({ visibility: x.model_visibility, card: parse(x.model_card, {}) });
   });
   // The same cell (suite, scenario, model) is posted again whenever a run is re-scored or backfilled, and the table only ever appends.
   // Rows come oldest first, so the latest post wins; counting both would double the trials and mix two different test sets.
@@ -185,7 +185,7 @@ async function getTelemetryFull(env, demo, hours) {
   if (demo) return { nodes: DEMO.NODES, samples: DEMO.TELEMETRY };
   const since = new Date(Date.now() - hours * 3600e3).toISOString();
   const { results } = await env.DB.prepare("SELECT t.*, r.visibility AS run_visibility, r.config AS run_config, r.summary AS run_summary FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE t.t >= ? ORDER BY t.t").bind(since).all();
-  const safe = results.filter(x => !x.run_id || projectVisible({ visibility: x.run_visibility, config: x.run_config, summary: x.run_summary }))
+  const safe = results.filter(x => !x.run_id || (x.run_visibility != null && projectVisible({ visibility: x.run_visibility, config: x.run_config, summary: x.run_summary })))
     .map(({ run_visibility, run_config, run_summary, ...x }) => x);
   const ids = [...new Set(safe.map(x => x.node))];
   const cfg = parse(env.NODES_JSON, []);
