@@ -60,6 +60,12 @@
     "capability": {
       "type": "object",
       "description": "Conditional mobility, sensor, energy, compute, communication and recovery capability."
+    },
+    "visibility": {
+      "enum": [
+        "public",
+        "private"
+      ]
     }
   }
 }
