@@ -127,11 +127,38 @@ async function getItemRaw(env, demo, r, type, id) {
   const x = await env.DB.prepare('SELECT * FROM items WHERE type = ? AND id = ?').bind(type, id).first();
   return x && vis([x], r)[0] ? { ...x, card: parse(x.card) } : null;
 }
-async function listRuns(env, demo, r) {
+function compactRunSummary(summary) {
+  if (!summary || typeof summary !== 'object') return summary;
+  const out = { ...summary };
+  if (out.navigation && typeof out.navigation === 'object') {
+    const nav = { ...out.navigation };
+    // Full 48×48 terrain layers belong on the individual run detail, not every list row.
+    delete nav.picture; delete nav.surf_true; delete nav.surf_map; delete nav.obst;
+    out.navigation = nav;
+  }
+  return out;
+}
+function compactRun(row) { return { ...row, summary: compactRunSummary(row.summary) }; }
+function thinTelemetry(rows, max = 180) {
+  if (!Array.isArray(rows) || rows.length <= max) return rows || [];
+  const out = [], last = rows.length - 1;
+  for (let i = 0; i < max; i++) out.push(rows[Math.round(i * last / (max - 1))]);
+  return out;
+}
+async function listRuns(env, demo, r, limit = 500) {
   const pub = x => canSeePrivate(r) ? x : aliasRow(env, x);
-  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub({ ...stripLive(x), ...liveSummary(x) }));
-  const { results } = await env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 500').all();
-  return vis(results.map(x => ({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r).map(pub);
+  const n = Math.max(1, Math.min(500, Number.isFinite(+limit) ? Math.floor(+limit) : 500));
+  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub(compactRun({ ...stripLive(x), ...liveSummary(x) }))).slice(0, n);
+  const sql = canSeePrivate(r)
+    ? 'SELECT * FROM runs ORDER BY started DESC LIMIT ?'
+    : `SELECT * FROM runs WHERE visibility = 'public'
+       AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+       AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
+       AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
+       AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'
+       ORDER BY started DESC LIMIT ?`;
+  const { results } = await env.DB.prepare(sql).bind(n).all();
+  return vis(results.map(x => compactRun({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r).map(pub);
 }
 async function getRun(env, demo, r, id) {
   const pub = x => x && !canSeePrivate(r) ? aliasRow(env, x) : x;
@@ -162,6 +189,29 @@ async function getResults(env, demo, suite, r = 'public') {
   // Rows come oldest first, so the latest post wins; counting both would double the trials and mix two different test sets.
   const latest = new Map(); for (const x of visible) latest.set(x.suite_id + '\u0001' + x.scenario_id + '\u0001' + x.model_id, x);
   return [...latest.values()].map(({ run_visibility, run_config, run_summary, model_visibility, model_card, ...x }) => ({ ...x, extra: parse(x.extra) }));
+}
+async function countResults(env, demo, r = 'public') {
+  if (demo) return (await getResults(env, demo, null, r)).length;
+  const privateView = canSeePrivate(r) ? 1 : 0;
+  const sql = `SELECT COUNT(*) AS n FROM (
+    SELECT res.suite_id, res.scenario_id, res.model_id
+    FROM results res
+    LEFT JOIN runs u ON u.id = res.run_id
+    LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
+    WHERE (? = 1 OR (
+      ((res.run_id IS NOT NULL AND u.visibility = 'public') OR (res.run_id IS NULL AND i.visibility = 'public'))
+      AND (i.visibility IS NULL OR i.visibility = 'public')
+      AND UPPER(COALESCE(json_extract(u.config, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(u.config, '$.source'), '')) != 'field'
+      AND UPPER(COALESCE(json_extract(u.summary, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(u.summary, '$.source'), '')) != 'field'
+      AND UPPER(COALESCE(json_extract(i.card, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(i.card, '$.source'), '')) != 'field'
+    ))
+    GROUP BY res.suite_id, res.scenario_id, res.model_id
+  )`;
+  const row = await env.DB.prepare(sql).bind(privateView).first();
+  return row?.n || 0;
 }
 async function getTelemetry(env, demo, hours, r = 'public') {
   const full = await getTelemetryFull(env, demo, hours);
@@ -464,9 +514,9 @@ async function route(req, env, url) {
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
   if (p === '/api/summary') {
-    const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
+    const [items, runs, resultsCount, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r, 12), countResults(env, demo, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
-    return json({ ...meta, counts, runs: runs.slice(0, 12), jobs, nodes: tel.nodes, configured_nodes: tel.configured_nodes || tel.nodes, telemetry: tel.samples, results: res, items });
+    return json({ ...meta, counts, runs, jobs, nodes: tel.nodes, configured_nodes: tel.configured_nodes || tel.nodes, telemetry: thinTelemetry(tel.samples, 180), results_count: resultsCount, items });
   }
   if (p === '/api/items') return json({ ...meta, items: await listItems(env, demo, r, url.searchParams.get('type')) });
   let mt = p.match(/^\/api\/items\/(\w+)\/(.+)$/);
