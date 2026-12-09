@@ -26,7 +26,7 @@ coordinates and file paths out of everything you publish.
 
 ## Setup status
 
-- **Deploys:** Cloudflare Workers Builds native Git integration is connected to `mbarbosa30/FSP-UBR`, watching `main` from the repository root and running `npx wrangler deploy`. This is the production deployment path. A separate GitHub Actions deploy workflow is redundant and failed because the repository secret `CLOUDFLARE_API_TOKEN` is not configured; do not keep a second deployment path or duplicate long-lived token.
+- **Deploys:** Cloudflare Workers Builds native Git integration is connected to `mbarbosa30/FSP-UBR`, watching `main` from the repository root and running `npx wrangler deploy`. This is the production deployment path. A separate GitHub Actions deploy workflow is redundant and failed because the repository secret `CLOUDFLARE_API_TOKEN` is not configured; do not keep a second deployment path or duplicate long-lived token. Preview deployments are disabled in the Cloudflare build configuration until a separate preview D1 database and isolated Worker environment exist; do not re-enable previews against production `hugging-jorge`.
 - **Database:** D1 `hugging-jorge` is created, migrated and seeded with the public robot, twin, scenario and suite
   cards; it is bound in `wrangler.jsonc`.
 - **Secrets (Cloudflare dashboard → Workers & Pages → `fsp-ubr` → Settings → Variables and Secrets):** `RUNNER_TOKEN`
@@ -185,6 +185,11 @@ npx wrangler d1 migrations apply hugging-jorge --remote
 ```
 
 The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. **Remote state verified 2026-12-09 02:10 UTC:** the D1 ledger contains `0001_init.sql`, `0002_blobs.sql`, `0004_query_indexes.sql` and `0003_live.sql`. The nine live-run columns and all 15 indexes defined by `0004_query_indexes.sql` were verified in the remote schema. Note that the ledger timestamps show `0004` applied before `0003`; both are already recorded and their schema objects exist, so do not reapply or manually reorder them. Check the live ledger and schema before future migrations.
+
+
+### Public Observatory read model
+
+`GET /api/observatory` is the public read model for the root dashboard. It returns aggregate registry counts, selected public robot/model cards, the latest public pipeline summary, and the primary public telemetry node over a 72-hour window. Telemetry is plotted at one sample per 30-minute bucket; the response preserves raw sample count, exact GPU/temperature peaks and coverage. FIELD-run telemetry and private cards are excluded before aggregation. The full run, results and job archives remain on their dedicated endpoints and are not sent to the landing page.
 
 
 ## Production integration audit (2026-12-09)
