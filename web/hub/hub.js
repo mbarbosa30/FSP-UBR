@@ -19,7 +19,19 @@ const link = (type, id, label) => `<a href="#/item/${type}/${encodeURIComponent(
 
 // ---------- api
 const cache = {};
-async function api(p) { if (cache[p]) return cache[p]; const r = await fetch('/api' + p); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); const j = await r.json(); return (cache[p] = j); }
+async function api(p) {
+  if (cache[p]) return cache[p];
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const r = await fetch('/api' + p, { signal: controller.signal });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    const j = await r.json();
+    return (cache[p] = j);
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('API request timed out after 12s: ' + p);
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge demo'; b.textContent = 'Demo data'; b.title = 'No measurements yet: showing public-safe demo data'; } else { b.className = 'badge'; b.textContent = 'Connected'; b.title = 'Connected to the registry database'; } }
 // The header badge must never read as run state on its own: setMode above paints it
 // neutral ("Connected", no green) on every page. Only the run views below overwrite it
