@@ -167,3 +167,16 @@ The dashboard's `#/lab` page is the architecture and model-selection view. The c
 Do not select a model from mAP50 alone. Direct plots require the same test-set fingerprint, scorer version and class set. The model card and training run should preserve architecture ID, model size/parameter count, input resolution, seed, effective batch, learning rate, checkpoint lineage and dataset fingerprints. Latency is labelled by measurement host; new evals record synchronized per-image p50/p95, exact hardware/runtime identity, parameter dtype and batch size. A latency frontier is suppressed unless the test/scorer/class/input contract and hardware/backend/dtype/batch identity match. DGX numbers are not robot numbers. The RF-DETR wrapper currently does not expose resolved optimizer/scheduler hyperparameters or effective kernel precision; these remain explicit unknowns in the run record rather than inferred defaults.
 
 Robot onboarding uses `edge/robot-capabilities.example.json` and `python3 -m edge.preflight`. Static compatibility is a candidate status only. READY requires measured on-device latency, memory, kill-switch and disconnect-recovery tests for the exact device and a robot-owner approval.
+
+
+### D1 query indexes (migration 0004)
+
+The hub's catalogue, run history, telemetry windows and queued-job claim paths have dedicated indexes in `migrations/0004_query_indexes.sql`. This migration is additive and does not change application semantics.
+
+After merging, apply it to the remote database once from an authenticated Cloudflare/Wrangler session:
+
+```bash
+npx wrangler d1 migrations apply hugging-jorge --remote
+```
+
+The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. Verify remote migration status before relying on the performance indexes.
