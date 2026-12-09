@@ -42,7 +42,7 @@ async function nxLab() {
   // setMode()/setRunBadge(), unlike every other hub view. Resolve it from the latest
   // pipeline run in the summary — the same live_status the run pages use — so the pill
   // reads Live / Stalled / Failed / Finished here too, not "Connected" and not "…".
-  const latestPipe = (summaryRes?.runs || []).filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+  const latestPipe = (summaryRes?.pipelines || (summaryRes?.runs || []).filter(x => x.kind === 'pipeline')).sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
   if (typeof setMode === 'function') setMode(summaryRes || {});
   if (latestPipe && typeof setRunBadge === 'function') setRunBadge(latestPipe.live_status || (latestPipe.status === 'running' ? 'running' : latestPipe.status === 'done' ? 'finished' : latestPipe.status), latestPipe.heartbeat_age_s);
   const registry = registryRes || {families:[],comparison_contract:{}};
