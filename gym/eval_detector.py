@@ -549,7 +549,7 @@ def main():
 def card_eval(out, run_id):
     """The model card's eval block for one eval.json (headline numbers, per camera, scorer version and input size)."""
     by_camera = out.get("by_camera") or {}
-    return {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "checkpoint_sha256": out.get("checkpoint_sha256"),
+    return {"suite": SUITE, "source": "synthetic", "split": out.get("split"), "test_set_sha256": out.get("test_set_sha256"), "test_set_fingerprint": out.get("test_set_fingerprint"), "checkpoint_sha256": out.get("checkpoint_sha256"),
             "indicators": out.get("indicators"), "map50": out.get("map50"), "map50_ci95": out.get("map50_ci95"), "recall": out.get("recall"),
             "ms_per_image": out.get("ms_per_image"), "latency_p50_ms": out.get("latency_p50_ms"), "latency_p95_ms": out.get("latency_p95_ms"),
             "latency_metric": out.get("latency_metric"), "images": out.get("images"),
