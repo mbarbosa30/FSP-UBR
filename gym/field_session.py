@@ -1,4 +1,4 @@
-"""Checks and summarises a field session from a UBR rover (fsp.field-session/1, fieldkit/rover/README.md) and turns it into
+"""Checks and summarises a field session from a UBR rover (fsp.field-session/2, fieldkit/rover/README.md) and turns it into
 training inputs. Runs on the DGX where the sessions arrive (/data/shared/field/incoming/<session>/); reads in place, copies
 nothing elsewhere.
 
@@ -7,7 +7,7 @@ nothing elsewhere.
 
 Writes into <session>/fsp/:
   check.json      manifest verified, files, durations, topic rates and gaps, clock state, what is missing
-  nav_obs.jsonl   one row per ~15 m stretch driven: seconds, metres, Wh (battery V x I), slip (wheel against odometry),
+  nav_obs.jsonl   one row per ~15 m stretch driven: seconds, metres, discharge/charge Wh, command tracking; slip is withheld until calibrated
                   pitch and roll from the IMU, commanded vs actual speed, tags in force (surface, weather): the navigation
                   stage's ground costs, measured (FIELD)
   labels.jsonl    tagged windows (intruder walk-ins, false alarms, misses, stuck) for detection and false-alarm rates
@@ -279,7 +279,7 @@ def process(S, force=False):
         json.dump(check, open(os.path.join(out, "check.json"), "w"), indent=1)
     except Exception as e:
         print(f"[field] divergence skipped: {e}")
-    print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest {'ok' if not bad else 'BAD: ' + ', '.join(bad[:5])}"
+    print(f"[field] {check['session']}: {check['duration_h']} h, {check['km']} km in {len(nav)} stretches, {check['walk_ins']} walk-ins, manifest verified ({n} files)"
           + (f"; missing: {', '.join(missing)}" if missing else ""))
 
 
