@@ -1,13 +1,9 @@
-"""Builds the package the rovers run in shadow mode: the best detector scored on the shared test set (tonight's or an
-earlier one, by test mAP50 on the same test images), exported to ONNX at the robot's input size, with its labels, the
-thresholds of its operating points, its score card and a TensorRT build script for the Jetson.
+"""Build a shadow package from one explicitly selected, independently evaluated detector run.
 
-  python3 gym/deploy_package.py --run ~/fsp-runs/<tonight's detector> [--runs ~/fsp-runs] [--size 512] [--out /data/shared/field/models]
-
-Writes <out>/<sha8>/ and points <out>/current at it. The rovers pull <out>/current with `fsp-shadow pull`. Nothing here
-touches a robot. The package is a shadow: the robot's own stack keeps every decision; ours only watches and logs.
+Checkpoint selection belongs to training/validation, never repeated peeking at the sealed acceptance test.
+This command validates the chosen run's complete test-set parity and packages only that run.
 """
-import argparse, glob, hashlib, json, os, shutil, subprocess, sys, time
+import argparse, hashlib, json, os, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 
@@ -27,13 +23,8 @@ def sha256(p):
     return h.hexdigest()
 
 
-def run_dir_of(eval_path):
-    d = os.path.dirname(eval_path)
-    return os.path.dirname(d) if os.path.basename(d) in ("fixed-eval",) or os.path.basename(d).startswith("baseline-") else d
-
-
 def release_gate(run_dir, ev, size):
-    """Only package models with fresh scorer-v3 evidence and passing ONNX parity for this exact input size/test set."""
+    """Require fresh scorer evidence and full-test-set ONNX parity for this exact input size."""
     from detscore import SCORER_VERSION
     scorer = (ev.get("scorer") or {}).get("version")
     if scorer != SCORER_VERSION:
@@ -42,11 +33,17 @@ def release_gate(run_dir, ev, size):
         return False, "only SIM detector packages may enter the public shadow-package path"
     if ev.get("test_set_fingerprint") != "labels+pixels" or not ev.get("test_set_sha256"):
         return False, "eval lacks a labels+pixels test-set fingerprint"
+    if not isinstance(ev.get("images"), int) or ev["images"] <= 0:
+        return False, "eval lacks a positive full test image count"
     parity = load(os.path.join(run_dir, "export", "parity.json"))
     if not parity:
         return False, "export/parity.json is missing"
-    if parity.get("schema") != "fsp.parity/0.2" or parity.get("verdict") != "PASS" or parity.get("complete") is not True:
-        return False, "parity report is not a complete PASS"
+    if parity.get("schema") != "fsp.parity/0.3" or parity.get("verdict") != "PASS" or parity.get("complete") is not True:
+        return False, "parity report is not a complete fsp.parity/0.3 PASS"
+    if parity.get("full_test_set") is not True:
+        return False, "parity did not compare the full test split; sampled parity is diagnostic only"
+    if parity.get("images_compared") != parity.get("test_images_total") or parity.get("test_images_total") != ev.get("images"):
+        return False, "parity image coverage does not match the complete eval test split"
     if parity.get("scorer_version") != SCORER_VERSION or parity.get("test_set_sha256") != ev.get("test_set_sha256"):
         return False, "parity scorer/test-set fingerprint does not match eval.json"
     if parity.get("input") != size:
@@ -57,7 +54,7 @@ def release_gate(run_dir, ev, size):
 
 
 def thresholds(ev, budget=5):
-    """Per class: the score threshold that keeps false positives at or under `budget` per 1,000 frames, with its recall."""
+    """Per class: the score threshold that keeps false positives at or under budget per 1,000 frames."""
     out = {}
     for cls, rows in ((ev.get("operating_points") or {}).get("by_class") or {}).items():
         r = (rows or {}).get(str(budget)) if isinstance(rows, dict) else None
@@ -68,29 +65,21 @@ def thresholds(ev, budget=5):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--run", required=True); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
+    ap.add_argument("--run", required=True, help="the single run selected using validation/development data")
+    ap.add_argument("--runs", default=None, help=argparse.SUPPRESS)  # legacy compatibility; never used for test-score selection
     ap.add_argument("--size", type=int, default=int(os.environ.get("DEPLOY_SIZE", 512)), help="input size on the robot (a multiple of 32)")
     ap.add_argument("--out", default=os.environ.get("DEPLOY_OUT", "/data/shared/field/models")); a = ap.parse_args()
-    import pipeline
+    if a.runs:
+        print("[deploy] note: --runs is deprecated and ignored; only --run is packaged")
     ev = load(os.path.join(a.run, "eval.json"))
     if not ev:
-        sys.exit("[deploy] tonight's detector has no eval.json: nothing scored, nothing to ship")
-    current_ok, current_gate = release_gate(a.run, ev, a.size)
-    if not current_ok:
-        sys.exit(f"[deploy] REFUSED: {current_gate}")
-    prev = pipeline.previous_best(ev, a.runs, size=a.size)
-    pick, pev, why = a.run, ev, "tonight's detector"
-    if prev and prev[1].get("map50", 0) > ev.get("map50", 0):
-        candidate = run_dir_of(prev[0])
-        eligible, _ = release_gate(candidate, prev[1], a.size)
-        if eligible:
-            pick, pev, why = candidate, prev[1], f"an earlier eligible detector scores higher on the identical test images ({prev[1]['map50']:.3f} against tonight's {ev['map50']:.3f})"
-        else:
-            print("[deploy] earlier top-scoring candidate lacks current scorer-v3 parity evidence; keeping tonight's validated model")
-    ok, parity = release_gate(pick, pev, a.size)
+        sys.exit("[deploy] selected run has no eval.json: nothing scored, nothing to ship")
+    ok, parity = release_gate(a.run, ev, a.size)
     if not ok:
         sys.exit(f"[deploy] REFUSED: {parity}")
-    print(f"[deploy] shipping {os.path.basename(pick)}: {why}")
+    pick, pev = a.run, ev
+    why = "explicitly selected candidate; model selection must use train/validation/development data, not this sealed acceptance score"
+    print(f"[deploy] selected {os.path.basename(pick)}: {why}")
     exp = os.path.join(pick, "export", f"model-{a.size}.onnx")
     if not os.path.exists(exp):
         r = subprocess.run([sys.executable, os.path.join(HERE, "export_detector.py"), "--run", pick, "--sizes", str(a.size)])
@@ -130,8 +119,6 @@ set -e; cd "$(dirname "$0")"; T=$(command -v trtexec || echo /usr/src/tensorrt/b
     if os.path.lexists(tmp):
         os.remove(tmp)
     os.symlink(sh[:8], tmp); os.replace(tmp, cur)
-    # deploy.json records the package for the run that was actually shipped (pick), not tonight's run: before, it
-    # always landed in a.run even when an earlier, better run was picked, so tonight's run claimed a package it did not ship.
     json.dump({"package": d, "model_sha256": sh, "source_run": os.path.basename(pick), "why": why, "map50": pev.get("map50")}, open(os.path.join(pick, "deploy.json"), "w"), indent=1)
     print(f"[deploy] package {d} (current); test mAP50 {pev.get('map50')} on {pev.get('images')} held-out images; {len(th)} class thresholds")
 
