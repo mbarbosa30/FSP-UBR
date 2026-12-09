@@ -17,10 +17,10 @@ function chart(el,rows,key,unit,maxValue){
  const labels='<text x="'+L+'" y="'+(H-5)+'" class="axis">'+esc(new Date(dateMs(first)).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))+'</text><text x="'+(W-R)+'" y="'+(H-5)+'" text-anchor="end" class="axis">'+esc(new Date(dateMs(last)).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}))+'</text>';
  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(key)+' over time">'+grid+'<path d="'+d+'" class="trace"/><circle cx="'+pts[pts.length-1][0]+'" cy="'+pts[pts.length-1][1]+'" r="3.5" class="trace-dot"/>'+labels+'</svg>';
 }
-function setMetric(id,value,suffix){$(id).textContent=value==null?'—':Number(value).toFixed(0)+(suffix||'');}
+function setMetric(id,value,suffix,dp=0){$(id).textContent=value==null?'—':Number(value).toFixed(dp)+(suffix||'');}
 function renderTelemetry(){
  const rows=state.samples,latest=rows.slice().sort((a,b)=>dateMs(a)-dateMs(b)).at(-1)||{};
- setMetric('#gpu-value',latest.gpu_util,'%');setMetric('#memory-value',latest.mem_gb,'');setMetric('#power-value',latest.power_w,'');setMetric('#temp-value',latest.temp_c,'');
+ setMetric('#gpu-value',latest.gpu_util,'%');setMetric('#memory-value',latest.mem_gb,'',1);setMetric('#power-value',latest.power_w,'');setMetric('#temp-value',latest.temp_c,'');
  $('#gpu-latest').textContent=latest.gpu_util==null?'—':Number(latest.gpu_util).toFixed(0)+'%';
  $('#mem-latest').textContent=latest.mem_gb==null?'—':Number(latest.mem_gb).toFixed(1)+' GB';
  $('#temp-latest').textContent=latest.temp_c==null?'—':Number(latest.temp_c).toFixed(0)+'°';
