@@ -132,9 +132,9 @@ ok((await hb('run-live1', { stage: 'patrol', ts: 'not-a-time' }))[0] === 400, 'h
 let [hs, hb1] = await hb('run-live1', { run_id: 'run-live1', stage: 'patrol', iter: 42, iters_total: 99, epoch: 3, progress: 0.42, metrics: { 'train/loss': 0.5 }, log_tail: 'iter 42 ok', ts: new Date().toISOString() });
 ok(hs === 200 && hb1.live_status === 'running' && hb1.heartbeat_age_s <= 5, 'heartbeat stored, run live and fresh');
 let [, live1] = await call('/api/runs/run-live1/live');
-ok(live1.live_status === 'running' && live1.live_iter === 42 && live1.live_iters_total === 99 && live1.live_progress === 0.42 && live1.live_metrics['train/loss'] === 0.5 && live1.log_tail === 'iter 42 ok' && live1.live_series.length === 1 && live1.live_series[0].iter === 42, 'public /live shows the heartbeat fields and one series point');
+ok(live1.live_status === 'running' && live1.live_iter === 42 && live1.live_iters_total === 99 && live1.live_progress === 0.42 && live1.live_metrics['train/loss'] === 0.5 && live1.log_tail === null && live1.live_series.length === 1 && live1.live_series[0].iter === 42, 'public /live shows the heartbeat fields and one series point');
 let [, run1] = await call('/api/runs/run-live1');
-ok(run1.run.live_status === 'running' && run1.run.live_iter === 42 && run1.run.log_tail === 'iter 42 ok' && !('live_series' in run1.run), 'public GET run carries the live fields, series only on /live');
+ok(run1.run.live_status === 'running' && run1.run.live_iter === 42 && !('log_tail' in run1.run) && !('live_series' in run1.run), 'public GET run carries the live fields, series only on /live');
 await hb('run-live1', { iter: 43 });
 let [, run1b] = await call('/api/runs/run-live1', null, 'runner-t');
 ok(run1b.run.live_iter === 43 && run1b.run.live_stage === 'patrol' && run1b.run.log_tail === 'iter 42 ok', 'a heartbeat with omitted fields keeps the previous stage and log_tail');
