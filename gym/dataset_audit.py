@@ -104,7 +104,6 @@ def audit_dataset(root, require_manifest=True, near_dup=False):
             if repr(ann.get("image_id")) not in valid_image_ids:
                 errors.append(f"{split}: annotation {ann.get('id')} refers to missing image {ann.get('image_id')}")
             by_image[ann.get("image_id")].append(ann)
-            by_image[ann.get("image_id")].append(ann)
             cat = categories.get(ann.get("category_id"))
             if cat is None:
                 errors.append(f"{split}: annotation {ann.get('id')} refers to unknown category {ann.get('category_id')}")
