@@ -59,6 +59,7 @@ async function nxLab() {
       map50:number(ev.map50), ci:Array.isArray(ev.map50_ci95) ? ev.map50_ci95 : null, latency:number(ev.ms_per_image),
       sha:ev.test_set_sha256, scorer:ev.scorer_version,
       fingerprint:ev.test_set_fingerprint || (ev.inference || {}).test_set_fingerprint,
+      inputPx:number(ev.resolution ?? (ev.inference || {}).resolution ?? arch.input_px ?? arch.input_size ?? card.input_px),
       recipe:card.recipe || '',
       label:ev.label || card.label || 'unknown'};
   });
@@ -67,23 +68,31 @@ async function nxLab() {
   const scorers = [...new Set(models.map(m => m.scorer).filter(v => v != null))].sort((a, b) => a - b);
   const labels = [...new Set(models.map(m => m.label).filter(Boolean))].sort();
   const recipes = [...new Set(models.map(m => m.recipe).filter(Boolean))].sort();
-  const hasParams = models.some(m => number(m.arch.params) != null);
+  const hasParams = models.some(m => number(m.arch.params_m ?? m.arch.params) != null);
   const filtered = models.filter(m => (!LAB_F.sha || m.sha === LAB_F.sha) && (LAB_F.scorer === '' || String(m.scorer) === LAB_F.scorer) && (!LAB_F.label || m.label === LAB_F.label) && (!LAB_F.family || (m.arch.family || m.arch.id) === LAB_F.family) && (!LAB_F.recipe || m.recipe === LAB_F.recipe) && (LAB_F.maxLat === '' || (m.latency != null && m.latency <= +LAB_F.maxLat)));
+  const LM = window.FSP_LAB_METRICS;
   const comparableGroups = new Map();
   for (const m of filtered) {
-    if (m.map50 == null || m.latency == null || !m.sha || !m.classes.length) continue;
-    // a missing scorer version is its own group, not an exclusion: the three pre-v2 scores share one
-    // test set and class set and were scored by the same era of script, so they are comparable with
-    // each other — the chart says so instead of pretending the scorer was recorded.
-    const k = [m.sha, m.scorer == null ? 'unrecorded' : m.scorer, m.classes.join('|')].join('::');
+    if (m.map50 == null || m.latency == null || !LM) continue;
+    const k = LM.runtimeKey(m);
+    if (!k) continue; // missing hardware/backend/precision/batch identity is not evidence of comparable latency
     if (!comparableGroups.has(k)) comparableGroups.set(k, []);
     comparableGroups.get(k).push(m);
   }
-  const pareto = [...comparableGroups.values()].sort((a, b) => b.length - a.length)[0] || [];
-  const paretoIds = new Set(pareto.map(m => m.id));
-  const notPlotted = filtered.filter(m => m.map50 != null && m.latency != null && !paretoIds.has(m.id));
-  const groupNote = pareto.length >= 2 ? `Plotted group: test ${String(pareto[0].sha).slice(0, 10)} · ${pareto[0].scorer == null ? 'scorer version not recorded for these scores (pre-v2 scorer), so read the shape, not the decimals' : 'scorer v' + pareto[0].scorer} · ${pareto[0].classes.length} classes.` : '';
-  const notPlottedNote = notPlotted.length ? `Not plotted here — different test set: ${notPlotted.map(m => `${m.name} (test ${String(m.sha || '').slice(0, 8) || 'unknown'})`).join(', ')}.` : '';
+  const plotModels = [...comparableGroups.values()].sort((a, b) => b.length - a.length)[0] || [];
+  const frontier = LM ? LM.paretoFrontier(plotModels) : [];
+  const frontierIds = new Set(frontier.map(m => m.id));
+  const plottedIds = new Set(plotModels.map(m => m.id));
+  const notPlotted = filtered.filter(m => m.map50 != null && m.latency != null && !plottedIds.has(m.id));
+  const groupNote = plotModels.length ? `Comparable runtime group: test ${String(plotModels[0].sha).slice(0, 10)} · scorer v${plotModels[0].scorer} · ${plotModels[0].classes.length} classes · ${plotModels[0].inputPx}px · ${LM.identity(plotModels[0]).hardware} / ${LM.identity(plotModels[0]).backend} / ${LM.identity(plotModels[0]).precision} · batch ${LM.identity(plotModels[0]).batch_size}. ${frontier.length} of ${plotModels.length} models are non-dominated.` : 'No latency frontier is shown: the published evals do not yet identify the exact hardware, backend, precision and batch size alongside the shared test/scorer/input contract.' ;
+  const notPlottedNote = notPlotted.length ? `Not plotted because comparability is unproven: ${notPlotted.map(m => {
+    const missing = LM ? LM.mismatchFields(plotModels[0] || null, m) : [];
+    const id = LM ? LM.identity(m) : {};
+    const why = !plotModels.length
+      ? ['hardware', 'backend', 'precision', 'batch_size'].filter(k => id[k] == null || id[k] === '').join(', ')
+      : missing.join(', ');
+    return `${m.name} (${why || 'different comparison identity'})`;
+  }).join('; ')}.` : '';
   const sim = datasets.filter(d => {
     const s = String(cardOf(d).label || cardOf(d).source || '').toUpperCase();
     return s.startsWith('SIM') || s === 'SYNTHETIC';
@@ -113,10 +122,10 @@ async function nxLab() {
       <div class="ml-tags">${(x.variants||[]).map(v=>'<span>'+esc0(v)+'</span>').join('')}</div>
       <div class="ml-meta">${x.entrypoint ? '<code>'+esc0(x.entrypoint)+'</code>' : '<span>no training entrypoint</span>'}</div>
     </article>`).join('');
-  let scatter = '<div class="ml-chart-empty">No directly comparable model pair yet. Score at least two models against the same frozen test-set fingerprint, scorer version and class set.</div>';
-  if (pareto.length >= 2) {
+  let scatter = '<div class="ml-chart-empty">No defensible latency comparison yet. Each eval must record the same frozen test fingerprint, scorer, classes and input size, plus exact hardware, backend, precision and batch size.</div>';
+  if (plotModels.length >= 2) {
     const W=720,H=340,L=62,R=22,T=26,B=54;
-    const xs=pareto.map(x=>x.latency), ys=pareto.map(x=>x.map50*100);
+    const xs=plotModels.map(x=>x.latency), ys=plotModels.map(x=>x.map50*100);
     const xmin=Math.max(0,Math.min(...xs)*0.85), xmax=Math.max(...xs)*1.12 || 1;
     const ymin=Math.max(0,Math.min(...ys)-6), ymax=Math.min(100,Math.max(...ys)+6);
     const X=v=>L+(v-xmin)/(xmax-xmin||1)*(W-L-R);
@@ -124,12 +133,12 @@ async function nxLab() {
     let g='';
     for(let i=0;i<=4;i++){const y=ymin+(ymax-ymin)*i/4;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(y)}" y2="${Y(y)}" class="ml-gridline"/><text x="${L-12}" y="${Y(y)+4}" text-anchor="end" class="ml-axis-text">${y.toFixed(0)}%</text>`;}
     for(let i=0;i<=4;i++){const x=xmin+(xmax-xmin)*i/4;g+=`<text x="${X(x)}" y="${H-B+22}" text-anchor="middle" class="ml-axis-text">${x.toFixed(0)}</text>`;}
-    const points=pareto.map((m,i)=>{
-      const x=X(m.latency),y=Y(m.map50*100), colour=['#ff6a2b','#9fd8b8','#eceee9','#f2b04d','#ff8a7a'][i%5];
+    const points=plotModels.map(m=>{
+      const x=X(m.latency),y=Y(m.map50*100), on=frontierIds.has(m.id), colour=on?'#ff6a2b':'#75817a';
       const whisker=m.ci ? `<line x1="${x}" x2="${x}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[1]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[0]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/>` : '';
-      return `<g>${whisker}<circle cx="${x}" cy="${y}" r="8" fill="${colour}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}%${m.ci ? ` (95% bootstrap CI ${(m.ci[0]*100).toFixed(1)}–${(m.ci[1]*100).toFixed(1)}%)` : ' (no interval stored — scored before intervals were recorded)'} · HOST latency ${m.latency.toFixed(1)} ms · test ${esc0(String(m.sha || '').slice(0, 8))} · ${m.scorer == null ? 'scorer not recorded' : 'scorer v' + esc0(m.scorer)}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
+      return `<g>${whisker}<circle cx="${x}" cy="${y}" r="${on?8:6}" fill="${colour}" fill-opacity="${on?1:.45}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}% · HOST latency ${m.latency.toFixed(1)} ms · ${on?'non-dominated frontier':'dominated candidate'} · test ${esc0(String(m.sha||'').slice(0,8))}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
     }).join('');
-    scatter=`<svg class="ml-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparable model accuracy versus host latency">${g}<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" class="ml-axis"/>${points}<text x="${(L+W-R)/2}" y="${H-10}" text-anchor="middle" class="ml-axis-title">HOST inference latency · ms / image</text><text x="16" y="${(T+H-B)/2}" transform="rotate(-90 16 ${(T+H-B)/2})" text-anchor="middle" class="ml-axis-title">mAP50 · shared class set</text></svg>`;
+    scatter=`<svg class="ml-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparable models: accuracy versus latency, non-dominated Pareto frontier highlighted">${g}<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" class="ml-axis"/>${points}<text x="${(L+W-R)/2}" y="${H-10}" text-anchor="middle" class="ml-axis-title">HOST inference latency · ms / image · lower is better</text><text x="16" y="${(T+H-B)/2}" transform="rotate(-90 16 ${(T+H-B)/2})" text-anchor="middle" class="ml-axis-title">mAP50 · higher is better</text></svg><p class="ml-footnote">Orange: non-dominated frontier. Grey: dominated in both accuracy and latency.</p>`;
   }
   const familyCounts = {
     trainable:family('trainable').length,
@@ -151,7 +160,7 @@ async function nxLab() {
     ${datasetRows ? `<div class="ml-run-list" style="margin-top:12px">${datasetRows}</div>` : ''}
     <p class="ml-footnote">Counts come from registered dataset cards (frames). The audio dataset publishes no frame count. FIELD remains private and no FIELD dataset card is registered yet.</p>
   ` : '<div class="ml-chart-empty">No aggregate image counts are published in dataset cards yet.</div>';
-  const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params) ?? 1e18) - (number(b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
+  const activeModels = filtered.filter(m => m.map50 != null).sort((a, b) => LAB_F.sort === 'lat' ? (a.latency ?? 1e9) - (b.latency ?? 1e9) : LAB_F.sort === 'name' ? a.name.localeCompare(b.name) : LAB_F.sort === 'params' ? (number(a.arch.params_m ?? a.arch.params) ?? 1e18) - (number(b.arch.params_m ?? b.arch.params) ?? 1e18) : (b.map50 ?? 0) - (a.map50 ?? 0));
   const shown = activeModels.slice(0, LAB_F.limit);
   // Scored candidates used to be a text list (name, score, latency per row) — the
   // same list Marco called an infinite table. It is now one horizontal bar chart:
@@ -229,9 +238,9 @@ async function nxLab() {
     </section>
     <section class="ml-grid-two ml-evidence">
       <article class="ml-panel ml-wide-chart">
-        <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${pareto.length} comparable models</span></div>
+        <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${frontier.length} frontier / ${plotModels.length} comparable</span></div>
         ${scatter}
-        <p class="ml-footnote">Only models with the same test-set SHA-256, scorer version and exact class set are plotted; the largest comparable group among the filtered models is shown. ${groupNote} ${notPlottedNote} Latency is labelled HOST; it is not robot latency. Lower-right is better only when both axes are considered with the operating point.</p>
+        <p class="ml-footnote">Only models with matching test SHA, label+pixel fingerprint, scorer, class set, input size, hardware, backend, precision and batch size are plotted. ${groupNote} ${notPlottedNote} Latency is HOST latency, not robot latency. Upper-left is better: higher accuracy with lower latency.</p>
       </article>
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>
