@@ -3,7 +3,7 @@
 Checkpoint selection belongs to training/validation, never repeated peeking at the sealed acceptance test.
 This command validates the chosen run's complete test-set parity and packages only that run.
 """
-import argparse, glob, hashlib, json, os, shutil, subprocess, sys, time
+import argparse, hashlib, json, os, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 
@@ -66,8 +66,11 @@ def thresholds(ev, budget=5):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", required=True, help="the single run selected using validation/development data")
+    ap.add_argument("--runs", default=None, help=argparse.SUPPRESS)  # legacy compatibility; never used for test-score selection
     ap.add_argument("--size", type=int, default=int(os.environ.get("DEPLOY_SIZE", 512)), help="input size on the robot (a multiple of 32)")
     ap.add_argument("--out", default=os.environ.get("DEPLOY_OUT", "/data/shared/field/models")); a = ap.parse_args()
+    if a.runs:
+        print("[deploy] note: --runs is deprecated and ignored; only --run is packaged")
     ev = load(os.path.join(a.run, "eval.json"))
     if not ev:
         sys.exit("[deploy] selected run has no eval.json: nothing scored, nothing to ship")
