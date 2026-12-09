@@ -113,6 +113,12 @@ Read endpoints:
 
 Payloads are bounded and path-scrubbed. Raw media payloads and direct personal-identifier fields are rejected at ingest. Public projections also suppress location/address and filesystem-path fields. Public reads exclude FIELD and QUALIFIED evidence. Clock calibrations are private because they can expose session/stream structure. The existing runner token can publish measurements but cannot open the private `/ubr/` proposal page.
 
+## DGX field-session bridge
+
+The DGX's existing `gym/field_session.py --post` path now emits a compact private FIELD world snapshot after the session has passed CLOSED, ARRIVED and full SHA-256 manifest verification. It publishes only aggregate navigation, tag, clip and stream counts; no raw media, coordinates, site names or local paths leave the DGX. The site code is converted to an opaque stable reference.
+
+The same step records a clock-calibration assessment. Two or more sync-clap markers produce a `candidate` record only; without a fitted offset and measured uncertainty it is never called calibrated. World snapshots therefore remain `time_alignment.status=unknown` until a separate calibration implementation proves alignment. Operator tags remain labels for review, not verified ground truth. Engrams are intentionally not auto-created from one session; consolidation must associate episodes and verify outcomes first.
+
 ## Learning rates and safety
 
 - Fast adaptation: local state, sensor confidence and temporary operational context.
