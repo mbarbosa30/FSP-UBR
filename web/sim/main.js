@@ -319,7 +319,7 @@ function lamp(x, z, dir = 1, h = 8, y0 = 0) {
   const hs = new T.Sprite(haloMat()); hs.position.set(hx, y0 + h - .3, z); hs.scale.setScalar(5.5); hs.userData.keep = true; G.add(hs);
   return pl;
 }
-const linkTex = () => tex('link', () => drawTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke(); }, false));
+const linkTex = () => tex('link', () => drawTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#eceee9'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke(); }, false));
 /* cut holes in chain-link: planted fence damage registers an irregular ellipse here, and every chain-link fragment inside it is dropped */
 const FENCE_HOLES = [], HOLE_U = { uHoleA: { value: [0, 1, 2, 3].map(() => new T.Vector4()) }, uHoleB: { value: [0, 1, 2, 3].map(() => new T.Vector4()) } }, _hv = new T.Vector3();
 function holesSync() {
@@ -1282,7 +1282,7 @@ SCN.port = {
       cam: [[8, 150, 92], [0, 0, -6]],
       controls() { const S = SCN.port; return [
         { k: 'seg', items: [{ v: 'fixed', l: { en: 'Fixed round', pt: 'Ronda fixa' } }, { v: 'rand', l: { en: 'Unpredictable', pt: 'Imprevisível' } }], get: () => S.mode, set: v => { S.mode = v; S.gateInts = []; S.gateLast = -1; if (v === 'fixed') { S.mover.reset(1, 6); S.fixed.reset(); } } },
-        { k: 'legend', items: [{ c: '#8fe3cf', l: { en: 'just seen', pt: 'acabou de ver' } }, { c: '#ff6b5b', l: { en: 'unvisited for long', pt: 'muito tempo sem visita' } }] }]; },
+        { k: 'legend', items: [{ c: '#9fd8b8', l: { en: 'just seen', pt: 'acabou de ver' } }, { c: '#ff8a7a', l: { en: 'unvisited for long', pt: 'muito tempo sem visita' } }] }]; },
       enter() { SCN.port.heat.visible = true; },
       exit() { SCN.port.heat.visible = false; },
       update() {
@@ -1841,7 +1841,7 @@ SCN.airbase = {
       title: { en: 'Jammed or spoofed, still on patrol', pt: 'Bloqueado ou enganado, continua' },
       text: { en: 'Jamming silences GPS and radio inside the red zone: UGV-1 navigates on cameras, LiDAR and IMU, and alerts wait on board until the link returns. Spoofing is subtler: a fake GPS signal drags the position away, until UGV-1 notices GPS disagreeing with what it sees and stops trusting it.', pt: 'A interferência cala o GPS e o rádio na zona vermelha: o UGV-1 navega com câmaras, LiDAR e IMU, e os alertas esperam no robô até a ligação voltar. A falsificação é mais subtil: um sinal GPS falso arrasta a posição, até o UGV-1 notar que o GPS não bate com o que vê e deixar de confiar nele.' },
       cam: [[12, 88, 18], [-45, 0, -47]], ctrl: true,
-      controls() { const S = SCN.airbase, J = S.jam; const leg = [{ c: '#e6eef0', l: { en: 'real path', pt: 'caminho real' } }, { c: '#8fe3cf', l: { en: 'where UGV-1 thinks it is', pt: 'onde o UGV-1 acha que está' } }]; if (J.mode === 'spoof') leg.push({ c: '#ff6b5b', l: { en: 'what the fake GPS says', pt: 'o que diz o GPS falso' } });
+      controls() { const S = SCN.airbase, J = S.jam; const leg = [{ c: '#eceee9', l: { en: 'real path', pt: 'caminho real' } }, { c: '#9fd8b8', l: { en: 'where UGV-1 thinks it is', pt: 'onde o UGV-1 acha que está' } }]; if (J.mode === 'spoof') leg.push({ c: '#ff8a7a', l: { en: 'what the fake GPS says', pt: 'o que diz o GPS falso' } });
         return [{ k: 'seg', items: [{ v: 'off', l: { en: 'Normal', pt: 'Normal' } }, { v: 'jam', l: { en: 'Jamming', pt: 'Interferência' } }, { v: 'spoof', l: { en: 'Spoofing', pt: 'Falsificação' } }], get: () => J.mode, set: v => { J.mode = v; J.spoof.set(0, 0, 0); J.rejected = false; S.trG.reset(); S.dome.visible = v !== 'off'; S.domeL.show = v !== 'off'; setLabel(S.domeL, v === 'spoof' ? { en: 'Fake GPS signal', pt: 'Sinal GPS falso' } : { en: 'No GPS, no radio', pt: 'Sem GPS nem rádio' }, 'alert'); S.trG.p.visible = v === 'spoof'; } },
           { k: 'legend', items: leg }]; },
       enter() { const S = SCN.airbase, J = S.jam; S.mJ.reset(0, 1); S.jc.reset(); J.err.set(.05, 0, .05); J.q = 0; J.spoof.set(0, 0, 0); J.rejected = false; [S.trT, S.trE, S.trG].forEach(t => t.reset()); S.trT.p.visible = S.trE.p.visible = true; S.trG.p.visible = J.mode === 'spoof'; S.dome.visible = J.mode !== 'off'; S.domeL.show = J.mode !== 'off'; this.tt = 0; },
@@ -1892,7 +1892,7 @@ SCN.airbase = {
       title: { en: 'Battery low: UGV-2 takes over', pt: 'Bateria fraca: o UGV-2 assume' },
       text: { en: 'At 15% UGV-1 heads back to its dock. Before it leaves, the Station stretches UGV-2\'s round over both sectors, so no stretch of fence goes unwatched. UAV-1 stays charged as a reserve.', pt: 'Aos 15% o UGV-1 regressa à doca. Antes de sair, a Station estica a ronda do UGV-2 aos dois setores, para nenhum troço da vedação ficar sem vigia. O UAV-1 fica carregado de reserva.' },
       cam: [[-30, 150, 46], [-20, 0, -58]], ctrl: true, ctrl2: true,
-      controls() { return [{ k: 'legend', items: [{ c: '#8fe3cf', l: { en: 'covered by UGV-1', pt: 'coberto pelo UGV-1' } }, { c: '#86aef0', l: { en: 'covered by UGV-2', pt: 'coberto pelo UGV-2' } }] }, { k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
+      controls() { return [{ k: 'legend', items: [{ c: '#9fd8b8', l: { en: 'covered by UGV-1', pt: 'coberto pelo UGV-1' } }, { c: '#9fd8b8', l: { en: 'covered by UGV-2', pt: 'coberto pelo UGV-2' } }] }, { k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() {
         const S = SCN.airbase; this.F = {}; this.b1 = 17; this.b2 = 71; this.dock = false;
         this.p1 = new PathF([[-90, -64], [-140, -64], [-140, -56]], 4.5); placeRover(R1, -90, -64, Math.PI);
@@ -2479,24 +2479,24 @@ function mapDraw() {
   /* what the current view is looking at */
   active.getWorldDirection(tv); const hl = Math.hypot(tv.x, tv.z), p = active.position;
   if (hl > .15) { const a = Math.atan2(tv.z, tv.x), hf = Math.atan(Math.tan(active.fov * Math.PI / 360) * active.aspect); c.fillStyle = 'rgba(238,243,244,.1)'; c.beginPath(); c.moveTo(X(p.x), Z(p.z)); c.arc(X(p.x), Z(p.z), 80 * k + 30, a - hf, a + hf); c.closePath(); c.fill(); }
-  c.fillStyle = '#eef3f4'; c.beginPath(); c.arc(X(p.x), Z(p.z), 4, 0, 7); c.fill();
+  c.fillStyle = '#eceee9'; c.beginPath(); c.arc(X(p.x), Z(p.z), 4, 0, 7); c.fill();
   /* people, intruders, events */
   const dot = (x, z, col, r) => { c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(X(x), Z(z), r, 0, 7); c.stroke(); c.fill(); };
   const pulse = (x, z, col) => { const u = (simT * .8) % 1; c.strokeStyle = col; c.globalAlpha = 1 - u; c.lineWidth = 2.5; c.beginPath(); c.arc(X(x), Z(z), 6 + u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; };
   const lab = (t, x, z, col) => { c.font = '600 19px Inter, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
-  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ee4b0f'); dot(sc.F.x, sc.F.z, '#ee4b0f', 6); }
-  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ee4b0f'); dot(PER.g.position.x, PER.g.position.z, '#ee4b0f', 6); }
+  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ff6a2b'); dot(sc.F.x, sc.F.z, '#ff6a2b', 6); }
+  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ff6a2b'); dot(PER.g.position.x, PER.g.position.z, '#ff6a2b', 6); }
   if (TECH.g.visible) dot(TECH.g.position.x, TECH.g.position.z, '#e8d36a', 6);
-  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ee4b0f'); dot(sc.boat.position.x, sc.boat.position.z, '#ee4b0f', 7); }
+  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ff6a2b'); dot(sc.boat.position.x, sc.boat.position.z, '#ff6a2b', 7); }
   if (sc.plane) { const q = sc.plane.position; if (Math.abs(q.x - cx) < s && Math.abs(q.z - cz) < s) dot(q.x, q.z, '#b9c3c8', 5); }
-  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ee4b0f'); c.fillStyle = '#ee4b0f'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
+  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ff6a2b'); c.fillStyle = '#ff6a2b'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
   /* robots */
   const arrow = (o, col, t) => { const q = o.g.position, y = o.g.rotation.y; c.save(); c.translate(X(q.x), Z(q.z)); c.rotate(Math.atan2(-Math.sin(y), Math.cos(y))); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(13, 0); c.lineTo(-8, 8); c.lineTo(-3, 0); c.lineTo(-8, -8); c.closePath(); c.stroke(); c.fill(); c.restore(); lab(t, q.x, q.z, col); };
-  if (R2.g.visible) arrow(R2, '#86aef0', 'UGV-2');
-  arrow(R1, '#e9b48d', 'UGV-1');
-  { const q = D1.g.position; c.fillStyle = '#eef3f4'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eef3f4'); }
+  if (R2.g.visible) arrow(R2, '#9fd8b8', 'UGV-2');
+  arrow(R1, '#f2b04d', 'UGV-1');
+  { const q = D1.g.position; c.fillStyle = '#eceee9'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eceee9'); }
   /* scale bar and north */
-  const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eef3f4'; c.fillRect(20, 452, L, 4); c.font = '500 17px Inter, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
+  const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eceee9'; c.fillRect(20, 452, L, 4); c.font = '500 17px Inter, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
   c.fillText('N ↑', 436, 32);
 }
 mapC.addEventListener('click', e => {
@@ -3740,13 +3740,13 @@ function linkLive() {
   const v = LINK.view; if (!v || !v.kp.isConnected) { LINK.view = null; return; }
   const rows = Object.entries(LINK.st).map(([id, L]) => `<div><b>${id === 'ugv1' ? 'UGV-1' : 'UGV-2'}</b><span>${L.rssi.toFixed(0)} dBm · ${L.sinr.toFixed(0)} dB SINR · ${L.mbps} Mbps${L.path === 'relay' ? ' · via ' + RNAME[L.via] : ''}${L.jammed ? ' · jammed' : ''}</span><span>${esc(tr(POLICY[L.tier]))}${L.queue_kb > 1 ? ' · queue ' + L.queue_kb.toFixed(0) + ' kB' : ''}</span></div>`).join('');
   const html = rows || `<div><span>${esc(tr({ en: 'No rover on patrol in this view.', pt: 'Nenhum rover em patrulha nesta vista.' }))}</span></div>`; if (v.kp.innerHTML !== html) v.kp.innerHTML = html;
-  const x = v.cv.getContext('2d'), W2 = v.cv.width; x.fillStyle = '#0b1114'; x.fillRect(0, 0, W2, W2);
+  const x = v.cv.getContext('2d'), W2 = v.cv.width; x.fillStyle = '#0d1110'; x.fillRect(0, 0, W2, W2);
   const C = LINK.cov && LINK.covSc === (cur && cur.sc) ? LINK.cov : null;
   if (C) { const s = W2 / C.N; for (let j = 0; j < C.N; j++) for (let i = 0; i < C.N; i++) { const q = C.v[j * C.N + i]; x.fillStyle = q >= 18 ? 'rgba(51,255,140,.75)' : q >= 8 ? 'rgba(255,199,51,.75)' : q >= 2 ? 'rgba(255,115,51,.75)' : 'rgba(255,51,64,.7)'; x.fillRect(i * s, j * s, s + .5, s + .5); }
     const m = (px, pz) => [(px - C.cx + C.R) / (2 * C.R) * W2, (pz - C.cz + C.R) / (2 * C.R) * W2];
-    if (LINK.base) { const [bx, bz] = m(LINK.base.x, LINK.base.z); x.fillStyle = '#fff'; x.beginPath(); x.arc(bx, bz, 5, 0, 6.283); x.fill(); x.font = '600 11px system-ui'; x.fillText('base', bx + 8, bz + 4); }
-    for (const [id, L] of Object.entries(LINK.st)) { const [px, pz] = m(L.pos.x, L.pos.z); x.strokeStyle = '#0b1114'; x.lineWidth = 3; x.fillStyle = '#ffb000'; x.beginPath(); x.arc(px, pz, 5, 0, 6.283); x.stroke(); x.fill(); x.fillStyle = '#fff'; x.fillText(id === 'ugv1' ? 'UGV-1' : 'UGV-2', px + 8, pz + 4); }
-    if (C.jam) { const [jx, jz] = m(-45, -47); x.strokeStyle = 'rgba(255,80,80,.9)'; x.setLineDash([4, 3]); x.beginPath(); x.arc(jx, jz, 30 / (2 * C.R) * W2, 0, 6.283); x.stroke(); x.setLineDash([]); x.fillStyle = '#fff'; x.fillText(tr({ en: 'jammer', pt: 'interferidor' }), jx + 30 / (2 * C.R) * W2 + 4, jz + 4); }
+    if (LINK.base) { const [bx, bz] = m(LINK.base.x, LINK.base.z); x.fillStyle = '#eceee9'; x.beginPath(); x.arc(bx, bz, 5, 0, 6.283); x.fill(); x.font = '600 11px system-ui'; x.fillText('base', bx + 8, bz + 4); }
+    for (const [id, L] of Object.entries(LINK.st)) { const [px, pz] = m(L.pos.x, L.pos.z); x.strokeStyle = '#0d1110'; x.lineWidth = 3; x.fillStyle = '#f2b04d'; x.beginPath(); x.arc(px, pz, 5, 0, 6.283); x.stroke(); x.fill(); x.fillStyle = '#eceee9'; x.fillText(id === 'ugv1' ? 'UGV-1' : 'UGV-2', px + 8, pz + 4); }
+    if (C.jam) { const [jx, jz] = m(-45, -47); x.strokeStyle = 'rgba(255,80,80,.9)'; x.setLineDash([4, 3]); x.beginPath(); x.arc(jx, jz, 30 / (2 * C.R) * W2, 0, 6.283); x.stroke(); x.setLineDash([]); x.fillStyle = '#eceee9'; x.fillText(tr({ en: 'jammer', pt: 'interferidor' }), jx + 30 / (2 * C.R) * W2 + 4, jz + 4); }
   } else { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '12px system-ui'; x.textAlign = 'center'; x.fillText(tr({ en: 'Map coverage to trace the site', pt: 'Mapear cobertura para traçar o local' }), W2 / 2, W2 / 2); x.textAlign = 'start'; }
 }
 /* ---------- On-demand planner core: a browser port of fsp_patrol/env.py plus planning ----------
@@ -4423,9 +4423,9 @@ const FPP = (() => {
 const PLN = (() => {
   const Lx = (en, pt) => ({ en, pt });
   const SITES = ['port', 'energy', 'forest', 'airbase', 'lab'];
-  const PCOL = { protect: '#ff8f7f', watch: '#e9b48d', prevent: '#86aef0', care: '#ecebe7' };
+  const PCOL = { protect: '#ff8a7a', watch: '#f2b04d', prevent: '#9fd8b8', care: '#eceee9' };   // round 13: preset colours from the shared system
   const PT = { protect: 'Proteger', watch: 'Vigiar', prevent: 'Prevenir', care: 'Cuidar' };
-  const RCOL = ['#ecebe7', '#e9b48d', '#86aef0', '#e59cf0', '#ffb36b', '#b8e986', '#7fd6ff', '#ff8f7f'];
+  const RCOL = ['#ff6a2b', '#9fd8b8', '#eceee9', '#f2b04d', '#ff8a7a', '#949c97', '#5e6762', '#c8cec9'];   // round 13: route colours from the shared system
   const FAM_PT = { unseen_layout: 'O teu traçado', weather: 'Degradação por tempo', sensor_fault: 'Falha de sensor', comms_loss: 'Perda de comunicações', distraction: 'Distração', low_battery: 'Troca com bateria baixa' };
   const st = {
     open: false, base: 'grid', mode: 'quick', tool: 'perimeter', preset: 'protect', importance: 4, closed: false,
@@ -4530,16 +4530,27 @@ ${st.tool === 'perimeter' ? `<div class="pl-row">${btn('pclose', t_(Lx('Close pe
   function results() {
     if (!st.rec && !st.mine) return '';
     const O = options(), C = chosen(), tg = FPP.TARGETS;
-    const rows = O.map(o => `<tr${o === C ? ' class="on"' : ''}><th scope="row">${btn('opt-' + o.tag, esc(o.tag), { act: 'choose', v: o.tag, pressed: o === C })}</th><td>${esc(o.label)}</td><td>${pct(o.overall.perimeter_recent_share)}</td><td>${pct(o.overall.key_over_share)}</td><td>${pct(o.overall.detect_rate)}</td><td>${fmt(o.overall.wh_per_h)}</td><td>${fmt(o.overall.false_alerts_per_h, 1)}</td></tr>`).join('');
-    const fam = C ? FPP.FAMILY_NAMES.map(f => { const v = C.families[f]; if (!v) return ''; const ci = v.detect_ci95 ? ` <small>[${pct(v.detect_ci95[0])}–${pct(v.detect_ci95[1])}]</small>` : ''; const extra = f === 'distraction' && v.key_caught_share != null ? `<br><small>${t_(Lx('key-spot approach caught', 'aproximação ao ponto apanhada'))} ${pct(v.key_caught_share)}</small>` : '';
-      return `<tr><th scope="row" title="${esc(FPP.FAMILIES[f].what)}">${esc(famT(f))}</th><td>${pct(v.detect_rate)}${ci}${extra}</td><td>${v.ttd_median_s == null ? '–' : fmt(v.ttd_median_s / 60, 1) + ' min'}</td><td>${pct(v.perimeter_recent_share)}</td><td>${pct(v.key_over_share)}<br><small>max ${fmt(v.key_gap_max_s / 60)} min</small></td><td>${fmt(v.wh_per_h)}</td><td>${fmt(v.false_alerts_per_h, 1)}</td><td>${v.stranded}</td></tr>`; }).join('') : '';
+    // round 13: fleet options as cards with bars, not a table. The bar is the
+    // share; the whisker (family rows below) is its 95% interval where stored.
+    const shareBar = (label, v, ci) => { const pc = Math.round((v || 0) * 100);
+      const w = ci ? `<em style="left:${(ci[0] * 100).toFixed(1)}%;width:${Math.max(0, (ci[1] - ci[0]) * 100).toFixed(1)}%"></em>` : '';
+      return `<div class="ds-bar"><span>${label}</span><div class="tr"><i style="width:${pc}%"></i>${w}</div><b>${pc}%${ci ? ` <small>[${pct(ci[0])}–${pct(ci[1])}]</small>` : ''}</b></div>`; };
+    const optCards = O.map(o => { const ov = o.overall;
+      return `<article class="pl-opt${o === C ? ' on' : ''}"><div class="pl-opt-h">${btn('opt-' + o.tag, esc(o.tag), { act: 'choose', v: o.tag, pressed: o === C })}<b>${esc(o.label)}</b><span class="pl-big">${pct(ov.detect_rate)} <small>detected</small></span></div>
+      ${shareBar(t_(Lx(`Fence seen ≤${st.recent} min`, `Vedação vista ≤${st.recent} min`)), ov.perimeter_recent_share)}
+      ${shareBar(t_(Lx('Key spots over target', 'Pontos-chave acima do alvo')), ov.key_over_share)}
+      ${shareBar(t_(Lx('Detected', 'Detetados')), ov.detect_rate)}
+      <div class="pl-nums"><span>Wh/h <b>${fmt(ov.wh_per_h)}</b></span><span>FA/h <b>${fmt(ov.false_alerts_per_h, 1)}</b></span>${o === C ? `<span>${t_(Lx('chosen', 'escolhida'))}</span>` : ''}</div></article>`; }).join('');
+    const famRows = C ? FPP.FAMILY_NAMES.map(f => { const v = C.families[f]; if (!v) return '';
+      const extra = f === 'distraction' && v.key_caught_share != null ? `<br><small>${t_(Lx('key-spot approach caught', 'aproximação ao ponto apanhada'))} ${pct(v.key_caught_share)}</small>` : '';
+      return `<div class="pl-fam">${shareBar(esc(famT(f)), v.detect_rate, v.detect_ci95)}<small>${t_(Lx('Time to detect', 'Tempo até detetar'))} ${v.ttd_median_s == null ? '–' : fmt(v.ttd_median_s / 60, 1) + ' min'} · ${t_(Lx('Fence seen', 'Vedação vista'))} ${pct(v.perimeter_recent_share)} · ${t_(Lx('Key gaps', 'Falhas nos pontos'))} ${pct(v.key_over_share)} (max ${fmt(v.key_gap_max_s / 60)} min) · ${fmt(v.wh_per_h)} Wh/h · ${fmt(v.false_alerts_per_h, 1)} FA/h · ${t_(Lx('Stranded', 'Sem bateria'))} ${v.stranded}${extra}</small></div>`; }).join('') : '';
     const rt = st.rec && C && C.tag === st.rec.recommended.tag ? Object.keys(st.rec.routes).map(id => `<li><i style="background:${RCOL[(+id.split('-')[1] - 1) % RCOL.length]}"></i>${esc(id)}: ${st.rec.routes[id].length} ${t_(Lx('waypoints', 'pontos'))} ${btn('ra-' + id, t_(Lx('Approve', 'Aprovar')), { act: 'route', v: id + '|1', pressed: st.routesOk[id] === true })}${btn('rr-' + id, t_(Lx('Reject', 'Rejeitar')), { act: 'route', v: id + '|0', pressed: st.routesOk[id] === false })}</li>`).join('') : '';
     return `<section class="pl-sec"><h2>3 · ${t_(Lx('Recommendation', 'Recomendação'))} <span class="tag sim">SIM</span></h2>
 ${st.rec ? `<p class="note">${t_(Lx(`Screened ${st.rec.screened.length} fleets on your layout, then rehearsed the best three across all six scenario families (${st.rec.options[0].families.unseen_layout.episodes} runs each, ${st.horizon} min, night from 90 min in where the rehearsal runs that long) in ${(st.rec.ms / 1000).toFixed(1)} s.${st.rec.docks_placed ? ' Docks were placed by the planner.' : ''}`, `Testou ${st.rec.screened.length} frotas no teu traçado e ensaiou as três melhores nas seis famílias de cenários (${st.rec.options[0].families.unseen_layout.episodes} corridas cada, ${st.horizon} min, noite a partir dos 90 min quando o ensaio chega lá) em ${(st.rec.ms / 1000).toFixed(1)} s.${st.rec.docks_placed ? ' As bases foram colocadas pelo planeador.' : ''}`))}</p>` : ''}
 ${chart(O, C)}
-<div class="pl-tw"><table class="pl-t"><caption class="sr">Fleet options</caption><thead><tr><th scope="col">${t_(Lx('Option', 'Opção'))}</th><th scope="col">${t_(Lx('Fleet', 'Frota'))}</th><th scope="col">${t_(Lx(`Fence seen ≤${st.recent} min`, `Vedação vista ≤${st.recent} min`))}</th><th scope="col">${t_(Lx('Key spots over target', 'Pontos-chave acima do alvo'))}</th><th scope="col">${t_(Lx('Detected', 'Detetados'))}</th><th scope="col">Wh/h</th><th scope="col" title="false alerts per hour">FA/h</th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="pl-opts">${optCards}</div>
 <p class="note">${t_(Lx(`Targets (assumed, not claims): fence seen ≥${pct(tg.perimeter_recent_share)}, key spots over their revisit target ≤${pct(tg.key_over_share)} of the time, ≥${pct(tg.detect_rate)} of intruders detected, nobody stranded.`, `Alvos (assumidos, não afirmações): vedação vista ≥${pct(tg.perimeter_recent_share)}, pontos-chave acima do alvo ≤${pct(tg.key_over_share)} do tempo, ≥${pct(tg.detect_rate)} dos intrusos detetados, nenhum robô parado sem bateria.`))}</p>
-${C ? `<h3>${esc(C.label)}: ${t_(Lx('by scenario family', 'por família de cenário'))} <span class="tag sim">SIM</span></h3><div class="pl-tw"><table class="pl-t"><caption class="sr">Indicators by scenario family</caption><thead><tr><th scope="col">${t_(Lx('Family', 'Família'))}</th><th scope="col">${t_(Lx('Detected [95%]', 'Detetados [95%]'))}</th><th scope="col">${t_(Lx('Time to detect', 'Tempo até detetar'))}</th><th scope="col">${t_(Lx('Fence seen', 'Vedação vista'))}</th><th scope="col">${t_(Lx('Key gaps', 'Falhas nos pontos'))}</th><th scope="col">Wh/h</th><th scope="col">FA/h</th><th scope="col">${t_(Lx('Stranded', 'Sem bateria'))}</th></tr></thead><tbody>${fam}</tbody></table></div>` : ''}
+${C ? `<h3>${esc(C.label)}: ${t_(Lx('by scenario family', 'por família de cenário'))} <span class="tag sim">SIM</span></h3><div>${famRows}</div>` : ''}
 ${rt ? `<h3>${t_(Lx('Suggested patrol loops', 'Rotas de patrulha sugeridas'))}</h3><p class="note">${t_(Lx('Approve a loop and that rover follows it in the rehearsal; rejected or undecided rovers keep the adaptive patrol. Each choice is logged.', 'Aprova uma rota e esse rover segue-a no ensaio; os rejeitados ou por decidir mantêm a patrulha adaptativa. Cada escolha fica registada.'))}</p><ul class="pl-keys">${rt}</ul>` : ''}</section>`;
   }
   /* efficiency vs coverage: energy per hour (x) against fence seen recently (y); every screened fleet faint, the options labelled */
@@ -4814,7 +4825,7 @@ ${pr ? `<div class="pl-prompt" role="alertdialog" aria-labelledby="pl-q"><p id="
     const box = cv.parentElement.getBoundingClientRect(), side = Math.max(200, Math.floor(Math.min(box.width - 8, box.height - 44))), dpr2 = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(side * dpr2)) { cv.width = cv.height = Math.round(side * dpr2); cv.style.width = cv.style.height = side + 'px'; }
     const c = cx, W = st.plan.map.width_m, k = cv.width / W, X = x => x * k, p = st.plan;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0c1418'; c.fillRect(0, 0, cv.width, cv.height);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0d1110'; c.fillRect(0, 0, cv.width, cv.height);
     if (st.mapImg) { c.globalAlpha = .9; c.drawImage(st.mapImg, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(238,243,244,.08)'; c.lineWidth = 1; c.beginPath(); for (let g = 0; g <= W; g += 20) { c.moveTo(X(g), 0); c.lineTo(X(g), cv.height); c.moveTo(0, X(g)); c.lineTo(cv.width, X(g)); } c.stroke();
     const G = Math.ceil(W / FPP.CFG.cell_m), cs = FPP.CFG.cell_m * k; c.fillStyle = 'rgba(255,107,91,.22)'; p.map.blocked.forEach(i => c.fillRect((i % G) * cs, Math.floor(i / G) * cs, cs + .5, cs + .5));
@@ -4824,35 +4835,35 @@ ${pr ? `<div class="pl-prompt" role="alertdialog" aria-labelledby="pl-q"><p id="
     const poly = S ? S.poly : p.perimeter;
     if (poly.length) {
       c.lineWidth = 3 * dpr2; c.strokeStyle = 'rgba(143,227,207,.85)'; c.setLineDash(st.closed || S ? [] : [8 * dpr2, 6 * dpr2]); c.beginPath(); poly.forEach(([x, y], i) => i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y))); if (st.closed || S) c.closePath(); c.stroke(); c.setLineDash([]);
-      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eef3f4' : '#e9b48d'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
+      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eceee9' : '#f2b04d'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
     }
-    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#ecebe7' : a < 1 ? '#e9b48d' : '#ee4b0f'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
+    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#eceee9' : a < 1 ? '#f2b04d' : '#ff6a2b'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
     if (S && !P) { c.fillStyle = 'rgba(238,243,244,.25)'; S.nodeM.forEach(([x, y]) => { c.fillRect(X(x) - 1, X(y) - 1, 2, 2); }); }
     /* suggested routes */
     if (st.rec && (!P || chosen() === st.rec.recommended)) Object.entries(st.rec.routes).forEach(([id, wps]) => { const ci = (+id.split('-')[1] - 1) % RCOL.length; c.strokeStyle = RCOL[ci]; c.globalAlpha = st.routesOk[id] === false ? .2 : .65; c.lineWidth = 2 * dpr2; c.setLineDash([6 * dpr2, 6 * dpr2]); c.beginPath(); FPP.routePath(st.rec.site, wps).forEach((u, i) => { const [x, y] = st.rec.site.nodeM[u]; i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y)); }); c.closePath(); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; });
     /* docks and key spots */
     const docks = S ? S.docks.map(d => S.nodeM[d]) : p.docks.map(d => [d.x_m, d.y_m]);
-    docks.forEach(([x, y]) => { c.fillStyle = '#0c1418'; c.strokeStyle = '#e9b48d'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#e9b48d'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
+    docks.forEach(([x, y]) => { c.fillStyle = '#0d1110'; c.strokeStyle = '#f2b04d'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#f2b04d'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
     const keys = S ? S.keys.map(q => ({ ...q, x_m: q.x, y_m: q.y })) : p.key_spots;
     keys.forEach((q, j) => { const col = PCOL[q.preset], x = X(q.x_m), y = X(q.y_m), r = (7 + q.importance * 2) * dpr2;
-      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ee4b0f' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
+      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ff6a2b' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
       c.fillStyle = col; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
-      c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(q.importance), x, y + 1);
-      c.fillStyle = '#eef3f4'; c.textAlign = 'left'; c.fillText(`${q.id} · ${presetT(q.preset)}`, x + r + 4 * dpr2, y - r); });
+      c.fillStyle = '#0d1110'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(q.importance), x, y + 1);
+      c.fillStyle = '#eceee9'; c.textAlign = 'left'; c.fillText(`${q.id} · ${presetT(q.preset)}`, x + r + 4 * dpr2, y - r); });
     /* alerts and robots */
     if (P) {
-      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ee4b0f'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
-      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ee4b0f'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
+      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ff6a2b'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
+      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ff6a2b'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
       P.robots.forEach((R, i) => { const [x, y] = robotXY(R), col = RCOL[i % RCOL.length], rr = 9 * dpr2;
         if (R.type !== 'drone') { const rg = (R.T.kit.includes('camera') ? FPP.CFG.sensors.camera.range : 15) * k; c.fillStyle = col + '14'; c.beginPath(); c.arc(x * k, y * k, rg, 0, 7); c.fill(); }
-        c.fillStyle = R.stranded ? '#5d6562' : col; c.strokeStyle = i === st.sel ? '#ffffff' : '#0a1014'; c.lineWidth = (i === st.sel ? 3 : 2) * dpr2; c.beginPath();
+        c.fillStyle = R.stranded ? '#5e6762' : col; c.strokeStyle = i === st.sel ? '#ffffff' : '#0d1110'; c.lineWidth = (i === st.sel ? 3 : 2) * dpr2; c.beginPath();
         if (R.type === 'drone') { c.moveTo(x * k, y * k - rr * 1.2); c.lineTo(x * k + rr, y * k + rr * .8); c.lineTo(x * k - rr, y * k + rr * .8); c.closePath(); } else if (R.type === 'overwatch') c.rect(x * k - rr, y * k - rr, rr * 2, rr * 2); else c.arc(x * k, y * k, rr, 0, 7);
-        c.fill(); c.stroke(); c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x * k, y * k + 1);
-        c.strokeStyle = R.bat / R.cap < .3 ? '#ee4b0f' : '#ecebe7'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
+        c.fill(); c.stroke(); c.fillStyle = '#0d1110'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x * k, y * k + 1);
+        c.strokeStyle = R.bat / R.cap < .3 ? '#ff6a2b' : '#eceee9'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
         if (st.takeover && st.takeover.i === i) { c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.fillText(tr(Lx('operator', 'operador')), x * k + rr + 8 * dpr2, y * k); const g = P.override[R.id]; if (g && g.goal != null) { const [gx, gy] = S.nodeM[g.goal]; c.strokeStyle = '#ffffff'; c.setLineDash([3 * dpr2, 4 * dpr2]); c.beginPath(); c.moveTo(x * k, y * k); c.lineTo(X(gx), X(gy)); c.stroke(); c.setLineDash([]); } }
       });
       const active = P.events.filter(e => P.on(e.kind, e.rover)).map(e => e.kind).filter((v, i, a) => a.indexOf(v) === i);
-      c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = 'rgba(8,14,18,.78)'; c.fillRect(8 * dpr2, 8 * dpr2, Math.min(cv.width - 16 * dpr2, 420 * dpr2), 30 * dpr2); c.fillStyle = '#eef3f4';
+      c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = 'rgba(8,14,18,.78)'; c.fillRect(8 * dpr2, 8 * dpr2, Math.min(cv.width - 16 * dpr2, 420 * dpr2), 30 * dpr2); c.fillStyle = '#eceee9';
       c.fillText(`SIM · ${fmt(P.t / 60)} / ${fmt(P.horizon / 60)} min · ${famT(st.family)}${active.length ? ' · ' + active.join(', ') : ''}`, 16 * dpr2, 15 * dpr2);
     }
     /* keyboard cross */
@@ -5018,7 +5029,7 @@ function anDraw() {
   const mx = Math.max(1, ...ev, ...al), X = i => 2 * dpr + i / Math.max(1, ev.length - 1) * (W - 4 * dpr), Y = v => H - 4 * dpr - v / mx * (H - 10 * dpr);
   c.strokeStyle = 'rgba(238,243,244,.14)'; c.lineWidth = dpr; c.beginPath(); c.moveTo(0, H - 4 * dpr); c.lineTo(W, H - 4 * dpr); c.stroke();
   const line = (arr, col) => { c.strokeStyle = col; c.lineWidth = 1.6 * dpr; c.beginPath(); arr.forEach((v, i) => i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v))); c.stroke(); };
-  line(ev, '#8fe3cf'); line(al, '#ee4b0f');
+  line(ev, '#9fd8b8'); line(al, '#ff6a2b');
 }
 function renderAnalytics(rows) {
   if (!anEl) return;

@@ -11,7 +11,7 @@ const rpPts = (v, d = 1) => v == null ? '' : (v >= 0 ? '+' : '−') + Math.abs(1
 const rpDur = ms => { if (ms == null || !isFinite(ms)) return '–'; const m = Math.round(ms / 60e3); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
 const rpTime = t => t ? new Date(t).toISOString().slice(11, 16) : '–';
 const rpDay = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '';
-const RPC = { cob: '#2457d6', cob2: '#9db4ee', slate: '#8a94a6', slate2: '#cfd5df', em: '#0e8a5f', amb: '#c27a00', sig: '#d9442f', ink: '#0e1726', ink3: '#667085', hair: '#e3e8ef' };
+const RPC = { cob: '#ff6a2b', cob2: '#9fd8b8', slate: '#949c97', slate2: '#5e6762', em: '#9fd8b8', amb: '#f2b04d', sig: '#ff8a7a', ink: '#eceee9', ink3: '#949c97', hair: 'rgba(236,238,233,.14)' };   // round 13: shared system — signal orange, mint, ink, amber, red
 const RP_STAGES = { render: 'Render worlds', train: 'Train the eyes', eval: 'Exam', export: 'Edge export', audio: 'Train the ears', patrol: 'Train the patrol', field_fa: 'Field false alarms', posted: 'Posted' };
 
 function rpTag(t) { const k = String(t).toUpperCase(); const c = { SIM: 'sim', FIELD: 'field', ASSUMED: 'ass', DGX: 'dgx' }[k] || 'sim';
@@ -77,7 +77,7 @@ function rpLines(series, o = {}) {
     if (!s.pts.length) continue;
     const d = s.pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('');
     g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" ${s.dash ? `stroke-dasharray="${s.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
-    if (s.dots) for (const p of s.pts) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="#fff" stroke="${s.color}" stroke-width="1.6" data-tip="${rpEsc(s.name)} · ${rpEsc((o.xname || 'step') + ' ' + p[0])}: ${rpEsc(yf(p[1]))}"/>`;
+    if (s.dots) for (const p of s.pts) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3" fill="#eceee9" stroke="${s.color}" stroke-width="1.6" data-tip="${rpEsc(s.name)} · ${rpEsc((o.xname || 'step') + ' ' + p[0])}: ${rpEsc(yf(p[1]))}"/>`;
     const L = s.pts.at(-1); g += `<circle cx="${X(L[0])}" cy="${Y(L[1])}" r="3.2" fill="${s.color}" data-tip="${rpEsc(s.name)}: ${rpEsc(yf(L[1]))}"/>`;
     if (s.end !== false) ends.push({ y: Y(L[1]), x: X(L[0]), s, v: L[1] });
   }
@@ -283,10 +283,10 @@ function rpField(D) {
   const X = rpScale(-span, span, m.l, W - m.r); let g = '';
   for (const t of [-1, 0, 1].filter(t => Math.abs(t) <= span)) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t - 6}" y2="${H}" class="${t ? 'rp-grid' : 'rp-zero'}"/><text x="${X(t)}" y="${m.t - 10}" text-anchor="middle" class="rp-ax">${t ? (t > 0 ? '10× more' : '10× less') : 'as assumed'}</text>`;
   P.forEach((p, i) => { const cy = m.t + i * rowH + rowH / 2, ok = p.assumed > 0 && p.field > 0, rr = ok ? p.field / p.assumed : null, nu = !p.assumed && p.field, x1 = ok ? X(lg(rr)) : nu ? X(span) : X(0), off = nu ? 10 : rr == null ? 0 : Math.max(rr, 1 / rr);
-    const col = off >= 2 ? RPC.amb : off >= 1.25 ? '#d9a54a' : RPC.em;   // how far off the assumption was, not whether that is good
+    const col = off >= 2 ? RPC.amb : off >= 1.25 ? '#f2b04d' : RPC.em;   // how far off the assumption was, not whether that is good
     g += `<text x="${m.l - 14}" y="${cy + 4}" text-anchor="end" class="rp-row">${rpEsc(p.name)}</text><line x1="${X(0)}" x2="${x1}" y1="${cy}" y2="${cy}" stroke="${col}" stroke-width="3" stroke-linecap="round" opacity=".35"/>`
       + (ok && p.range && p.range[0] > 0 ? `<line x1="${X(lg(p.range[0] / p.assumed))}" x2="${X(lg(p.range[1] / p.assumed))}" y1="${cy}" y2="${cy}" stroke="${col}" stroke-width="9" stroke-linecap="round" opacity=".18" data-tip="likely between ${rpEsc(p.range[0])} and ${rpEsc(p.range[1])} ${rpEsc(p.unit)}"/>` : '')
-      + `<circle cx="${X(0)}" cy="${cy}" r="5" fill="#fff" stroke="${RPC.slate}" stroke-width="1.6" data-tip="assumed: ${nu ? 'not modelled' : rpEsc(p.assumed) + ' ' + rpEsc(p.unit)}"/><circle cx="${x1}" cy="${cy}" r="6" fill="${col}" data-tip="${rpEsc(p.source || 'measured')}: ${rpEsc(p.field)} ${rpEsc(p.unit)}${p.range ? ` (likely ${rpEsc(p.range[0])} to ${rpEsc(p.range[1])})` : ''}"/>`
+      + `<circle cx="${X(0)}" cy="${cy}" r="5" fill="#eceee9" stroke="${RPC.slate}" stroke-width="1.6" data-tip="assumed: ${nu ? 'not modelled' : rpEsc(p.assumed) + ' ' + rpEsc(p.unit)}"/><circle cx="${x1}" cy="${cy}" r="6" fill="${col}" data-tip="${rpEsc(p.source || 'measured')}: ${rpEsc(p.field)} ${rpEsc(p.unit)}${p.range ? ` (likely ${rpEsc(p.range[0])} to ${rpEsc(p.range[1])})` : ''}"/>`
       + `<text x="${W - m.r + 10}" y="${cy + 4}" class="rp-val">${rpEsc(p.field)} <tspan class="rp-unit">${rpEsc(p.unit)}</tspan></text>`; });
   const dumb = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="assumed against measured, per parameter">${g}</svg>`;
   // variants: found share with its 95% range, the assumed sim as a reference line
@@ -325,7 +325,7 @@ function rpSpecs(D) {
   if (fr.length > 1) g += `<path d="${fr.map((p, i) => (i ? 'L' : 'M') + Xs(p.cost_units) + ',' + Ys(p.detect_rate)).join('')}" fill="none" stroke="${RPC.em}" stroke-width="1.5" stroke-dasharray="3 3"/>`;
   const labs = [];
   for (const p of pts) { if (p.detect_rate == null) continue; const st = p.spec === 'stack', base = p.name === 'base', on = front.has(p.name);
-    g += `<circle cx="${Xs(p.cost_units)}" cy="${Ys(p.detect_rate)}" r="${st || base ? 6.5 : 4.5}" fill="${base ? RPC.ink : st ? RPC.cob : on ? RPC.em : '#fff'}" stroke="${base ? RPC.ink : st ? RPC.cob : on ? RPC.em : RPC.slate}" stroke-width="1.5" data-tip="${rpEsc(p.label)}: ${rpPct(p.detect_rate, 0)} found · ${p.cost_units} cost units${p.wh_per_detection ? ` · ${Math.round(p.wh_per_detection)} Wh per detection` : ''}"/>`;
+    g += `<circle cx="${Xs(p.cost_units)}" cy="${Ys(p.detect_rate)}" r="${st || base ? 6.5 : 4.5}" fill="${base ? RPC.ink : st ? RPC.cob : on ? RPC.em : '#eceee9'}" stroke="${base ? RPC.ink : st ? RPC.cob : on ? RPC.em : RPC.slate}" stroke-width="1.5" data-tip="${rpEsc(p.label)}: ${rpPct(p.detect_rate, 0)} found · ${p.cost_units} cost units${p.wh_per_detection ? ` · ${Math.round(p.wh_per_detection)} Wh per detection` : ''}"/>`;
     if (st || base) labs.push({ x: Xs(p.cost_units), y: Ys(p.detect_rate), t: base ? 'as now' : p.label.split(':')[0].toLowerCase(), c: base ? RPC.ink : RPC.cob }); }
   g += rpPlace(labs, W, H, m, pts.filter(p => p.detect_rate != null).map(p => ({ x: Xs(p.cost_units), y: Ys(p.detect_rate) })));
   const scat = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="cost against intruders found">${g}</svg>`;
@@ -359,7 +359,7 @@ function rpStrategies(D) {
   for (const t of rpTicks(e0, e1, 4)) g += `<text x="${Xs(t)}" y="${H - 14}" text-anchor="middle" class="rp-ax">${(100 * t).toFixed(0)}%</text>`;
   g += `<text x="${W - m.r}" y="${H - 1}" text-anchor="end" class="rp-ax">attacker success after watching (lower is safer)</text>`;
   const lab = []; for (const p of P) { const on = front.has(p.n), x = Xs(p.e), y = Ys(p.d), learned = /learn/.test(p.n);
-    g += `<circle cx="${x}" cy="${y}" r="${on ? 6.5 : 5}" fill="${learned ? RPC.cob : on ? RPC.em : '#fff'}" stroke="${learned ? RPC.cob : on ? RPC.em : RPC.slate}" stroke-width="1.6" data-tip="${rpEsc(T[p.n] || p.n)}: ${rpPct(p.d, 0)} found · attacker wins ${rpPct(p.e, 0)}${p.w ? ` · ${Math.round(p.w)} Wh per detection` : ''}${p.h != null ? ` · route randomness ${p.h.toFixed(2)} bits` : ''}"/>`;
+    g += `<circle cx="${x}" cy="${y}" r="${on ? 6.5 : 5}" fill="${learned ? RPC.cob : on ? RPC.em : '#eceee9'}" stroke="${learned ? RPC.cob : on ? RPC.em : RPC.slate}" stroke-width="1.6" data-tip="${rpEsc(T[p.n] || p.n)}: ${rpPct(p.d, 0)} found · attacker wins ${rpPct(p.e, 0)}${p.w ? ` · ${Math.round(p.w)} Wh per detection` : ''}${p.h != null ? ` · route randomness ${p.h.toFixed(2)} bits` : ''}"/>`;
     lab.push({ x, y, t: T[p.n] || p.n }); }
   g += rpPlace(lab.map(l => ({ ...l, t: String(l.t).split(':')[0] })), W, H, m, lab);
   const sc = `<svg viewBox="0 0 ${W} ${H}" class="rp-svg" role="img" aria-label="detection against exploitability per strategy">${g}</svg>`;

@@ -16,30 +16,30 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
 <style>
-body{background:#0a0c0b;color:#eceee9}
-.fh{background:rgba(10,12,11,.86)}
-.sec{border-top-color:rgba(236,238,233,.08)}
-.map-board{position:relative;background:#070908;border-radius:16px;overflow:hidden;min-height:380px;border:1px solid rgba(236,238,233,.08)}
+body{background:var(--bg);color:var(--ink)}
+.fh{background:rgba(var(--scrim),.86)}
+.sec{border-top-color:var(--line)}
+.map-board{position:relative;background:var(--bg);border-radius:16px;overflow:hidden;min-height:380px;border:1px solid var(--line)}
 .map-board svg{position:absolute;inset:0;width:100%;height:100%}
 .map-board .overlay{position:relative;z-index:1;padding:28px 32px;max-width:480px}
 .map-board h1{font-size:clamp(36px,5vw,64px);font-weight:280;letter-spacing:-.03em;line-height:1.02;margin:8px 0 12px}
-.map-board .lede{color:#c8cec9;font-size:17px;max-width:36ch}
+.map-board .lede{color:var(--body);font-size:17px;max-width:36ch}
 .cmds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
-.cmds>div{background:#121614;border:1px solid rgba(236,238,233,.1);border-radius:12px;padding:18px 20px}
-.cmds .lab{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#ff6a2b;margin:0 0 8px}
-.cmds code.cl{display:block;background:#0a0c0b;border-radius:8px;padding:12px 14px;margin:8px 0 10px;font-size:13px;line-height:1.6;color:#eceee9;word-break:break-all}
-.cmds p{font-size:14.5px;color:#c8cec9;margin:0;line-height:1.45}
-.note{margin-top:20px;font-size:14px;color:#949c97;max-width:70ch}
-.note b{color:#eceee9}
+.cmds>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.cmds .lab{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--sig);margin:0 0 8px}
+.cmds code.cl{display:block;background:var(--bg);border-radius:8px;padding:12px 14px;margin:8px 0 10px;font-size:13px;line-height:1.6;color:var(--ink);word-break:break-all}
+.cmds p{font-size:14.5px;color:var(--body);margin:0;line-height:1.45}
+.note{margin-top:20px;font-size:14px;color:var(--mut);max-width:70ch}
+.note b{color:var(--ink)}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
-.three>div{background:#121614;border-radius:12px;padding:18px 20px;border-top:3px solid #ff6a2b}
-.three b{display:block;font-size:13px;color:#ff6a2b;margin-bottom:6px}
-.three p{margin:0;font-size:15px;line-height:1.45;color:#c8cec9}
+.three>div{background:var(--card);border-radius:12px;padding:18px 20px;border-top:3px solid var(--sig)}
+.three b{display:block;font-size:13px;color:var(--sig);margin-bottom:6px}
+.three p{margin:0;font-size:15px;line-height:1.45;color:var(--body)}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
-.grid4>div{background:#121614;border-radius:8px;padding:16px 14px}
+.grid4>div{background:var(--card);border-radius:8px;padding:16px 14px}
 .grid4 b{display:block;font-size:15px;margin-bottom:4px}
-.grid4 span{font-size:13.5px;color:#949c97}
-.grid4 .k{border-top:3px solid #ff6a2b}
+.grid4 span{font-size:13.5px;color:var(--mut)}
+.grid4 .k{border-top:3px solid var(--sig)}
 @media (max-width:900px){.cmds,.three{grid-template-columns:1fr}.grid4{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -57,17 +57,17 @@ body{background:#0a0c0b;color:#eceee9}
 <div class="in">
   <div class="map-board">
     <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs><pattern id="topo" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 20 Q10 10 20 20 T40 20" fill="none" stroke="#1a2420" stroke-width="0.6"/></pattern></defs>
+      <defs><pattern id="topo" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M0 20 Q10 10 20 20 T40 20" fill="none" style="stroke:var(--line)" stroke-width="0.6"/></pattern></defs>
       <rect width="1200" height="700" fill="url(#topo)"/>
-      <path d="M80 420 C 200 380, 320 460, 480 410 S 720 360, 900 400 S 1080 380, 1160 420" fill="none" stroke="#2a3a34" stroke-width="1.2"/>
-      <path d="M100 280 C 240 240, 380 320, 520 270 S 780 220, 980 260" fill="none" stroke="#24302b" stroke-width="0.8"/>
-      <circle cx="420" cy="340" r="4" fill="#ff6a2b"/><circle cx="420" cy="340" r="12" fill="none" stroke="#ff6a2b" stroke-opacity=".4"/>
-      <circle cx="680" cy="390" r="3" fill="#ff6a2b" opacity=".7"/>
-      <circle cx="860" cy="310" r="3" fill="#ff6a2b" opacity=".5"/>
-      <path d="M420 340 C 500 360, 580 380, 680 390" fill="none" stroke="#ff6a2b" stroke-width="1.5" stroke-dasharray="4 6" stroke-opacity=".6"/>
+      <path d="M80 420 C 200 380, 320 460, 480 410 S 720 360, 900 400 S 1080 380, 1160 420" fill="none" style="stroke:var(--line)" stroke-width="1.2"/>
+      <path d="M100 280 C 240 240, 380 320, 520 270 S 780 220, 980 260" fill="none" style="stroke:var(--line)" stroke-width="0.8"/>
+      <circle cx="420" cy="340" r="4" fill="var(--sig)"/><circle cx="420" cy="340" r="12" fill="none" stroke="var(--sig)" stroke-opacity=".4"/>
+      <circle cx="680" cy="390" r="3" fill="var(--sig)" opacity=".7"/>
+      <circle cx="860" cy="310" r="3" fill="var(--sig)" opacity=".5"/>
+      <path d="M420 340 C 500 360, 580 380, 680 390" fill="none" stroke="var(--sig)" stroke-width="1.5" stroke-dasharray="4 6" stroke-opacity=".6"/>
     </svg>
     <div class="overlay">
-      <span class="kick" style="color:#ff6a2b">Field pilot · S01 · Santa Margarida · starts 9 Dec 2026</span>
+      <span class="kick" style="color:var(--sig)">Field pilot · S01 · Santa Margarida · starts 9 Dec 2026</span>
       <h1>The rovers teach the simulator.</h1>
       <p class="lede">Sessions stay on UBR machines. Only counts appear here. Raw video never leaves.</p>
     </div>
@@ -93,9 +93,15 @@ body{background:#0a0c0b;color:#eceee9}
 
   <p class="note"><b>Lean for tomorrow.</b> No tags and no claps during the pilot. The recorder captures motion, energy, sensors and camera moments around the robot’s own alerts and unsure detections. Labeling happens offline from the video afterwards. A rover appears on the live status page about 5 minutes after install, once it can reach the DGX. Until then “No rover has reported yet” is expected. If a rover still has not appeared after about 5 minutes, check the install on the rover finished and the rover can reach the DGX, then check the live status page below — a rover only shows up once it can reach the DGX.</p>
 
-  <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Live status of each rover</a> · <a href="/field/spec/" style="color:#eceee9;text-decoration:underline;text-underline-offset:4px">Format and pipeline</a></p>
+  <p class="lede" style="margin-top:24px"><a href="/hub/#/field" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Live status of each rover</a> · <a href="/field/spec/" style="color:var(--ink);text-decoration:underline;text-underline-offset:4px">Format and pipeline</a></p>
 </div>
 </section>
+
+<section class="sec"><div class="in">
+  <span class="kick">Tonight at S01 · live from the DGX</span>
+  <div id="field-live"><div class="ds-empty"><span class="ds-no">–</span><p><b>Checking the DGX…</b> Rover counts appear here once the first session is checked.</p></div></div>
+  <p class="note">Counts only — the data stays on UBR's machines. Pilot starts 9 Dec 2026.</p>
+</div></section>
 
 <section class="sec"><div class="in">
   <span class="kick">What it keeps</span>
@@ -109,7 +115,7 @@ body{background:#0a0c0b;color:#eceee9}
 <section class="sec"><div class="in">
   <span class="kick">What we compare each morning</span>
   <h2 class="h2" style="font-size:clamp(28px,3vw,42px);font-weight:300;margin:8px 0 12px">Ours, theirs and what really happened.</h2>
-  <p class="lede" style="color:#c8cec9">Our model watches the same camera in shadow mode, on the DGX when the robot has no memory to spare, deciding nothing. Every walk-in lands in one box once labels are added from the video.</p>
+  <p class="lede" style="color:var(--body)">Our model watches the same camera in shadow mode, on the DGX when the robot has no memory to spare, deciding nothing. Every walk-in lands in one box once labels are added from the video.</p>
   <div class="grid4">
     <div class="k"><b>Both</b><span>found by ours and the robot</span></div>
     <div><b>Ours only</b><span>ours saw it, the robot did not</span></div>
@@ -121,7 +127,7 @@ body{background:#0a0c0b;color:#eceee9}
 <section class="sec"><div class="in">
   <span class="kick">How fast it learns</span>
   <h2 class="h2" style="font-size:clamp(28px,3vw,42px);font-weight:300;margin:8px 0 12px">Ground in days, detection in a week, safety in months.</h2>
-  <p class="lede" style="color:#c8cec9">Nights of pilot data each measurement needs before it can be trusted. Labels come from the videos after the pilot.</p>
+  <p class="lede" style="color:var(--body)">Nights of pilot data each measurement needs before it can be trusted. Labels come from the videos after the pilot.</p>
   <svg class="need" id="need" viewBox="0 0 560 380" role="img" aria-label="Nights of pilot data each measurement needs" style="width:100%;max-width:640px;margin-top:16px"></svg>
 </div></section>
 
@@ -134,15 +140,26 @@ body{background:#0a0c0b;color:#eceee9}
 
 <script>
 (() => {
-const SIG = '#ff6a2b';
+const SIG = 'var(--sig)';
 (() => { const s = document.getElementById('need'), M = [['Pace and energy per surface', 1, 2], ['Battery cycle', 1, 3], ['Slope cost', 3, 7], ['Link-drop map', 3, 7], ['False alerts per hour', 6, 10],
     ['Camera reach by distance', 5, 12], ['Person found, at least 95%', 8, 12], ['Slip rate per km', 4, 10], ['Stucks below 1 per 100 km', 20, 60]];
   const L = 210, W = 540, X = n => L + (W - L) * Math.log(n) / Math.log(64), H = 34; let g = '';
-  [1, 2, 4, 8, 16, 32, 64].forEach(n => { g += `<line x1="${X(n)}" x2="${X(n)}" y1="8" y2="${M.length * H + 8}" stroke="#2a3a34"/><text x="${X(n)}" y="${M.length * H + 26}" text-anchor="middle" fill="#949c97" font-size="12">${n}</text>`; });
-  g += `<text x="${(L + W) / 2}" y="${M.length * H + 46}" text-anchor="middle" fill="#949c97" font-size="12">nights of pilot data (log scale)</text>`;
+  [1, 2, 4, 8, 16, 32, 64].forEach(n => { g += `<line x1="${X(n)}" x2="${X(n)}" y1="8" y2="${M.length * H + 8}" style="stroke:var(--line)"/><text x="${X(n)}" y="${M.length * H + 26}" text-anchor="middle" fill="var(--mut)" font-size="12">${n}</text>`; });
+  g += `<text x="${(L + W) / 2}" y="${M.length * H + 46}" text-anchor="middle" fill="var(--mut)" font-size="12">nights of pilot data (log scale)</text>`;
   M.forEach(([n, a, b], i) => { const y = 8 + i * H + H / 2;
-    g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" fill="#eceee9" font-size="13">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
+    g += `<text x="${L - 12}" y="${y + 4}" text-anchor="end" fill="var(--ink)" font-size="13">${n}</text><line x1="${X(a)}" x2="${X(b)}" y1="${y}" y2="${y}" stroke="${SIG}" stroke-width="8" stroke-linecap="round" opacity=".85"/>`; });
   s.innerHTML = g; })();
+  // live S01 counts: rovers and sessions the DGX has actually checked, nothing else.
+  fetch('/api/runs').then(r => r.ok ? r.json() : null).then(d => { const el = document.getElementById('field-live'); if (!el || !d) return;
+    const runs = d.runs || [];
+    const rovers = runs.filter(r => r.summary && r.summary.kind === 'rover_status');
+    const ses = runs.filter(r => r.summary && r.summary.kind === 'field_session');
+    if (!rovers.length && !ses.length) { el.innerHTML = '<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The pilot starts 9 Dec 2026. A rover appears here about 5 minutes after install, once it can reach the DGX.</p></div>'; return; }
+    const hrs = ses.reduce((a, x) => a + (x.summary.hours || 0), 0), km = ses.reduce((a, x) => a + (x.summary.km || 0), 0);
+    const walks = ses.reduce((a, x) => a + (x.summary.walk_ins || 0), 0);
+    const stale = rovers.filter(r => Date.now() / 1e3 - (r.summary.t || 0) > 1800).length;
+    el.innerHTML = '<div class="ds-kpi"><div><b>' + rovers.length + '</b><span>rovers reporting' + (stale ? ' · ' + stale + ' not heard from in 30+ min' : '') + '</span></div><div><b>' + ses.length + '</b><span>sessions checked on the DGX</span></div><div><b>' + hrs.toFixed(1) + '</b><span>hours recorded</span></div><div><b>' + km.toFixed(1) + ' <span class="u">km</span></b><span>driven</span></div><div><b>' + walks + '</b><span>tagged walk-ins</span></div></div>';
+  }).catch(() => { const el = document.getElementById('field-live'); if (el) el.innerHTML = '<div class="ds-empty"><span class="ds-no">–</span><p><b>Could not reach the hub.</b> Counts will appear here when the DGX answers.</p></div>'; });
 })();
 </script>
 <script src="/assets/fsp.js"></script>

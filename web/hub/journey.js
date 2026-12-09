@@ -4,7 +4,7 @@
 // summaries as the rest of the page; nothing new is posted. Loaded after illus.js, before story.js.
 
 // ---- the night replay
-const NR_COL = ['#7cc4ff', '#ffb86b', '#b9a2ff', '#7ee2a8', '#ff8fb1', '#ffe27a'];
+const NR_COL = ['#ff6a2b', '#9fd8b8', '#eceee9', '#f2b04d', '#ff8a7a', '#949c97'];
 function nightReplay(tel, { size = 560 } = {}) {
   const m = tel?.map, tr = tel?.tracks ? Object.entries(tel.tracks).filter(([, t]) => t.length > 3) : [];
   if (!m?.grid || !tr.length) return '';
@@ -60,7 +60,7 @@ new MutationObserver(() => document.querySelectorAll('.nr').forEach(nrInit)).obs
 
 // ---- the frames of the world: one square per block of frames, coloured by what they are for
 function frameWaffle(im) {
-  if (!im) return ''; const parts = [['learn from', im.train || 0, '#2563eb'], ['check progress on', im.valid ?? im.val ?? 0, '#14b8a6'], ['final exam, locked away', im.test || 0, '#f97316']].filter(p => p[1]);
+  if (!im) return ''; const parts = [['learn from', im.train || 0, '#ff6a2b'], ['check progress on', im.valid ?? im.val ?? 0, '#9fd8b8'], ['final exam, locked away', im.test || 0, '#f2b04d']].filter(p => p[1]);
   const N = parts.reduce((a, p) => a + p[1], 0); if (!N) return ''; const per = Math.max(1, Math.ceil(N / 300)), cols = 30;
   let cells = []; parts.forEach(([n, v, c]) => { for (let i = 0; i < Math.ceil(v / per); i++) cells.push([n, c]); });
   const s = 14, gap = 3, rows = Math.ceil(cells.length / cols), W = cols * (s + gap), H = rows * (s + gap);

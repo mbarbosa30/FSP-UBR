@@ -19,7 +19,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .loop{max-width:560px;margin-left:auto;width:100%}
 .stack{display:grid;gap:6px}
 .stack>div{display:grid;grid-template-columns:44px 150px 1fr 110px;gap:18px;align-items:center;padding:14px 18px;border-radius:8px;background:color-mix(in srgb,var(--ink) calc(var(--a) * 100%),transparent)}
-.stack b{font-family:var(--fn);font-weight:300;font-size:26px;letter-spacing:-.02em}.stack h3{font-size:16px;font-weight:600;margin:0}.stack p{font-size:14.5px;color:var(--body)}
+.stack b{font-family:var(--fm);font-weight:300;font-size:26px;letter-spacing:-.02em}.stack h3{font-size:16px;font-weight:600;margin:0}.stack p{font-size:14.5px;color:var(--body)}
 .stack em{font-style:normal;font-size:13px;color:var(--mut);text-align:right}
 .stack .safe{background:none;border:1.5px solid var(--sig)}.stack .safe b,.stack .safe em{color:var(--sig)}
 @media (max-width:760px){.stack>div{grid-template-columns:36px 1fr;row-gap:4px}.stack p,.stack em{grid-column:2;text-align:left}}
@@ -59,6 +59,13 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
     <div class="read" id="counts"><div><b id="c-runs">–</b><span>runs</span></div><div><b id="c-models">–</b><span>models</span></div><div><b id="c-data">–</b><span>datasets</span></div><div><b>0</b><span>field results</span></div></div>
   </div>
   <svg class="ins loop" id="loop" viewBox="0 0 560 560" role="img" aria-label="The loop as a ring of six stations: intake, site twin, train, score, robot, fleet, and back to intake"></svg>
+</div></section>
+
+<section class="sec"><span class="vl">Health</span><div class="in">
+  <span class="kick">Health tonight · live from the hub</span>
+  <h2 class="h2">Is the machine awake, and is the run talking?</h2>
+  <p class="lede">GPU load, heartbeat and deploy freshness, from /api/summary. D1 answers when the API answers — a failed fetch here means the hub itself is down.</p>
+  <div id="health"><div class="ds-empty"><span class="ds-no">–</span><p><b>Checking the hub…</b> Health indicators appear here once /api/summary answers.</p></div></div>
 </div></section>
 
 <section class="sec"><span class="vl">On the robot</span><div class="in">
@@ -172,6 +179,23 @@ const SIG = 'var(--sig)', INK = 'var(--fence)';
   g += `<text x="${m.l}" y="${m.t - 2}">intrusions needed, none missed</text><text x="${W - m.r}" y="${H - 2}" text-anchor="end">detection rate claimed</text>`;
   s.innerHTML = g; })();
 fetch('/api/home').then(r => r.ok ? r.json() : null).then(h => { if (!h) return; const c = h.counts || {}; document.getElementById('c-runs').textContent = h.runs ?? '–'; document.getElementById('c-models').textContent = c.model ?? '–'; document.getElementById('c-data').textContent = c.dataset ?? '–'; }).catch(() => {});
+// health tonight: last GPU sample, latest pipeline run's live_status + heartbeat age,
+// deploy freshness. Nothing is invented: no telemetry sample reads as an empty state.
+fetch('/api/summary').then(r => r.ok ? r.json() : null).then(d => { const el = document.getElementById('health'); if (!el || !d) return;
+  const tel = (d.telemetry || []).slice().sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+  const last = tel[tel.length - 1];
+  const pipes = (d.runs || []).filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const latest = pipes[0];
+  const ls = latest ? (latest.live_status || latest.status) : null;
+  const pill = ls ? `<span class="ds-pill ${ls === 'running' ? 'is-live' : ls === 'stalled' ? 'is-stalled' : ls === 'failed' ? 'is-failed' : ls === 'finished' ? 'is-finished' : ''}"><i></i>${ls}</span>` : '';
+  const age = latest && latest.heartbeat_age_s != null ? Math.round(latest.heartbeat_age_s / 60) + ' min ago' : 'heartbeat age unknown';
+  el.innerHTML = '<div class="ds-kpi">'
+    + (last ? `<div><b>${last.gpu_util ?? '–'}<span class="u"> %</span></b><span>GPU busy, ${last.node || 'training machine'} · ${last.power_w ?? '–'} W · ${last.temp_c ?? '–'} °C · ${new Date(last.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span></div>`
+      : '<div><b>–</b><span>No machine reporting yet tonight — no telemetry sample in the last 3 days.</span></div>')
+    + (latest ? `<div><b style="font-size:clamp(24px,2.6vw,32px)">${pill}</b><span>latest full run: ${latest.name || latest.id} · last heartbeat ${age}</span></div><div><b>${new Date(latest.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</b><span>latest full run started · deploy is as fresh as its bundle</span></div>`
+      : '<div><b>–</b><span>No full run registered yet.</span></div>')
+    + '<div><b>API</b><span>D1 answering — this page loaded its numbers from /api/summary just now.</span></div></div>';
+}).catch(() => { const el = document.getElementById('health'); if (el) el.innerHTML = '<div class="ds-empty"><span class="ds-no">–</span><p><b>Could not reach the hub.</b> Health indicators will appear here when /api/summary answers.</p></div>'; });
 })();
 </script>
 <script src="/assets/fsp.js"></script>

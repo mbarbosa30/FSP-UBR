@@ -187,6 +187,18 @@ async function nxRuns() {
   // first so the line never zigzags. The test sets changed between runs, so this is the history of
   // reported scores, not a like-for-like trend — each dot links to its run for its test set.
   const scoredAsc = scored.slice().sort((a, b) => Date.parse(a.started) - Date.parse(b.started));
+  // round 13: the archive as analytics, not just a list — status mix and duration,
+  // from the same runs the list below shows. No run is invented: still-running runs
+  // sit in their own bucket, runs with no end time are left out of the duration bars.
+  const statusCounts = {};
+  runs.forEach(r => { statusCounts[r.status] = (statusCounts[r.status] || 0) + 1; });
+  const statusBars = typeof barsH === 'function' ? barsH(Object.entries(statusCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, k === 'done' ? '#9fd8b8' : k === 'failed' ? '#ff8a7a' : k === 'running' ? '#ff6a2b' : '#949c97']), { fmt: v => String(v) }) : '';
+  const buckets = [['under 1 h', 0], ['1–4 h', 0], ['4–12 h', 0], ['over 12 h', 0], ['still running', 0]];
+  runs.forEach(r => { if (r.status === 'running') { buckets[4][1]++; return; } if (!r.ended) return;
+    const h = (Date.parse(r.ended) - Date.parse(r.started)) / 3600e3;
+    if (h < 1) buckets[0][1]++; else if (h < 4) buckets[1][1]++; else if (h < 12) buckets[2][1]++; else buckets[3][1]++; });
+  const durBars = typeof barsH === 'function' ? barsH(buckets.filter(([, v]) => v).map(([k, v]) => [k, v, '#ff6a2b']), { fmt: v => String(v) }) : '';
+  const runsAnalytics = `<section class="v4-sec"><div class="v4-sh"><h2>The archive, at a glance</h2><p>${runs.length} runs, by how they ended and how long they took.</p></div><div class="grid g12">${panel('s6', 'Runs by status', 'How each run ended.', statusBars || '<div class="empty">No runs yet</div>')}${panel('s6', 'Runs by duration', 'Wall-clock time from start to end; still-running runs sit in their own bucket.', durBars || '<div class="empty">No finished runs yet</div>')}</div></section>`;
   const mapChart = scoredAsc.length >= 2 && typeof lineChart === 'function' ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>Detector scores over time</h2><p>Test mAP50 of every scored detector run, by start date. The test sets changed between runs, so read this as the history of reported scores, not a like-for-like trend.</p></div>${lineChart({ series: [{ name: 'test mAP50', color: C[2], pts: scoredAsc.map(r => [Date.parse(r.started), r.summary.test_map50]) }], h: 220, w: 1160, ylo: 0, yhi: 1, yfmt: v => Math.round(v * 100) + '%', xfmt: v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })}</section>` : '';
   // One flat archive, ten to a page. The old per-part groups each capped at 6–8, with one
   // "Show more" lifting every cap at once, showed up to ~44 rows and still felt endless;
@@ -209,7 +221,7 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1><p class="v4-lede">The current run is on the <a href="#/">home page</a> — this page is the archive.</p></section>${mapChart}${filters}${list}${compare}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1><p class="v4-lede">The current run is on the <a href="#/">home page</a> — this page is the archive.</p></section>${mapChart}${runsAnalytics}${filters}${list}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
@@ -325,7 +337,19 @@ async function nxFieldStatus() {
       <div class="fs-kv"><span>hashes</span><b>${s.manifest_ok ? 'verified' : 'hash mismatch'}</b></div>
       ${x.walk_ins ? `<div class="fs-kv"><span>walk-ins found</span><b>${x.both}/${x.ours_only}/${x.theirs_only}/${x.neither}</b><small>both / ours only / theirs only / neither</small></div><div class="fs-div" role="img" aria-label="Walk-ins found by both ${x.both}, ours only ${x.ours_only}, theirs only ${x.theirs_only}, neither ${x.neither}">${seg(x.both, 'both')}${seg(x.ours_only, 'ours')}${seg(x.theirs_only, 'theirs')}${seg(x.neither, 'neither')}</div>` : ''}
       ${(s.missing || []).length ? `<div class="fs-kv"><span>missing</span><b class="bad">${v4Esc(s.missing.join(', '))}</b></div>` : ''}</div>`; }).join('');
-  return head + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div>${staleBanner}<div class="fs-cards">${cards}</div></section>` : '') + faSec +
+  // round 13: S01 from above — contour rules, a glowing patrol route, one orange
+  // marker per rover that reported. Positions are illustrative; the site is named
+  // by code (S01), never by name. No rover yet reads as an honest empty state.
+  const fieldSiteMap = rs => {
+    const W = 620, H = 260;
+    const contours = [50, 100, 150, 200].map(y => `<path d="M0 ${y} C 120 ${y - 18}, 260 ${y + 16}, 420 ${y - 6} S 560 ${y + 10}, 620 ${y}" class="contour"/>`).join('');
+    if (!rs.length) return `<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The S01 site diagram fills in once the first rover reports — about 5 minutes after install, once it can reach the DGX. Pilot starts 9 Dec 2026.</p></div>`;
+    const markers = rs.map((r, i) => { const x = 90 + (i * 137) % 440, y = 70 + ((i * 89) % 130), stale = Date.now() / 1e3 - (r.t || 0) > 1800;
+      return `<g><circle cx="${x}" cy="${y}" r="11" class="${stale ? 'mk-stale-ring' : 'mk-ring'}"/><circle cx="${x}" cy="${y}" r="4.5" class="${stale ? 'mk-stale' : 'mk'}"/><text x="${x + 16}" y="${y + 4}">${v4Esc(r.robot || '?')}</text></g>`; }).join('');
+    return `<svg class="ds-site" viewBox="0 0 ${W} ${H}" role="img" aria-label="Santa Margarida S01 from above: patrol route and rovers that reported">${contours}<path d="M60 215 C 180 185, 300 225, 420 175 S 540 125, 580 95" class="route"/>${markers}</svg><p class="v4-foot">Orange: reporting now. Amber: not heard from in 30+ minutes. Positions are illustrative — the site is named by code (S01), never by name.</p>`;
+  };
+  const siteSec = `<section class="v4-sec"><div class="v4-sh"><h2>S01 from above</h2><p>Santa Margarida, site code S01. One marker per rover that has reported.</p></div>${fieldSiteMap(rovers)}</section>`;
+  return head + siteSec + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div>${staleBanner}<div class="fs-cards">${cards}</div></section>` : '') + faSec +
     (ses.length ? `<section class="v4-sec"><div class="fs-tot"><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(2)}</b><span>km driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div><div><b>${dv.both || 0} / ${dv.ours_only || 0} / ${dv.theirs_only || 0} / ${dv.neither || 0}</b><span>walk-ins found by both / ours only / theirs only / neither</span></div></div></section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>By kind of data</h2><p>Bytes on the DGX, all sessions.</p></div>${kinds || '<div class="v4-empty">Nothing yet.</div>'}</div>
       <div><div class="v4-sh"><h2>Clips, by why they were kept</h2><p>Random clips are the unbiased base rate.</p></div>${clipbars || '<div class="v4-empty">No clips yet.</div>'}</div></section>

@@ -8,8 +8,8 @@ let LIVE = false;
 // huggingJorge hub: a small hash-routed app over /api/*. No dependencies; charts are hand-drawn SVG.
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const C = ['#2f5fd0', '#c4691b', '#2a8c82', '#7b5cc4', '#b8453a', '#7a8a2e', '#4a90b8', '#b5527f'];   // light theme: one accent blue, warm secondary, colourblind-safe
-const LV = { measured: '#2e7d4f', derived: '#2f78c4', mapped: '#7b5cc4', assumed: '#b7791f', simulated: '#7a8086', decided: '#3d4247' };
+const C = ['#ff6a2b', '#9fd8b8', '#eceee9', '#f2b04d', '#ff8a7a', '#949c97', '#5e6762', '#ff8a5c'];   // round 13: the shared system — orange first, mint second, ink, amber, red. No blue.
+const LV = { measured: '#9fd8b8', derived: '#eceee9', mapped: '#9fd8b8', assumed: '#f2b04d', simulated: '#949c97', decided: '#eceee9' };
 const TYPES = { robot: 'Robots', twin: 'Twins', scenario: 'Scenarios', dataset: 'Datasets', model: 'Models', suite: 'Suites' };
 const fmtN = n => n == null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(+(+n).toFixed(3));
 const pct = (v, d = 1) => v == null ? '–' : (v * 100).toFixed(d) + '%';
@@ -81,7 +81,7 @@ function heatmap(rows, cols, grid, { w = 460, fmt = fmtN, title = '' } = {}) {
   const max = Math.max(...grid.flat(), 1), lw = 62, hh = 22, cell = Math.min(110, (w - lw) / cols.length); const W = lw + cols.length * cell, Hh = hh + rows.length * (cell * 0.42);
   let g = cols.map((c, j) => `<text x="${lw + j * cell + cell / 2}" y="14" text-anchor="middle">${esc(c)}</text>`).join('');
   rows.forEach((r, i) => { const y = hh + i * cell * 0.42; g += `<text x="${lw - 8}" y="${y + cell * 0.21 + 4}" text-anchor="end">${esc(r)}</text>`;
-    cols.forEach((c, j) => { const v = grid[i][j], a = 0.12 + 0.88 * v / max; g += `<rect x="${lw + j * cell + 1}" y="${y + 1}" width="${cell - 2}" height="${cell * 0.42 - 2}" rx="4" fill="#b7791f" opacity="${a.toFixed(2)}" data-tip="${esc(title)} ${esc(r)} · ${esc(c)}: ${esc(fmt(v))}"/><text x="${lw + j * cell + cell / 2}" y="${y + cell * 0.21 + 4}" text-anchor="middle" style="fill:${a > 0.55 ? '#ffffff' : 'var(--ink)'}">${esc(fmt(v))}</text>`; }); });
+    cols.forEach((c, j) => { const v = grid[i][j], a = 0.12 + 0.88 * v / max; g += `<rect x="${lw + j * cell + 1}" y="${y + 1}" width="${cell - 2}" height="${cell * 0.42 - 2}" rx="4" fill="#ff6a2b" opacity="${a.toFixed(2)}" data-tip="${esc(title)} ${esc(r)} · ${esc(c)}: ${esc(fmt(v))}"/><text x="${lw + j * cell + cell / 2}" y="${y + cell * 0.21 + 4}" text-anchor="middle" style="fill:${a > 0.55 ? '#ffffff' : 'var(--ink)'}">${esc(fmt(v))}</text>`; }); });
   return `<svg class="ch" viewBox="0 0 ${W} ${Hh}">${g}</svg>`;
 }
 function barsH(entries, { w = 420, fmt = fmtN, color = C[1] } = {}) {
@@ -137,7 +137,7 @@ function sensorMount(card, w = 900, h = 240) {
 const ASSUMED_TAG = '<span class="lab warn" title="Patrol simulator: sensor values, speeds, energy and stuck risk are assumed (fsp_patrol/env.py), except where a run lists a value fed from a SIM detector run">assumed sensor parameters (SIM)</span>';
 const card = (type, x) => `<a class="card" href="#/item/${type}/${encodeURIComponent(x.id)}"><span class="ty">${esc(type)}</span><h3>${esc(x.name)}</h3><span class="id">${esc(x.id)}</span><p>${esc(x.summary || '')}</p><div class="chips">${chipsFor(type, x).join('')}</div></a>`;
 function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility === 'private') o.push('<span class="chip priv">private</span>');
-  const na = Object.values(c.provenance || {}).filter(l => l === 'assumed').length; if (na) o.push(`<span class="chip" style="color:#b7791f">${na} assumed</span>`);
+  const na = Object.values(c.provenance || {}).filter(l => l === 'assumed').length; if (na) o.push(`<span class="chip" style="color:var(--amb)">${na} assumed</span>`);
   if (type === 'dataset') { o.push(`<span class="chip">${fmtN(c.frames)} frames</span>`); if (c.source) o.push(`<span class="chip">${esc(c.source)}</span>`); if (c.size_gb) o.push(`<span class="chip">${c.size_gb} GB</span>`); }
   if (type === 'model') { if (c.family) o.push(`<span class="chip">${esc(c.family)}</span>`); const mv = c.map50 ?? c.eval?.map50; if (mv != null) { const e = c.eval || {}; o.push(`<span class="chip" title="Scores on different test sets or scorer versions are not comparable.">sim mAP50 ${m50(mv)}${e.images ? ' · ' + fmtN(e.images) + ' img' : ''}${e.test_set_sha256 ? ' · test ' + String(e.test_set_sha256).slice(0, 8) : ' · test unknown'}${(e.scorer_version ?? e.scorer?.version) != null ? ' · scorer v' + (e.scorer_version ?? e.scorer.version) : ''}</span>`); if (e.map50 != null) o.push(pendingTag(e).replace('class="lab warn"', 'class="chip lab warn"')); } if (c.jetson) o.push(`<span class="chip">${c.jetson.latency_ms} ms ${esc(c.jetson.precision)}</span>`); }
   if (type === 'robot') { o.push(`<span class="chip">${esc(c.form)}</span>`); o.push(`<span class="chip">${(c.sensors || []).length} sensors</span>`); }
@@ -223,8 +223,8 @@ function ciRows(rows, target = .95) {   // [{label, k, n}] → bar per row: dot 
 function overlay(f, { labels = false, minConf = 0 } = {}) {   // boxes over a replay frame: green found, red dashed missed, amber false alarm; preds below minConf are hidden, never re-scored
   const W = f.w || 800, H = f.h || 500; let g = '';
   const R = (b, col, dash, txt) => `<rect x="${b[0] * W}" y="${b[1] * H}" width="${(b[2] - b[0]) * W}" height="${(b[3] - b[1]) * H}" fill="none" stroke="${col}" stroke-width="${labels ? 2.5 : 3}" ${dash ? 'stroke-dasharray="7 5"' : ''}/>` + (labels && txt ? `<text x="${b[0] * W + 2}" y="${Math.max(12, b[1] * H - 4)}" style="fill:${col};font:600 12px var(--fm)">${esc(txt)}</text>` : '');
-  for (const gt of f.gt || []) if (!gt[6]) g += R(gt.slice(1, 5), '#b8453a', true, `missed ${gt[0]}${gt[5] != null ? ' · ' + gt[5] + ' m' : ''}`);
-  for (const p of f.pred || []) if (p[5] == null || p[5] >= minConf) g += R(p.slice(1, 5), p[6] ? '#2e7d4f' : '#b7791f', false, `${p[6] ? '' : 'false alarm: '}${p[0]} ${Math.round(p[5] * 100)}%`);
+  for (const gt of f.gt || []) if (!gt[6]) g += R(gt.slice(1, 5), '#ff8a7a', true, `missed ${gt[0]}${gt[5] != null ? ' · ' + gt[5] + ' m' : ''}`);
+  for (const p of f.pred || []) if (p[5] == null || p[5] >= minConf) g += R(p.slice(1, 5), p[6] ? '#9fd8b8' : '#f2b04d', false, `${p[6] ? '' : 'false alarm: '}${p[0]} ${Math.round(p[5] * 100)}%`);
   return `<svg class="ov" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>`;
 }
 async function vItem(type, id) {
@@ -251,9 +251,9 @@ async function vItem(type, id) {
   if (type === 'suite') extra = `<div class="panel s12"><div class="hd"><h2>Scenarios</h2></div><div class="cards">${(await api('/items?type=scenario')).items.filter(s => (c.scenarios || []).includes(s.id)).map(s => card('scenario', s)).join('')}</div><div style="margin-top:14px"><a class="btn a" href="#/evaluate/${x.id}">Open leaderboard →</a></div></div>`;
   if (type === 'twin') extra = `<div class="panel s12"><div class="hd"><h2>Layers</h2><span class="mono">strongest first</span></div><div class="chips">${(c.layers || []).map(l => `<span class="chip">${esc(l)}</span>`).join('') || '<span class="dim">not listed</span>'}</div><div class="note">Confidential twins publish only this card and a fingerprint; their files stay on the owner's hardware, where runners test against them.</div></div>`;
   const pv = c.provenance || {};
-  const rows = Object.entries(c).filter(([k, v]) => k !== 'provenance' && (typeof v !== 'object' || v === null)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${pv[k] ? `<span title="${esc(pv[k])}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${LV[pv[k]] || '#7a8086'};margin-right:8px"></span>` : ''}${esc(v)}${pv[k] ? ` <span class="dim mono" style="font-size:11.5px">${esc(pv[k])}</span>` : ''}</dd>`).join('');
+  const rows = Object.entries(c).filter(([k, v]) => k !== 'provenance' && (typeof v !== 'object' || v === null)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${pv[k] ? `<span title="${esc(pv[k])}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${LV[pv[k]] || '#949c97'};margin-right:8px"></span>` : ''}${esc(v)}${pv[k] ? ` <span class="dim mono" style="font-size:11.5px">${esc(pv[k])}</span>` : ''}</dd>`).join('');
   const pvCount = Object.values(pv).reduce((a, l) => (a[l] = (a[l] || 0) + 1, a), {});
-  const pvBar = Object.keys(pvCount).length ? `<div class="legend" style="margin:0 0 14px">${Object.entries(pvCount).map(([l, n]) => `<span><i style="background:${LV[l] || '#7a8086'}"></i>${n} ${esc(l)}</span>`).join('')}</div>` : '';
+  const pvBar = Object.keys(pvCount).length ? `<div class="legend" style="margin:0 0 14px">${Object.entries(pvCount).map(([l, n]) => `<span><i style="background:${LV[l] || '#949c97'}"></i>${n} ${esc(l)}</span>`).join('')}</div>` : '';
   return `<a class="back" href="#/explore/${type}">← ${TYPES[type]}</a><div class="eb">${esc(type)}${x.visibility === 'private' ? ' · private' : ''}</div><h1>${esc(x.name)}${type === 'model' && typeof sigTag === 'function' ? ' ' + sigTag(c.eval?.attestation, null, 'test score') : ''}</h1><p class="sub"><span class="mono dim">${esc(x.id)}</span><br>${esc(x.summary || '')}</p>
   <div class="grid g12"><div class="panel s5"><div class="hd"><h2>Card</h2><span class="mono">updated ${ago(x.updated)}</span></div>${pvBar}<dl class="kv">${rows}</dl></div>
   <div class="panel s7"><div class="hd"><h2>Use it</h2><span class="mono">python · hj client</span></div><pre>from hj import Hub
@@ -303,9 +303,14 @@ async function vWatch(id) {
   WATCH.frames = man.frames; WATCH.i = 0; WATCH.filter = 'all'; WATCH.conf = man.conf ?? 0.35; WATCH.cls = 'all';
   const ev = m.card.eval || {};
   const classes = [...new Set(man.frames.flatMap(f => [...(f.gt || []).map(g => g[0]), ...(f.pred || []).map(p => p[0])]))].sort();
-  return `<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:#2e7d4f">Green</b> = found, <b style="color:#b8453a">red dashed</b> = missed, <b style="color:#b7791f">amber</b> = false alarm. The slider below re-draws the boxes at a higher confidence; it never re-scores the model.</p>
+  // round 13: detections by class, as bars — found of all labelled objects of that
+  // class across these test frames. Same frames the filmstrip below plays.
+  const clsCounts = classes.map(c => { const gt = man.frames.flatMap(f => f.gt || []).filter(g => g[0] === c); const found = gt.filter(g => g[6]).length;
+    return [`${c.replace('_', ' ')} · ${found}/${gt.length} found`, found, found === gt.length ? '#9fd8b8' : '#ff6a2b']; });
+  const clsChart = clsCounts.length ? barsH(clsCounts, { fmt: v => String(v) }) : '';
+  return `<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:var(--mint)">Mint</b> = found, <b style="color:var(--bad)">red dashed</b> = missed, <b style="color:var(--amb)">amber</b> = false alarm. The slider below re-draws the boxes at a higher confidence; it never re-scores the model.</p>
   ${withRp.length > 1 ? `<div class="chips" style="margin:-10px 0 16px">${withRp.map(x => `<a class="chip${x.id === id ? ' on' : ''}" href="#/evaluate/watch/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(' ')}</div>` : ''}
-  <div class="grid g12"><div class="panel s8"><div class="player" id="pl"></div>
+  <div class="grid g12">${clsChart ? `<div class="panel s12"><div class="hd"><h2>Detections by class</h2><span class="mono">${man.frames.length} test frames</span></div><p class="how">Found of all labelled objects of that class across these test frames. Orange where it still misses some.</p>${clsChart}</div>` : ''}<div class="panel s8"><div class="player" id="pl"></div>
     <div class="pctl"><button class="btn" id="pv" aria-label="Previous frame">◀</button><button class="btn a" id="pp" aria-label="Play or pause">▶ Play</button><button class="btn" id="nx" aria-label="Next frame">▶︎▶︎</button><input type="range" id="sl" min="0" value="0" aria-label="Frame"><span class="mono" id="pn"></span>
     <select id="pf" class="btn" aria-label="Filter frames"><option value="all">all frames</option><option value="err">with mistakes</option><option value="miss">with misses</option><option value="fa">with false alarms</option><option value="person">with people</option><option value="fence_damage">with fence damage</option><option value="night">night or dusk</option></select>
     <label class="wctl">confidence ≥ <output id="cfv" for="cf">${Math.round(WATCH.conf * 100)}%</output><input type="range" id="cf" min="0" max="100" step="5" value="${Math.round(WATCH.conf * 100)}" aria-label="Minimum confidence for shown detections"></label>
@@ -323,7 +328,7 @@ function watchShow() {
   pl.innerHTML = `<img src="/api/blob/${esc(f.key)}" alt="Simulated robot camera frame: ${f.gt.length} objects, ${f.gt.filter(g => g[6]).length} found, ${visFA} false alarms shown at ${Math.round(WATCH.conf * 100)}% confidence">${overlay(f, { labels: true, minConf: WATCH.conf })}`; $('#pn').textContent = `${WATCH.i + 1} / ${L.length}`;
   const c = f.cond || {}; const found = f.gt.filter(g => g[6]).length;
   $('#pi').innerHTML = `<dl class="kv"><dt>site</dt><dd>${esc(c.site || '–')}</dd><dt>light</dt><dd>${esc(c.tod || '–')}</dd><dt>weather</dt><dd>${esc(c.weather || '–')}</dd><dt>found</dt><dd>${found} of ${f.gt.length}</dd><dt>false alarms</dt><dd>${visFA}${visFA !== f.false_alarms ? ` <span class="dim">(${f.false_alarms} at the scored threshold)</span>` : ''}</dd></dl>
-    <div class="flist">${f.gt.map(g => `<div><i style="background:${g[6] ? '#2e7d4f' : '#b8453a'}"></i>${esc(g[0].replace('_', ' '))}${g[5] != null ? ` <span class="dim">${g[5]} m</span>` : ''} <span class="dim">${g[6] ? 'found' : 'missed'}</span></div>`).join('')}${f.pred.filter(p => !p[6] && (p[5] ?? 1) >= WATCH.conf).map(p => `<div><i style="background:#b7791f"></i>${esc(p[0].replace('_', ' '))} <span class="dim">false alarm · ${Math.round(p[5] * 100)}%</span></div>`).join('')}</div>`;
+    <div class="flist">${f.gt.map(g => `<div><i style="background:${g[6] ? '#9fd8b8' : '#ff8a7a'}"></i>${esc(g[0].replace('_', ' '))}${g[5] != null ? ` <span class="dim">${g[5]} m</span>` : ''} <span class="dim">${g[6] ? 'found' : 'missed'}</span></div>`).join('')}${f.pred.filter(p => !p[6] && (p[5] ?? 1) >= WATCH.conf).map(p => `<div><i style="background:var(--amb)"></i>${esc(p[0].replace('_', ' '))} <span class="dim">false alarm · ${Math.round(p[5] * 100)}%</span></div>`).join('')}</div>`;
 }
 function watchBind() {
   if (!$('#pl')) return; const step = k => { const n = watchList().length; if (!n) return; WATCH.i = (WATCH.i + k + n) % n; watchShow(); };

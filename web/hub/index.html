@@ -12,6 +12,7 @@ de=6.918e-3-.399912*Math.cos(g)+.070257*Math.sin(g)-6.758e-3*Math.cos(2*g)+9.07e
 ha=Math.acos(Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de))/r,mid=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),
 rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();window.FSP_SUN={rise:rise,set:set};
 if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme='night';document.documentElement.dataset.auto='1'}})()</script>
+<link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="hub.css">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 <style>
