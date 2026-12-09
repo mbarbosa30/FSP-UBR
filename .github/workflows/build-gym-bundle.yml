@@ -2,7 +2,7 @@ name: Build and pin gym bundle
 
 on:
   push:
-    branches: [main, codex/reliability-ux-hardening-2026-12]
+    branches: [main, codex/reliability-ux-hardening-2026-12, codex/fsp-rfdet-parity-and-observatory-accuracy-2026-12-09]
     paths:
       - "gym/**"
       - "fsp_patrol/**"
