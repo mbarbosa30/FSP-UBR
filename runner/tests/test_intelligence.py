@@ -49,3 +49,22 @@ def test_unknown_intelligence_kind_is_rejected_locally():
         pass
     else:
         raise AssertionError("unknown kind must fail before network I/O")
+
+
+def test_synthetic_training_runs_default_public_but_unclassified_and_field_stay_private():
+    hub, sent = make_hub()
+    hub.start_run("synthetic patrol", kind="train", config={"source": "synthetic", "recipe": "policy"})
+    assert sent[0]["run"]["visibility"] == "public"
+
+    hub2, sent2 = make_hub()
+    hub2.start_run("unclassified hardware run", kind="train")
+    assert sent2[0]["run"]["visibility"] == "private"
+
+    hub3, sent3 = make_hub()
+    hub3.start_run("field recording", kind="train", config={"source": "field"})
+    assert sent3[0]["run"]["visibility"] == "private"
+    assert sent3[0]["run"]["config"]["label"] == "FIELD"
+
+    hub4, sent4 = make_hub()
+    hub4.start_run("explicitly private synthetic run", kind="train", visibility="private", config={"source": "synthetic"})
+    assert sent4[0]["run"]["visibility"] == "private"
