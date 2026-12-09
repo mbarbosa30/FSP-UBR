@@ -12,6 +12,7 @@ const fspCss = read('web/assets/fsp.css');
 const hubJs = read('web/hub/hub.js');
 const hubCss = read('web/hub/hub.css');
 const hubHtml = read('web/hub/index.html');
+const overviewJs = read('web/hub/overview.js');
 const rpJs = read('web/hub/runpage.js');
 const v4Js = read('web/hub/v4.js');
 const nextJs = read('web/hub/next.js');
@@ -88,7 +89,13 @@ ok('home races label the comparison run', v4Js.includes("prevDetectorLabel(pd)")
 ok('story race labels the comparison run', storyJs.includes("'last run: ' + pdLabel"));
 ok('home film names the last-run detector', nextJs.includes('prevDetectorLabel(D.pd)'));
 
-// 8 · The 60 s tick covers Lab, Evidence, Field and Story, and skips Watch
+// 8 · Physical intelligence overview is the fast home route, uses the compact API, and is loaded with its own stylesheet.
+ok('home route renders the physical intelligence overview', hubJs.includes('if (!a) html = await nxOverview();'));
+ok('overview consumes the compact /api/overview endpoint', overviewJs.includes("api('/overview')"));
+ok('hub page loads overview JS and CSS', hubHtml.includes('href="overview.css"') && hubHtml.includes('src="overview.js"'));
+ok('overview keeps simulation, compute and field evidence distinct', overviewJs.includes('SIM patrol training signal') && overviewJs.includes('MEASURED COMPUTE') && overviewJs.includes('FIELD'));
+
+// 9 · The 60 s tick refreshes Lab, Evidence, Field and Story, and skips Watch
 // while it is playing.
 const tick = hubJs.slice(hubJs.indexOf('let TICK = 0'));
 ok('tick refreshes lab, evidence, field and story', ["h === '#/lab'", "h === '#/evidence'", "h === '#/field'", "h === '#/story'"].every(x => tick.includes(x)));
