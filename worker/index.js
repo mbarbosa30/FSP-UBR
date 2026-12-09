@@ -809,7 +809,11 @@ async function route(req, env, url) {
       const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
       return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
     }
-    const publicRunFilter = `UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+    const publicRunFilter = `(COALESCE(visibility, 'public') = 'public'
+      OR LOWER(COALESCE(json_extract(config, '$.source'), '')) = 'synthetic'
+      OR LOWER(COALESCE(json_extract(summary, '$.source'), '')) = 'synthetic'
+      OR UPPER(COALESCE(json_extract(summary, '$.label'), '')) = 'SIM')
+      AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
       AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
       AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
       AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
