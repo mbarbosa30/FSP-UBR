@@ -180,6 +180,40 @@ async function getTelemetryFull(env, demo, hours) {
   const cfg = parse(env.NODES_JSON, []);
   return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: safe };
 }
+function compactObservatoryItem(x) {
+  const card = x.card || {};
+  if (x.type === 'robot') {
+    return { type: x.type, id: x.id, name: x.name, summary: x.summary, visibility: x.visibility,
+      card: { form: card.form || null, sensors: (card.sensors || []).map(s => ({ type: s.type || null })).filter(s => s.type) } };
+  }
+  const e = card.eval || {}, a = e.attestation || {};
+  const attestation = a.manifest_sha256 ? { signed: !!a.signed, manifest_sha256: a.manifest_sha256 } : null;
+  let compactEval = {};
+  if (x.id === 'hj/patrol-det-b-full') {
+    compactEval = {
+      map50: e.map50, map50_ci95: e.map50_ci95, recall: e.recall,
+      indicators: { calibration_error: e.indicators?.calibration_error, worst_condition: e.indicators?.worst_condition, joules_per_image: e.indicators?.joules_per_image },
+      ms_per_image: e.ms_per_image, by_camera: { hbin: e.by_camera?.hbin },
+      run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
+    };
+  } else if (x.id === 'hj/audio-seld-crnn') {
+    compactEval = {
+      pooled: { macro_f1: e.pooled?.macro_f1, recall: e.pooled?.recall },
+      doa: { median_deg: e.doa?.median_deg },
+      false_alarms: { per_hour: e.false_alarms?.per_hour, by_class: e.false_alarms?.by_class },
+      run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
+    };
+  } else if (x.id === 'hj/patrol-policy-r3-camera-radar-lidar-mics-listen') {
+    compactEval = {
+      detect_rate: e.detect_rate, detect_ci95: e.detect_ci95, ttd_median_s: e.ttd_median_s,
+      stale_share: e.stale_share, stuck_per_6h: e.stuck_per_6h, false_alerts_per_h: e.false_alerts_per_h,
+      run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
+    };
+  }
+  return { type: x.type, id: x.id, name: x.name, summary: x.summary, visibility: x.visibility,
+    card: { family: card.family || null, source: card.source || null, label: card.label || e.label || null, eval: compactEval } };
+}
+
 // Compact, public-only payload for the physical-intelligence homepage. Do not send the
 // complete run archive, full result matrix, or every raw telemetry point to the landing page.
 async function getObservatory(env, demo) {
@@ -190,7 +224,7 @@ async function getObservatory(env, demo) {
     'hj/audio-seld-crnn',
     'hj/patrol-policy-r3-camera-radar-lidar-mics-listen'
   ]);
-  const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id)));
+  const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id))).map(compactObservatoryItem);
   if (demo) {
     const runs = vis(DEMO.RUNS, 'public');
     const pipelines = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
