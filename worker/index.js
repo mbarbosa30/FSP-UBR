@@ -689,6 +689,7 @@ async function route(req, env, url) {
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
   if (p === '/api/world') {
+    if (!env.DB) return json({ ...meta, snapshots: [] });
     const site = url.searchParams.get('site'), limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
     if (site && !/^[A-Za-z0-9._:-]{1,96}$/.test(site)) return err(400, 'invalid site reference');
     const where = canSeePrivate(r) ? '1=1' : "visibility = 'public' AND evidence_class IN ('SIM','REPLAY')";
@@ -697,6 +698,7 @@ async function route(req, env, url) {
     return json({ ...meta, snapshots: rows.map(x => ({ ...x, state: parse(x.state, {}), uncertainty: parse(x.uncertainty, {}), provenance: parse(x.provenance, {}) })) });
   }
   if (p === '/api/memory') {
+    if (!env.DB) return json({ ...meta, memories: [] });
     const site = url.searchParams.get('site'), type = url.searchParams.get('type'), limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
     if (site && !/^[A-Za-z0-9._:-]{1,96}$/.test(site)) return err(400, 'invalid site reference');
     if (type && !['episodic','semantic','spatial','procedural','causal','capability'].includes(type)) return err(400, 'invalid memory type');
@@ -709,17 +711,20 @@ async function route(req, env, url) {
     return json({ ...meta, memories: rows.results.map(x => ({ ...x, content: parse(x.content, {}), provenance: parse(x.provenance, {}) })) });
   }
   if (p === '/api/assurance') {
+    if (!env.DB) return json({ ...meta, evaluations: [] });
     const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 50));
     const where = canSeePrivate(r) ? '1=1' : "visibility = 'public' AND evidence_class IN ('SIM','REPLAY')";
     const rows = await env.DB.prepare('SELECT * FROM patrol_evaluations WHERE ' + where + ' ORDER BY created_at DESC LIMIT ?').bind(limit).all();
     return json({ ...meta, evaluations: rows.results.map(x => ({ ...x, metrics: parse(x.metrics, {}), intervals: parse(x.intervals, {}), gate_reasons: parse(x.gate_reasons, []), release_eligible: false })) });
   }
   if (p === '/api/fleet/capabilities') {
+    if (!env.DB) return json({ ...meta, profiles: [] });
     const where = canSeePrivate(r) ? '1=1' : "visibility = 'public' AND evidence_class IN ('SIM','REPLAY')";
     const rows = await env.DB.prepare('SELECT * FROM robot_capabilities WHERE ' + where + ' ORDER BY robot_id, created_at DESC LIMIT 100').all();
     return json({ ...meta, profiles: rows.results.map(x => ({ ...x, capability: parse(x.capability, {}) })) });
   }
   if (p === '/api/clock-calibrations') {
+    if (!env.DB) return json({ ...meta, calibrations: [] });
     if (!canSeePrivate(r)) return err(404, 'not found');
     const session = url.searchParams.get('session');
     if (session && !/^[A-Za-z0-9._:-]{1,96}$/.test(session)) return err(400, 'invalid session reference');
