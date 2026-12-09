@@ -24,9 +24,9 @@ function labModelBars(list) {
     const y = m.t + i * rh + rh / 2, v = mm.map50 * 100;
     const name = mm.name.length > 28 ? mm.name.slice(0, 27) + '…' : mm.name;
     const sub = mm.sha ? `test ${escB(String(mm.sha).slice(0, 8))}${mm.scorer != null ? ` · scorer v${escB(mm.scorer)}` : ' · scorer not recorded'}` : 'test set unknown — not comparable';
-    const tip = `${mm.name} · mAP50 ${v.toFixed(1)}%${mm.ci ? ` (95% CI ${(mm.ci[0] * 100).toFixed(1)}–${(mm.ci[1] * 100).toFixed(1)}%)` : ' (no interval stored — scored before intervals were recorded)'} · ${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST'}`;
+    const tip = `${mm.name} · mAP50 ${v.toFixed(1)}%${mm.ci ? ` (95% CI ${(mm.ci[0] * 100).toFixed(1)}–${(mm.ci[1] * 100).toFixed(1)}%)` : ' (no interval stored — scored before intervals were recorded)'} · ${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST ' + mm.latencyMetric}`;
     const ci = mm.ci ? `<line x1="${X(mm.ci[0] * 100)}" x2="${X(mm.ci[1] * 100)}" y1="${y - 2}" y2="${y - 2}" class="ml-bar-ci"/><line x1="${X(mm.ci[0] * 100)}" x2="${X(mm.ci[0] * 100)}" y1="${y - 8}" y2="${y + 4}" class="ml-bar-ci-cap"/><line x1="${X(mm.ci[1] * 100)}" x2="${X(mm.ci[1] * 100)}" y1="${y - 8}" y2="${y + 4}" class="ml-bar-ci-cap"/>` : '';
-    g += `<a href="#/item/model/${encodeURIComponent(mm.id)}"><text x="${m.l - 10}" y="${y - 4}" text-anchor="end" class="ml-bar-name">${escB(name)}</text><text x="${m.l - 10}" y="${y + 12}" text-anchor="end" class="ml-bar-sub">${sub}</text><rect class="ml-bar" x="${X(0)}" y="${y - 10}" width="${Math.max(2, X(v) - X(0))}" height="16" rx="3"><title>${escB(tip)}</title></rect>${ci}<text x="${X(v) + 8}" y="${y + 2}" class="ml-bar-val">${v.toFixed(1)}%</text><text x="${W - 8}" y="${y + 2}" text-anchor="end" class="ml-bar-lat">${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST'}</text></a>`;
+    g += `<a href="#/item/model/${encodeURIComponent(mm.id)}"><text x="${m.l - 10}" y="${y - 4}" text-anchor="end" class="ml-bar-name">${escB(name)}</text><text x="${m.l - 10}" y="${y + 12}" text-anchor="end" class="ml-bar-sub">${sub}</text><rect class="ml-bar" x="${X(0)}" y="${y - 10}" width="${Math.max(2, X(v) - X(0))}" height="16" rx="3"><title>${escB(tip)}</title></rect>${ci}<text x="${X(v) + 8}" y="${y + 2}" class="ml-bar-val">${v.toFixed(1)}%</text><text x="${W - 8}" y="${y + 2}" text-anchor="end" class="ml-bar-lat">${mm.latency == null ? 'latency n/a' : mm.latency.toFixed(1) + ' ms HOST ' + mm.latencyMetric}</text></a>`;
   });
   return `<svg class="ml-bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Scored models: mAP50 as bars with 95% intervals">${g}</svg>`;
 }
@@ -56,7 +56,7 @@ async function nxLab() {
     const card = cardOf(x), ev = card.eval || {}, arch = card.architecture || {};
     const classes = (arch.classes || ev.classes || []).slice().sort();
     return {id:x.id, name:x.name || x.id, card, ev, arch, classes,
-      map50:number(ev.map50), ci:Array.isArray(ev.map50_ci95) ? ev.map50_ci95 : null, latency:number(ev.ms_per_image),
+      map50:number(ev.map50), ci:Array.isArray(ev.map50_ci95) ? ev.map50_ci95 : null, latency:number(ev.latency_p95_ms ?? ev.ms_per_image), latencyMetric:ev.latency_p95_ms != null ? 'p95' : 'mean',
       sha:ev.test_set_sha256, scorer:ev.scorer_version,
       fingerprint:ev.test_set_fingerprint || (ev.inference || {}).test_set_fingerprint,
       inputPx:number(ev.resolution ?? (ev.inference || {}).resolution ?? arch.input_px ?? arch.input_size ?? card.input_px),
@@ -138,7 +138,7 @@ async function nxLab() {
       const whisker=m.ci ? `<line x1="${x}" x2="${x}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[1]*100)}" y2="${Y(m.ci[1]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/><line x1="${x-6}" x2="${x+6}" y1="${Y(m.ci[0]*100)}" y2="${Y(m.ci[0]*100)}" stroke="${colour}" stroke-width="2.5" opacity=".7"/>` : '';
       return `<g>${whisker}<circle cx="${x}" cy="${y}" r="${on?8:6}" fill="${colour}" fill-opacity="${on?1:.45}" stroke="white" stroke-width="2"><title>${esc0(m.name)} · mAP50 ${(m.map50*100).toFixed(1)}% · HOST latency ${m.latency.toFixed(1)} ms · ${on?'non-dominated frontier':'dominated candidate'} · test ${esc0(String(m.sha||'').slice(0,8))}</title></circle><text x="${x+12}" y="${y-10}" class="ml-point-label">${esc0(m.name).slice(0,22)}</text></g>`;
     }).join('');
-    scatter=`<svg class="ml-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparable models: accuracy versus latency, non-dominated Pareto frontier highlighted">${g}<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" class="ml-axis"/>${points}<text x="${(L+W-R)/2}" y="${H-10}" text-anchor="middle" class="ml-axis-title">HOST inference latency · ms / image · lower is better</text><text x="16" y="${(T+H-B)/2}" transform="rotate(-90 16 ${(T+H-B)/2})" text-anchor="middle" class="ml-axis-title">mAP50 · higher is better</text></svg><p class="ml-footnote">Orange: non-dominated frontier. Grey: dominated in both accuracy and latency.</p>`;
+    scatter=`<svg class="ml-scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Comparable models: accuracy versus latency, non-dominated Pareto frontier highlighted">${g}<line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" class="ml-axis"/><line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" class="ml-axis"/>${points}<text x="${(L+W-R)/2}" y="${H-10}" text-anchor="middle" class="ml-axis-title">HOST ${plotModels[0].latencyMetric} inference latency · ms / image · lower is better</text><text x="16" y="${(T+H-B)/2}" transform="rotate(-90 16 ${(T+H-B)/2})" text-anchor="middle" class="ml-axis-title">mAP50 · higher is better</text></svg><p class="ml-footnote">Orange: non-dominated frontier. Grey: dominated in both accuracy and latency.</p>`;
   }
   const familyCounts = {
     trainable:family('trainable').length,
@@ -251,7 +251,7 @@ async function nxLab() {
       <article class="ml-panel ml-wide-chart">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${frontier.length} frontier / ${plotModels.length} comparable</span></div>
         ${scatter}
-        <p class="ml-footnote">Only models with matching test SHA, label+pixel fingerprint, scorer, class set, input size, hardware, backend, precision and batch size are plotted. ${groupNote} ${notPlottedNote} Latency is HOST latency, not robot latency. Upper-left is better: higher accuracy with lower latency.</p>
+        <p class="ml-footnote">Only models with matching test SHA, label+pixel fingerprint, scorer, class set, input size, hardware, backend, precision and batch size are plotted. ${groupNote} ${notPlottedNote} Latency is HOST ${plotModels[0]?.latencyMetric || 'n/a'} latency, not robot latency. Upper-left is better: higher accuracy with lower latency.</p>
       </article>
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>
