@@ -44,7 +44,7 @@ def test_clock_calibration_and_capability_use_canonical_ingest_kinds():
 def test_unknown_intelligence_kind_is_rejected_locally():
     hub, _ = make_hub()
     try:
-        hub.publish_intelligence("unknown", "record", {})
+        hub.publish_intelligence("unknown", {})
     except ValueError:
         pass
     else:
