@@ -213,7 +213,7 @@ async function refreshLive(){
   $('#updated').textContent='API SYNCED '+new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
  }catch(e){$('#connection').innerHTML='<i class="error"></i> API ERROR';}
 }
-$('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
+$$('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
 
 $('#refresh').addEventListener('click',load);
 $('#run-select').addEventListener('change',e=>loadRunDetail(e.target.value));
