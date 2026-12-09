@@ -1,6 +1,6 @@
 # Next full FSP training run on the DGX
 
-The next recipe is **FSP full run v7**. It is a measurement run, not a robot deployment. It rebuilds the scene-disjoint dataset, audits the combined data, retrains/evaluates the detector, then requires ONNX parity on the same frozen test set before any shadow package can be created.
+The next recipe is **FSP full run v8**. It is a measurement run, not a robot deployment. It rebuilds the scene-disjoint dataset, audits the combined data, retrains/evaluates the detector, then requires ONNX parity on the same frozen test set before any shadow package can be created.
 
 Use the current production bundle after the reliability PR is merged and the bundle workflow has refreshed its pinned SHA:
 
@@ -10,9 +10,11 @@ export HJ_RUNNER_TOKEN=<from your secret store>
 curl -fsSL "$HJ_URL/get/gym.sh" | FSP_FULL=1 NEW=1 SEED=42 bash
 ```
 
-Run it inside `tmux` on the DGX. The runner detaches itself so closing the terminal does not stop the job. `NEW=1` archives any previously finished run; v7 also supersedes an unfinished older recipe automatically. Do not start a second run in the same `FULL_DIR`.
+Run it inside `tmux` on the DGX. The runner detaches itself so closing the terminal does not stop the job. `NEW=1` archives any previously finished run; v8 also supersedes an unfinished older recipe automatically. Do not start a second run in the same `FULL_DIR`.
 
-## What v7 enforces
+## What v8 enforces
+
+Compared with v7, v8 aligns RF-DETR ONNX comparison preprocessing with inference, restores runner credentials and checks CUDA before starting. These changes do not establish that the DGX run has actually started or passed.
 
 1. **Scene-disjoint data.** `fsp_to_coco.py` hashes site/seed/scenario identity, independent of camera profile and source folder. Profile/site holdouts fail if the requested holdout is absent.
 2. **Provenance-preserving merges.** COCO images, labels, category IDs, distances, camera/condition metadata and per-image manifest rows move together. FIELD/confidentiality and permission metadata propagate.
@@ -40,7 +42,7 @@ Default detector input/export size is 512 for the package. The parity step defau
 
 ## Priority after the run
 
-1. Freeze the v7 dataset fingerprint, archive the report and compare models only on identical test fingerprints, scorer versions and class maps.
+1. Freeze the v8 dataset fingerprint, archive the report and compare models only on identical test fingerprints, scorer versions and class maps.
 2. Bring in the first FIELD sessions as a separate private, labelled regression set; do not make a public aggregate until consent/retention are verified.
 3. Complete the end-to-end field-to-training pipeline: ingest, deduplicate, label, QA, freeze, compare, retrain and re-run regressions.
 4. Obtain per-frame UBR detection records (frame identity/timestamp, class, confidence, bbox, model version).
