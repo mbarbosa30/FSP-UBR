@@ -422,8 +422,9 @@ async function getFieldStatus(env, demo) {
     env.DB.prepare("SELECT summary FROM runs WHERE kind = 'rover_status' ORDER BY started DESC LIMIT 100").all(),
     env.DB.prepare("SELECT summary, started FROM runs WHERE kind = 'field_session' ORDER BY started DESC LIMIT 500").all()
   ]);
-  const rovers = (rr.results || []).map(x => parse(x.summary, {})).filter(x => x.kind === 'rover_status' || String(x.label || '').toUpperCase() === 'FIELD');
-  const sessions = (ss.results || []).map(x => ({ ...parse(x.summary, {}), started: x.started }));
+  const isFieldSummary = x => String(x?.label || '').toUpperCase() === 'FIELD' || String(x?.source || '').toLowerCase() === 'field';
+  const rovers = (rr.results || []).map(x => parse(x.summary, {})).filter(x => isFieldSummary(x) && x.kind === 'rover_status');
+  const sessions = (ss.results || []).map(x => ({ ...parse(x.summary, {}), started: x.started })).filter(isFieldSummary);
   const now = Date.now() / 1000;
   const times = rovers.map(x => Number(x.t || 0)).filter(Number.isFinite);
   const latest = times.length ? Math.max(...times) : 0;
