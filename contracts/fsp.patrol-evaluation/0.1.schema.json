@@ -103,6 +103,45 @@
     "created_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "visibility": {
+      "enum": [
+        "public",
+        "private"
+      ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "gate_verdict": {
+            "const": "pass"
+          }
+        },
+        "required": [
+          "gate_verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidence_class": {
+            "const": "QUALIFIED"
+          },
+          "hardware_profile": {
+            "type": "string",
+            "minLength": 1
+          },
+          "paired_baseline_fingerprint": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$"
+          }
+        },
+        "required": [
+          "hardware_profile",
+          "paired_baseline_fingerprint"
+        ]
+      }
+    }
+  ]
 }
