@@ -7,8 +7,9 @@ This is an independent project. It is not affiliated with or endorsed by UB Robo
 ## Current status (9 Dec 2026)
 
 - Full training pipeline is live on the DGX (`curl …/get/gym.sh | FSP_FULL=1 bash`).
-- Latest detector package is ready for the Jetson at `~/fsp-field/models/current` on the DGX.
-- Field recorder and shadow mode are ready for the Santa Margarida pilot. See [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md).
+- Detector ONNX parity passed on all 304 synthetic test images at 512 and 640 px. At 640 px: ONNX mAP50 0.9187, PyTorch 0.9182, recall 0.9543. At 512 px: ONNX mAP50 0.7781. Prefer 640 px for qualification, subject to target hardware benchmarks.
+- Full v8 run `run-5834d180` launched on 9 Dec; completion is not yet verified.
+- Field recorder and shadow tooling are available for the Santa Margarida pilot; end-to-end transfer, ingestion and Jetson qualification remain unverified. Shadow inference must not control the rover. See [docs/santa-margarida-pilot.md](docs/santa-margarida-pilot.md).
 - Next full-run priorities: [docs/next-full-run.md](docs/next-full-run.md).
 - All public hub numbers remain SIM until labelled field data exists.
 
