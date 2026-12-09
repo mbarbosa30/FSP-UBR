@@ -64,6 +64,14 @@
 </details></section>
 <section data-workspace="analysis" hidden>
 <header class="heading"><span>Experiment results</span><div><h2>Robotics benchmarks</h2></div></header>
+<article id="an-crossed" class="an-wide" aria-labelledby="an-crossed-title">
+<h3 id="an-crossed-title">Matched patrol benchmark</h3>
+<p class="note" role="status">Loading matched simulation results…</p>
+<div class="an-controls"><label>Site <select name="grid" disabled></select></label><label>Terrain <select name="terrain" disabled></select></label><label>Robots <select name="rovers" disabled></select></label><label>Metric <select name="metric" disabled></select></label></div>
+<div class="heat-wrap"><table class="patrol-table an-evidence"><caption>Detection</caption><thead><tr></tr></thead><tbody></tbody></table></div>
+<p class="note" id="an-crossed-note"></p>
+<a href="/assets/patrol-crossed-v1.json">Download simulation results and site seeds</a>
+</article>
 <article class="an-wide" aria-labelledby="an-pipeline-title">
 <div class="an-bar"><h3 id="an-pipeline-title">Pipeline evidence map</h3><div class="an-controls"><label>Pipeline <select id="an-pipeline" disabled></select></label></div></div>
 <p id="an-registry-status" class="note" role="status">Reading the public run registry…</p>
@@ -76,7 +84,7 @@
 <p id="an-benchmark-status" class="note" role="status">Loading published comparisons…</p>
 <div id="an-benchmark-chart"></div>
 <details id="an-benchmark-tables" hidden><summary>View all values and scenario results</summary><div id="an-benchmark-results" class="heat-wrap"></div></details>
-<p class="note">Each comparison uses the selected run’s sites and assumptions. The joint robot × strategy × site size × terrain benchmark has yet to publish a complete matrix.</p>
+<p class="note">Each comparison uses the selected run’s sites and assumptions.</p>
 <details open><summary>Run links and live status</summary>
 <p id="an-job-list" class="note" role="status">Checking pipeline status…</p>
 <p class="note"><a href="/hub/#/run/run-69ee61b3">Hardware and stacks</a> · <a href="/hub/#/run/run-1ba7e137">Navigation</a> · <a href="/hub/#/run/run-c391e552">Patrol scenarios</a> · <a href="/hub/#/run/run-018dccdb">Field calibration</a> · <a href="/hub/#/run/run-5834d180">Interrupted v8 pipeline</a></p>
@@ -121,5 +129,5 @@
 <dl><dt>Drive</dt><dd>Four wheels flank the chassis.</dd><dt>Electronics</dt><dd>Board assemblies share the central bay.</dd><dt>Wiring</dt><dd>Harnesses run between the boards and along both sides.</dd></dl></div></div>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="#registry">Registry</a><a href="#perception">Perception</a><a href="#evidence">Assurance</a><a href="/hub/#/lab">Model lab</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
-<script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script>
+<script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>
 </body></html>

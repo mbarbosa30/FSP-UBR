@@ -265,6 +265,11 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .an-pipeline-flow [data-state=running] strong, .an-stage[data-state=running],
 .an-pipeline-flow [data-state=failed] strong, .an-stage[data-state=failed] { color: var(--accent) }
 #an-pipeline-matrix th small { display: block; color: var(--muted) }
+#an-crossed caption { margin: 0 0 6px; color: var(--muted) }
+#an-crossed th small, .an-crossed-cell small { display: block; color: var(--muted); font-size: 11px }
+#an-crossed td.an-crossed-cell { text-align: center; background: color-mix(in srgb, var(--plot) var(--level), var(--surface)) }
+#an-crossed td.an-crossed-cell[data-negative=true] { background: color-mix(in srgb, var(--accent) var(--level), var(--surface)) }
+.an-crossed-cell b { font: 600 15px var(--mono); white-space: nowrap }
 .an-chart { margin: 20px 0 16px; padding: clamp(14px, 3vw, 28px); border: 1px solid var(--line); background: var(--surface); border-radius: 12px }
 .an-chart h4 { margin: 0; font-size: clamp(18px, 3vw, 24px); letter-spacing: -.025em }
 .an-chart figcaption .note { margin: 6px 0 0 }
