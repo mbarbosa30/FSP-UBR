@@ -14,6 +14,7 @@ rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();
 if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme='night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="physical.css">
 <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
 <style>
 /* Boot loader: compact, one line. The old .empty-board was a 60vh black panel with a
@@ -34,7 +35,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <main id="app"><div class="empty-board" id="boot"><span class="pulse" aria-hidden="true"></span><span>Connecting to the training machine…</span></div></main>
 <noscript><p style="padding:24px;max-width:60ch">huggingJorge needs JavaScript to draw its dashboards. The same data is available as JSON: <a href="/api/summary">/api/summary</a>, runs at <a href="/api/runs">/api/runs</a>, test scores at <a href="/api/evals">/api/evals</a>. Every score is SIM (simulated) unless marked FIELD.</p></noscript>
 <footer><div class="in"><p>huggingJorge is the hub behind FSP: runs, models, test sets and scores for patrol robots. Raw data never leaves its owner's machines; only cards, fingerprints and metrics are published here. Every score is simulated unless it says field.</p>
-  <nav aria-label="More"><a href="#/">Tonight</a><a href="#/evidence">Results</a><a href="#/runs">Runs</a><a href="#/field">Field</a><a href="#/story">Story</a><a href="#/evaluate/watch">Watch</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/field/">Field pilot</a><a href="#/start">Start a run</a></nav></div></footer>
+  <nav aria-label="More"><a href="#/">Tonight</a><a href="#/evidence">Results</a><a href="#/physical">Physical AI</a><a href="#/runs">Runs</a><a href="#/field">Field</a><a href="#/story">Story</a><a href="#/evaluate/watch">Watch</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/field/">Field pilot</a><a href="#/start">Start a run</a></nav></div></footer>
 <div class="tip" id="tip"></div>
 <script src="/assets/fsp.js"></script>
 <script src="stats.js"></script>
@@ -50,6 +51,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <script src="runpage.js"></script>
 <script src="v4.js"></script>
 <script src="next.js"></script>
+<script src="physical.js"></script>
 <script src="evidence.js"></script>
 <script src="lab-metrics.js"></script>
 <script src="lab.js"></script>
