@@ -422,7 +422,7 @@ function storyMorph(app, html) {
 // here, so the story lives inside the hub.
 async function nxStory() {
   const d = await api('/summary'); setMode(d);
-  const pipes = (d.runs || []).filter(r => r.kind === 'pipeline');
+  const pipes = d.pipelines || (d.runs || []).filter(r => r.kind === 'pipeline');
   const cur = pipes.find(r => r.status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
   const r = (await api('/runs/' + cur.id)).run;
