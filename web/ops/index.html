@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101311">
+  <title>FSP · Physical Intelligence</title>
+  <meta name="description" content="FSP physical intelligence console: robot perception, patrol policy, field evidence, model gates and DGX telemetry.">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/fsp.css">
+  <link rel="stylesheet" href="ops.css">
+</head>
+<body>
+  <header class="ops-top">
+    <a class="ops-brand" href="/" aria-label="FSP home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1 3" stroke-linecap="round"/><circle cx="16" cy="3.5" r="3" fill="#ff6a2b"/><circle cx="16" cy="16" r="2.6" fill="currentColor"/></svg>
+      <span>FSP <small>PHYSICAL INTELLIGENCE</small></span>
+    </a>
+    <nav aria-label="Primary">
+      <a class="active" href="/ops/">Operations</a>
+      <a href="/hub/">Model lab</a>
+      <a href="/sim/">Digital twin</a>
+      <a href="/system/">Architecture</a>
+    </nav>
+    <div class="top-state"><i></i><span id="connection">Connecting</span><time id="updated">—</time></div>
+  </header>
+
+  <main class="ops-main">
+    <section class="ops-intro">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-line"></span> FIELD INTELLIGENCE / 001</p>
+        <h1>From physical signal<br>to <em>trusted action.</em></h1>
+        <p class="intro-copy">A live view of what the machines perceive, what the models learn, what the evidence supports — and what is still not safe to deploy.</p>
+      </div>
+      <div class="intro-orbit" aria-label="Physical intelligence feedback loop illustration">
+        <svg viewBox="0 0 420 300" role="img" aria-label="Sensor, world model, planner and robot connected in a feedback loop">
+          <defs><linearGradient id="orbitLine" x1="0" x2="1"><stop stop-color="#ff6a2b"/><stop offset="1" stop-color="#9fd8b8"/></linearGradient></defs>
+          <ellipse cx="210" cy="150" rx="164" ry="105" fill="none" stroke="rgba(236,238,233,.16)" stroke-dasharray="2 7"/>
+          <ellipse cx="210" cy="150" rx="115" ry="69" fill="none" stroke="url(#orbitLine)" stroke-opacity=".65" stroke-width="1.3" transform="rotate(-24 210 150)"/>
+          <path d="M75 143 C115 32 290 25 346 139" fill="none" stroke="#ff6a2b" stroke-width="1.4" stroke-dasharray="4 5"/>
+          <path d="M346 139 l-9 -5 2 11" fill="none" stroke="#ff6a2b" stroke-width="1.4"/>
+          <path d="M345 166 C294 276 120 275 74 164" fill="none" stroke="#9fd8b8" stroke-width="1.4" stroke-dasharray="4 5"/>
+          <path d="M74 164 l9 5 -2 -11" fill="none" stroke="#9fd8b8" stroke-width="1.4"/>
+          <g fill="#151a17" stroke="rgba(236,238,233,.35)">
+            <rect x="22" y="126" width="104" height="48" rx="8"/><rect x="158" y="18" width="104" height="48" rx="8"/><rect x="294" y="126" width="104" height="48" rx="8"/><rect x="158" y="234" width="104" height="48" rx="8"/>
+          </g>
+          <g fill="#eceee9" font-family="IBM Plex Mono,monospace" font-size="10" text-anchor="middle">
+            <text x="74" y="146">SENSE</text><text x="74" y="160" fill="#9fd8b8">MULTIMODAL</text>
+            <text x="210" y="38">INTERPRET</text><text x="210" y="52" fill="#9fd8b8">WORLD MODEL</text>
+            <text x="346" y="146">DECIDE</text><text x="346" y="160" fill="#ff9b72">PLANNER</text>
+            <text x="210" y="254">ACT</text><text x="210" y="268" fill="#9fd8b8">ROBOT / FLEET</text>
+          </g>
+          <circle cx="210" cy="150" r="28" fill="#202823" stroke="#ff6a2b" stroke-opacity=".7"/>
+          <circle cx="210" cy="150" r="5" fill="#ff6a2b"/><circle cx="210" cy="150" r="17" fill="none" stroke="#9fd8b8" stroke-opacity=".5" stroke-dasharray="2 4"/>
+          <text x="210" y="194" text-anchor="middle" fill="#949c97" font-family="IBM Plex Mono,monospace" font-size="9">CLOSED-LOOP LEARNING</text>
+        </svg>
+        <span class="orbit-caption">OBSERVE → REASON → ACT → VERIFY → LEARN</span>
+      </div>
+    </section>
+
+    <section class="system-pulse panel" aria-labelledby="pulse-title">
+      <div class="pulse-head">
+        <div><p class="eyebrow">SYSTEM PULSE</p><h2 id="pulse-title">Latest full-stack run</h2><p class="muted" id="pipeline-name">Loading pipeline evidence…</p></div>
+        <div class="pulse-verdict" id="pipeline-verdict"><i></i><span>Checking gates</span></div>
+      </div>
+      <div class="stage-track" id="stage-track" aria-label="Pipeline stages"></div>
+      <div class="pulse-foot">
+        <p id="pipeline-explainer">Stage states are read from the recorded run, not inferred from elapsed time.</p>
+        <a href="/hub/#/runs">Inspect all runs <span>↗</span></a>
+      </div>
+    </section>
+
+    <section class="signal-grid" aria-label="Current physical intelligence indicators">
+      <article class="signal-card signal-primary">
+        <div class="signal-label"><span>PERCEPTION</span><span class="source-tag" id="detect-source">—</span></div>
+        <div class="signal-value" id="detect-rate">—</div>
+        <div class="signal-name">Detection rate</div>
+        <div class="signal-note" id="detect-note">Latest patrol-policy observation</div>
+        <div class="signal-spark" id="detect-spark"></div>
+      </article>
+      <article class="signal-card">
+        <div class="signal-label"><span>WORLD FRESHNESS</span><span class="source-tag" id="stale-source">—</span></div>
+        <div class="signal-value" id="stale-share">—</div>
+        <div class="signal-name">Stale observations</div>
+        <div class="signal-note">Share of fence observations outside the freshness window</div>
+        <div class="signal-spark" id="stale-spark"></div>
+      </article>
+      <article class="signal-card">
+        <div class="signal-label"><span>RESPONSE</span><span class="source-tag" id="ttd-source">—</span></div>
+        <div class="signal-value" id="ttd">—</div>
+        <div class="signal-name">Median time to detect</div>
+        <div class="signal-note">Seconds from simulated event to detection</div>
+        <div class="signal-spark" id="ttd-spark"></div>
+      </article>
+      <article class="signal-card">
+        <div class="signal-label"><span>ALERT QUALITY</span><span class="source-tag" id="false-source">—</span></div>
+        <div class="signal-value" id="false-alerts">—</div>
+        <div class="signal-name">False alerts / hour</div>
+        <div class="signal-note">A lower rate matters only if detection is retained</div>
+        <div class="signal-spark" id="false-spark"></div>
+      </article>
+    </section>
+
+    <section class="analysis-grid">
+      <article class="panel chart-panel">
+        <div class="panel-head"><div><p class="eyebrow">LEARNING DYNAMICS</p><h2>Does the policy improve?</h2></div><span class="source-tag" id="policy-label">—</span></div>
+        <p class="panel-copy">Detection and observation freshness across recorded policy iterations. The chart keeps both on the same 0–100% scale.</p>
+        <div class="chart" id="policy-chart"><div class="empty-state">Waiting for policy metrics…</div></div>
+        <div class="chart-legend"><span><i class="legend-orange"></i>Detection rate</span><span><i class="legend-mint"></i>Freshness</span></div>
+        <div class="chart-insight" id="policy-insight">No learning curve loaded yet.</div>
+      </article>
+      <article class="panel chart-panel">
+        <div class="panel-head"><div><p class="eyebrow">PHYSICAL RELIABILITY</p><h2>What interrupts the mission?</h2></div><span class="source-tag" id="reliability-label">SIM</span></div>
+        <p class="panel-copy">The latest policy's recorded failure modes. These are simulator outcomes, not field failure rates.</p>
+        <div id="failure-bars" class="failure-bars"><div class="empty-state">Loading failure modes…</div></div>
+        <div class="chart-insight" id="failure-insight">Failure rates are interpreted against the simulation contract.</div>
+      </article>
+    </section>
+
+    <section class="analysis-grid">
+      <article class="panel chart-panel">
+        <div class="panel-head"><div><p class="eyebrow">DGX / COMPUTE TELEMETRY</p><h2>Training machine health</h2></div><span class="freshness-tag" id="dgx-freshness">—</span></div>
+        <div class="compute-kpis">
+          <div><b id="gpu-util">—</b><span>GPU utilisation</span></div>
+          <div><b id="gpu-memory">—</b><span>Memory in use</span></div>
+          <div><b id="gpu-temp">—</b><span>GPU temperature</span></div>
+          <div><b id="gpu-power">—</b><span>Power draw</span></div>
+        </div>
+        <div class="chart" id="compute-chart"><div class="empty-state">Waiting for DGX telemetry…</div></div>
+        <p class="chart-insight" id="compute-insight">Infrastructure telemetry is not a measurement of robot-side compute.</p>
+      </article>
+      <article class="panel chart-panel">
+        <div class="panel-head"><div><p class="eyebrow">EVALUATION LANDSCAPE</p><h2>Where perception holds up</h2></div><span class="source-tag" id="eval-label">—</span></div>
+        <p class="panel-copy">Pass fraction by object class and camera distance band, from the latest public evaluation records.</p>
+        <div id="eval-heatmap" class="heatmap-wrap"><div class="empty-state">Loading held-out evaluation results…</div></div>
+        <div class="chart-insight" id="eval-insight">A strong aggregate score can conceal weak operating regions.</div>
+      </article>
+    </section>
+
+    <section class="physical-grid">
+      <article class="panel physical-panel">
+        <div class="panel-head"><div><p class="eyebrow">PHYSICAL OBSERVABILITY</p><h2>What the robot actually knows</h2></div><span class="source-tag" id="sensor-source">—</span></div>
+        <p class="panel-copy">Sensor channels are separated into measured, simulated and assumed evidence. Assumptions are never promoted to calibration.</p>
+        <div class="sensor-list" id="sensor-list"><div class="empty-state">Reading the policy's sensor contract…</div></div>
+        <div class="assumption-note" id="assumption-note">Parameter provenance will appear with the active policy run.</div>
+      </article>
+      <article class="panel evidence-panel">
+        <div class="panel-head"><div><p class="eyebrow">RELEASE CONFIDENCE</p><h2>Evidence before autonomy</h2></div><span class="source-tag">GATED</span></div>
+        <div class="evidence-ladder" id="evidence-ladder"></div>
+        <p class="evidence-foot" id="field-foot">Field qualification is a separate evidence class. Synthetic scores cannot satisfy it.</p>
+      </article>
+    </section>
+
+    <section class="bottom-strip">
+      <div class="strip-copy"><p class="eyebrow">THE FEEDBACK LOOP</p><h2>Every patrol should improve the next one.</h2><p>Capture integrity → synchronized sensor evidence → annotation and QA → frozen dataset → training → sealed evaluation → controlled release.</p></div>
+      <div class="strip-links"><a href="/hub/">Model lab <span>↗</span></a><a href="/sim/">Explore the digital twin <span>↗</span></a><a href="/field/">Field operations <span>↗</span></a></div>
+    </section>
+    <footer class="ops-footer"><span>FSP · PHYSICAL INTELLIGENCE</span><span>PUBLIC VIEW · PRIVATE FIELD DATA REMAINS SEALED</span><span id="footer-time">—</span></footer>
+  </main>
+  <script src="ops.js" defer></script>
+</body>
+</html>
