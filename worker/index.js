@@ -414,6 +414,82 @@ async function runForBlob(env, key) {
   return null;
 }
 
+async function getObservatory(env, demo) {
+  const [items, rawRuns, tel] = await Promise.all([
+    listItems(env, demo, 'public'),
+    demo ? Promise.resolve({ results: DEMO.RUNS }) : env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 80').all(),
+    getTelemetry(env, demo, 24, 'public')
+  ]);
+  const safeRuns = vis(rawRuns.results || [], 'public').map(x => ({
+    ...stripLive(x), config: parse(x.config), summary: parse(x.summary),
+    ...liveDetail(x), node: nodeAlias(env, x.node)
+  }));
+  const pipelines = safeRuns.filter(x => x.kind === 'pipeline');
+  const pipeline = pipelines.find(x => x.status === 'running') || pipelines[0] || null;
+  const links = pipeline?.summary?.links || {};
+  const linkedIds = [...new Set(Object.values(links).filter(x => typeof x === 'string'))];
+  const children = safeRuns.filter(x => linkedIds.includes(x.id));
+  const metricRunIds = [...new Set([pipeline?.id, ...linkedIds].filter(Boolean))];
+  const metricKeys = ['reward','detect_rate','stale_share','false_alerts_per_h','ttd_median_s','val/learned','val/rule','val/map50','val/ema_mAP_50','train/loss','val/loss','val/recall'];
+  let metricRows = [];
+  if (!demo && metricRunIds.length) {
+    const marks = metricRunIds.map(() => '?').join(',');
+    const keyMarks = metricKeys.map(() => '?').join(',');
+    const q = await env.DB.prepare(`SELECT run_id, step, t, key, value FROM metrics WHERE run_id IN (${marks}) AND key IN (${keyMarks}) ORDER BY t LIMIT 1600`).bind(...metricRunIds, ...metricKeys).all();
+    metricRows = q.results || [];
+  } else if (demo) {
+    metricRows = [];
+  }
+  const compactSummary = s => {
+    const dc = s?.data_card?.detector?.dataset;
+    const nav = s?.navigation?.planners;
+    return {
+      label: s?.label || s?.source || null,
+      stages: s?.stages || {},
+      links: s?.links || {},
+      bundle_sha256: s?.bundle_sha256 || null,
+      data_card: dc ? { label: s.data_card.label || s.label || null, detector: { dataset: { images: dc.images || null, test_set_sha256: dc.test_set_sha256 || null, version: dc.version || null } } } : null,
+      navigation: nav ? Object.fromEntries(Object.entries(nav).map(([k,v]) => [k, { n:v.n, regret_mean:v.regret_mean, regret_ci95:v.regret_ci95, km:v.km, wh:v.wh, stucks_per_km:v.stucks_per_km }])) : null
+    };
+  };
+  const runView = x => ({
+    id:x.id, name:x.name, kind:x.kind, status:x.status, model_id:x.model_id, dataset_id:x.dataset_id,
+    suite_id:x.suite_id, node:x.node, started:x.started, ended:x.ended,
+    live_status:x.live_status, last_heartbeat_at:x.last_heartbeat_at, heartbeat_age_s:x.heartbeat_age_s,
+    live_stage:x.live_stage, live_iter:x.live_iter, live_iters_total:x.live_iters_total,
+    live_epoch:x.live_epoch, live_progress:x.live_progress, live_metrics:x.live_metrics || {},
+    config:{ label:x.config?.label || x.config?.source || null, epochs:x.config?.epochs || null, resolution:x.config?.resolution || null },
+    summary:compactSummary(x.summary)
+  });
+  const evalView = e => {
+    const out = {};
+    for (const k of ['label','source','map50','map50_ci95','images','recall','range_check','robustness','worst_condition','best_condition','avg_power_w','joules_per_image','ms_per_image','detect_rate','detect_ci95','intruders','ttd_median_s','stale_share','key_watched_share','stuck_per_6h','stranded_per_6h','km_per_6h','false_alerts_per_h','pooled','doa','false_alarms','test_set_sha256','suite']) if (e?.[k] !== undefined) out[k] = e[k];
+    return out;
+  };
+  const models = items.filter(x => x.type === 'model').map(x => {
+    const c = x.card || {};
+    return { id:x.id, name:x.name, summary:x.summary, card:{ family:c.family || c.architecture?.family || null, source:c.source || null, architecture:c.architecture || null, eval:evalView(c.eval || {}) } };
+  });
+  const series = {};
+  for (const row of metricRows) {
+    const bucket = (series[row.run_id] ||= {});
+    (bucket[row.key] ||= []).push([row.step, row.value, row.t]);
+  }
+  const samples = (tel.samples || []).slice(-120);
+  return {
+    demo, role:'public', generated_at:nowIso(),
+    counts:Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length])),
+    pipeline:pipeline ? runView(pipeline) : null,
+    children:children.map(runView),
+    recent_runs:safeRuns.slice(0,10).map(runView),
+    models,
+    metrics:series,
+    telemetry:{ nodes:tel.nodes || [], samples },
+    evidence:{ public_field_runs:0, field_claims_hidden:true, rule:'SIM benchmark, DGX host telemetry and FIELD rover evidence are separate lanes.' }
+  };
+}
+
+
 async function route(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''); const r = await role(req, env); const m = req.method;
   if (p === '/api/health') return json({ ok: true, db: !!env.DB, time: nowIso() });
@@ -462,6 +538,7 @@ async function route(req, env, url) {
 
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
+  if (p === '/api/observatory') return json(await getObservatory(env, demo));
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
