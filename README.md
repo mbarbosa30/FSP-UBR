@@ -4,7 +4,7 @@ FSP (Full Self-Patrolling and Assisted Surveillance) is a patrol-intelligence la
 
 This is an independent project. It is not affiliated with or endorsed by UB Robotics.
 
-## Current status (8 Dec 2026)
+## Current status (9 Dec 2026)
 
 - Full training pipeline is live on the DGX (`curl …/get/gym.sh | FSP_FULL=1 bash`).
 - Latest detector package is ready for the Jetson at `~/fsp-field/models/current` on the DGX.
@@ -93,7 +93,7 @@ The edge sidecar remains a laptop-tested skeleton, not a Jetson deployment. OTA 
 
 ## Current engineering controls (December 2026)
 
-- The next full training recipe is v7: strict scene/provenance audit before training and a fail-closed ONNX parity gate before shadow-package creation.
+- The next full training recipe is v8: RF-DETR inference-aligned ONNX preprocessing, credential restoration and CUDA preflight, plus strict scene/provenance audit before training and a fail-closed ONNX parity gate before shadow-package creation.
 - COCO merges preserve manifests, camera/condition and distance sidecars and propagate FIELD/confidentiality.
 - The huggingJorge Model Lab is at [`/hub/#/lab`](https://fsp-ubr.marco-149.workers.dev/hub/#/lab); it distinguishes trainable architectures, comparison adapters, runtimes and planned research.
 - Robot onboarding begins with [the compatibility contract](docs/robot-compatibility.md) and `edge/preflight.py`. A preflight candidate is not a hardware-certified robot.
