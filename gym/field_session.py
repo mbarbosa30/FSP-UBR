@@ -328,6 +328,11 @@ def post_all(incoming):
         print("[field] HJ_URL / HJ_RUNNER_TOKEN not set: nothing posted"); return
     import hashlib
     for S in sorted(p for p in glob.glob(os.path.join(incoming, "*")) if os.path.exists(os.path.join(p, "fsp", "check.json"))):
+        try:
+            require_arrived_session(S)  # re-check source bytes before publishing even aggregate FIELD status
+        except Exception as e:
+            print(f"[field] refusing to post {os.path.basename(S)}: {e}")
+            continue
         c = json.load(open(os.path.join(S, "fsp", "check.json"))); n = os.path.basename(S)
         size = lambda pat: sum(os.path.getsize(p) for p in glob.glob(os.path.join(S, pat), recursive=True) if os.path.isfile(p))
         streams = {"ring": size("ubr-ring/*"), "spine": size("spine/*"), "video": size("clips/*/video/*") + size("video/*"), "heavy": size("clips/*/heavy/*"),
