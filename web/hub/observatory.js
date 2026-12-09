@@ -121,4 +121,5 @@ async function renderPI(){
  return h;
 }
 nxRun = renderPI;
+if (typeof render === 'function') render(true);
 })();
