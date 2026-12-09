@@ -425,6 +425,7 @@ async function overviewData(env, demo, r) {
       started: x.started, ended: x.ended,
       label: summary.label || config.label || (config.source === 'synthetic' ? 'SIM' : null),
       stages: summary.stages || {},
+      physical: summary.data_card ? { note: summary.data_card.note || null, detector_input: summary.data_card.detector?.detector_input || null, images: summary.data_card.detector?.dataset?.images || null, boxes: summary.data_card.detector?.dataset?.boxes || null, camera_profiles: summary.data_card.detector?.camera_profiles || null } : null,
       live_stage: x.live_stage ?? null, live_iter: x.live_iter ?? null,
       live_iters_total: x.live_iters_total ?? null, live_epoch: x.live_epoch ?? null,
       live_progress: x.live_progress ?? null, live_metrics: asObj(x.live_metrics)
