@@ -15,6 +15,7 @@
   const FSP_NAV = [
     ['tonight', 'Tonight', '#/', '/hub/#/'],
     ['results', 'Results', '#/evidence', '/hub/#/evidence'],
+    ['physical', 'Physical AI', '#/physical', '/hub/#/physical'],
     ['runs', 'Runs', '#/runs', '/hub/#/runs'],
     ['field', 'Field', '#/field', '/hub/#/field'],
     ['story', 'Story', '#/story', '/hub/#/story'],
