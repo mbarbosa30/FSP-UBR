@@ -175,4 +175,18 @@ await post({ kind: 'run_start', run: { id: 'run-cap', name: 'cap', visibility: '
 for (let i = 0; i < 205; i++) await hb('run-cap', { stage: 'patrol', iter: i, progress: i / 204 });
 let [, liveCap] = await call('/api/runs/run-cap/live', null, 'runner-t');
 ok(liveCap.live_series.length === 200 && liveCap.live_series[0].iter === 5 && liveCap.live_series[199].iter === 204, 'live series keeps only the last 200 heartbeat points');
+
+// compact observatory summary: no 1,600-row result payload, and the newest
+// pipeline remains discoverable even when newer child runs push it off the top 12.
+let [, allResults] = await call('/api/results', null, 'runner-t');
+let [, compactSummary] = await call('/api/summary', null, 'runner-t');
+ok(compactSummary.results_count === allResults.results.length && !('results' in compactSummary), 'dashboard summary returns a correct result count without serializing every result row');
+await post({ kind: 'run_start', run: { id: 'run-pipeline-old', name: 'older pipeline', kind: 'pipeline', visibility: 'public', config: {} } });
+for (let i = 0; i < 13; i++) await post({ kind: 'run_start', run: { id: 'run-train-new-' + i, name: 'newer child ' + i, kind: 'train', visibility: 'public', config: {} } });
+let [, compactRuns] = await call('/api/summary', null, 'runner-t');
+ok(compactRuns.latest_pipeline?.id === 'run-pipeline-old' && !compactRuns.runs.some(x => x.id === 'run-pipeline-old'), 'summary exposes latest pipeline separately from the 12 most recent generic runs');
+for (let i = 0; i < 220; i++) raw.prepare('INSERT INTO telemetry (node, t, run_id, gpu_util) VALUES (?, ?, ?, ?)').run('robot-a', new Date(Date.now() - i * 1000).toISOString(), 'run-sim1', i % 100);
+let [, thinSummary] = await call('/api/summary?thin-check=1', null, 'runner-t');
+ok(thinSummary.telemetry.length === 180 && thinSummary.telemetry.at(-1).t >= thinSummary.telemetry[0].t, 'summary downsamples telemetry to 180 ordered points for fast dashboard charts');
+
 process.exit(bad ? 1 : 0);
