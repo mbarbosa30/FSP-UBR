@@ -22,9 +22,79 @@ const RANGE = ['0-10m·day', '10-20m·day', '20-35m·day', '35m+·day', '0-10m·
 let data, view = 'conditions', runId;
 let registry;
 const benchmark = q('#an-benchmark'), benchmarkRun = q('#an-benchmark-run');
+const requestedBenchmark = new URLSearchParams(location.search).get('benchmark');
+if (['hardware', 'navigation', 'patrol', 'field'].includes(requestedBenchmark)) benchmark.value = requestedBenchmark;
 const number = (v, d = 1) => Number.isFinite(v) ? v.toFixed(d) : '—';
 const interval = ci => ci?.length === 2 ? ci.map(v => pc(v, 1)).join(' to ') : '—';
 const runUrl = id => '/hub/#/run/' + encodeURIComponent(id);
+
+function chartCard(title, note, graph, legend = '') {
+  return `<figure class="an-chart"><figcaption><h4>${esc(title)}</h4><p class="note">${esc(note)}</p></figcaption>${graph}${legend}</figure>`;
+}
+
+function barChart(title, note, rows, { percentages = false } = {}) {
+  const valid = rows.filter(row => Number.isFinite(row.value) && row.value >= 0);
+  if (!valid.length) return '';
+  const max = Math.max(percentages ? 1 : .05, ...valid.flatMap(row => [row.value, row.ci?.[1] || 0]));
+  const position = v => Math.min(100, Math.max(0, v / max * 100));
+  const bars = valid.map(row => {
+    const ci = row.ci?.length === 2 ? `<i class="an-ci" style="--left:${position(row.ci[0])}%;--span:${position(row.ci[1]) - position(row.ci[0])}%"></i>` : '';
+    return `<li><span>${esc(row.name)}</span><div class="an-bar-track" aria-hidden="true"><div class="an-fill${row.highlight ? ' an-highlight' : ''}" style="width:${position(row.value)}%"></div>${ci}</div><b>${pc(row.value, 1)}</b>${row.ci?.length === 2 ? `<span class="an-sr">, 95% interval ${interval(row.ci)}</span>` : ''}</li>`;
+  }).join('');
+  return chartCard(title, note, `<ul class="an-chart-bars">${bars}</ul>`);
+}
+
+function hardwareChart({ specs: s }) {
+  const options = (s.points || []).map(x => ({name:x.label || x.name, energy:x.wh_per_detection, detection:x.detect_rate}));
+  const stacks = (s.stacks || []).map(x => ({name:x.title, energy:x.base?.wh_per_detection, detection:x.base?.detect_rate, stack:true}));
+  const valid = [...options, ...stacks].filter(x => Number.isFinite(x.energy) && x.energy >= 0 && Number.isFinite(x.detection));
+  if (!valid.length) return '';
+  const maxEnergy = Math.max(100, ...valid.map(x => x.energy));
+  const top = 26, bottom = 244, left = 57, right = 615;
+  const x = e => left + (right-left)*e/maxEnergy, y = rate => bottom - rate*(bottom-top);
+  const grid = [0,.25,.5,.75,1].map(f => `<path d="M${left} ${y(f)}H${right} M${x(f*maxEnergy)} ${top}V${bottom}" stroke="var(--line)" fill="none"/><text x="${left-8}" y="${y(f)+4}" text-anchor="end">${pc(f)}</text><text x="${x(f*maxEnergy)}" y="${bottom+19}" text-anchor="middle">${number(f*maxEnergy, 0)}</text>`).join('');
+  const points = valid.map(p => `<circle tabindex="0" cx="${x(p.energy)}" cy="${y(p.detection)}" r="${p.stack ? 6 : 3.5}" fill="${p.stack ? 'var(--accent)' : 'var(--plot)'}" stroke="var(--surface)"><title>${esc(p.name)} · ${pc(p.detection,1)} detected · ${number(p.energy,0)} Wh per detection</title></circle>`).join('');
+  const graph = `<svg viewBox="0 0 640 290" role="img" aria-label="Detection rate versus watt-hours per detection on the same simulated reference sites">${grid}${points}<text x="${left}" y="14">Events detected</text><text x="${right}" y="285" text-anchor="end">Wh per detection</text></svg>`;
+  const stackReadout = stacks.filter(p => valid.includes(p)).map(p => `<li><span>${esc(p.name)}</span><b>${pc(p.detection,1)}</b><span>${number(p.energy,0)} Wh / detection</span></li>`).join('');
+  return chartCard('Detection versus energy', 'On the same simulated reference sites. Upper left gives more detections at lower energy per detection.', graph,
+    `<div class="an-legend"><span>● Hardware option</span><span class="an-legend-accent">● Combined stack</span></div><ul class="an-stack-readout">${stackReadout}</ul>`);
+}
+
+function fleetChart({ scaling }) {
+  const learned = scaling?.learned || [], rule = scaling?.ground_station || [];
+  const counts = [...new Set([...learned, ...rule].map(r => r.rovers).filter(Number.isFinite))].sort((a,b) => a-b);
+  if (!counts.length) return '';
+  const left = 54, right = 610, top = 26, bottom = 240;
+  const x = n => left + (right-left)*(counts.indexOf(n)+.5)/counts.length, y = r => bottom - (bottom-top)*r;
+  const grid = [0,.25,.5,.75,1].map(f => `<path d="M${left} ${y(f)}H${right}" stroke="var(--line)"/><text x="${left-8}" y="${y(f)+4}" text-anchor="end">${pc(f)}</text>`).join('');
+  const ticks = counts.map(c => `<text x="${x(c)}" y="${bottom+20}" text-anchor="middle">${c}</text>`).join('');
+  const series = [[rule,'Ground-station rule','var(--plot)',-4],[learned,'Learned policy','var(--accent)',4]].map(([values, name, color, shift]) => {
+    const rows = [...values].filter(r => counts.includes(r.rovers) && Number.isFinite(r.detect_rate)).sort((a,b) => a.rovers-b.rovers);
+    const segments = rows.slice(1).map((r,i) => {
+      const prev = rows[i];
+      return counts.indexOf(r.rovers) === counts.indexOf(prev.rovers)+1 ? `<path d="M${x(prev.rovers)+shift} ${y(prev.detect_rate)}L${x(r.rovers)+shift} ${y(r.detect_rate)}" stroke="${color}" stroke-width="2"/>` : '';
+    }).join('');
+    return segments + rows.map(row => {
+      const px = x(row.rovers)+shift, ci = row.detect_ci95;
+      const mark = ci?.length === 2 ? `<path d="M${px} ${y(ci[0])}V${y(ci[1])}" stroke="${color}" opacity=".6"/>` : '';
+      return mark + `<circle tabindex="0" cx="${px}" cy="${y(row.detect_rate)}" r="5" fill="${color}"><title>${name} · ${row.rovers} rovers · ${pc(row.detect_rate,1)} detected · 95% interval ${interval(ci)}</title></circle>`;
+    }).join('');
+  }).join('');
+  const graph = `<svg viewBox="0 0 640 286" role="img" aria-label="Simulated detection rate by fleet size for the learned policy and ground-station rule">${grid}${ticks}${series}<text x="${left}" y="14">Events detected</text><text x="${right}" y="280" text-anchor="end">Rovers</text></svg>`;
+  return chartCard('Detection by fleet size', 'Held-out simulation. Vertical marks show 95% intervals where available.', graph, '<div class="an-legend"><span>● Ground-station rule</span><span class="an-legend-accent">● Learned policy</span></div>');
+}
+
+function benchmarkChart(type, s) {
+  if (type === 'hardware') return hardwareChart(s);
+  if (type === 'patrol') return fleetChart(s);
+  if (type === 'navigation') {
+    const rows = Object.entries(s.navigation.planners || {}).map(([name,x]) => ({name:label(name), value:x.regret_mean, ci:x.regret_ci95, highlight:name === 'learned'}));
+    return barChart('Route cost above the simulated optimum', 'Smaller is better. Whiskers show 95% intervals across the benchmark missions.', rows);
+  }
+  const names = { assumed:'Default simulator', fielded:'Calibrated rover', hd720:'Calibrated + HD720', hd1080_small:'HD1080 + small-object model', software:'Software changes', best:'Combined upgrades' };
+  const rows = (s.field_check.rows || []).filter(r => Object.hasOwn(names,r.key)).map(r => ({name:names[r.key], value:r.found, highlight:r.key === 'fielded'}));
+  return barChart('What changes after rover calibration', 'Simulated share of events detected, for the defaults, the calibrated rover and selected upgrades.', rows, { percentages:true });
+}
 
 function evidenceTable(title, columns, rows) {
   if (!rows.length) return '';
@@ -85,6 +155,8 @@ function renderBenchmarks() {
     s.field_check ? `Sites: ${s.field_check.sites}. Rover calibration and simulated upgrade assumptions.` :
     s.scaling?.note || '';
   q('#an-benchmark-status').innerHTML = r ? `${rows.length} completed public ${rows.length === 1 ? 'run' : 'runs'} · ${esc(s.label || 'SIM')} · ${esc(scope)} <a href="${esc(runUrl(r.id))}">Open source run</a>` : 'No completed public runs in this category.';
+  q('#an-benchmark-chart').innerHTML = r ? benchmarkChart(type, s) : '';
+  q('#an-benchmark-tables').hidden = !r;
   q('#an-benchmark-results').innerHTML = r ? { hardware: hardwareTables, navigation: navigationTables, patrol: patrolTables, field: fieldTable }[type](s) : '';
 }
 

@@ -254,4 +254,29 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .an-evidence th, .an-evidence td { vertical-align: top }
 #an-lineage-title + .heat-wrap td, .an-evidence td:nth-child(2) { text-align: left }
 #an-benchmark-run { max-width: min(440px, 74vw) }
+.an-chart { margin: 20px 0 16px; padding: clamp(14px, 3vw, 28px); border: 1px solid var(--line); background: var(--surface); border-radius: 12px }
+.an-chart h4 { margin: 0; font-size: clamp(18px, 3vw, 24px); letter-spacing: -.025em }
+.an-chart figcaption .note { margin: 6px 0 0 }
+#an-benchmark-chart .an-chart svg { display: block; max-width: 760px; margin: 18px 0 4px }
+.an-chart-bars, .an-stack-readout { padding: 0; margin: 18px 0 0; list-style: none }
+.an-chart-bars li, .an-stack-readout li { display: grid; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 9px 0 }
+.an-chart-bars li { grid-template-columns: minmax(100px, 25%) minmax(40px, 1fr) 4.5em }
+.an-chart-bars b, .an-stack-readout b { font: 600 14px var(--mono); font-variant-numeric: tabular-nums }
+.an-chart-bars b { text-align: right }
+.an-stack-readout li { grid-template-columns: minmax(120px, 1fr) auto auto }
+.an-stack-readout li > :last-child { font: 12px var(--mono); color: var(--muted) }
+.an-bar-track { position: relative; height: 12px; background: var(--line); border-radius: 2px }
+.an-fill { height: 100%; background: var(--plot); border-radius: 2px }
+.an-fill.an-highlight { background: var(--accent) }
+.an-ci { position: absolute; width: var(--span); left: var(--left); top: 3px; height: 6px; border-inline: 1px solid var(--ink); background: linear-gradient(transparent 2px,var(--ink) 2px,var(--ink) 3px,transparent 3px) }
+.an-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 12px var(--mono); color: var(--plot) }
+.an-legend-accent { color: var(--accent) }
+.an-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+#an-benchmark-tables { margin: 12px 0 }
+#an-benchmark-tables summary { cursor: pointer; font-weight: 600 }
+@media (max-width: 540px) {
+  .an-chart-bars li { grid-template-columns: minmax(0, 1fr) 4.5em; gap: 5px 12px }
+  .an-chart-bars li > :first-child { grid-column: 1 / -1 }
+  .an-stack-readout li > :last-child { max-width: 12ch; text-align: right }
+}
 #an-patrol svg { max-width: 760px }
