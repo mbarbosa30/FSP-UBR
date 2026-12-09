@@ -60,3 +60,14 @@ def test_upload_plan_rejects_duplicate_and_unsafe_manifest_paths(tmp_path):
         assert False, "unsafe manifest should fail"
     except SystemExit as e:
         assert "unsafe manifest path" in str(e)
+
+
+def test_upload_plan_refuses_missing_manifest_artifact(tmp_path, capsys):
+    s = tmp_path / "session"; s.mkdir()
+    digest = hashlib.sha256(b"missing").hexdigest()
+    (s / "MANIFEST.sha256").write_text(f"{digest}  missing.bin\\n")
+    try:
+        fsp_gate.plan(str(s))
+        assert False, "missing local artifact must fail"
+    except SystemExit as e:
+        assert "missing or is a symlink" in str(e)
