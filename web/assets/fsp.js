@@ -1,8 +1,8 @@
 // FSP shared page behaviour: theme switch (day / night, remembered; the device setting until someone picks one),
 // the current nav item, and a one-time draw-in for instruments marked .draw when they first come into view.
 //
-// One navigation, everywhere (round 14): a single table of five entries — Tonight,
-// Results, Runs, Field, Story — in that order, on every page. Each page carries an
+// One navigation, everywhere: a single table of five entries — Observatory,
+// Intelligence, Runs, Field, System — in that order, the same as the observatory header. Each page carries an
 // empty <nav data-fsp-nav data-nav-active="…"> and this script fills it from the
 // table, so no page can drift its labels, order or destinations. On /hub/ the links
 // are hash links (no reload); elsewhere they are absolute to the canonical home of
@@ -13,15 +13,14 @@
 (() => {
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
-    ['tonight', 'Observatory', '#/', '/hub/#/'],
-    ['results', 'Results', '#/evidence', '/hub/#/evidence'],
+    ['tonight', 'Observatory', '/', '/'],
+    ['results', 'Intelligence', '/#analysis', '/#analysis'],
     ['runs', 'Runs', '#/runs', '/hub/#/runs'],
-    ['field', 'Field', '#/field', '/hub/#/field'],
-    ['story', 'Story', '#/story', '/hub/#/story'],
+    ['field', 'Field', '/field/', '/field/'],
+    ['system', 'System', '/system/', '/system/'],
   ];
   const inHub = location.pathname.startsWith('/hub');
-  const onLanding = location.pathname === '/';
-  const navHref = e => e[0] === 'story' && onLanding ? '/' : (inHub ? e[2] : e[3]);
+  const navHref = e => inHub ? e[2] : e[3];
   const navHTML = () => FSP_NAV.map(e => `<a href="${navHref(e)}" data-nav="${e[0]}">${e[1]}</a>`).join('');
   const setNav = tab => document.querySelectorAll('[data-fsp-nav] a[data-nav]').forEach(a => {
     const on = a.dataset.nav === tab;

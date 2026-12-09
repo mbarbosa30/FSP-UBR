@@ -51,7 +51,7 @@ def _prepared(tmp_path, url):   # a detector trained and scored by hand, then FS
                ITERS="1", EPS="1", BC_EPS="1", ROVERS="2", EXPORT_SIZES="512", SENSORS="camera,radar,lidar,mics",
                CORRUPT="fog,rain,glare", CORRUPT_N="4", SUITE_EPS="1", SUITE_EVERY="1",
                AUDIO_PRESET="tiny", NO_OPEN_CLIPS="1", AUDIO_ENGINE="freefield", AUDIO_DATA=str(home / "fsp-data-audio"),
-               LISTEN_EPS="1", LISTEN_FLEET_SITES="1", ZOO_SITES="2", ATTACK_SITES="1", SIZE_SITES="1", ZOO_SIZES="48x2", ZOO_WORKERS="1", TERRAIN_SITES="1", VAL_SITES="2", SPECS_SITES="1", SPECS_HARD_SITES="1", SPECS_EPS="1", NO_CAMERA="1", SPECS_WORKERS="1", GYM_SHA256="test-bundle", FULL_RECIPE="fsp-full-v3")   # same recipe as the run it resumes
+               LISTEN_EPS="1", LISTEN_FLEET_SITES="1", ZOO_SITES="2", ATTACK_SITES="1", SIZE_SITES="1", ZOO_SIZES="48x2", ZOO_WORKERS="1", TERRAIN_SITES="1", VAL_SITES="2", SPECS_SITES="1", SPECS_HARD_SITES="1", SPECS_EPS="1", NO_CAMERA="1", SPECS_WORKERS="1", GYM_SHA256="test-bundle", FULL_RECIPE="fsp-full-v8", FOREGROUND="1")   # same recipe as the run it resumes; foreground so the test waits for it
     (tmp_path / "field.json").write_text(json.dumps({"source": "test", "cfg": {"camera_px": {"f_px": 400, "person_m": 1.7, "px50": 120, "hill": 8, "looks": 1.5}, "v_cap": 0.4, "look_s": 5.0}}))
     env.update(FSP_SKIP_CUDA_CHECK="1", FSP_FIELD=str(tmp_path / "field.json"), FIELD_SITES="1", FIELD_EPS="1", FIELD_CELL="5")
     det = home / "fsp-runs" / "20261205-2000-det"; det.parent.mkdir(parents=True)
@@ -74,7 +74,9 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     st = json.load(open(os.path.join(fd, "pipeline.json")))
     S = st["stages"]
-    assert S["audio"]["status"] == "skipped" and S["export"]["status"] == "done" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
+    # the stub detector has no real ONNX, so the fail-closed parity gate must stop export and block the shadow package
+    assert S["export"]["status"] == "failed" and "parity" in S["export"].get("note", "") and S["deploy"]["status"] == "skipped"
+    assert S["audio"]["status"] == "skipped" and S["patrol"]["status"] == "done" and S["field_fa"]["status"] == "skipped" and S["posted"]["status"] == "done"
     layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
     assert {"perception", "edge", "patrol", "provenance", "field false alarms"} <= set(layers) and "hearing" not in layers
     assert layers["perception"]["rows"][0]["label"] == "SIM" and any(r_["label"] == "DGX" for r_ in layers["edge"]["rows"])
@@ -111,7 +113,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
-    assert "adding the audio stage" in r.stdout and "detector already trained" in r.stdout and "export already done" in r.stdout
+    assert "adding the audio stage" in r.stdout and "detector already trained" in r.stdout
     st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
     assert S["audio"]["status"] == "done" and S["patrol"]["status"] == "done" and S["posted"]["status"] == "done", r.stdout[-4000:]
     assert st["paths"]["patrol_out"].endswith("patrol-listen") and st["paths"]["patrol_noaudio_out"].endswith("patrol")
@@ -139,7 +141,7 @@ def test_fresh_full_run_hears_from_the_start(tmp_path, fake_hub, fsp_home):   # 
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
     assert "adding the audio stage" not in r.stdout
     st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
-    assert all(S[k]["status"] == "done" for k in ("export", "audio", "patrol", "posted"))
+    assert all(S[k]["status"] == "done" for k in ("audio", "patrol", "posted")) and S["export"]["status"] == "failed"   # stub ONNX: parity gate closed
     import importlib.util; sp = importlib.util.spec_from_file_location("pl", P); pl = importlib.util.module_from_spec(sp); sp.loader.exec_module(pl)
     order = list(pl.STAGES); assert order.index("export") < order.index("audio") < order.index("patrol") < order.index("posted")
     assert S["audio"]["ended"] <= S["patrol"]["started"]

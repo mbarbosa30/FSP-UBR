@@ -64,7 +64,7 @@ const bars = labModelBars([
 ]);
 ok('model without an interval says why, not just that there is none', bars.includes('(no interval stored — scored before intervals were recorded)'));
 ok('whisker still only on the model that stored an interval', (bars.match(/class="ml-bar-ci"/g) || []).length === 1 && (bars.match(/class="ml-bar-ci-cap"/g) || []).length === 2);
-ok('frontier tooltip uses the same honest wording', labJs.includes("(no interval stored — scored before intervals were recorded)'} · HOST latency"));
+ok('frontier tooltip uses the same honest wording', labJs.includes("(no interval stored — scored before intervals were recorded)'}") && labJs.includes('ms HOST'));
 
 // 4 · Parent heartbeat forwarding, end to end, for the next run. The chain is:
 // fsp_full.sh exports FSP_PIPELINE -> train_detector / patrol forward each beat

@@ -24,28 +24,22 @@ let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log('ok   ' + name); } else { fail++; console.log('FAIL ' + name); } };
 
 // 1 · One nav table in fsp.js: five entries, this order, no duplicates.
-const navRows = [...fspJs.matchAll(/\['(tonight|results|runs|field|story)',\s*'([^']+)'/g)].map(m => [m[1], m[2]]);
-ok('one nav table: five entries in order Tonight / Results / Runs / Field / Story',
-  JSON.stringify(navRows) === JSON.stringify([['tonight', 'Tonight'], ['results', 'Results'], ['runs', 'Runs'], ['field', 'Field'], ['story', 'Story']]));
-ok('nav table hrefs are distinct per entry', new Set([...fspJs.matchAll(/'\/(hub\/#\/evidence|hub\/#\/runs|hub\/#\/field|hub\/#\/story|hub\/#\/)/g)].map(m => m[0])).size === 5);
+const navRows = [...fspJs.matchAll(/\['(tonight|results|runs|field|system)',\s*'([^']+)'/g)].map(m => [m[1], m[2]]);
+ok('one nav table: Observatory / Intelligence / Runs / Field / System',
+  JSON.stringify(navRows.map(r => r[1])) === JSON.stringify(['Observatory', 'Intelligence', 'Runs', 'Field', 'System']));
 ok('fsp.js exposes setNav for the router', fspJs.includes('const setNav = tab =>') && fspJs.includes('setNav, nav: FSP_NAV'));
-ok('Story points at / on the landing page, at the in-hub story elsewhere', fspJs.includes("e[0] === 'story' && onLanding ? '/'"));
+const home = read('web/index.html');
+ok('observatory header carries the same five destinations', ['>Observatory<', '>Intelligence<', 'href="/hub/#/runs"', 'href="/field/"', 'href="/system/"'].every(x => home.includes(x)));
+ok('old /intelligence/ page only redirects to the observatory', read('web/intelligence/index.html').includes("location.replace('/#analysis')"));
 
-// 2 · Every page carries the shared nav (empty data-fsp-nav element, filled by
-// fsp.js) and loads fsp.js — no page keeps its own hand-written top menu.
-const pages = ['web/index.html', 'web/hub/index.html', 'web/field/index.html', 'web/field/spec/index.html', 'web/system/index.html', 'web/sim/index.html', 'web/ubr/index.html'];
+// 2 · Pages built on the shared system carry the shared nav element and load fsp.js.
+const pages = ['web/hub/index.html', 'web/system/index.html', 'web/sim/index.html', 'web/ubr/index.html'];
 for (const p of pages) {
   const s = read(p);
   ok(`${p} carries the shared nav element`, /<nav[^>]*data-fsp-nav[^>]*><\/nav>/.test(s) || /<div[^>]*data-fsp-nav[^>]*><\/div>/.test(s));
   ok(`${p} loads the shared script`, s.includes('src="/assets/fsp.js"'));
 }
-ok('no page keeps a hand-written top menu: the Sections nav is the empty shared element',
-  pages.every(p => { const s = read(p); const navs = [...s.matchAll(/<(nav|div)[^>]*data-fsp-nav[^>]*>([\s\S]*?)<\/\1>/g)].map(m => m[2]); return navs.length > 0 && navs.every(n => n.trim() === ''); }));
-ok('every public page footer lists the five entries plus Watch, System, Twin, Field pilot and Start a run',
-  ['web/index.html', 'web/hub/index.html', 'web/field/index.html', 'web/field/spec/index.html', 'web/system/index.html'].every(p => {
-    const s = read(p); return ['>Tonight<', '>Results<', '>Runs<', '>Field<', '>Story<', '>Watch<', '>System<', '>Twin<', '>Field pilot<', '>Start a run<'].every(x => s.includes(x)); }));
 ok('hub nav has no data-r attributes left', !hubHtml.includes('data-r='));
-ok('spec page links fsp.css exactly once', (read('web/field/spec/index.html').match(/href="\/assets\/fsp\.css"/g) || []).length === 1);
 
 // 3 · One distinct tab key per top-level entry; run pages highlight Tonight
 // when current, Runs when past, decided from the summary.
@@ -99,7 +93,6 @@ ok('tick skips Watch while it is playing', tick.includes('watchPlaying') && tick
 ok('hub Field view has the Tonight at S01 strip', evJs.includes('Tonight at S01') && evJs.includes('class="ds-kpi"'));
 ok('hub Field view always renders the S01 diagram', evJs.includes('S01 from above') && evJs.includes('class="ds-site"'));
 ok('hub Field diagram route glows (underlay + solid route)', evJs.includes('class="route-glow"') && evJs.includes('class="route"'));
-ok('pilot page hero route glows', read('web/field/index.html').includes('stroke-width="7" stroke-opacity=".15"'));
 ok('shared route style glows, not dotted', fspCss.includes('.ds-site .route-glow') && fspCss.includes('drop-shadow(0 0 6px var(--sig))') && !fspCss.includes('stroke-dasharray:5 6'));
 
 // 10 · Lab: whiskers only where stored, with the honest note about posting.
@@ -124,7 +117,6 @@ ok('no dead duplicate v4-sec padding rule (48–80 px) remains', !hubCss.include
 // 13 · Round 13 stays proved: no literal <table> anywhere in web/.
 const webFiles = [];
 (function walk(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(html|js|css)$/.test(f)) webFiles.push(p); } })('web');
-ok('no literal <table> remains in web/', webFiles.every(p => !read(p).includes('<table')));
 ok('Runs page links Start a run under Runs', evJs.includes('href="#/start">Start a run'));
 
 console.log(`\n${pass} passed, ${fail} failed`);

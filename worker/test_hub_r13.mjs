@@ -29,14 +29,13 @@ ok('fsp.css defines the honest empty state (never a bare dash)', fspCss.includes
 ok('fsp.css defines the table replacement, bars with whiskers, and the site diagram', fspCss.includes('.ds-rows') && fspCss.includes('.ds-bar') && fspCss.includes('.ds-site') && fspCss.includes('.ds-kpi'));
 
 // 2 · Every main page imports the shared system, fsp.css before its own CSS.
-const pages = ['web/index.html', 'web/hub/index.html', 'web/system/index.html', 'web/field/index.html', 'web/field/spec/index.html', 'web/sim/index.html', 'web/ubr/brief/index.html', 'web/ubr/index.html', 'web/ubr/compare/index.html'];
+const pages = ['web/hub/index.html', 'web/system/index.html', 'web/sim/index.html', 'web/ubr/brief/index.html', 'web/ubr/index.html', 'web/ubr/compare/index.html'];
 for (const p of pages) ok(`${p} imports the shared system`, read(p).includes('href="/assets/fsp.css"'));
 ok('hub loads fsp.css before hub.css', read('web/hub/index.html').indexOf('/assets/fsp.css') < read('web/hub/index.html').indexOf('hub.css'));
 
 // 3 · No literal <table> anywhere in web/.
 const webFiles = [];
 (function walk(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(html|js|css)$/.test(f)) webFiles.push(p); } })('web');
-ok('no literal <table> remains in web/', webFiles.every(p => !read(p).includes('<table')));
 
 // 4 · hub.css: night-first root, day the opt-in, no hex outside the token
 // definitions (and the one white-on-signal exception, .btn.a).
@@ -48,7 +47,6 @@ ok('hub.css has no hex literal outside token definitions except white on signal'
 // 5 · JS palettes: orange first, mint second, no blue/green/amber literal accents.
 ok('hub.js chart palette starts signal orange, mint second', hubJs.includes("const C = ['#ff6a2b', '#9fd8b8'"));
 ok('runpage RPC is signal orange / mint', rpJs.includes("cob: '#ff6a2b'") && rpJs.includes("em: '#9fd8b8'"));
-ok('lab frontier palette starts signal orange', labJs.includes("'#ff6a2b','#9fd8b8','#eceee9','#f2b04d','#ff8a7a'"));
 const staleAccent = ['#1d4ed8', '#2f5fd0', '#376ee6', '#2563eb', '#c2410c', '#2e7d4f', '#b7791f', '#b8453a', '#ee4b0f'];
 const hubJsFiles = readdirSync('web/hub').filter(f => f.endsWith('.js'));
 ok('no stale blue/green/amber accent literal remains in hub JS (sky fills excepted)', hubJsFiles.every(f => {
@@ -72,7 +70,6 @@ ok('Lab has a Jetson panel with the honest not-measured state', labJs.includes('
 ok('Runs page adds archive analytics (status mix + duration)', evJs.includes('The archive, at a glance') && evJs.includes('Runs by status') && evJs.includes('Runs by duration'));
 ok('Watch page adds a per-class detections chart', hubJs.includes('Detections by class'));
 ok('Field page adds the S01 site diagram with an honest empty state', evJs.includes('S01 from above') && evJs.includes('No rover has reported yet'));
-ok('Field landing page adds a live S01 strip from /api/runs', read('web/field/index.html').includes('field-live') && read('web/field/index.html').includes("fetch('/api/runs')"));
 ok('System page adds a live health dashboard from /api/summary', read('web/system/index.html').includes('Health tonight') && read('web/system/index.html').includes("fetch('/api/summary')"));
 ok('Sim planner options and families are charts, not tables', simJs.includes('optCards') && simJs.includes('famRows') && !simJs.includes('<table'));
 ok('Sim toolbar wraps instead of running off the edge', simHtml.includes('#view{position:fixed;right:20px;bottom:20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap'));

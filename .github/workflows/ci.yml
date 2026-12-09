@@ -72,7 +72,7 @@ jobs:
       - name: JavaScript syntax
         run: |
           node --check web/assets/observatory.js
-          node --check web/intelligence/intelligence.js
+          node --check web/assets/analysis.js
           node --check web/hub/hub.js
           node --check web/hub/command.js
           node --check web/hub/lab.js
@@ -82,8 +82,11 @@ jobs:
           node --check simulator/src/p-plan.js
       - name: Validate versioned JSON contracts
         run: node -e "for (const f of ['contracts/fsp.world-state/0.1.schema.json','contracts/fsp.engram/0.1.schema.json','contracts/fsp.clock-calibration/0.1.schema.json','contracts/fsp.robot-capability/0.1.schema.json','contracts/fsp.patrol-evaluation/0.1.schema.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8'))"
-      - name: Worker privacy tests
-        run: node worker/test_field.mjs
+      - name: Worker privacy, access, signing and hub tests
+        run: |
+          for t in worker/test_field.mjs worker/test_access.mjs worker/test_signing.mjs worker/test_hub_stats.mjs worker/test_hub_r8.mjs worker/test_hub_r9.mjs worker/test_hub_r10.mjs worker/test_hub_r11.mjs worker/test_hub_r13.mjs worker/test_hub_r14.mjs; do
+            echo "== $t"; node "$t" || exit 1
+          done
       - name: FSP v2 intelligence contracts and privacy
         run: node worker/test_intelligence_foundation.mjs
       - name: Model Lab comparison contract

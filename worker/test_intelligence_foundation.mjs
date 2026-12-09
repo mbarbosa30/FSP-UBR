@@ -82,4 +82,15 @@ ok(publicObs.pipeline?.id==='run-observatory-pipeline' && publicObs.children.som
 let [,privateObs]=await call('/api/observatory',null,'runner-t');
 ok(privateObs.role==='runner' && privateObs.members_only===0 && privateObs.children.some(x=>x.id==='run-observatory-private') && privateObs.metrics['run-observatory-private']?.reward?.length===1,'authenticated observatory includes private run and its metric series');
 
+// Cross-run analysis: SIM detectors and their cells are public; a FIELD-labelled run never appears publicly; re-posted cells count once.
+for (const [id, label, map] of [['run-an-sim','SIM',0.91],['run-an-field','FIELD',0.5]]) {
+  await post({kind:'run_start',run:{id,name:id,visibility:'public',config:{source:label==='SIM'?'synthetic':'field'}}});
+  await post({kind:'run_end',run_id:id,status:'done',summary:{label,source:label==='SIM'?'synthetic':'field',test_map50:map,test_set_sha256:'ab'.repeat(32),gpu_hours:0.5}});
+  for (let i = 0; i < 2; i++) await post({kind:'result',result:{suite_id:'fsp/detector-conditions-v0',scenario_id:'person@night-fog',model_id:'hj/x',run_id:id,trials:10,passes:8}});
+}
+let [,an]=await call('/api/analysis');
+ok(an.detectors.some(d=>d.id==='run-an-sim' && d.test_set==='abababab') && !an.detectors.some(d=>d.id==='run-an-field') && !an.cells['run-an-field'],'public analysis shows SIM detectors only, never FIELD');
+ok(an.cells['run-an-sim']?.conditions?.length===1 && an.cells['run-an-sim'].conditions[0][1]===10,'re-posted analysis cells count once');
+let [,anPriv]=await call('/api/analysis',null,'runner-t'); ok(anPriv.detectors.some(d=>d.id==='run-an-field'),'runner analysis includes FIELD detectors');
+
 process.exit(bad?1:0);

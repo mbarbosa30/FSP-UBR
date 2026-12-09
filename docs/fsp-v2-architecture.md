@@ -132,7 +132,7 @@ No facial recognition, biometric identity or persistent personal identity tracki
 ## Implementation sequence
 
 1. **Truth and contracts (this branch):** additive D1 schema, versioned JSON Schemas, bounded ingest, private-by-default data handling and read APIs.
-2. **Observatory UI:** the first live-data interface is at `/intelligence/`; extend it with the site digital twin, scene graph, coverage freshness, replay and provenance drill-down. Keep World, Fleet, Memory, Experiments and Assurance distinct, with evidence labels on every record.
+2. **Observatory UI:** the live-data interface is the observatory at `/` (Intelligence tab: `/#analysis`); extend it with the site digital twin, scene graph, coverage freshness, replay and provenance drill-down. Keep World, Fleet, Memory, Experiments and Assurance distinct, with evidence labels on every record.
 3. **Field temporal calibration:** capture-time clock models for camera, ROS, UBR and audio; persist calibration evidence; fail closed when alignment is unknown.
 4. **Mission benchmark:** unify scenario and episode contracts; paired policy/baseline comparisons, confidence intervals, worst-case analysis and hardware profiles.
 5. **Engram consolidation:** episode association, verification, conflict detection, retention/forgetting and retrieval tests.

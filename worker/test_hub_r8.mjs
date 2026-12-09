@@ -46,7 +46,7 @@ ok('Live section follows hero with 12px, not 64px', /\.nx-hero \+ \.rp-sec\{marg
 // Defect 2: header badge — neutral by default, run state only from live_status.
 ok('setMode paints neutral Connected, no green live class', /b\.className = 'badge'; b\.textContent = 'Connected'/.test(hubJs));
 ok('setRunBadge handles failed/finished classes', /failed \? ' failed' : finished \? ' finished'/.test(hubJs));
-ok('story pill defaults to Hub, not Live', homeHtml.includes('>Hub</a>'));
+ok('story pill defaults to Hub, not Live', readFileSync('web/story/index.html', 'utf8').includes('<i aria-hidden="true"></i>Hub</a>'));
 ok('story pill fetches summary and paints live_status', fspJs.includes("fetch('/api/summary')") && fspJs.includes("label = { running: 'Live'"));
 ok('story pill CSS has stalled/failed/finished dots', fspCss.includes('.live-pill.failed i') && fspCss.includes('.live-pill.stalled i'));
 
