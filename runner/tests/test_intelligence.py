@@ -56,6 +56,14 @@ def test_synthetic_training_runs_default_public_but_unclassified_and_field_stay_
     hub.start_run("synthetic patrol", kind="train", config={"source": "synthetic", "recipe": "policy"})
     assert sent[0]["run"]["visibility"] == "public"
 
+    hub_sim, sent_sim = make_hub()
+    hub_sim.start_run("sim source", kind="train", source="SIM")
+    assert sent_sim[0]["run"]["visibility"] == "public"
+
+    hub_label, sent_label = make_hub()
+    hub_label.start_run("sim label", kind="train", config={"label": "SIM"})
+    assert sent_label[0]["run"]["visibility"] == "public"
+
     hub2, sent2 = make_hub()
     hub2.start_run("unclassified hardware run", kind="train")
     assert sent2[0]["run"]["visibility"] == "private"
