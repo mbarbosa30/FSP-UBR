@@ -26,11 +26,11 @@ async function commandRoom(){
  const pipes=runs.filter(r=>r.kind==='pipeline').sort((a,b)=>Date.parse(b.started)-Date.parse(a.started));
  const current=pipes.find(r=>r.status==='running')||pipes[0]||null;
  const run=current;
- const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status));
+ const liveData=run&&run.status==='running'?await api('/runs/'+encodeURIComponent(run.id)+'/live').catch(()=>null):null;\n const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status));
  const items=d.items||[],tel=(d.telemetry||[]).slice().sort((a,b)=>Date.parse(a.t)-Date.parse(b.t)),last=tel[tel.length-1];
  const age=last?(Date.now()-Date.parse(last.t))/60000:Infinity,fresh=age<5;
  const det=items.find(x=>x.id==='hj/patrol-det-b-full'),pol=items.find(x=>x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen'),rule=items.find(x=>x.id==='fsp/patrol-ground-station'),aud=items.find(x=>x.id==='hj/audio-seld-crnn');
- const de=det&&det.card&&det.card.eval||{},pe=pol&&pol.card&&pol.card.eval||{},be=rule&&rule.card&&rule.card.eval||{},ae=aud&&aud.card&&aud.card.eval||{},lm=run&&run.live_metrics||{};
+ const de=det&&det.card&&det.card.eval||{},pe=pol&&pol.card&&pol.card.eval||{},be=rule&&rule.card&&rule.card.eval||{},ae=aud&&aud.card&&aud.card.eval||{},lm=liveData&&liveData.live_metrics||{};
  const ex=stages.export||{},dp=stages.deploy||{},blocked=ex.status==='failed'||dp.status==='skipped';
  const detect=lm.detect_rate!=null?lm.detect_rate:pe.detect_rate,ttd=lm.ttd_median_s!=null?lm.ttd_median_s:pe.ttd_median_s,stale=lm.stale_share!=null?lm.stale_share:pe.stale_share,fa=lm.false_alerts_per_h!=null?lm.false_alerts_per_h:pe.false_alerts_per_h;
  const fence=de.range_check&&de.range_check['fence damage within 15 m'],progress=run&&run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):0;
