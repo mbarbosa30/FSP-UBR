@@ -12,6 +12,7 @@ const rpJs = readFileSync('web/hub/runpage.js', 'utf8');
 const storyJs = readFileSync('web/hub/story.js', 'utf8');
 const v4Js = readFileSync('web/hub/v4.js', 'utf8');
 const indexHtml = readFileSync('web/hub/index.html', 'utf8');
+const fspJs = readFileSync('web/assets/fsp.js', 'utf8');
 const css = readFileSync('web/hub/hub.css', 'utf8');
 const pipePy = readFileSync('gym/pipeline.py', 'utf8');
 const trainPy = readFileSync('gym/train_detector.py', 'utf8');
@@ -57,7 +58,7 @@ ok('fallback reads the race series, never invents', v4Js.includes("rpSer(det, 'v
 // the router had no story case and the nav left the hub for the main site.
 ok('story route exists and calls the story renderer', hubJs.includes("else if (a === 'story') html = await nxStory();"));
 ok('nxStory picks the current pipeline run and renders its chapters', storyJs.includes('async function nxStory()') && storyJs.includes('return vFullRun(r);'));
-ok('nav Story stays inside the hub', indexHtml.includes('<a href="#/story" data-r="">Story</a>') && !indexHtml.includes('<a href="/" class="ext">Story</a>'));
+ok('nav Story stays inside the hub', indexHtml.includes('data-fsp-nav') && fspJs.includes("['story', 'Story', '#/story', '/hub/#/story']") && !indexHtml.includes('<a href="/" class="ext">Story</a>'));
 ok('footer Story stays inside the hub', indexHtml.includes('<a href="#/story">Story</a>'));
 
 // 3 · Parent heartbeat forwarding: the pipeline forwards a child beat, the

@@ -15,7 +15,6 @@ rise=mid+(720-4*(lon+ha)-eq)*6e4,set=mid+(720-4*(lon-ha)-eq)*6e4,now=Date.now();
 if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme=(now>rise&&now<set)?'day':'night';document.documentElement.dataset.auto='1'}})()</script>
 <link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/fsp.css">
-<link rel="stylesheet" href="/assets/fsp.css">
 <style>
 .doc{max-width:980px}.doc h1{font-size:clamp(36px,5vw,64px);font-weight:300;font-stretch:110%;letter-spacing:-.03em;line-height:1.02;margin:0 0 20px}
 .doc h2{font-size:26px;font-weight:400;margin:64px 0 16px;padding-top:24px;border-top:1px solid var(--line)}.doc h3{font-size:18px;font-weight:600;margin:36px 0 12px}
@@ -29,7 +28,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <a class="skip" href="#main">Skip to content</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
-  <nav aria-label="Sections"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="field"></nav>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 
@@ -200,7 +199,7 @@ Settings: <code>/etc/fsp-rover.env</code> on the rover; every setting has a work
 </div></section></main>
 <footer class="ff"><div class="in">
   <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
-  <nav aria-label="More"><a href="/">Story</a><a href="/system/">System</a><a href="/hub/">Run</a><a href="/hub/#/evidence">Evidence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/sim/">Twin</a></nav>
+  <nav aria-label="More"><a href="/hub/">Tonight</a><a href="/hub/#/evidence">Results</a><a href="/hub/#/runs">Runs</a><a href="/hub/#/field">Field</a><a href="/">Story</a><a href="/hub/#/evaluate/watch">Watch</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/field/">Field pilot</a><a href="/hub/#/start">Start a run</a></nav>
 </div></footer>
 
 <script src="/assets/fsp.js"></script>

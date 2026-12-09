@@ -109,12 +109,13 @@ async function nxRun(id) {
   // the lead: one validation frame re-scored as tonight's detector learns; last run's frames until tonight posts one
   let smp = await epochSamples(det?.config?.samples_key), whose = 'tonight';
   if (!smp && D.pd?.config?.samples_key) { smp = await epochSamples(D.pd.config.samples_key); whose = 'last run'; }
+  const pdLabel = typeof prevDetectorLabel === 'function' ? prevDetectorLabel(D.pd) : '';
   const fr = (smp?.frames || []).slice(-4);
   const last = fr.at(-1), series = fr.map(f => [f.epoch + 1, nxFound(f)]);
   const film = last ? `<div class="nx-lead"><div>${typeof filmTiles === 'function' ? filmTiles([{ f: { ...last, w: last.w || smp.w, h: last.h || smp.h, key: last.key || smp.key }, cap: `epoch ${last.epoch + 1}` }]).replace(/<p class="flegend">[\s\S]*?<\/p>/, '') : nxFrame(last, `epoch ${last.epoch + 1}`)}</div>
       <div class="nx-lead-t"><p class="nx-big">${nxFound(last)}<small> of ${last.gt.length}</small></p><p>objects found in this held-out frame by ${whose === 'tonight' ? 'tonight\'s' : 'last run\'s'} detector at epoch ${last.epoch + 1}${last.false_alarms ? `, with ${last.false_alarms} false alarm${last.false_alarms > 1 ? 's' : ''}` : ''}.</p>
       ${v4Lines([{ name: 'found', pts: series, color: V4.cob, w: 2.2 }], { w: 320, h: 140, r: 60, xname: 'epoch', yfmt: v => String(Math.round(v)), y0: 0, y1: last.gt.length, aria: 'objects found in this frame per epoch' })}
-      <p class="v4-key"><span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>${whose === 'tonight' ? '' : '<p class="v4-foot">Tonight\'s detector replaces this after its first epochs.</p>'}</div></div>` : '';
+      <p class="v4-key"><span><i class="k-ok"></i>found</span><span><i class="k-miss"></i>missed</span><span><i class="k-fa"></i>false alarm</span></p>${whose === 'tonight' ? '' : `<p class="v4-foot">Last run's detector${pdLabel ? `: ${v4Esc(pdLabel)}` : ''}. Tonight's detector replaces this after its first epochs.</p>`}</div></div>` : '';
   const machine = d.telemetry?.length ? `<div class="nx-mach">${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</div>` : '';
   // 03 · What we learned is two conditional sections — the twin race (needs
   // patrol's twin) and the run-against-run slope (needs a posted scorecard) —
@@ -150,7 +151,7 @@ async function nxRun(id) {
     ${v4Races(D)}
     ${nxParts(r)}
     ${film ? `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">02 · What happened</span><h2>What the detector sees right now</h2><p>A held-out frame, re-scored as it learns.</p></div>${film}</section>` : ''}
-    <section class="v4-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
+    <section class="v4-sec nx-fold-sec"><details class="nx-fold"><summary>The same night as a timeline, with daylight</summary>${track}</details></section>
     ${learned03Safe}
     ${v4Recipe(r) ? `<div>${v4Recipe(r).replace('v4-sec v4-two', 'nx-inner')}</div>` : ''}
     ${nxModels(D)}

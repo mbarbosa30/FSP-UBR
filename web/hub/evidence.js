@@ -112,6 +112,7 @@ async function nxEvidence() {
       <p class="v4-lede">Every row is one claim tested against a baseline on the same data. The dot is the value, the whisker its 95% interval, the tall tick the baseline.</p>
       ${stalePipe ? `<p class="hub-note">Evidence from ${when} — the latest full run is <a href="#/run/${v4Esc(latestPipe.id)}">${v4Esc(latestPipe.name)}</a> (${v4Esc(latestPipe.status)}), and it has not posted a scorecard yet, so this page still shows the last scored run.</p>` : ''}
       ${evTally(all, assumed.length)}</section>
+    ${typeof resultsSubNav === 'function' ? resultsSubNav('evidence') : ''}
     <nav class="ev-toc" aria-label="Layers">${layers.map(l => `<a href="#/evidence" onclick="document.getElementById('ev-${l.layer.replace(/\W+/g, '-')}').scrollIntoView({behavior:'smooth'});return false">${v4Esc((EV_LAYERS[l.layer] || [l.layer])[0])}</a>`).join('')}</nav>
     ${sec}${fedl}${asl}`;
 }
@@ -221,7 +222,7 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1><p class="v4-lede">The current run is on the <a href="#/">home page</a> — this page is the archive.</p></section>${mapChart}${runsAnalytics}${filters}${list}${compare}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1><p class="v4-lede">The current run is on the <a href="#/">home page</a> — this page is the archive. <a href="#/start">Start a run →</a></p></section>${mapChart}${runsAnalytics}${filters}${list}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
@@ -337,19 +338,26 @@ async function nxFieldStatus() {
       <div class="fs-kv"><span>hashes</span><b>${s.manifest_ok ? 'verified' : 'hash mismatch'}</b></div>
       ${x.walk_ins ? `<div class="fs-kv"><span>walk-ins found</span><b>${x.both}/${x.ours_only}/${x.theirs_only}/${x.neither}</b><small>both / ours only / theirs only / neither</small></div><div class="fs-div" role="img" aria-label="Walk-ins found by both ${x.both}, ours only ${x.ours_only}, theirs only ${x.theirs_only}, neither ${x.neither}">${seg(x.both, 'both')}${seg(x.ours_only, 'ours')}${seg(x.theirs_only, 'theirs')}${seg(x.neither, 'neither')}</div>` : ''}
       ${(s.missing || []).length ? `<div class="fs-kv"><span>missing</span><b class="bad">${v4Esc(s.missing.join(', '))}</b></div>` : ''}</div>`; }).join('');
-  // round 13: S01 from above — contour rules, a glowing patrol route, one orange
-  // marker per rover that reported. Positions are illustrative; the site is named
-  // by code (S01), never by name. No rover yet reads as an honest empty state.
+  // round 14: one Field page. This view is the live one: the S01 diagram always
+  // renders (route glowing, markers where rovers reported) and the "Tonight at
+  // S01" strip below it carries the same live counts as the pilot page's strip —
+  // the pilot page (/field/) stays the three-step explainer and links here.
   const fieldSiteMap = rs => {
     const W = 620, H = 260;
     const contours = [50, 100, 150, 200].map(y => `<path d="M0 ${y} C 120 ${y - 18}, 260 ${y + 16}, 420 ${y - 6} S 560 ${y + 10}, 620 ${y}" class="contour"/>`).join('');
-    if (!rs.length) return `<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The S01 site diagram fills in once the first rover reports — about 5 minutes after install, once it can reach the DGX. Pilot starts 9 Dec 2026.</p></div>`;
+    const route = `<path d="M60 215 C 180 185, 300 225, 420 175 S 540 125, 580 95" class="route-glow"/><path d="M60 215 C 180 185, 300 225, 420 175 S 540 125, 580 95" class="route"/>`;
     const markers = rs.map((r, i) => { const x = 90 + (i * 137) % 440, y = 70 + ((i * 89) % 130), stale = Date.now() / 1e3 - (r.t || 0) > 1800;
       return `<g><circle cx="${x}" cy="${y}" r="11" class="${stale ? 'mk-stale-ring' : 'mk-ring'}"/><circle cx="${x}" cy="${y}" r="4.5" class="${stale ? 'mk-stale' : 'mk'}"/><text x="${x + 16}" y="${y + 4}">${v4Esc(r.robot || '?')}</text></g>`; }).join('');
-    return `<svg class="ds-site" viewBox="0 0 ${W} ${H}" role="img" aria-label="Santa Margarida S01 from above: patrol route and rovers that reported">${contours}<path d="M60 215 C 180 185, 300 225, 420 175 S 540 125, 580 95" class="route"/>${markers}</svg><p class="v4-foot">Orange: reporting now. Amber: not heard from in 30+ minutes. Positions are illustrative — the site is named by code (S01), never by name.</p>`;
+    return `<svg class="ds-site" viewBox="0 0 ${W} ${H}" role="img" aria-label="Santa Margarida S01 from above: patrol route and rovers that reported">${contours}${route}${markers}</svg><p class="v4-foot">Orange: reporting now. Amber: not heard from in 30+ minutes. Positions are illustrative — the site is named by code (S01), never by name.</p>` +
+      (rs.length ? '' : `<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The S01 site diagram above fills in once the first rover reports — about 5 minutes after install, once it can reach the DGX. Pilot starts 9 Dec 2026.</p></div>`);
   };
   const siteSec = `<section class="v4-sec"><div class="v4-sh"><h2>S01 from above</h2><p>Santa Margarida, site code S01. One marker per rover that has reported.</p></div>${fieldSiteMap(rovers)}</section>`;
-  return head + siteSec + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div>${staleBanner}<div class="fs-cards">${cards}</div></section>` : '') + faSec +
+  // "Tonight at S01": the live strip, same counts as the pilot page's strip —
+  // rovers reporting, sessions checked, hours, km, tagged walk-ins.
+  const staleN = rovers.filter(r => Date.now() / 1e3 - (r.t || 0) > 1800).length;
+  const tonightSec = `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">Tonight at S01 · live from the DGX</span><h2>Tonight at S01</h2><p>Counts only — the data stays on UBR's machines. Pilot starts 9 Dec 2026.</p></div>
+    <div class="ds-kpi"><div><b>${rovers.length}</b><span>rovers reporting${staleN ? ` · ${staleN} not heard from in 30+ min` : ''}</span></div><div><b>${ses.length}</b><span>sessions checked on the DGX</span></div><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(1)} <span class="u">km</span></b><span>driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div></div></section>`;
+  return head + tonightSec + siteSec + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div>${staleBanner}<div class="fs-cards">${cards}</div></section>` : '') + faSec +
     (ses.length ? `<section class="v4-sec"><div class="fs-tot"><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(2)}</b><span>km driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div><div><b>${dv.both || 0} / ${dv.ours_only || 0} / ${dv.theirs_only || 0} / ${dv.neither || 0}</b><span>walk-ins found by both / ours only / theirs only / neither</span></div></div></section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>By kind of data</h2><p>Bytes on the DGX, all sessions.</p></div>${kinds || '<div class="v4-empty">Nothing yet.</div>'}</div>
       <div><div class="v4-sh"><h2>Clips, by why they were kept</h2><p>Random clips are the unbiased base rate.</p></div>${clipbars || '<div class="v4-empty">No clips yet.</div>'}</div></section>

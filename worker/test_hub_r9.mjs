@@ -32,9 +32,11 @@ ok('learned section is twin plus slope when they exist', nextJs.includes('const 
 ok('models section comes after the slope', at('${v4Slope(D)}') < at('${nxModels(D)}'));
 ok('previous-runs strip is last on home', at('${nxModels(D)}') < at('nx-prev-list'));
 
-// Numbered narrative 01–04, in order.
+// Numbered narrative 01–04, in order. The races are a continuation of section
+// 01, so they carry no number of their own (round 14: the old "01 · Tonight —
+// live" repeated the hero's 01).
 ok('hero is 01 Tonight', nextJs.includes('01 · Tonight — the current run, live'));
-ok('races are 01 Tonight — live', v4Js.includes('01 · Tonight — live'));
+ok('races continue 01 without repeating the number', v4Js.includes('<span class="sec-eyebrow">Tonight — live</span>') && !v4Js.includes('01 · Tonight — live'));
 ok('frame and timeline are 02 What happened', nextJs.includes('02 · What happened'));
 ok('twin and slope are 03 What we learned', nextJs.includes('03 · What we learned') && v4Js.includes('03 · What we learned'));
 ok('models section is 04 Models', nextJs.includes('04 · Models') && nextJs.includes('function nxModels(D)'));

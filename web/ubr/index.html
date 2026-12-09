@@ -33,6 +33,9 @@ nav .wrap{display:flex;align-items:center;height:64px;gap:28px}
 .logo i::after{content:"";position:absolute;inset:5px;background:var(--amb);border-radius:50%}
 .links{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none;flex:1}.links::-webkit-scrollbar{display:none}
 .links a{font-size:14px;color:var(--mut);white-space:nowrap;transition:color .2s}.links a:hover,.links a.on{color:var(--bone)}
+/* Round 14: the shared site nav (fsp.js fills it) sits beside the in-page anchors;
+   it must not stretch like them, and it hides with them on small screens. */
+#nav .fsp-nav{flex:0 1 auto}
 .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:999px;font-size:15px;font-weight:500;border:1px solid rgba(241,237,229,.28);white-space:nowrap;transition:background .2s,border-color .2s,transform .2s;cursor:pointer}
 .btn:hover{border-color:var(--bone);transform:translateY(-1px)}
 .btn.a{background:var(--amb);border-color:var(--amb);color:#fff}.btn.a:hover{background:var(--sig)}
@@ -137,6 +140,7 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 <nav id="nav" aria-label="Main"><div class="wrap">
 <a class="logo" href="/ubr/" title="Private proposal"><i></i>FSP × UBR</a>
 <div class="links"><a href="#fit">How it fits</a><a href="#plan">Proof of concept</a><a href="#open">To confirm</a><a href="#contact">Contact</a></div>
+<div class="links fsp-nav" data-fsp-nav data-nav-active=""></div>
 <a class="btn sm nav-cta" href="/">Public site</a>
 </div></nav>
 <main id="main">
@@ -197,5 +201,6 @@ a.card:hover{border-color:var(--amb)}.card .go{display:block;margin-top:14px;fon
 const io='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'}):null;
 document.querySelectorAll('.rv').forEach(e=>io?io.observe(e):e.classList.add('in'));})();
 </script>
+<script src="/assets/fsp.js"></script>
 </body>
 </html>

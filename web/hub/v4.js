@@ -118,11 +118,15 @@ function v4Race(title, ask, big, unit, delta, good, chart, foot) {
 function v4Races(D) {
   const { det, aud, pat, pd, pa, pp } = D;
   const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), p50 = rpSer(pd, 'val/map50', 'val/ema_mAP_50');
+  // The "last run" curve is the one run prevDetectorRun picked (runpage.js), named
+  // with its run name and date — never a bare "last run" that could mean another run.
+  const pdLabel = typeof prevDetectorLabel === 'function' ? prevDetectorLabel(pd) : '';
+  const pdName = pdLabel ? 'last run: ' + pdLabel : 'last run';
   const eyesNow = v50.at(-1)?.[1], eyesPrev = p50.length ? (p50.find(p => p[0] === v50.at(-1)?.[0]) || p50.at(-1))[1] : null;
   const iv = det?.config?.images, ip = pd?.config?.images, sameVal = !iv || !ip || (iv.valid === ip.valid && iv.train === ip.train);   // different images: the curves are not comparable
   const eyes = v4Race('Seeing', 'Does the detector find more on images it never trained on than last run did?',
     eyesNow != null ? eyesNow.toFixed(3) : '–', 'validation mAP50', eyesNow != null && eyesPrev != null && sameVal ? `${eyesNow - eyesPrev >= 0 ? '+' : '−'}${Math.abs(eyesNow - eyesPrev).toFixed(3)} vs last run at this epoch` : '', eyesNow >= (eyesPrev ?? 0),
-    v4Lines([{ name: 'tonight', pts: v50, color: V4.cob, w: 2.4 }, { name: 'last run', pts: p50, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'epoch', aria: 'detector validation score per epoch, tonight and last run', empty: det ? 'First epoch not finished yet' : 'Starts after the worlds are rendered' }),
+    v4Lines([{ name: 'tonight', pts: v50, color: V4.cob, w: 2.4 }, { name: pdName, pts: p50, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'epoch', aria: 'detector validation score per epoch, tonight and last run', empty: det ? 'First epoch not finished yet' : 'Starts after the worlds are rendered' }),
     (!sameVal && eyesNow != null ? `Tonight trains and validates on new images (${iv.train} training, was ${ip.train}), so the two curves are not on the same footing; the exam compares both models on the same test images. ` : '') + (det?.summary?.test_map50 != null ? `Final exam on held-out test images: ${det.summary.test_map50.toFixed(3)}.` : 'The exam on held-out test images comes when training ends.'));
   const f1 = rpSer(aud, 'val/macro_f1'), pf1 = rpSer(pa, 'val/macro_f1'), rec = rpSer(aud, 'val/recall');
   const AU = aud?.summary?.audio, earN = AU?.pooled?.macro_f1 ?? f1.at(-1)?.[1], earP = pa?.summary?.audio?.pooled?.macro_f1 ?? pf1.at(-1)?.[1];
@@ -138,7 +142,7 @@ function v4Races(D) {
       : v4Lines([{ name: 'learned', pts: vl, color: V4.cob, w: 2.4 }, { name: pat?.config?.teacher === 'loop' ? 'UBR loop' : 'rule', pts: vr, color: V4.ref, dash: '4 3', w: 1.6, ref: true }], { xname: 'iteration', gap: true, r: 118, yfmt: v => Math.round(v * 100) + '%', aria: 'patrol: learned policy against the rule on held-out sites', empty: 'Trains last, after hearing' }),
     ghost ? `Tonight trains last. Shown: the last run, where the learned patrol ended ${Math.round(Math.abs(pl.at(-1)[1] - pr.at(-1)[1]) * 100)} points ${pl.at(-1)[1] < pr.at(-1)[1] ? 'behind' : 'ahead of'} the rule. This run ships the rule unless the learned patrol clearly beats it.`
       : ships ? `Ships: <b>${ships === 'learned' ? 'the learned patrol' : 'the rule'}</b>.` : 'The rule ships unless the learned patrol clearly beats it. Green: learned ahead; red: behind.');
-  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">01 · Tonight — live</span><h2>Three races tonight</h2><p>Each against its reference, on data held out from training. Hover a line for the value at each step.</p></div><div class="v4-races">${eyes}${ears}${patrol}</div></section>`;
+  return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">Tonight — live</span><h2>Three races tonight</h2><p>Each against its reference, on data held out from training. Hover a line for the value at each step.</p></div><div class="v4-races">${eyes}${ears}${patrol}</div></section>`;
 }
 
 function v4Recipe(r) {
