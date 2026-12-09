@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const hubCss = readFileSync(resolve(root, 'web/hub/hub.css'), 'utf8');
 const commandCss = readFileSync(resolve(root, 'web/hub/command.css'), 'utf8');
+const commandJs = readFileSync(resolve(root, 'web/hub/command.js'), 'utf8');
 
 // A self-referential custom property resolves to the guaranteed-invalid value and
 // silently removes theme/layout tokens from every page.
