@@ -569,11 +569,27 @@ async function route(req, env, url) {
   if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; return json({ ...meta, run: rest }); }   // live_series lives on /live only
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
-  if (p === '/api/home') {   // small public payload for the landing page: counts and the latest run, no machine names
-    const [items, runs] = await Promise.all([listItems(env, demo, 'public'), listRuns(env, demo, 'public')]);
+  if (p === '/api/home') {   // compact public payload for the story page; never parse the full run archive
+    const items = await listItems(env, demo, 'public');
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
-    const last = runs[0] ? { name: runs[0].name, status: runs[0].status, kind: runs[0].kind, started: runs[0].started, summary: runs[0].summary } : null;
-    return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
+    if (demo) {
+      const runs = vis(DEMO.RUNS, 'public');
+      const x = runs[0], summary = x?.summary || {};
+      const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
+      return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
+    }
+    const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
+      AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
+      AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
+      AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
+    const [stats, x] = await Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) AS running FROM runs WHERE ${publicRunFilter}`).first(),
+      env.DB.prepare(`SELECT name, status, kind, started, summary FROM runs WHERE ${publicRunFilter} ORDER BY started DESC LIMIT 1`).first()
+    ]);
+    const summary = parse(x?.summary, {});
+    const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
+    return json({ demo, counts, runs: stats?.n || 0, running: stats?.running || 0, last });
   }
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
