@@ -24,6 +24,7 @@ def test_card_eval_keeps_the_bootstrap_interval_and_scorer():
     assert card["map50_ci95"] == [0.88, 0.92]
     assert card["map50"] == 0.907
     assert card["scorer_version"] == 3
+    assert card["latency_p95_ms"] == 18.7 and card["latency_metric"] == "p95"
     assert card["run_id"] == "run-v7"
 
 
