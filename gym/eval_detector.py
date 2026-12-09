@@ -23,7 +23,7 @@ Writes <out>/eval.json. With HJ_URL and HJ_RUNNER_TOKEN set it also posts one hu
 suite fsp/detector-conditions-v0, publishes that suite's card, and updates the model card with the headline numbers.
 Nothing but counts leaves the machine.
 """
-import argparse, glob, json, math, os, sys, time
+import argparse, glob, json, math, os, platform, statistics, subprocess, sys, time
 import quiet; quiet.apply()  # before torch/rfdetr: hide their warnings; VERBOSE=1 keeps them
 import argparse, glob, json, math, os, sys, time
 from collections import defaultdict
@@ -114,6 +114,103 @@ def px_curve(tr, pa, sm):
             "how": "person recall at the working threshold by height in input pixels; Hill curve fitted, weighted by people per bin", "label": "SIM"}
 
 
+
+def runtime_profile(model, linfo):
+    """Record the exact host/runtime identity behind HOST latency; unknown fields stay null."""
+    import importlib.metadata
+    torch_version = cuda_version = cudnn_version = gpu_name = driver = param_dtype = device = None
+    gpu_memory_gb = compute_capability = None
+    try:
+        import torch
+        torch_version = str(torch.__version__)
+        cuda_version = str(torch.version.cuda) if torch.version.cuda else None
+        try:
+            cudnn_version = torch.backends.cudnn.version()
+        except Exception:
+            pass
+        for obj in (model, getattr(model, "model", None), getattr(getattr(model, "model", None), "model", None)):
+            try:
+                p = next(obj.parameters())
+                param_dtype = str(p.dtype).replace("torch.", "")
+                device = str(p.device)
+                break
+            except Exception:
+                continue
+        if torch.cuda.is_available():
+            idx = torch.cuda.current_device()
+            gpu_name = torch.cuda.get_device_name(idx)
+            props = torch.cuda.get_device_properties(idx)
+            gpu_memory_gb = round(props.total_memory / (1024 ** 3), 2)
+            compute_capability = f"{props.major}.{props.minor}"
+            try:
+                driver = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
+                    capture_output=True, text=True, timeout=3
+                ).stdout.strip().splitlines()[0]
+            except Exception:
+                pass
+    except Exception:
+        pass
+    cpu_model = platform.processor() or None
+    if not cpu_model:
+        try:
+            for line in open("/proc/cpuinfo", encoding="utf-8"):
+                if line.lower().startswith(("model name", "hardware")):
+                    cpu_model = line.split(":", 1)[-1].strip()
+                    break
+        except Exception:
+            pass
+    try:
+        rfdetr_version = importlib.metadata.version("rfdetr")
+    except Exception:
+        try:
+            import rfdetr
+            rfdetr_version = getattr(rfdetr, "__version__", None)
+        except Exception:
+            rfdetr_version = None
+    backend_label = f"RF-DETR PyTorch · {linfo.get('loader') or 'loader unknown'} · {linfo.get('mode') or 'mode unknown'}"
+    backend = "|".join((backend_label, f"torch={torch_version or 'unknown'}", f"rfdetr={rfdetr_version or 'unknown'}"))
+    hardware_label = gpu_name or cpu_model or platform.machine() or "unknown host"
+    hardware_id = "|".join((platform.machine() or "unknown-arch", cpu_model or "unknown-cpu",
+                            gpu_name or "cpu-only", driver or "unknown-driver", cuda_version or "no-cuda",
+                            compute_capability or "no-compute-capability"))
+    return {
+        "hardware_id": hardware_id if hardware_label != "unknown host" else None,
+        "hardware_label": hardware_label,
+        "backend": backend,
+        "backend_label": backend_label,
+        "precision": param_dtype,
+        "precision_scope": "model parameter dtype; optimized kernel/accumulator precision is not independently asserted",
+        "batch_size": 1,
+        "device": device,
+        "torch_version": torch_version,
+        "cuda_version": cuda_version,
+        "cudnn_version": cudnn_version,
+        "rfdetr_version": rfdetr_version,
+        "gpu_memory_gb": gpu_memory_gb,
+        "gpu_compute_capability": compute_capability,
+        "gpu_driver": driver,
+        "cpu_model": cpu_model,
+    }
+
+
+def percentile(values, q):
+    if not values:
+        return None
+    xs = sorted(values)
+    return xs[round((len(xs) - 1) * q)]
+
+
+def synchronize_runtime(profile):
+    if not str(profile.get("device") or "").startswith("cuda"):
+        return
+    try:
+        import torch
+        torch.cuda.synchronize()
+    except Exception:
+        pass
+
+
 def main():
     ap_ = argparse.ArgumentParser()
     ap_.add_argument("--data", required=True, help="COCO folder from fsp_to_coco.py")
@@ -176,7 +273,9 @@ def main():
     predict, linfo = rfdetr_load.load(ckpt, size=a.size, num_classes=len(names), resolution=a.resolution, optimize=not a.no_optimize,
                                       probe=Image.open(os.path.join(d, images[0]["file_name"])).convert("RGB") if images else None)
     a.size, res, model = linfo["size"], linfo["resolution"], linfo["model"]
+    runtime = runtime_profile(model, linfo)
     print(f"[eval] input {res}x{res} ({linfo['resolution_source']}) · loaded by {linfo['loader']} · inference mode: {linfo['mode']}")
+    print(f"[eval] runtime {runtime['hardware_label']} · {runtime['backend_label']} · parameter dtype {runtime['precision'] or 'unknown'}")
     if linfo["resolution_source"].startswith("class default"):
         print("[eval] WARNING: the input size is a guess; if the model was trained at another size this score is wrong")
     print(f"[eval] {len(images)} images from {d} · checkpoint {ckpt}")
@@ -189,14 +288,20 @@ def main():
         except Exception:
             return None
     watts = []
-    raw, spent = [], 0.0
+    raw, spent, latency_samples = [], 0.0, []
     for _ in range(3 if images else 0):   # warm-up (compile, cuda graphs, cache) so it does not count in the latency
+        synchronize_runtime(runtime)
         predict(Image.open(os.path.join(d, images[0]["file_name"])).convert("RGB"), threshold=0.05)
+        synchronize_runtime(runtime)
     for k, im in enumerate(images):
         pil = Image.open(os.path.join(d, im["file_name"])).convert("RGB")
+        synchronize_runtime(runtime)
         t0 = time.perf_counter()
         det = predict(pil, threshold=0.05)
-        spent += time.perf_counter() - t0
+        synchronize_runtime(runtime)
+        elapsed = time.perf_counter() - t0
+        spent += elapsed
+        latency_samples.append(elapsed * 1000.0)
         preds = [(int(c), [float(v) for v in b], float(s)) for b, c, s in zip(det.xyxy, det.class_id, det.confidence)]
         raw.append((im, preds))
         if k % 200 == 0:
@@ -205,7 +310,11 @@ def main():
             w_ = gpu_watts()
             if w_ is not None:
                 watts.append(w_)
-    ms = spent / max(1, len(images)) * 1000   # HOST latency of the model call only (not image decoding)
+    ms = spent / max(1, len(images)) * 1000   # mean HOST latency of the model call only (not image decoding)
+    latency_p50_ms, latency_p95_ms = percentile(latency_samples, 0.50), percentile(latency_samples, 0.95)
+    runtime.update({"latency_metric": "p95", "gpu_power_mean_w": round(statistics.mean(watts), 2) if watts else None,
+                    "gpu_power_p95_w": round(percentile(watts, 0.95), 2) if watts else None,
+                    "gpu_power_samples": len(watts)})
 
     # class ids: RF-DETR keeps the dataset's category ids, but some versions shift them by one; take the shift that agrees best
     def agree(off):
@@ -408,10 +517,10 @@ def main():
             print(f"[eval] {nm}: mAP50 {corruptions['by'][nm]['map50']} vs clean {corruptions['clean']['map50']} on the same {len(sub)} images (SIM)")
     out = {"source": source, "label": label, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px,
            "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"},
-           "inference": {"resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not the robot computer)",
+           "inference": {**runtime, "resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not the robot computer)",
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
            "recall_ci95": {cls: list(clopper_pearson(*tot(cls))) for cls in names.values() if tot(cls)[1]}, "split": a.split, "test_set_sha256": test_sha, "test_set_fingerprint": test_fp, "checkpoint_sha256": ckpt_sha, "checkpoint": os.path.basename(ckpt), "by_range": by_range, "person_px": person_px, "range_check": range_check, "indicators": indicators, "split": a.split, "images": len(images), "map50": round(map50, 4), "ap50": {k: round(v, 4) for k, v in aps.items()},
-           "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
+           "conf": a.conf, "iou": a.iou, "ms_per_image": round(ms, 1), "latency_p50_ms": round(latency_p50_ms, 2) if latency_p50_ms is not None else None, "latency_p95_ms": round(latency_p95_ms, 2) if latency_p95_ms is not None else None, "latency_metric": "p95", "recall": {k: (round(v, 4) if v is not None else None) for k, v in recall.items()},
            "map50_ci95": map50_ci95, "map50_bootstrap": boot, "per_image_scores": per_image_scores,
            "false_alarms_per_image": {ck: round(fa[ck] / n_img[ck], 3) for ck in n_img}, "operating_points": op_points, "rows": rows,
            "pr_curve": {"label": label, "iou": 0.5, "columns": ["recall", "precision", "score"], "note": "raw precision/recall over every prediction that feeds AP, highest score first; at most 41 rows per class",
