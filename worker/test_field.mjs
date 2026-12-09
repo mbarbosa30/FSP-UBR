@@ -171,4 +171,22 @@ await post({ kind: 'run_start', run: { id: 'run-cap', name: 'cap', visibility: '
 for (let i = 0; i < 205; i++) await hb('run-cap', { stage: 'patrol', iter: i, progress: i / 204 });
 let [, liveCap] = await call('/api/runs/run-cap/live', null, 'runner-t');
 ok(liveCap.live_series.length === 200 && liveCap.live_series[0].iter === 5 && liveCap.live_series[199].iter === 204, 'live series keeps only the last 200 heartbeat points');
+raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+  .run('run-ob-pipe','observatory pipeline','pipeline','public','{"source":"synthetic"}','{"label":"SIM","stages":{"export":{"status":"failed","note":"parity missing"},"patrol":{"status":"running"}},"links":{"patrol_run":"run-ob-child","nav_run":"run-ob-nav"}}','2026-12-09T01:00:00.000Z','running',new Date().toISOString(),'patrol',0.61,'{"detect_rate":0.22}');
+raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+  .run('run-ob-child','observatory patrol','train','public','{"source":"synthetic"}','{}','2026-12-09T01:01:00.000Z','running',new Date().toISOString(),'patrol',0.16,'{"detect_rate":0.22}');
+raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status) VALUES (?,?,?,?,?,?,?,?)")
+  .run('run-ob-nav','observatory navigation','train','public','{"source":"synthetic"}','{"label":"SIM","navigation":{"planners":{"shortest":{"regret_mean":0.18,"km":24,"wh":1300,"stucks_per_km":0.41},"learned":{"regret_mean":0.06,"km":25,"wh":1200,"stucks_per_km":0.26}},"curve":[{"round":0,"regret":0.18},{"round":1,"regret":0.06}]}}','2026-12-09T01:02:00.000Z','done');
+raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'detect_rate',0.22);
+raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'stale_share',0.74);
+let [, observatory] = await call('/api/observatory');
+ok(observatory.pipeline?.id === 'run-ob-pipe', 'observatory selects the active public pipeline');
+ok(observatory.pipeline?.summary?.stages?.export?.status === 'failed', 'observatory exposes release-gate stage state');
+ok(observatory.children.some(x => x.id === 'run-ob-child'), 'observatory resolves linked child runs');
+ok(observatory.children.find(x => x.id === 'run-ob-nav')?.summary?.navigation?.curve?.length === 2, 'observatory retains compact navigation learning curve');
+ok(observatory.metrics['run-ob-child']?.detect_rate?.[0]?.[1] === 0.22, 'observatory returns compact checkpoint time series');
+ok(Array.isArray(observatory.telemetry), 'observatory returns compact telemetry array for public charts');
+ok(!observatory.runs.some(x => x.id === 'run-fld2'), 'observatory keeps FIELD runs out of the public feed');
+
+
 process.exit(bad ? 1 : 0);
