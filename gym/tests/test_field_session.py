@@ -79,3 +79,26 @@ def test_arrived_session_requires_closed_and_supported_format(tmp_path):
         assert False, "must reject open session"
     except ValueError as e:
         assert "not closed" in str(e)
+
+
+def test_navigation_energy_separates_discharge_and_charge_and_does_not_invent_slip():
+    # Normalized current: negative discharges, positive charges. 24 V × 2 A × 60 s = 0.8 Wh.
+    d = {
+        "odom": [(0, 0.0, 0.0, 0.25), (60_000_000_000, 15.0, 0.0, 0.25)],
+        "bat": [(0, 24.0, -2.0, 0.8), (60_000_000_000, 24.0, -2.0, 0.8)],
+        "cmd": [(0, 0.30), (60_000_000_000, 0.30)],
+        "imu": [],
+    }
+    rows = field_session.stretches(d, [])
+    assert len(rows) == 1
+    assert rows[0]["wh"] == 0.8
+    assert rows[0]["wh_discharge"] == 0.8
+    assert rows[0]["wh_charge"] == 0.0
+    assert rows[0]["command_tracking_error_mps"] == 0.05
+    assert rows[0]["slip"] is None
+    assert "wheel radius" in rows[0]["slip_status"]
+
+    d["bat"] = [(0, 24.0, 1.0, 0.8), (60_000_000_000, 24.0, 1.0, 0.8)]
+    charging = field_session.stretches(d, [])[0]
+    assert charging["wh_discharge"] == 0.0
+    assert charging["wh_charge"] == 0.4
