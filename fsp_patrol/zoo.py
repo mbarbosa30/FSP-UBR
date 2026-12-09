@@ -33,7 +33,7 @@ Everything here is SIM with assumed parameters (env.CFG). Seeds never overlap tr
 """
 import math
 import os
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 
@@ -256,12 +256,27 @@ def _episode(args):
     return out
 
 
-def _map(jobs, workers=None):
+def _map(jobs, workers=None, on_completed=None):
     workers = workers or int(os.environ.get("ZOO_WORKERS", str(max(1, min(16, (os.cpu_count() or 2) - 1)))))
+    def collect(results):
+        out = []
+        for result in results:
+            out.append(result)
+            if on_completed:
+                on_completed(len(out), len(jobs))
+        return out
+
     if workers <= 1:
-        return [_episode(j) for j in jobs]
-    with ProcessPoolExecutor(workers) as ex:
-        return list(ex.map(_episode, jobs, chunksize=2))
+        return collect(map(_episode, jobs))
+    with ProcessPoolExecutor(workers) as executor:
+        if on_completed is None:
+            return list(executor.map(_episode, jobs, chunksize=2))
+        pending = {executor.submit(_episode, job): index for index, job in enumerate(jobs)}
+        out = [None] * len(jobs)
+        for done, future in enumerate(as_completed(pending), 1):
+            out[pending[future]] = future.result()
+            on_completed(done, len(jobs))
+        return out
 
 
 # ---------------------------------------------------------------- statistics
@@ -358,7 +373,7 @@ def gap_regularity(eps):
 
 # ---------------------------------------------------------------- the zoo
 def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=range(400, 412), sizes=((48, 3), (96, 3), (96, 6), (144, 6), (144, 9)),
-            size_sites=range(500, 508), layout="v2", names=None, log=print, terrain_sites=range(600, 616), terrains=(0, 1, 2), on_phase=None):
+            size_sites=range(500, 508), layout="v2", names=None, log=print, terrain_sites=range(600, 616), terrains=(0, 1, 2), on_phase=None, on_episode=None):
     # on_phase(phase, done, total): called after each phase (headline, attacker, size, terrain) so a
     # caller can heartbeat while the zoo runs — it is a single synchronous call that takes tens of
     # minutes, and without this the hub marks the run stalled after 5 min (v6 did exactly that).
@@ -368,10 +383,16 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
                 on_phase(name, done, total)
             except Exception:
                 pass   # a liveness callback must never break the zoo
+    def run_phase(name, jobs):
+        if on_episode is None:
+            return _map(jobs)
+        on_episode(name, 0, len(jobs))
+        return _map(jobs, on_completed=lambda done, total: on_episode(name, done, total))
+
     names = list(names or STRATS) + (["learned"] if learned is not None else [])
     log(f"[zoo] {len(names)} strategies x {len(sites)} sites (headline), attacker on {len(attack_sites)} sites, {len(sizes)} site sizes")
     # 1. headline: same sites and intruder arrivals for every strategy (paired)
-    res = _map([(nm, learned, sd, sd, rovers, kit, 48, layout, False) for nm in names for sd in sites])
+    res = run_phase("headline", [(nm, learned, sd, sd, rovers, kit, 48, layout, False) for nm in names for sd in sites])
     _phase("headline", 1, 4)
     by = {nm: [r["summary"] for r in res if r["name"] == nm] for nm in names}
     head = {nm: score(by[nm]) for nm in names}
@@ -380,7 +401,7 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
         head[nm]["vs_rule"] = paired_diff(by[nm], by[base]) if nm != base else None
     # 2. attacker: watch K_OBS shifts, attack K_TEST fresh shifts, per site
     jobs = [(nm, learned, sd, sd * 1000 + j, rovers, kit, 48, layout, True) for nm in names for sd in attack_sites for j in range(K_OBS + K_TEST)]
-    rec = _map(jobs); adv = {}
+    rec = run_phase("attacker", jobs); adv = {}
     for nm in names:
         per, ent_paths, reg = [], [], []
         for sd in attack_sites:
@@ -393,7 +414,7 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
     _phase("attacker", 2, 4)
     # 3. size and fleet: cost, capacity and coverage as sites grow
     jobs = [(nm, learned, sd, sd, rv, kit, G, layout, False) for nm in names for (G, rv) in sizes for sd in size_sites]
-    big = _map(jobs); scale = []
+    big = run_phase("size", jobs); scale = []
     for (G, rv) in sizes:
         for nm in names:
             S = [r["summary"] for r in big if r["name"] == nm and r["grid"] == G and r["rovers"] == rv]
@@ -406,7 +427,7 @@ def run_zoo(kit, rovers=3, learned=None, sites=range(300, 340), attack_sites=ran
     terr = []
     if terrain_sites and terrains:
         tj = [(nm, learned, sd, sd, rovers, kit, 48, layout, False, tl) for nm in names for tl in terrains for sd in terrain_sites]
-        tres = _map(tj)
+        tres = run_phase("terrain", tj)
         for tl in terrains:
             for nm in names:
                 S = [r["summary"] for r in tres if r["name"] == nm and r["terrain"] == tl]

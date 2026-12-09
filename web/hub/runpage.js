@@ -159,15 +159,27 @@ function rpLive(D) {
   // during train would be a row of dashes, and a stale detector tile during
   // patrol would read as live.
   const lm = { ...(r.live_metrics || {}), ...((det && det.live_metrics) || {}), ...((pat && pat.live_metrics) || {}) };
-  const curStage = r.live_stage || live?.live_stage || null;
+  const childStage = pat?.live_stage;
+  const curStage = r.live_stage === 'patrol' && childStage ? childStage : r.live_stage || live?.live_stage || null;
+  const decision = r.summary?.patrol_decision || pat?.summary?.patrol_decision;
+  const comparison = decision?.paired?.learned_minus_rule;
+  const pp = value => value == null ? '–' : (Number(value) * 100).toFixed(2) + ' pp';
+  const decisionCard = decision ? `<div class="rp-card"><h3>Patrol decision · SIM</h3>
+    <p><b>${decision.ships === 'learned' ? 'Learned policy passed' : 'Keep the rule'}</b> · ${rpEsc(decision.ships_why || '')}</p>
+    ${comparison ? `<p>Learned minus rule: ${pp(comparison.mean)} · 95% CI ${pp(comparison.ci95?.[0])} to ${pp(comparison.ci95?.[1])} · ${rpEsc(comparison.sites ?? '–')} held-out sites</p>` : ''}</div>` : '';
+  const strategyStage = curStage?.startsWith('patrol-zoo');
+  const evaluation = r.summary?.strategy_evaluation || pat?.summary?.strategy_evaluation;
+  const evaluationLine = evaluation ? `<p>Optional strategy comparison: ${rpEsc(evaluation.status)}${evaluation.budget_s != null ? ` · limit ${rpEsc(evaluation.budget_s)} s` : ''}</p>` : '';
   const isTrain = curStage === 'train';
   // A finished/failed run that never reported anything live gets no section at all —
   // not an empty "Live" section full of dashes. A run that did report keeps its last report.
-  if ((ls === 'finished' || ls === 'failed') && !live && r.last_heartbeat_at == null && Object.keys(lm).length === 0) return '';
+  if ((ls === 'finished' || ls === 'failed') && !decision && !live && r.last_heartbeat_at == null && Object.keys(lm).length === 0) return '';
   const isLive = ls === 'running' || ls === 'stalled';
   const series = (live?.live_series || []).filter(p => p.progress != null);
   const prog = live?.live_progress ?? r.live_progress;
-  const bar = prog != null ? `<div class="rp-prog" role="img" aria-label="progress ${Math.round(prog * 100)} percent"><i style="width:${Math.round(prog * 100)}%"></i></div><span class="rp-val">${Math.round(prog * 100)}%</span>` : '<span class="rp-val">no progress reported yet</span>';
+  const bar = strategyStage
+    ? `<span class="rp-val">${lm.zoo_total == null ? 'Episode progress unavailable' : `${rpEsc(lm.zoo_done ?? 0)} / ${rpEsc(lm.zoo_total)} episodes in this phase`}${lm.zoo_budget_s == null ? '' : ` · limit ${rpEsc(lm.zoo_budget_s)} s`}</span>`
+    : prog != null ? `<div class="rp-prog" role="img" aria-label="progress ${Math.round(prog * 100)} percent"><i style="width:${Math.round(prog * 100)}%"></i></div><span class="rp-val">${Math.round(prog * 100)}%</span>` : '<span class="rp-val">no progress reported yet</span>';
   const m = (k, fmt) => lm[k] == null ? '–' : fmt(lm[k]);
   // Detector tiles while the eyes train (epoch is 0-based on the wire, so the
   // tile counts from 1); patrol tiles otherwise, as before.
@@ -206,11 +218,11 @@ function rpLive(D) {
     : 'The run finished. Its final report — not live data.';
   const hasMetrics = ['detect_rate', 'stale_share', 'false_alerts_per_h', 'ttd_median_s', 'reward', 'val/map50', 'best_map50', 'train/loss'].some(k => lm[k] != null);
   return rpSection('live', stateTitle, stateSub,
-    `${stale}<div class="rp-card"><div class="rp-ch"><h3>${ls === 'running' ? 'Live now' : ls === 'stalled' ? 'Stalled' : ls === 'finished' ? 'Finished' : 'Failed'}</h3><span class="rp-tags"><span class="rp-tag ${ls === 'running' ? 'sim' : 'ass'}">${rpEsc(ls)}</span></span></div>
-     <p class="rp-cs">${rpEsc(age)}${r.live_stage ? ` · stage: ${rpEsc(r.live_stage)}` : ''}${r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''}${ls === 'running' ? ' · page refreshes every 20 s while live' : ''}</p>
-     <div class="rp-livebar">${bar}</div>
+    `${stale}${decisionCard}<div class="rp-card"><div class="rp-ch"><h3>${ls === 'running' ? 'Live now' : ls === 'stalled' ? 'Stalled' : ls === 'finished' ? 'Finished' : 'Failed'}</h3><span class="rp-tags"><span class="rp-tag ${ls === 'running' ? 'sim' : 'ass'}">${rpEsc(ls)}</span></span></div>
+     <p class="rp-cs">${rpEsc(age)}${curStage ? ` · stage: ${rpEsc(curStage)}` : ''}${!strategyStage && r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''}${ls === 'running' ? ' · page refreshes every 20 s while live' : ''}</p>
+     <div class="rp-livebar">${bar}</div>${evaluationLine}
      ${isLive || hasMetrics ? `<div class="rp-kpis" style="margin-top:14px">${tiles}</div>` : '<p class="rp-cs" style="margin-top:14px">No live metrics were ever reported — the run stopped before patrol reported anything.</p>'}
-     <div style="margin-top:14px">${chart}</div>
+     ${strategyStage ? '' : `<div style="margin-top:14px">${chart}</div>`}
      ${childLink}
      ${tail ? `<pre class="rp-log" aria-label="last reported log lines">${rpEsc(tail.slice(-2000))}</pre>` : '<p class="rp-foot">No log lines reported yet.</p>'}
      <p class="rp-foot">Heartbeat: at least every 60 s while the run is alive, from the runner on the DGX. Stalled means no heartbeat for over 5 minutes. Only counts and log lines are posted here — no raw video, no telemetry, no private runs.</p></div>`);
@@ -230,7 +242,7 @@ function rpTimeline(D) {
   const runLive = (r.live_status || r.status) === 'running';
   let cursor = now; for (const x of rows) { if (runLive && x.s.status === 'running' && x.pd) { x.eb = Math.max(now, x.a + x.pd); cursor = x.eb; } else if (!x.a && runLive && x.pd) { x.ea = cursor; x.eb = cursor + x.pd; cursor = x.eb; } }
   const end = Math.max(now * (runLive ? 1 : 0), ...rows.map(x => Math.max(x.b || 0, x.eb || 0)), t0 + 3600e3);
-  D.eta = runLive && cursor > now ? cursor : null;
+  D.eta = runLive && !pat?.live_stage?.startsWith('patrol-zoo') && cursor > now ? cursor : null;
   const W = 1236, rowH = 30, m = { l: 150, r: 120, t: 24 }, H = m.t + rows.length * rowH + 10, X = rpScale(t0, end, m.l, W - m.r);
   let g = '';
   const hrs = (end - t0) / 3600e3, step = hrs > 12 ? 2 : 1;

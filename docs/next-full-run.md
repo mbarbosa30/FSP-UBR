@@ -51,3 +51,9 @@ Default detector input/export size is 512 for the package. The parity step defau
 ## First field timing benchmark
 
 The next invocation checks for the frozen three-lap benchmark on the DGX and records a private timing comparison when inputs are available. See the [benchmark method and input location](lab-lap-benchmark.md). A new, held-out shift is needed to test transfer after fitting or inspecting these laps.
+
+## Resultado de patrulha e avaliação adicional
+
+O treino grava `decision.json` com a comparação com a regra, a decisão e o hash dos pesos avaliados. O painel recebe a decisão antes das avaliações adicionais. O resumo completo continua em `eval.json`.
+
+A comparação alargada de estratégias é opcional. Para a incluir, iniciar com `ZOO=1`. O limite por defeito é de 900 segundos e pode ser definido com `ZOO_TIMEOUT_S`. O painel mostra os episódios concluídos na fase atual. Se o limite for atingido, a comparação termina e a decisão já publicada continua disponível.

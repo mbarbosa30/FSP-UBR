@@ -9,6 +9,7 @@ sites and seeds, with 95% intervals on detection rate).
 """
 import argparse, hashlib, json, math, os, sys, threading, time
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -16,6 +17,7 @@ import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import env as E
+import zoo_job
 import patrol_gates as PG   # pure early-stop / ships / mean predicates, testable without torch
 
 try:   # optional: report to the hub when HJ_URL and HJ_RUNNER_TOKEN are set (same as the detector runs)
@@ -579,19 +581,11 @@ def main():
         evaluated_sha = hashlib.sha256(weights.read()).hexdigest()
     with open(os.path.join(a.out, "history.json"), "w") as history_file:
         json.dump(hist, history_file)
-    _hb("patrol-twin", "final evaluation uses the best validation policy; twin race starting", force=True)
-    if TWIN:   # the race on the real site: learned, the reference, and the old rule; 2 to 6 rovers; same seeds for all
-        t0t = time.time(); site_, _, kit_ = TWIN
-        pol_l = act(net, greedy=best_mode == "greedy", seed=13)
-        pols = {"learned": pol_l, "ubr_loop": E.shielded(E.policy_loop), "ground_station_rule": E.shielded(E.policy_target)}
-        R_ = TW.race(pols, site_, a.kit, rovers=tuple(int(x) for x in os.environ.get("TWIN_ROVERS", "2,3,4,6").split(",")), seeds=int(os.environ.get("TWIN_SEEDS", "12")))
-        twin_ev = {"label": "SIM on a site twin", "site": {k: v for k, v in (getattr(site_, "plan_meta", {}) or {}).items() if k != "sources"},
-                   "assumed": (getattr(site_, "plan_meta", {}) or {}).get("sources", {}), "race": R_, "verdict": TW.verdict(R_)}
-        print(f"[patrol] twin race in {(time.time() - t0t) / 60:.1f} min: " + json.dumps({p: {n: v["detect_rate"] for n, v in R_[p].items()} for p in R_}), flush=True)
+    _hb("patrol-decision", "evaluating the best validation checkpoint on held-out sites", force=True)
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "reference": REF_NAME, "teacher": TEACHER_NAME, **({"twin": twin_ev} if TWIN else {}), "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
+          "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
@@ -609,24 +603,67 @@ def main():
         print(f"[patrol] as fielded, learned vs rule: {pf_}", flush=True)
     ev["ships"], ev["ships_why"] = PG.ships_decision(pd_, ok_field)   # never ship a policy that loses to the rule
     print(f"[patrol] ships: {ev['ships']} ({ev['ships_why']})", flush=True)
-    if int(os.environ.get("ZOO", "1")):
-        try:   # strategy zoo, learning attacker, site size and fleet scaling, proof-of-patrol certificate
-            t0z = time.time()
-            _hb("patrol-zoo", "strategy zoo starting", force=True)
-            ev["zoo"] = Z.run_zoo(a.kit, rovers=a.rovers, learned=Z.Learned(net.state_dict(), seed=11, audio=E.AUDIO_DEFAULT, greedy=best_mode == "greedy"),
-                                  sites=range(300, 300 + int(os.environ.get("ZOO_SITES", "40"))), attack_sites=range(400, 400 + int(os.environ.get("ATTACK_SITES", "12"))),
-                                  size_sites=range(500, 500 + int(os.environ.get("SIZE_SITES", "8"))),
-                                  sizes=tuple(tuple(int(v) for v in x.split("x")) for x in os.environ.get("ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if x.strip()),
-                                  terrain_sites=range(600, 600 + int(os.environ.get("TERRAIN_SITES", "16"))),
-                                  on_phase=lambda phase, done, total: _hb("patrol-zoo", f"zoo: {phase} ({done}/{total} phases)", force=True, progress=0.85 + 0.1 * done / max(1, total)))
-            _hb("patrol-zoo", "strategy zoo done", force=True)
-            ev["certificate"] = Z.certificate(ev["zoo"], "learned", extra={"parent_run": a.parent_run})
-            print(f"[patrol] zoo done in {(time.time() - t0z) / 60:.1f} min; pareto front: {ev['zoo']['pareto']}", flush=True)
-            for nm, h in ev["zoo"]["headline"].items():
-                ad = ev["zoo"]["attacker"][nm]
-                print(f"[zoo] {nm:11s} detect {h['detect_rate']} coverage {h['coverage']} exploitability {ad['exploitability']} entropy {ad['route_entropy_bits']} bits  Wh/km {h['wh_per_km']}  vs rule {(h.get('vs_rule') or {}).get('verdict', '-')}", flush=True)
-        except Exception as e:
-            import traceback; traceback.print_exc(); print("[patrol] zoo skipped:", e)
+    decision = {
+        "label": "SIM", "ships": ev["ships"], "ships_why": ev["ships_why"],
+        "paired": ev["paired"], "best_validation_iter": ev["best_validation_iter"],
+        "evaluated_weights": {"path": "policy.pt", "sha256": evaluated_sha, "mode": best_mode},
+    }
+    zoo_job.atomic_json(Path(a.out) / "decision.json", decision)
+    ev["patrol_decision"] = decision
+    if run:
+        try:
+            hub.ingest({"kind": "run_end", "run_id": run.id, "status": "running",
+                        "summary": {"label": "SIM", "patrol_decision": decision}})
+        except Exception as exc:
+            print(f"[patrol] decision publication failed: {exc}", flush=True)
+
+    evaluation = {"status": "skipped"}
+    if os.environ.get("ZOO") == "1":
+        try:
+            budget_s = int(os.environ.get("ZOO_TIMEOUT_S", "900"))
+            if budget_s <= 0:
+                raise ValueError("ZOO_TIMEOUT_S must be a positive number of seconds")
+            last_progress = {}
+            def report_progress(progress):
+                last_progress.update(progress)
+                phase, done, total = progress["phase"], progress["done"], progress["total"]
+                _hb(f"patrol-zoo-{phase}", f"{phase}: {done}/{total} episodes complete",
+                    metrics={"zoo_done": done, "zoo_total": total, "zoo_budget_s": budget_s})
+
+            _hb("patrol-zoo", f"strategy comparison starting (limit {budget_s} s)", force=True,
+                metrics={"zoo_budget_s": budget_s})
+            request = {
+                "config": E.CFG, "audio": E.AUDIO_DEFAULT, "weights": os.path.abspath(evaluated_path),
+                "greedy": best_mode == "greedy", "kit": a.kit, "rovers": a.rovers,
+                "options": {
+                    "sites": list(range(300, 300 + int(os.environ.get("ZOO_SITES", "40")))),
+                    "attack_sites": list(range(400, 400 + int(os.environ.get("ATTACK_SITES", "12")))),
+                    "size_sites": list(range(500, 500 + int(os.environ.get("SIZE_SITES", "8")))),
+                    "sizes": [list(map(int, size.split("x"))) for size in os.environ.get(
+                        "ZOO_SIZES", "48x3,96x3,96x6,144x6,144x9").split(",") if size.strip()],
+                    "terrain_sites": list(range(600, 600 + int(os.environ.get("TERRAIN_SITES", "16")))),
+                },
+            }
+            ev["zoo"] = zoo_job.run(a.out, request, budget_s, report_progress)
+            ev["certificate"] = Z.certificate(ev["zoo"], ev["ships"], extra={"parent_run": a.parent_run})
+            evaluation = {"status": "done", "budget_s": budget_s, "progress": last_progress}
+        except TimeoutError as exc:
+            evaluation = {"status": "timed_out", "budget_s": budget_s, "progress": last_progress}
+            print(f"[patrol] {exc}", flush=True)
+        except Exception as exc:
+            evaluation = {"status": "failed"}
+            print(f"[patrol] strategy comparison failed: {exc}", flush=True)
+    ev["strategy_evaluation"] = evaluation
+    if TWIN:   # the race on the real site: learned, the reference, and the old rule; 2 to 6 rovers; same seeds for all
+        _hb("patrol-twin", "site twin comparison", force=True)
+        t0t = time.time(); site_, _, kit_ = TWIN
+        pol_l = act(net, greedy=best_mode == "greedy", seed=13)
+        pols = {"learned": pol_l, "ubr_loop": E.shielded(E.policy_loop), "ground_station_rule": E.shielded(E.policy_target)}
+        R_ = TW.race(pols, site_, a.kit, rovers=tuple(int(x) for x in os.environ.get("TWIN_ROVERS", "2,3,4,6").split(",")), seeds=int(os.environ.get("TWIN_SEEDS", "12")))
+        twin_ev = {"label": "SIM on a site twin", "site": {k: v for k, v in (getattr(site_, "plan_meta", {}) or {}).items() if k != "sources"},
+                   "assumed": (getattr(site_, "plan_meta", {}) or {}).get("sources", {}), "race": R_, "verdict": TW.verdict(R_)}
+        ev["twin"] = twin_ev
+        print(f"[patrol] twin race in {(time.time() - t0t) / 60:.1f} min: " + json.dumps({p: {n: v["detect_rate"] for n, v in R_[p].items()} for p in R_}), flush=True)
     try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
         pol = act(net, greedy=best_mode == "greedy", seed=13); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
         ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": {**SC.FAMILIES, **(SC.AUDIO_FAMILIES if a.listen else {})}, "episodes_per_family": a.suite_eps,
@@ -680,10 +717,12 @@ def main():
                        "generator": "synthetic procedural layouts and optional site twin; see measured episode counts", "kit": a.kit, "rovers": a.rovers,
                        "streams": (ev.get("telemetry") or {}).get("streams"), "param_sources": PARAM_SOURCES,
                        "telemetry": {k: (ev.get("telemetry") or {}).get(k) for k in ("schema", "sha256", "events")}}
-    json.dump(ev, open(os.path.join(a.out, "eval.json"), "w"), indent=1); print(json.dumps({k: v for k, v in ev.items() if k != "telemetry"}, indent=1))
+    with open(os.path.join(a.out, "eval.json"), "w") as report:
+        json.dump(ev, report, indent=1)
+    print(json.dumps({k: v for k, v in ev.items() if k != "telemetry"}, indent=1))
     try:   # hash, chain and sign the policy, its score and its telemetry like the detector runs
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym")); import provenance
-        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "eval.json", "history.json", "telemetry.jsonl", "telemetry_rule.jsonl") if os.path.exists(os.path.join(a.out, f))],
+        ev["attestation"] = provenance.attest(a.out, "patrol", [os.path.join(a.out, f) for f in ("policy.pt", "decision.json", "eval.json", "history.json", "telemetry.jsonl", "telemetry_rule.jsonl") if os.path.exists(os.path.join(a.out, f))],
                                               [a.detector_eval] if a.detector_eval else [], label="SIM")
     except Exception as e:
         print("[patrol] provenance skipped:", e)
@@ -714,6 +753,7 @@ def post(hub, run, setup, model_id, ev):
                             "scenarios": ev.get("scenarios"), "scaling": ev.get("scaling"), "range_curves": ev.get("range_curves"),
                             "listen": ev.get("listen"), "listening": ev.get("listening"),
                             "paired": ev.get("paired"), "zoo": ev.get("zoo"), "certificate": ev.get("certificate"),
+                            "patrol_decision": ev["patrol_decision"], "strategy_evaluation": ev["strategy_evaluation"],
                             "twin": ev.get("twin"), "reference": ev.get("reference"), "teacher": ev.get("teacher"), "ships": ev.get("ships"), "ships_why": ev.get("ships_why")})
 
 

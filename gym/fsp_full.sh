@@ -16,6 +16,7 @@
 #   FSP_FIELD=<path> (field calibration for the sim-against-field check; default: the hub's private copy FIELD_NAME=ugv-001-3)
 # Add-on: a run that finished before the audio stage existed, pasted again, gets the audio stage and a listening patrol
 #   re-run on the same run page (detector and export reused). NO_AUDIO=1 skips both.
+# ZOO=1 enables the optional strategy comparison after the patrol decision (ZOO_TIMEOUT_S defaults to 900).
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
 set -uo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
