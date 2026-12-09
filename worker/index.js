@@ -104,7 +104,18 @@ async function source(env) {
 // even if it was stored public, and ingest() stores it private in the first place.
 const isField = o => { const x = typeof o === 'string' ? parse(o, null) : o; return !!x && typeof x === 'object' && (String(x.label || '').toUpperCase() === 'FIELD' || String(x.source || '').toLowerCase() === 'field'); };
 const fieldRow = x => isField(x) || isField(x.config) || isField(x.summary) || isField(x.card);
-const vis = (rows, r) => rows.filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
+// Public project observatory: legacy-private synthetic experiments remain discoverable.
+// FIELD evidence and explicitly restricted non-synthetic records stay out of the public projection.
+// Raw blobs, clock calibrations, write operations and /ubr/ keep their separate access controls.
+function projectVisible(x) {
+  if (!x || fieldRow(x)) return false;
+  if ((x.visibility || 'public') === 'public') return true;
+  const config = asObj(x.config), summary = asObj(x.summary), card = asObj(x.card);
+  const sources = [config.source, summary.source, card.source].map(v => String(v || '').toLowerCase());
+  const labels = [config.label, summary.label, card.label].map(v => String(v || '').toUpperCase());
+  return sources.includes('synthetic') || labels.includes('SIM');
+}
+const vis = (rows, r) => rows.filter(x => canSeePrivate(r) || projectVisible(x));
 
 // A dataset card written before the camera profiles were renamed says 'ubr001'; the public sees the generic profile name for the same lens.
 const CAM_ALIAS = { ubr001: 'low-025-rgbd' };
@@ -150,13 +161,13 @@ async function getResults(env, demo, suite, r = 'public') {
   const sql = `SELECT res.*, u.visibility AS run_visibility, u.config AS run_config, u.summary AS run_summary,
     i.visibility AS model_visibility, i.card AS model_card FROM results res
     LEFT JOIN runs u ON u.id = res.run_id LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
-    WHERE (? = 1 OR ((u.visibility IS NULL OR u.visibility = 'public') AND (i.visibility IS NULL OR i.visibility = 'public')))${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
-  const q = suite ? env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0, suite) : env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0);
+    WHERE 1 = 1${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
+  const q = suite ? env.DB.prepare(sql).bind(suite) : env.DB.prepare(sql);
   const { results } = await q.all();
   const visible = canSeePrivate(r) ? results : results.filter(x => {
-    if (x.run_id) return x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary })
-      && (x.model_visibility == null || (x.model_visibility === 'public' && !fieldRow(parse(x.model_card, {}))));
-    return x.model_visibility === 'public' && !fieldRow(parse(x.model_card, {}));
+    if (x.run_id) return projectVisible({ visibility: x.run_visibility, config: x.run_config, summary: x.run_summary })
+      && (x.model_visibility == null || projectVisible({ visibility: x.model_visibility, card: parse(x.model_card, {}) }));
+    return x.model_visibility === 'public' && projectVisible({ visibility: x.model_visibility, card: parse(x.model_card, {}) });
   });
   // The same cell (suite, scenario, model) is posted again whenever a run is re-scored or backfilled, and the table only ever appends.
   // Rows come oldest first, so the latest post wins; counting both would double the trials and mix two different test sets.
@@ -174,7 +185,7 @@ async function getTelemetryFull(env, demo, hours) {
   if (demo) return { nodes: DEMO.NODES, samples: DEMO.TELEMETRY };
   const since = new Date(Date.now() - hours * 3600e3).toISOString();
   const { results } = await env.DB.prepare("SELECT t.*, r.visibility AS run_visibility, r.config AS run_config, r.summary AS run_summary FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE t.t >= ? ORDER BY t.t").bind(since).all();
-  const safe = results.filter(x => !x.run_id || (x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary })))
+  const safe = results.filter(x => !x.run_id || (x.run_visibility != null && projectVisible({ visibility: x.run_visibility, config: x.run_config, summary: x.run_summary })))
     .map(({ run_visibility, run_config, run_summary, ...x }) => x);
   const ids = [...new Set(safe.map(x => x.node))];
   const cfg = parse(env.NODES_JSON, []);
@@ -238,7 +249,10 @@ async function getObservatory(env, demo, r = 'public') {
       telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
   }
 
-  const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
+  const publicRunFilter = `(COALESCE(visibility, 'public') = 'public'
+    OR LOWER(COALESCE(json_extract(config, '$.source'), '')) = 'synthetic'
+    OR LOWER(COALESCE(json_extract(summary, '$.source'), '')) = 'synthetic'
+    OR UPPER(COALESCE(json_extract(summary, '$.label'), '')) = 'SIM')
     AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
@@ -246,7 +260,10 @@ async function getObservatory(env, demo, r = 'public') {
   // Private dashboards (verified Access member, runner or admin) see all evidence classes.
   // Anonymous callers retain the strict public/SIM projection.
   const runFilter = canSeePrivate(r) ? '1 = 1' : publicRunFilter;
-  const metricFilter = canSeePrivate(r) ? '1 = 1' : `COALESCE(mr.visibility, 'public') = 'public'
+  const metricFilter = canSeePrivate(r) ? '1 = 1' : `(COALESCE(mr.visibility, 'public') = 'public'
+    OR LOWER(COALESCE(json_extract(mr.config, '$.source'), '')) = 'synthetic'
+    OR LOWER(COALESCE(json_extract(mr.summary, '$.source'), '')) = 'synthetic'
+    OR UPPER(COALESCE(json_extract(mr.summary, '$.label'), '')) = 'SIM')
     AND UPPER(COALESCE(json_extract(mr.config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(mr.config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(mr.summary, '$.label'), '')) != 'FIELD'
@@ -279,8 +296,8 @@ async function getObservatory(env, demo, r = 'public') {
     if (candidateIds.length) {
       const marks = candidateIds.map(() => '?').join(',');
       const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
-      membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => (x.visibility || 'public') !== 'public' || fieldRow(x)).length;
-      childRows = (childResult.results || []).filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
+      membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => !projectVisible(x)).length;
+      childRows = (childResult.results || []).filter(x => canSeePrivate(r) || projectVisible(x));
     }
     const safeIds = new Set(childRows.map(x => x.id));
     const safeLinks = Object.fromEntries(Object.entries(rawLinks).filter(([k, v]) => typeof v === 'string' && safeIds.has(v)));
@@ -316,7 +333,7 @@ async function getObservatory(env, demo, r = 'public') {
   }
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
   const safeTelemetry = canSeePrivate(r) ? 't.t >= ?' : `t.t >= ? AND (t.run_id IS NULL OR (
-    COALESCE(r.visibility, '') = 'public'
+    (COALESCE(r.visibility, 'public') = 'public' OR LOWER(COALESCE(json_extract(r.config, '$.source'), '')) = 'synthetic' OR LOWER(COALESCE(json_extract(r.summary, '$.source'), '')) = 'synthetic' OR UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) = 'SIM')
     AND UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) != 'FIELD'
@@ -375,7 +392,7 @@ async function getEvals(env, demo, r, { run, sha, full }) {
   const like = run ? `evals/${run}/%` : 'evals/%';
   const { results } = await env.DB.prepare('SELECT key, b64, t FROM blobs WHERE key LIKE ? ORDER BY t LIMIT 400').bind(like).all();
   const ids = [...new Set(results.map(x => (x.key.match(EVAL_KEY) || [])[1]).filter(Boolean))]; if (!ids.length) return [];
-  const runs = {}; for (const id of ids) { const x = await env.DB.prepare('SELECT id, name, model_id, dataset_id, parent_id, visibility, status, started, ended FROM runs WHERE id = ?').bind(id).first(); if (x) runs[id] = x; }
+  const runs = {}; for (const id of ids) { const x = await env.DB.prepare('SELECT id, name, model_id, dataset_id, parent_id, visibility, status, started, ended, config, summary FROM runs WHERE id = ?').bind(id).first(); if (x) runs[id] = x; }
   const out = [];
   for (const row of results) {
     const m = row.key.match(EVAL_KEY); if (!m) continue; const ru = runs[m[1]]; if (!ru || !vis([ru], r)[0]) continue;
@@ -524,7 +541,7 @@ async function ingest(env, body) {
       restrictedItem('suite', r.suite_id)
     ]);
     const runVisibility = isField(r) || isField(r.config) || datasetRestricted || modelRestricted || suiteRestricted
-      ? 'private' : (r.visibility || 'private');
+      ? 'private' : (r.visibility || 'public');
     const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(r.id, r.name, r.kind || 'train', runVisibility, r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', noPaths(JSON.stringify(r.config || {})), '{}', r.started || t).run().catch(e => ({ error: e }));
     if (ins.error) return err(409, 'a run with this id already exists');
@@ -576,7 +593,7 @@ async function ingest(env, body) {
     }
     if (ek && b.ctype === 'application/json') {
       let e = null; try { e = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.b64), c => c.charCodeAt(0)))); } catch { /* not JSON: stored as is */ }
-      if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(ek[1]).run();
+      if (e && isField(e)) await db.prepare("UPDATE runs SET visibility = 'private', summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), '{\"label\":\"FIELD\",\"source\":\"field\"}') WHERE id = ?").bind(ek[1]).run();
       if (e && typeof e === 'object' && e.attestation) { await stampAttestations(e, env); b.b64 = toB64(new TextEncoder().encode(JSON.stringify(e))); }
     }
     await db.prepare('INSERT OR REPLACE INTO blobs (key, ctype, b64, size, t) VALUES (?,?,?,?,?)').bind(b.key, b.ctype, b.b64, Math.round(b.b64.length * .75), t).run();
@@ -631,7 +648,7 @@ async function heartbeat(env, id, body) {
   const at = new Date(atMs).toISOString();
   await db.prepare('UPDATE runs SET last_heartbeat_at = ?, live_stage = COALESCE(?, live_stage), live_iter = COALESCE(?, live_iter), live_iters_total = COALESCE(?, live_iters_total), live_epoch = COALESCE(?, live_epoch), live_progress = COALESCE(?, live_progress), live_metrics = COALESCE(?, live_metrics), live_log_tail = COALESCE(?, live_log_tail), live_series = ? WHERE id = ?')
     .bind(at, stage, iter, itersTotal, epoch, progress, metrics == null ? null : JSON.stringify(metrics), logTail, JSON.stringify(series.slice(-LIVE_SERIES_MAX)), id).run();
-  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(id).run();
+  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private', summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), '{\"label\":\"FIELD\",\"source\":\"field\"}') WHERE id = ?").bind(id).run();
   return json({ ok: true, run_id: id, ...liveOf({ status: run.status, last_heartbeat_at: at }) });
 }
 
@@ -765,8 +782,8 @@ async function route(req, env, url) {
     const mine = all.filter(x => x.config?.pipeline_run === pl || x.config?.pipeline_run_ref === pl);
     let hidden = 0;   // the public may know that members-only results exist beside a full run, never what they say
     if (!canSeePrivate(r) && env.DB) {
-      const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM runs WHERE visibility != 'public' AND (json_extract(config, '$.pipeline_run') = ? OR json_extract(config, '$.pipeline_run_ref') = ?)").bind(pl, pl).first().catch(() => null);
-      hidden = row?.n || 0;
+      const rows = await env.DB.prepare("SELECT visibility, config, summary FROM runs WHERE (json_extract(config, '$.pipeline_run') = ? OR json_extract(config, '$.pipeline_run_ref') = ?)").bind(pl, pl).all().catch(() => ({ results: [] }));
+      hidden = (rows.results || []).filter(x => !projectVisible(x)).length;
     }
     return json({ ...meta, runs: mine, members_only: hidden });
   }
@@ -776,11 +793,11 @@ async function route(req, env, url) {
   if (mt) {
     const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found');
     const { live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail, live_series } = run;
-    return json({ ...meta, run_id: mt[1], status: run.status, live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail, live_series });
+    return json({ ...meta, run_id: mt[1], status: run.status, live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail: canSeePrivate(r) ? log_tail : null, live_series });
   }
   if (p === '/api/evals') return json({ ...meta, evals: await getEvals(env, demo, r, { run: (url.searchParams.get('run') || '').replace(/[^\w.-]/g, ''), sha: (url.searchParams.get('sha') || '').replace(/[^0-9a-f]/g, ''), full: url.searchParams.get('full') === '1' }) });
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
-  if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; return json({ ...meta, run: rest }); }   // live_series lives on /live only
+  if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; if (!canSeePrivate(r)) delete rest.log_tail; return json({ ...meta, run: rest }); }   // live_series lives on /live only
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
   if (p === '/api/home') {   // compact public payload for the story page; never parse the full run archive
@@ -792,7 +809,10 @@ async function route(req, env, url) {
       const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
       return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
     }
-    const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
+    const publicRunFilter = `(COALESCE(visibility, 'public') = 'public'
+      OR LOWER(COALESCE(json_extract(config, '$.source'), '')) = 'synthetic'
+      OR LOWER(COALESCE(json_extract(summary, '$.source'), '')) = 'synthetic'
+      OR UPPER(COALESCE(json_extract(summary, '$.label'), '')) = 'SIM')
       AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
       AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
       AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'

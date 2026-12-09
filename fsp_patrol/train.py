@@ -7,7 +7,7 @@ any number of rovers. Training sites are seeds 1000+, evaluation sites are seeds
 Writes policy.pt, history.json and eval.json (learned policy against the random and ground-station baselines, same
 sites and seeds, with 95% intervals on detection rate).
 """
-import argparse, json, math, os, sys, time
+import argparse, json, math, os, sys, threading, time
 
 import numpy as np
 import torch
@@ -326,6 +326,7 @@ def main():
             print("[hub] not reporting:", e); hub = None
     hb = hj.Heartbeat(hub, run.id) if hub and run else None   # live liveness: the hub derives running/stalled from this, not from stage ends
     _PIPE = {"mod": None, "dir": os.environ.get("FSP_PIPELINE")}
+    _HB_STATE = {"stage": "patrol", "metrics": {}, "log_tail": "patrol process active"}
 
     def _forward_parent(stage, frac=None, metrics=None, log_tail=None, iters=None, iters_total=None, force=False):
         # Same gap as the detector: the parent pipeline run gets no heartbeat
@@ -334,6 +335,9 @@ def main():
         # Forward the same beat, throttled to 60 s inside pipeline.py; never
         # raises, never blocks training. Post-stage beats (zoo, twin race) are
         # liveness only (frac None): the Worker keeps the previous progress.
+        if stage and stage != "patrol": _HB_STATE["stage"] = stage
+        if metrics is not None: _HB_STATE["metrics"] = metrics
+        if log_tail is not None: _HB_STATE["log_tail"] = log_tail
         if not _PIPE["dir"]:
             return
         try:
@@ -349,9 +353,29 @@ def main():
         # heartbeat from the long post-PPO stages (twin race, final eval, zoo, suite, listening,
         # telemetry, provenance, post): v6 went silent here for over an hour and the hub kept
         # saying "running". Never raises; a dropped heartbeat never stops the run.
+        _HB_STATE["stage"] = stage
+        if metrics is not None: _HB_STATE["metrics"] = metrics
+        if log_tail is not None: _HB_STATE["log_tail"] = log_tail
         if hb:
             hb.beat(stage=stage, progress=progress, force=force, log_tail=log_tail, metrics=metrics or {})
         _forward_parent("patrol", None, metrics=metrics, log_tail=log_tail)
+
+    # Keep the child run alive during long post-training phases. A zoo phase can
+    # take longer than the Worker’s 300 s stale threshold even when the process
+    # is healthy; phase-boundary callbacks alone are not sufficient.
+    def _heartbeat_watchdog():
+        while True:
+            time.sleep(60)
+            if hb:
+                try:
+                    hb.beat(stage=_HB_STATE["stage"], metrics=_HB_STATE["metrics"],
+                            log_tail=_HB_STATE["log_tail"], force=True)
+                except Exception as e:
+                    print("[patrol] watchdog heartbeat skipped:", e, flush=True)
+
+    if hb:
+        threading.Thread(target=_heartbeat_watchdog, name="fsp-patrol-heartbeat", daemon=True).start()
+
     # 1. behaviour cloning from the ground-station baseline
     data = []; trs = []
     for tr, _ in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
