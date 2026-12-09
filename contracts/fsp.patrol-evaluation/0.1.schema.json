@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fsp-ubr.marco-149.workers.dev/contracts/fsp.patrol-evaluation/0.1.schema.json",
+  "title": "FSP patrol intelligence evaluation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "evaluation_id",
+    "suite_id",
+    "scenario_id",
+    "policy_id",
+    "baseline_id",
+    "run_id",
+    "evidence_class",
+    "scenario_fingerprint",
+    "evaluator_version",
+    "metrics",
+    "gate_verdict"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fsp.patrol-evaluation/0.1"
+    },
+    "evaluation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,96}$"
+    },
+    "suite_id": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "scenario_id": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "policy_id": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "baseline_id": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "run_id": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "evidence_class": {
+      "enum": [
+        "SIM",
+        "REPLAY",
+        "FIELD",
+        "QUALIFIED"
+      ]
+    },
+    "scenario_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "evaluator_version": {
+      "type": "string",
+      "maxLength": 96
+    },
+    "hardware_profile": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "metrics": {
+      "type": "object",
+      "description": "Mission metrics with units and denominator metadata."
+    },
+    "intervals": {
+      "type": "object",
+      "description": "Confidence intervals and estimation method for reported metrics."
+    },
+    "gate_verdict": {
+      "enum": [
+        "not_evaluated",
+        "pass",
+        "fail",
+        "blocked"
+      ]
+    },
+    "gate_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 512
+      },
+      "maxItems": 64
+    },
+    "paired_baseline_fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-fA-F0-9]{64}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}
