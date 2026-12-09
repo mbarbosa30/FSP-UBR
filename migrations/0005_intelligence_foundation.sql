@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS world_snapshots (
   evidence_class TEXT NOT NULL CHECK (evidence_class IN ('SIM','REPLAY','FIELD','QUALIFIED')),
   time_status TEXT NOT NULL CHECK (time_status IN ('calibrated','arrival_only','unknown','failed')),
   clock_domain TEXT NOT NULL,
+  calibration_ref TEXT,
   frame_id TEXT NOT NULL,
   transform_version TEXT,
   confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
