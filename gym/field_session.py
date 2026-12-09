@@ -146,7 +146,7 @@ def read_bag(S):
             elif c.msgtype == "sensor_msgs/msg/Imu":
                 q = m.orientation; out["imu"].append((t, q.x, q.y, q.z, q.w, m.linear_acceleration.z))
             elif c.msgtype == "sensor_msgs/msg/BatteryState":
-                out["bat"].append((t, float(m.voltage), float(m.current), float(m.percentage)))
+                out["bat"].append((t, float(m.voltage), -float(m.current), float(m.percentage)))  # normalize: positive current means charging
             elif c.msgtype == "sensor_msgs/msg/JointState" and len(m.velocity):
                 out["wheels"].append((t, [float(x) for x in m.velocity]))
             elif "Twist" in c.msgtype:
@@ -173,7 +173,7 @@ def read_ubr_ring(S):
                     if k == "odom":
                         out["odom"].append((t, d["x"], d["y"], d.get("v", 0.0)))
                     elif k == "battery":
-                        out["bat"].append((t, float(d.get("v") or 0), float(abs(d.get("a") or 0)), float(d.get("pct") or 0)))
+                        out["bat"].append((t, float(d.get("v") or 0), float(d.get("a") or 0), float(d.get("pct") or 0)))  # UBR positive current means charging
                     elif k == "imu":   # roll and pitch in radians: as a quaternion for pitch_roll()
                         r_, p_, y_ = d.get("roll", 0), d.get("pitch", 0), d.get("yaw", 0)
                         cr, sr, cp, sp, cy, sy = math.cos(r_ / 2), math.sin(r_ / 2), math.cos(p_ / 2), math.sin(p_ / 2), math.cos(y_ / 2), math.sin(y_ / 2)
@@ -211,14 +211,20 @@ def stretches(d, changes, wheel_radius=None, seg_m=15.0):
         if acc >= seg_m:
             t0, t1 = od[i0][0], od[i][0]; dt = (t1 - t0) / 1e9
             P = [x for x in bat if t0 <= x[0] <= t1]
-            wh = sum(abs(a[1] * a[2]) * (b[0] - a[0]) / 1e9 for a, b in zip(P, P[1:])) / 3600 if len(P) > 1 else None
+            wh_discharge = sum(max(0.0, -(a[1] * a[2])) * (b[0] - a[0]) / 3.6e12 for a, b in zip(P, P[1:])) if len(P) > 1 else None
+            wh_charge = sum(max(0.0, a[1] * a[2]) * (b[0] - a[0]) / 3.6e12 for a, b in zip(P, P[1:])) if len(P) > 1 else None
             pr = [pitch_roll(x[1:5]) for x in imu if t0 <= x[0] <= t1]
             v_cmd = mean_in(cmd, t0, t1, lambda x: abs(x[1])); v_act = acc / dt if dt > 0 else None
-            rows.append({"t0_ns": t0, "t1_ns": t1, "s": round(dt, 2), "m": round(acc, 2), "wh": round(wh, 4) if wh is not None else None,
+            rows.append({"t0_ns": t0, "t1_ns": t1, "s": round(dt, 2), "m": round(acc, 2),
+                         "wh": round(wh_discharge, 4) if wh_discharge is not None else None,
+                         "wh_discharge": round(wh_discharge, 4) if wh_discharge is not None else None,
+                         "wh_charge": round(wh_charge, 4) if wh_charge is not None else None,
+                         "energy_current_convention": "positive=charging; negative=discharging",
                          "pitch_abs_deg": round(sum(abs(p) for p, _ in pr) / len(pr), 2) if pr else None, "roll_abs_deg": round(sum(abs(r) for _, r in pr) / len(pr), 2) if pr else None,
-                         "v_cmd": round(v_cmd, 3) if v_cmd is not None else None, "v_act": round(v_act, 3) if v_act else None,
-                         "slip": round(1 - v_act / v_cmd, 3) if v_cmd and v_act and v_cmd > 0.05 else None, **{"tag_" + k: v for k, v in state_at(changes, t0).items()},
-                         "label": "FIELD"})
+                         "v_cmd": round(v_cmd, 3) if v_cmd is not None else None, "v_act": round(v_act, 3) if v_act is not None else None,
+                         "command_tracking_error_mps": round(v_cmd - v_act, 3) if v_cmd is not None and v_act is not None else None,
+                         "slip": None, "slip_status": "not measured: calibrated wheel radius, wheel mapping and turn-aware odometry are required",
+                         **{"tag_" + k: v for k, v in state_at(changes, t0).items()}, "label": "FIELD"})
             i0, acc = i, 0.0
     return rows
 
