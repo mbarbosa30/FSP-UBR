@@ -412,6 +412,52 @@ async function getJobs(env, demo, r = 'public') {
   return results.map(x => r === 'public' ? { id: x.id, type: x.type, status: x.status, node: nodeAlias(env, x.node), created: x.created, updated: x.updated } : { ...x, params: parse(x.params) });
 }
 
+/* Public field pulse: expose only aggregate counts from private FIELD status/session runs.
+   Robot identifiers, site codes, timestamps per rover, session names and raw payloads never leave this function. */
+async function getFieldStatus(env, demo) {
+  if (demo || !env.DB) return { rovers_seen: 0, rovers_reporting: 0, stale_rovers: 0, shadow_ready: 0,
+    recording_now: 0, sessions_checked: 0, verified_sessions: 0, hours: 0, km: 0, walk_ins: 0,
+    clips: 0, pending_uploads: 0, pending_bytes: 0, latest_report_at: null };
+  const [rr, ss, pp] = await Promise.all([
+    env.DB.prepare("SELECT summary FROM runs WHERE kind = 'rover_status' ORDER BY started DESC LIMIT 100").all(),
+    env.DB.prepare("SELECT summary, started FROM runs WHERE kind = 'field_session' ORDER BY started DESC LIMIT 500").all(),
+    env.DB.prepare("SELECT summary FROM runs WHERE kind = 'pipeline' ORDER BY started DESC LIMIT 1").all()
+  ]);
+  const isFieldSummary = x => String(x?.label || '').toUpperCase() === 'FIELD' || String(x?.source || '').toLowerCase() === 'field';
+  const rovers = (rr.results || []).map(x => parse(x.summary, {})).filter(x => isFieldSummary(x) && x.kind === 'rover_status');
+  const sessions = (ss.results || []).map(x => ({ ...parse(x.summary, {}), started: x.started })).filter(isFieldSummary);
+  const now = Date.now() / 1000;
+  const times = rovers.map(x => Number(x.t || 0)).filter(Number.isFinite);
+  const latest = times.length ? Math.max(...times) : 0;
+  const pipeline = parse(pp.results?.[0]?.summary, {}), stages = pipeline.stages || {};
+  const deploy = stages.deploy || {}, exportStage = stages.export || {};
+  const shadowReleaseStatus = deploy.status === 'done' ? 'ready'
+    : (deploy.status === 'skipped' || exportStage.status === 'failed' || deploy.status === 'failed') ? 'blocked' : 'pending';
+  const shadowReleaseNote = String(deploy.note || exportStage.note || (shadowReleaseStatus === 'ready' ? 'Verified package published' : shadowReleaseStatus === 'blocked' ? 'Release gate has not passed' : 'Awaiting full-test ONNX parity'));
+  const hours = sessions.reduce((n, x) => n + (Number(x.hours) || 0), 0);
+  const km = sessions.reduce((n, x) => n + (Number(x.km) || 0), 0);
+  const walkIns = sessions.reduce((n, x) => n + (Number(x.walk_ins) || 0), 0);
+  const clips = sessions.reduce((n, x) => n + (Number(x.clips?.kept ?? x.clips) || 0), 0);
+  return {
+    rovers_seen: rovers.length,
+    rovers_reporting: rovers.filter(x => Number(x.t) > 0 && now - Number(x.t) <= 1800 && now - Number(x.t) >= -300).length,
+    stale_rovers: rovers.filter(x => !Number(x.t) || now - Number(x.t) > 1800).length,
+    shadow_ready: rovers.filter(x => !!x.shadow_package).length,
+    recording_now: rovers.filter(x => !!x.recording).length,
+    sessions_checked: sessions.length,
+    verified_sessions: sessions.filter(x => x.manifest_ok === true).length,
+    hours: Math.round(hours * 100) / 100,
+    km: Math.round(km * 100) / 100,
+    walk_ins: walkIns,
+    clips,
+    pending_uploads: rovers.reduce((n, x) => n + (Number(x.pending) || 0), 0),
+    pending_bytes: rovers.reduce((n, x) => n + (Number(x.pending_bytes) || 0), 0),
+    shadow_release_status: shadowReleaseStatus,
+    shadow_release_note: shadowReleaseNote,
+    latest_report_at: latest ? new Date(latest * 1000).toISOString() : null
+  };
+}
+
 // ---------- signatures: the ed25519 attestation gym/provenance.py attaches (manifest bytes, their sha256, signature, public key)
 // Checked once, when a result is posted. The verdict is stored next to it as hub_check {ok, key_id, key_fp, reason, at}; a
 // hub_check sent by a client is thrown away first. ok says the holder of that key signed these hashes, not that the numbers
@@ -825,6 +871,7 @@ async function route(req, env, url) {
     const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
     return json({ demo, counts, runs: stats?.n || 0, running: stats?.running || 0, last });
   }
+  if (p === '/api/field/status') return json({ ...meta, ...(await getFieldStatus(env, demo)) });
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
   if (mt && env.DB) {
