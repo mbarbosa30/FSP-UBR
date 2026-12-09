@@ -197,8 +197,8 @@ ok(JSON.stringify(obs).length < 20000, 'observatory payload stays compact');
 let [, home] = await call('/api/home');
 ok(home.runs > 0 && home.counts.model >= 1 && home.last && typeof home.last.name === 'string', 'story home returns counts and a compact latest-run summary');
 ok(Object.keys(home.last.summary || {}).every(k => k === 'label'), 'story home does not return the full latest-run summary payload');
-raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
-  .run('run-ob-pipe','observatory pipeline','pipeline','public','{"source":"synthetic"}','{"label":"SIM","stages":{"export":{"status":"failed","note":"parity missing"},"patrol":{"status":"running"}},"links":{"patrol_run":"run-ob-child","nav_run":"run-ob-nav","private_run":"run-fld2"}}','2099-01-01T00:00:00.000Z','running',new Date().toISOString(),'patrol',0.61,'{"stage_progress":0.61}');
+raw.prepare("UPDATE runs SET summary = ? WHERE id = ?")
+  .run(JSON.stringify({label:"SIM",stages:{export:{status:"failed",note:"parity missing"},patrol:{status:"running"}},links:{patrol_run:"run-ob-child",nav_run:"run-ob-nav",private_run:"run-fld2"}}),'run-observatory-pipeline');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status,last_heartbeat_at,live_stage,live_progress,live_metrics) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
   .run('run-ob-child','observatory patrol','train','public','{"source":"synthetic"}','{}','2099-01-01T00:01:00.000Z','running',new Date().toISOString(),'patrol',0.16,'{"detect_rate":0.22,"stale_share":0.74}');
 raw.prepare("INSERT INTO runs (id,name,kind,visibility,config,summary,started,status) VALUES (?,?,?,?,?,?,?,?)")
@@ -207,7 +207,7 @@ raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-ob-child',1,1796780000,'stale_share',0.74);
 raw.prepare("INSERT INTO metrics (run_id,step,t,key,value) VALUES (?,?,?,?,?)").run('run-fld2',1,1796780000,'detect_rate',0.99);
 let [, observatory] = await call('/api/observatory');
-ok(observatory.pipeline?.id === 'run-ob-pipe', 'observatory selects the active public pipeline');
+ok(observatory.pipeline?.id === 'run-observatory-pipeline', 'observatory selects the active public pipeline');
 ok(observatory.pipeline?.summary?.stages?.export?.status === 'failed', 'observatory exposes release-gate stage state');
 ok(observatory.children.some(x => x.id === 'run-ob-child'), 'observatory resolves linked public child runs');
 ok(observatory.children.find(x => x.id === 'run-ob-nav')?.summary?.navigation?.curve?.length === 2, 'observatory retains compact navigation learning curve');
