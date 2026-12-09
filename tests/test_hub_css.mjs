@@ -18,6 +18,8 @@ for (const token of ['--wrap:', '--s3:', '--s4:', '--s5:']) {
 // The observatory must inherit the shared day/night palette rather than pinning
 // a second, dark-only palette that breaks the global theme switch.
 assert.doesNotMatch(commandCss, /#[0-9a-f]{3,8}\b|rgba?\(/i);
+assert.doesNotMatch(commandJs, /#[0-9a-f]{3,8}\b|rgba?\(/i);
+assert.ok(commandJs.includes('Physical evidence gates'), 'Physical calibration evidence panel is missing');
 for (const token of ['--pi-panel:var(--p1)', '--pi-panel2:var(--p2)', '--pi-ink:var(--ink)', '--pi-orange:var(--sig)']) {
   assert.ok(commandCss.includes(token), `Observatory is missing theme token ${token}`);
 }
