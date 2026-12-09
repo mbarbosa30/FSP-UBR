@@ -3,6 +3,7 @@
   //   /          FSP story              (web/index.html)
   //   /sim/      FSP simulator          (web/sim/)
   //   /hub/      huggingJorge gym       (web/hub/): models, training, data pipelines
+  //   /intelligence/ FSP v2 observatory (web/intelligence/): World, Fleet, Memory, Experiments, Assurance
   //   /build/    stack and integration  (web/build/)
   //   /research/ background and sources (web/research/)
   //   /ubr/      private proposal       (web/ubr/), served only to Access members or token holders
