@@ -1,5 +1,5 @@
-// Access boundaries in the Worker, against an in-memory D1 stand-in (node:sqlite): node worker/test_access.mjs
-// Partner pages: members and admin only (never the runner token). Run files (blobs) follow their run's visibility.
+// Public project observatory and protected write/blob boundaries. Run: node worker/test_access.mjs
+// Synthetic run metadata/metrics are public; raw files and partner pages remain protected.
 import { readFileSync } from 'node:fs';
 let sqlite; try { sqlite = await import('node:sqlite'); } catch { console.log('node:sqlite unavailable'); process.exit(0); }
 const W = (await import('./index.js')).default;
@@ -33,6 +33,11 @@ let [st, cc] = await get('/api/blob/replays/run-pub1/f000.jpg'); ok(st === 200 &
 await post({ kind: 'run_start', run: { id: 'run-prv2', name: 'prv live', visibility: 'private', config: { source: 'synthetic' } } });
 const hb2 = await W.fetch(new Request('https://x.test/api/runs/run-prv2/heartbeat', { method: 'POST', body: JSON.stringify({ stage: 'patrol', iter: 1 }), headers: { 'content-type': 'application/json', authorization: 'Bearer runner-t' } }), env, {});
 ok(hb2.status === 200, 'heartbeat accepted for a private run');
-[st] = await get('/api/runs/run-prv2/live'); ok(st === 404, 'private run /live: hidden from the public');
-[st] = await get('/api/runs/run-prv2/live', 'runner-t'); ok(st === 200, 'private run /live: runner sees it');
+[st] = await get('/api/runs/run-prv2/live'); ok(st === 200, 'synthetic run /live: visible in the public observatory despite legacy private flag');
+const [, , liveBody] = await get('/api/runs/run-prv2/live');
+ok(!liveBody.includes('log_tail'), 'public live endpoint does not expose runner log tail');
+[st] = await get('/api/runs/run-prv2/live', 'runner-t'); ok(st === 200, 'runner retains full live access');
+await post({ kind: 'run_start', run: { id: 'run-default-public', name: 'default visibility', config: { source: 'synthetic' } } });
+const defaultRun = await DB.prepare('SELECT visibility FROM runs WHERE id = ?').bind('run-default-public').first();
+ok(defaultRun?.visibility === 'public', 'new synthetic runs default to public visibility');
 process.exit(bad ? 1 : 0);
