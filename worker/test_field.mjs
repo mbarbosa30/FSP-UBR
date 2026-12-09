@@ -174,7 +174,7 @@ ok(liveCap.live_series.length === 200 && liveCap.live_series[0].iter === 5 && li
 
 // ---- compact public observatory payload: selected evidence, one pipeline and downsampled host telemetry
 await post({ kind: 'item', item: { type: 'robot', id: 'obs/rover', name: 'Observatory rover', summary: 'Test rover', visibility: 'public', card: { form: 'wheeled', sensors: [{ type: 'rgb' }] } } });
-await post({ kind: 'item', item: { type: 'model', id: 'hj/patrol-det-b-full', name: 'Detector', visibility: 'public', card: { label: 'SIM', eval: { map50: 0.91, recall: { fence_damage: 0.56 } } } } });
+await post({ kind: 'item', item: { type: 'model', id: 'hj/patrol-det-b-full', name: 'Detector', visibility: 'public', card: { label: 'SIM', eval: { map50: 0.91, recall: { fence_damage: 0.56 }, attestation: { signed: true, manifest_sha256: 'abc123', manifest_b64: 'large-secret-payload' } } } } });
 await post({ kind: 'item', item: { type: 'model', id: 'm/field-observatory', name: 'Field model', visibility: 'public', card: { label: 'FIELD' } } });
 await post({ kind: 'run_start', run: { id: 'run-observatory-pipeline', name: 'Observatory pipeline', kind: 'pipeline', visibility: 'public', config: { source: 'synthetic' } } });
 raw.prepare("UPDATE runs SET summary = ? WHERE id = ?").run(JSON.stringify({ label: 'SIM', stages: { render: { status: 'done' }, export: { status: 'failed', note: 'ONNX parity failed' }, patrol: { status: 'running' } } }), 'run-observatory-pipeline');
@@ -188,6 +188,8 @@ let [, obs] = await call('/api/observatory');
 ok(obs.pipeline?.id === 'run-observatory-pipeline' && obs.pipeline.live_stage === 'patrol' && obs.pipeline.summary.stages.export.status === 'failed', 'compact observatory reports the latest public pipeline and release blocker');
 ok(obs.counts.robot >= 1 && obs.counts.model >= 1 && obs.items.some(x => x.id === 'hj/patrol-det-b-full') && obs.items.some(x => x.id === 'obs/rover'), 'observatory returns registry counts and only the selected public robot/model cards');
 ok(!obs.items.some(x => x.id === 'm/field-observatory') && obs.run_count > 0, 'observatory excludes FIELD items while reporting public run count');
+const obsDetector = obs.items.find(x => x.id === 'hj/patrol-det-b-full');
+ok(obsDetector?.card?.eval?.attestation?.signed === true && obsDetector.card.eval.attestation.manifest_sha256 === 'abc123' && !('manifest_b64' in obsDetector.card.eval.attestation), 'observatory retains attestation digest but strips embedded manifest bytes');
 ok(obs.telemetry_node && obs.telemetry.length === 1 && obs.telemetry[0].gpu_util === 57 && obs.telemetry[0].run_id === 'run-observatory-pipeline', 'observatory downsamples telemetry per node and excludes FIELD-run samples before bucketing');
 ok(obs.telemetry_stats.raw_count === 2 && obs.telemetry_stats.peak_gpu === 57 && obs.telemetry_stats.peak_temp === 64 && obs.telemetry_stats.plotted_bins === 1, 'observatory preserves raw telemetry peaks while plotting a downsampled series');
 ok(!('runs' in obs) && !('results' in obs) && !('jobs' in obs), 'observatory payload omits full run archive, result matrix and job archive');
