@@ -179,7 +179,7 @@ After merging, apply it to the remote database once from an authenticated Cloudf
 npx wrangler d1 migrations apply hugging-jorge --remote
 ```
 
-The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. **Remote reconciliation warning (2026-12-09):** the D1 ledger recorded `0001_init.sql` and `0002_blobs.sql`, while the nine columns from `0003_live.sql` were already present. Do not blindly run the full migration chain: first reconcile the missing `0003_live.sql` ledger marker after verifying all nine columns, then apply `0004_query_indexes.sql` and verify the resulting indexes.
+The migration is included in the repository and the Worker test harness. A green GitHub CI run validates the SQLite query plans locally; it does not prove that the remote D1 migration has been applied. **Remote state verified 2026-12-09 02:10 UTC:** the D1 ledger contains `0001_init.sql`, `0002_blobs.sql`, `0004_query_indexes.sql` and `0003_live.sql`. The nine live-run columns and all 15 indexes defined by `0004_query_indexes.sql` were verified in the remote schema. Note that the ledger timestamps show `0004` applied before `0003`; both are already recorded and their schema objects exist, so do not reapply or manually reorder them. Check the live ledger and schema before future migrations.
 
 
 ## Production integration audit (2026-12-09)
