@@ -164,11 +164,12 @@ async function getResults(env, demo, suite, r = 'public') {
   return [...latest.values()].map(({ run_visibility, run_config, run_summary, model_visibility, model_card, ...x }) => ({ ...x, extra: parse(x.extra) }));
 }
 async function getTelemetry(env, demo, hours, r = 'public') {
+  const full = await getTelemetryFull(env, demo, hours);
+  const configured = parse(env.NODES_JSON, []);
   if (!canSeePrivate(r)) {   // public: same data, machine ids replaced by aliases
-    const full = await getTelemetryFull(env, demo, hours);
-    return { nodes: publicNodes(env, full.nodes), samples: full.samples.map(x => aliasRow(env, x)) };
+    return { nodes: publicNodes(env, full.nodes), configured_nodes: publicNodes(env, configured), samples: full.samples.map(x => aliasRow(env, x)) };
   }
-  return getTelemetryFull(env, demo, hours);
+  return { ...full, configured_nodes: configured };
 }
 async function getTelemetryFull(env, demo, hours) {
   if (demo) return { nodes: DEMO.NODES, samples: DEMO.TELEMETRY };
@@ -465,7 +466,7 @@ async function route(req, env, url) {
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
-    return json({ ...meta, counts, runs: runs.slice(0, 12), jobs, nodes: tel.nodes, telemetry: tel.samples, results: res, items });
+    return json({ ...meta, counts, runs: runs.slice(0, 12), jobs, nodes: tel.nodes, configured_nodes: tel.configured_nodes || tel.nodes, telemetry: tel.samples, results: res, items });
   }
   if (p === '/api/items') return json({ ...meta, items: await listItems(env, demo, r, url.searchParams.get('type')) });
   let mt = p.match(/^\/api\/items\/(\w+)\/(.+)$/);
