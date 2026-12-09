@@ -40,9 +40,16 @@
 set -e
 # Restore the hub credentials saved by FIELD_WATCH in a previous shell/session.
 # Explicit environment values always take precedence over the local 0600 file.
+# hub.env may hold plain (HJ_URL=...) or exported (export HJ_URL=...) assignments, optionally quoted; the value is never printed.
+_fsp_envval() {   # _fsp_envval FILE VAR
+  local v; v="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$2=(.*)$/\2/p" "$1" | head -n 1)"
+  v="${v%$'\r'}"; v="${v%"${v##*[![:space:]]}"}"
+  case "$v" in \"*\") v="${v#\"}"; v="${v%\"}";; \'*\') v="${v#\'}"; v="${v%\'}";; esac
+  printf '%s' "$v"
+}
 if [ -f "$HOME/.fsp/hub.env" ]; then
-  [ -n "${HJ_URL:-}" ] || HJ_URL="$(sed -n 's/^HJ_URL=//p' "$HOME/.fsp/hub.env" | head -n 1)"
-  [ -n "${HJ_RUNNER_TOKEN:-}" ] || HJ_RUNNER_TOKEN="$(sed -n 's/^HJ_RUNNER_TOKEN=//p' "$HOME/.fsp/hub.env" | head -n 1)"
+  [ -n "${HJ_URL:-}" ] || HJ_URL="$(_fsp_envval "$HOME/.fsp/hub.env" HJ_URL)"
+  [ -n "${HJ_RUNNER_TOKEN:-}" ] || HJ_RUNNER_TOKEN="$(_fsp_envval "$HOME/.fsp/hub.env" HJ_RUNNER_TOKEN)"
   export HJ_URL HJ_RUNNER_TOKEN
 fi
 if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ]; then
@@ -59,26 +66,51 @@ mkdir -p "$SRC"
 GYM_SHA256="7492af035c27a4ce2729849105d777443080408156f139176c8849d9da8c99dc"
 export GYM_SHA256   # the data card names the exact bundle a run used
 BUNDLE_URL="${BUNDLE_URL:-https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/main/web/get/fsp-gym.tar.gz}"
-TMP="$(mktemp)"; curl -fsSL "$BUNDLE_URL" -o "$TMP"
+TMP="$(mktemp)"; curl -fsSL --connect-timeout 20 --max-time "${CURL_MAX_TIME:-300}" "$BUNDLE_URL" -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
 tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"
 if [ -n "${FETCH_ONLY:-}" ]; then echo "[gym] verified scripts unpacked in $SRC (nothing run)"; exit 0; fi
 if [ -n "${FIELD_WATCH:-}" ]; then   # the DGX side of the field pilot, set up once: folders, then every 10 min process what rovers sent and post the status page
-  mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null && chmod 1777 /data/shared/field/incoming /data/shared/field/status 2>/dev/null; [ -w /data/shared/field/incoming ] || { echo "[field] cannot create /data/shared/field: ask for write access there"; exit 1; }
+  FIELD_ROOT="${FIELD_ROOT:-/data/shared/field}"
+  mkdir -p "$FIELD_ROOT/incoming" "$FIELD_ROOT/models" "$FIELD_ROOT/status" 2>/dev/null && chmod 1777 "$FIELD_ROOT/incoming" "$FIELD_ROOT/status" 2>/dev/null; [ -w "$FIELD_ROOT/incoming" ] || { echo "[field] cannot create $FIELD_ROOT: ask for write access there"; exit 1; }
   mkdir -p "$HOME/.fsp" "$HOME/fsp-field"
   if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then umask 077; printf 'HJ_URL=%s\nHJ_RUNNER_TOKEN=%s\n' "$HJ_URL" "$HJ_RUNNER_TOKEN" > "$HOME/.fsp/hub.env"; umask 022
-  elif [ ! -f "$HOME/.fsp/hub.env" ]; then : > "$HOME/.fsp/hub.env"; chmod 600 "$HOME/.fsp/hub.env"; fi
-  PYF="$HOME/fsp-gym/bin/python"
-  if [ ! -x "$PYF" ]; then
-    python3 -m venv "$HOME/fsp-field-venv" || { echo "[field] could not create the field processing environment (install python3-venv)"; exit 1; }
-    PYF="$HOME/fsp-field-venv/bin/python"
+  elif [ ! -f "$HOME/.fsp/hub.env" ]; then
+    : > "$HOME/.fsp/hub.env"; chmod 600 "$HOME/.fsp/hub.env"
+    echo "[field] no hub credentials found (no HJ_URL/HJ_RUNNER_TOKEN in this shell and no ~/.fsp/hub.env): the receiver still ingests, but the status page will not update."
+    echo "[field] to add them later, put these two lines in ~/.fsp/hub.env (plain or 'export' form both work): HJ_URL=... and HJ_RUNNER_TOKEN=..."
   fi
-  "$PYF" -m pip install -q rosbags || { echo "[field] could not install rosbags; receiver setup stopped rather than leaving a broken 10-minute processor"; exit 1; }
+  command -v flock >/dev/null 2>&1 || { echo "[field] flock not found (package util-linux): it keeps two ingests from overlapping, so setup stopped"; exit 1; }
+  # receiver dependencies live in their own venv: never in ~/fsp-gym, which a training run may be using
+  VENV="$HOME/fsp-field-venv"; PYF="$VENV/bin/python"
+  if [ ! -x "$PYF" ]; then
+    python3 -m venv "$VENV" || { echo "[field] could not create $VENV (install python3-venv)"; exit 1; }
+  fi
+  "$PYF" -c 'import rosbags' >/dev/null 2>&1 || "$PYF" -m pip install -q rosbags || { echo "[field] could not install rosbags into $VENV; receiver setup stopped rather than leaving a broken 10-minute processor"; exit 1; }
   "$PYF" -c 'import rosbags; print("[field] MCAP reader ready")'
-  LINE="*/10 * * * * set -a; . \$HOME/.fsp/hub.env; set +a; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | SRC=\$HOME/fsp-field-src FETCH_ONLY=1 bash >/dev/null 2>&1; $PYF \$HOME/fsp-field-src/gym/field_session.py --all /data/shared/field/incoming --post >> \$HOME/fsp-field/watch.log 2>&1"
-  ( crontab -l 2>/dev/null | grep -v field_session.py; echo "$LINE" ) | crontab -
-  "$PYF" "$SRC/gym/field_session.py" --all /data/shared/field/incoming --post >/dev/null 2>&1 || true
+  # the 10-minute job runs this local script, under flock so two ingests never overlap; it needs no network
+  TICK="$HOME/fsp-field/tick.sh"
+  cat > "$TICK" <<TICK_EOF
+#!/bin/bash
+# written by get/gym.sh FIELD_WATCH=1; re-run that installer to update it and the scripts it uses
+if [ -f "\$HOME/.fsp/hub.env" ]; then set -a; . "\$HOME/.fsp/hub.env"; set +a; fi
+exec "\$HOME/fsp-field-venv/bin/python" "\$HOME/fsp-field-src/gym/field_session.py" --all "$FIELD_ROOT/incoming" --post
+TICK_EOF
+  chmod 755 "$TICK"
+  LINE="*/10 * * * * flock -n \$HOME/fsp-field/ingest.lock \$HOME/fsp-field/tick.sh >> \$HOME/fsp-field/watch.log 2>&1"
+  ( crontab -l 2>/dev/null | grep -v 'field_session.py' | grep -v 'fsp-field/tick.sh' || true; echo "$LINE" ) | crontab -
+  # first ingest: logged, summarised and fatal when it fails ("no sessions yet" is fine)
+  FIRST="$HOME/fsp-field/first-ingest.log"
+  NSESS=0; for d in "$FIELD_ROOT"/incoming/*/; do if [ -f "${d}CLOSED" ] && [ -f "${d}ARRIVED" ]; then NSESS=$((NSESS+1)); fi; done
+  RC=0; "$PYF" "$SRC/gym/field_session.py" --all "$FIELD_ROOT/incoming" --post > "$FIRST" 2>&1 || RC=$?
+  if [ "$RC" -ne 0 ]; then
+    echo; echo "[field] FIRST INGEST FAILED (exit $RC). This machine is NOT ready. Last lines of $FIRST:"
+    tail -n 15 "$FIRST" | while IFS= read -r l; do if [ -n "${HJ_RUNNER_TOKEN:-}" ]; then l="${l//"$HJ_RUNNER_TOKEN"/***}"; fi; echo "  $l"; done
+    echo "[field] the 10-minute job is installed and will retry; fix the cause above, then run this installer again."; exit 1
+  fi
+  if [ "$NSESS" -eq 0 ]; then echo "[field] first ingest OK: no sessions have arrived yet (that is fine); log: $FIRST"
+  else echo "[field] first ingest OK: $NSESS arrived session(s) checked; log: $FIRST"; fi
   ME="$USER@$(tailscale status --self --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].split(".")[0])' 2>/dev/null || hostname)"
   echo; echo "Ready. This machine now receives the rovers' data and checks it every 10 minutes."
   echo; echo "On each rover, run (it asks for YOUR password on this machine, once):"
