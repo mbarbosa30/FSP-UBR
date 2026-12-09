@@ -71,7 +71,7 @@ def test_strict_gate_rejects_missing_pixel_sha256(tmp_path):
     manifest = tmp_path / "train" / "_manifest.jsonl"
     row = json.loads(manifest.read_text().splitlines()[0])
     row.pop("sha256")
-    manifest.write_text(json.dumps(row) + "\\n")
+    manifest.write_text(json.dumps(row) + "\n")
     report = audit_dataset(str(tmp_path), require_manifest=True, near_dup=True)
     report = enforce_strict_gate(report, str(tmp_path))
     assert not report["ok"]
