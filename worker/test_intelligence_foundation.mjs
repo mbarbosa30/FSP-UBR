@@ -39,6 +39,8 @@ ok(st===400,'world snapshot rejects out-of-range confidence');
 ok(st===200 && body.visibility==='private','engram defaults to private');
 [st,body]=await post({kind:'engram',engram:{engram_id:'mem-public-1',site_ref:siteDemo,memory_type:'spatial',status:'verified',evidence_class:'REPLAY',confidence:0.88,content:{zone:'north'},provenance:{source_refs:['snap-sim-1'],verified_by:'operator:review'},visibility:'public'}});
 ok(st===200 && body.visibility==='public','explicitly public REPLAY engram accepted');
+[st,body]=await post({kind:'engram',engram:{engram_id:'mem-location-1',site_ref:siteDemo,memory_type:'spatial',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{latitude:41.5,zone:'north'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
+ok(st===200 && body.visibility==='private','location-bearing memories are kept private');
 [st,body]=await post({kind:'engram',engram:{engram_id:'mem-sensitive-1',site_ref:siteDemo,memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{email:'person@example.com'},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
 ok(st===400,'memory ingest rejects personal identifiers instead of storing them');
 [st]=await post({kind:'engram',engram:{engram_id:'mem-raw-1',site_ref:siteDemo,memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.5,content:{payload:'A'.repeat(2048)},provenance:{source_refs:['snap-sim-1']},visibility:'public'}});
