@@ -445,7 +445,7 @@ function rpCompute(D) {
     ['GPU', env.gpu_name], ['GPU driver', env.gpu_driver], ['CUDA / cuDNN', [env.cuda_runtime, env.cudnn].filter(v => v != null).join(' / ')],
     ['PyTorch / RF-DETR', [env.torch, env.rfdetr].filter(Boolean).join(' / ')], ['GPU memory', env.gpu_memory_gb != null ? env.gpu_memory_gb + ' GB' : null],
     ['Compute capability', env.gpu_compute_capability], ['CPU', env.cpu_model], ['Device', env.model_device],
-    ['Parameter dtype', env.model_parameter_dtype], ['Python / OS', [env.python, env.platform].filter(Boolean).join(' · ')],
+    ['Parameter dtype', env.model_parameter_dtype], ['Python / host', [env.python, env.machine, env.platform ? String(env.platform).slice(0, 42) : null].filter(Boolean).join(' · ')],
     ['Architecture', [arch.family, arch.variant || arch.id].filter(Boolean).join(' · ')],
     ['Parameters / input', [arch.params_m != null ? arch.params_m + ' M' : null, arch.input_px != null ? arch.input_px + ' px' : null].filter(Boolean).join(' · ')],
   ].filter(([,v]) => v != null && v !== '');
@@ -454,7 +454,7 @@ function rpCompute(D) {
     ['Epochs', training.epochs_requested], ['Batch × accumulation', training.batch_size != null ? training.batch_size + ' × ' + (training.gradient_accumulation ?? '–') : null],
     ['Effective batch', training.effective_batch_size], ['Learning rate', training.learning_rate], ['Seed', training.seed],
     ['Early stop', training.early_stopping ? `patience ${training.early_stopping.patience} · min ${training.early_stopping.min_epochs}` : null],
-    ['Optimizer', training.optimizer], ['Scheduler', training.scheduler], ['Precision policy', training.precision]
+    ['Optimizer', training.optimizer_settings_verified === false ? 'Library default · unresolved' : training.optimizer], ['Scheduler', training.optimizer_settings_verified === false ? 'Library default · unresolved' : training.scheduler], ['Precision policy', training.optimizer_settings_verified === false ? 'Library default · unverified' : training.precision]
   ].filter(([,v]) => v != null && v !== '');
   const trainGrid = trainFacts.length ? `<div class="rp-kpis">${trainFacts.map(([k,v]) => `<div class="rp-kpi"><b>${rpEsc(v)}</b><span>${rpEsc(k)}</span></div>`).join('')}</div>` : '';
   const unknown = training.optimizer_settings_verified === false
