@@ -214,5 +214,6 @@ ok(observatory.metrics['run-ob-child']?.detect_rate?.[0]?.[1] === 0.22, 'observa
 ok(Array.isArray(observatory.telemetry), 'observatory returns downsampled telemetry array');
 ok(!observatory.pipeline.summary.links.field_run, 'observatory omits private linked run identifiers');
 ok(!observatory.metrics['run-fld2'], 'observatory never leaks metrics for a private FIELD run');
+ok(JSON.stringify(observatory).length < 30000, 'observatory linked-run analytics payload remains compact');
 
 process.exit(bad ? 1 : 0);
