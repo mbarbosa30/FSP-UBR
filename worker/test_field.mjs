@@ -189,6 +189,7 @@ ok(observatory.metrics['run-ob-child']?.detect_rate?.[0]?.[1] === 0.22, 'observa
 ok(Array.isArray(observatory.telemetry), 'observatory returns compact telemetry array for public charts');
 ok(!observatory.runs.some(x => x.id === 'run-fld2'), 'observatory keeps FIELD runs out of the public feed');
 ok(!observatory.metrics['run-fld2'], 'observatory does not leak metrics for a private FIELD run linked by a public pipeline');
+ok(!observatory.pipeline.summary.links.field_run, 'observatory does not disclose private child identifiers');
 
 
 
