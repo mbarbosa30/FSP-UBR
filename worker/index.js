@@ -494,11 +494,20 @@ async function route(req, env, url) {
   if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; return json({ ...meta, run: rest }); }   // live_series lives on /live only
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
-  if (p === '/api/home') {   // small public payload for the landing page: counts and the latest run, no machine names
-    const [items, runs] = await Promise.all([listItems(env, demo, 'public'), listRuns(env, demo, 'public')]);
+  if (p === '/api/home') {   // small public payload for the landing page: no result archive or machine names
+    const [items, runs, tel] = await Promise.all([listItems(env, demo, 'public'), listRuns(env, demo, 'public'), getTelemetry(env, demo, 72, 'public')]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
     const last = runs[0] ? { name: runs[0].name, status: runs[0].status, kind: runs[0].kind, started: runs[0].started, summary: runs[0].summary } : null;
-    return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
+    const pipelines = runs.filter(x => x.kind === 'pipeline');
+    const latestPipeline = pipelines.find(x => x.status === 'running') || pipelines[0] || null;
+    const fieldCount = items.filter(x => ['dataset', 'model'].includes(x.type) && (String(x.card?.label || '').toUpperCase() === 'FIELD' || String(x.card?.source || '').toLowerCase() === 'field')).length;
+    const homeModels = new Set(['hj/patrol-det-b-full', 'hj/audio-seld-crnn', 'hj/patrol-policy-r3-camera-radar-lidar-mics-listen']);
+    const homeItems = items.filter(x => x.type === 'robot' || x.type === 'dataset' || (x.type === 'model' && homeModels.has(x.id)));
+    const samples = tel.samples || [], maxPoints = 140;
+    const telemetry = samples.length <= maxPoints ? samples : Array.from({ length: maxPoints }, (_, i) => samples[Math.round(i * (samples.length - 1) / (maxPoints - 1))]);
+    const peak = (key) => { const values = samples.map(x => Number(x[key])).filter(Number.isFinite); return values.length ? Math.max(...values) : null; };
+    const telemetryPeak = { gpu_util_max: peak('gpu_util'), temp_c_max: peak('temp_c'), latest_t: samples.at(-1)?.t || null };
+    return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last, latestPipeline, items: homeItems, fieldCount, telemetry: telemetry.map(({ node, ...x }) => x), telemetryCount: samples.length, telemetryPeak });
   }
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
