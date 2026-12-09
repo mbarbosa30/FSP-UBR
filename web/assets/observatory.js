@@ -41,7 +41,7 @@ function drawLearningChart(id,values,color,min,max){
 function renderLearning(sum){
  const p=sum.pipeline||obsPipeline||{},links=p.summary?.links||{},children=sum.children||[];
  const findRun=id=>children.find(x=>x.id===id)||(sum.runs||[]).find(x=>x.id===id);
- const patrol=findRun(links.patrol_run),navRun=findRun(links.nav_run),live=p.live_metrics||patrol?.live_metrics||{},id=links.patrol_run||patrol?.id,series=sum.metrics?.[id]||{};
+ const patrol=findRun(links.patrol_run),navRun=findRun(links.nav_run),live={...(patrol?.live_metrics||{}),...(p.live_metrics||{})},id=links.patrol_run||patrol?.id,series=sum.metrics?.[id]||{};
  const values=k=>(series[k]||[]).map(x=>Array.isArray(x)?x[1]:x.value);
  setText('#learn-detect-value',pct(live.detect_rate));setText('#learn-stale-value',pct(live.stale_share));setText('#learn-ttd-value',live.ttd_median_s==null?'—':fmt(live.ttd_median_s,0)+' s');setText('#learn-false-value',live.false_alerts_per_h==null?'—':fmt(live.false_alerts_per_h,2)+'/h');setText('#learn-reward-value',fmt(live.reward,2));
  drawLearningChart('#learn-detect',values('detect_rate'),'#9ed6b7',0,1);
