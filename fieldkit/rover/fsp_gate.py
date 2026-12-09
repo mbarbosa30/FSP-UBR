@@ -112,6 +112,9 @@ def plan(S):
             raise SystemExit(f"unsafe manifest path at line {line_no}: {rel!r}")
         if rel in seen:
             raise SystemExit(f"duplicate manifest path at line {line_no}: {rel}")
+        local = os.path.join(S, *p.parts)
+        if os.path.islink(local) or not os.path.isfile(local):
+            raise SystemExit(f"manifest file is missing or is a symlink: {rel}")
         seen.add(rel); files.append(rel)
 
     remaining = set(files)
