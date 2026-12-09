@@ -78,7 +78,7 @@ await post({kind:'run_start',run:{id:'run-observatory-private',name:'Private pat
 await post({kind:'metrics',run_id:'run-observatory-private',step:1,values:{reward:-1,detect_rate:0.2},t:1796774562});
 await call('/api/runs/run-observatory-private/heartbeat',{stage:'patrol',iter:1,iters_total:10,progress:0.1,metrics:{reward:-1}},'runner-t');
 let [,publicObs]=await call('/api/observatory');
-ok(publicObs.pipeline?.id==='run-observatory-pipeline' && publicObs.children.length===0 && !publicObs.pipeline.summary.links.patrol_run && publicObs.members_only===1,'public observatory does not expose a private child run');
+ok(publicObs.pipeline?.id==='run-observatory-pipeline' && publicObs.children.some(x=>x.id==='run-observatory-private') && publicObs.pipeline.summary.links.patrol_run==='run-observatory-private' && publicObs.members_only===0 && publicObs.metrics['run-observatory-private']?.reward?.length===1,'public observatory includes synthetic child run and its metrics despite legacy private flag');
 let [,privateObs]=await call('/api/observatory',null,'runner-t');
 ok(privateObs.role==='runner' && privateObs.members_only===0 && privateObs.children.some(x=>x.id==='run-observatory-private') && privateObs.metrics['run-observatory-private']?.reward?.length===1,'authenticated observatory includes private run and its metric series');
 
