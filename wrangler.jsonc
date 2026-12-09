@@ -12,7 +12,7 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-03",
   "assets": { "directory": "./web", "binding": "ASSETS", "run_worker_first": ["/api/*", "/ubr", "/ubr/*"] },
-  "observability": { "enabled": true },
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1 }, "traces": { "enabled": true, "head_sampling_rate": 0.1, "persist": true } },
   "vars": {
     "TRUSTED_KEYS": "474ff379576e7b33",
     "NODES_JSON": "[{\"id\":\"lw-supercomputer-01\",\"name\":\"DGX Spark 01\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121},{\"id\":\"dgx-a\",\"name\":\"DGX A\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121},{\"id\":\"dgx-b\",\"name\":\"DGX B\",\"hw\":\"DGX Spark · GB10\",\"mem_total_gb\":121}]"
