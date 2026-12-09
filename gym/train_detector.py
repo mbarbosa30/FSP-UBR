@@ -377,7 +377,7 @@ def main():
                      "early_stopping": {"patience": a.patience, "min_delta": a.min_delta, "min_epochs": a.min_epochs},
                      "time_limit_minutes": a.max_minutes}
     experiment = {"schema": "fsp.training-experiment/0.2", "architecture": architecture,
-                  "training": training_spec, "dataset_fingerprints": fingerprints,
+                  "training": training_spec, "dataset_fingerprints": fingerprints, "environment": environment,
                   "environment": environment,
                   "code": {"rfdetr": getattr(rfdetr, "__version__", None), "python": platform.python_version(),
                            "platform": platform.platform()}}
