@@ -152,7 +152,7 @@ Tags are always kept.
 |---|---|
 | Power | charging: `FSP_POWER_CMD`, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else `BatteryState.power_supply_status`, else a mains supply. A dock that reports nothing counts while no session records. |
 | Network | the interface to the DGX (under Tailscale, the default route) is Wi-Fi (`wl*`) or wired (`en*`, `eth*`) and not metered. Cellular (`wwan*`, `ppp*`, `usb*`, `rmnet*`): metadata only. |
-| Order | `session.json`, tags, clip index, health → clips by priority → spine → manifest. The gate is checked again between batches. |
+| Order | `session.json`, tags, clip index and health → clips by priority → shadow logs → UBR logs and incident ring → spine/video/audio → any future manifest-listed streams → manifest + CLOSED last. Every manifest entry is planned exactly once; the gate is checked again between batches. |
 | Transfer | `rsync --partial --append-verify` over SSH, bandwidth limit 20 MB/s, lowest CPU and disk priority, every 5 min (systemd timer). |
 
 ## 8. Shadow mode
