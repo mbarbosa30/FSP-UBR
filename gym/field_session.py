@@ -14,7 +14,7 @@ Writes into <session>/fsp/:
   frames.txt      the command that extracts frames for labelling with gym/ingest_robot.py
 Needs: pip install rosbags (pure Python; reads the MCAP bag with the message definitions stored in it).
 """
-import argparse, glob, hashlib, json, math, os, sys
+import argparse, glob, hashlib, json, math, os, re, sys
 from collections import defaultdict
 
 
@@ -27,14 +27,72 @@ def sha256(p, bs=1 << 20):
 
 
 def verify(S):
-    bad, n = [], 0
-    for line in open(os.path.join(S, "MANIFEST.sha256")):
-        h, rel = line.rstrip("\n").split("  ", 1); n += 1
-        p = os.path.join(S, rel)
-        if not os.path.exists(p) or sha256(p) != h:
-            bad.append(rel)
-    return n, bad
+    """Verify every declared raw artifact and reject unsafe, missing, modified or undeclared files."""
+    from pathlib import Path, PurePosixPath
+    root = Path(S).resolve()
+    manifest_path = root / "MANIFEST.sha256"
+    bad, n, listed = [], 0, set()
+    if not manifest_path.is_file():
+        return 0, ["MANIFEST.sha256 missing"]
+    for line_no, line in enumerate(manifest_path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        n += 1
+        parts = line.split("  ", 1)
+        if len(parts) != 2 or not re.fullmatch(r"[a-fA-F0-9]{64}", parts[0]):
+            bad.append(f"manifest line {line_no}: malformed SHA-256 entry")
+            continue
+        digest, rel = parts
+        relpath = PurePosixPath(rel)
+        if relpath.is_absolute() or not rel or any(part in ("", ".", "..") for part in relpath.parts):
+            bad.append(f"manifest line {line_no}: unsafe relative path {rel!r}")
+            continue
+        if rel in listed:
+            bad.append(f"manifest line {line_no}: duplicate path {rel}")
+            continue
+        listed.add(rel)
+        p = root.joinpath(*relpath.parts)
+        try:
+            resolved = p.resolve(strict=True)
+            resolved.relative_to(root)
+        except (OSError, ValueError):
+            bad.append(f"{rel}: missing or escapes session directory")
+            continue
+        if p.is_symlink() or not resolved.is_file():
+            bad.append(f"{rel}: not a regular non-symlink file")
+            continue
+        if sha256(str(resolved)) != digest.lower():
+            bad.append(f"{rel}: SHA-256 mismatch")
+    if "session.json" not in listed:
+        bad.append("session.json is not covered by the manifest")
+    controls = {"MANIFEST.sha256", "CLOSED", "ARRIVED", "UPLOADED"}
+    for p in root.rglob("*"):
+        if not p.is_file() or p.is_symlink():
+            continue
+        rel = p.relative_to(root).as_posix()
+        if rel.startswith("fsp/") or any(part.startswith(".") for part in PurePosixPath(rel).parts) or rel in controls:
+            continue
+        if rel not in listed:
+            bad.append(f"{rel}: file is not covered by MANIFEST.sha256")
+    return n, sorted(set(bad))
 
+
+def require_arrived_session(S):
+    """Only process a closed session whose uploader recorded successful DGX-side hash verification."""
+    if not os.path.isfile(os.path.join(S, "CLOSED")):
+        raise ValueError("session is not closed (CLOSED marker missing)")
+    if not os.path.isfile(os.path.join(S, "ARRIVED")):
+        raise ValueError("session has not completed DGX arrival verification (ARRIVED marker missing)")
+    try:
+        ses = json.load(open(os.path.join(S, "session.json"), encoding="utf-8"))
+    except Exception as e:
+        raise ValueError(f"session.json is unreadable: {e}")
+    if ses.get("format") != "fsp.field-session/2":
+        raise ValueError(f"unsupported field session format: {ses.get('format')!r}")
+    n, bad = verify(S)
+    if bad:
+        raise ValueError(f"session integrity verification failed ({len(bad)} issues): " + "; ".join(bad[:8]))
+    return ses, n
 
 def tags_in_force(events):
     """-> list of (t_ns, state dict) changes from surface / weather / light tags; intervals from *_start / *_end."""
@@ -166,11 +224,11 @@ def stretches(d, changes, wheel_radius=None, seg_m=15.0):
 
 
 def process(S, force=False):
+    # Integrity and verified-arrival checks happen before decoding, labels, replay or hub posting.
+    ses, n = require_arrived_session(S)
     out = os.path.join(S, "fsp"); os.makedirs(out, exist_ok=True)
     if os.path.exists(os.path.join(out, "check.json")) and not force:
         print(f"[field] {os.path.basename(S)} already processed (--force to redo)"); return
-    ses = json.load(open(os.path.join(S, "session.json")))
-    n, bad = verify(S) if os.path.exists(os.path.join(S, "MANIFEST.sha256")) else (0, ["MANIFEST.sha256"])
     events = [json.loads(l) for l in open(os.path.join(S, "events.jsonl"))] if os.path.exists(os.path.join(S, "events.jsonl")) else []
     changes, windows = tags_in_force(events)
     got = read_bag(S) if glob.glob(os.path.join(S, "spine", "*.mcap")) + glob.glob(os.path.join(S, "bag", "*.mcap")) else None
@@ -193,7 +251,11 @@ def process(S, force=False):
     missing = [k for k, ok in {"odometry": bool(d.get("odom")), "imu": bool(d.get("imu")), "battery": bool(d.get("bat")), "commanded speed": bool(d.get("cmd")),
                                "video": bool(glob.glob(S + "/video/*.mkv") + glob.glob(S + "/clips/*/video/*.mkv")), "audio": bool(glob.glob(S + "/audio/*.wav") + glob.glob(S + "/clips/*/audio/*.wav")) or not (ses.get("streams") or {}).get("audio"), "sync tag": any(w["kind"] == "sync" for w in windows)}.items() if not ok]
     check = {"session": os.path.basename(S), "format": ses.get("format"), "robot": ses.get("robot"), "site": ses.get("site"), "started": ses.get("started"), "duration_h": round((ses.get("duration_s") or 0) / 3600, 2),
-             "manifest": {"files": n, "bad": bad}, "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
+             "manifest": {"files": n, "bad": []}, "arrival_verified": True,
+              "source_manifest_sha256": sha256(os.path.join(S, "MANIFEST.sha256")),
+              "clock_sync": {"robot_clocks": ses.get("clocks"), "video_timestamp_basis": ((ses.get("streams") or {}).get("video") or {}).get("timestamps"),
+                             "cross_sensor_alignment": "not certified by session arrival; use explicit sync-clap calibration before frame-level claims"},
+              "topics": rates, "km": round(km, 3), "stretches": len(nav), "windows": len(windows),
              "walk_ins": sum(1 for w in windows if w["kind"] == "intruder"), "false_alarm_tags": sum(1 for w in windows if w["kind"] == "false_alarm"),
              "clips": {"moments": len(clips), "kept": sum(1 for c in clips if c.get("kept")), "by_reason": {r: sum(1 for c in clips if c["reasons"][0]["reason"] == r) for r in sorted({c["reasons"][0]["reason"] for c in clips})},
                        "random_kept": sum(1 for c in clips if c.get("kept") and c["reasons"][0]["reason"] == "random")},
@@ -219,14 +281,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("path"); ap.add_argument("--all", action="store_true"); ap.add_argument("--force", action="store_true")
     ap.add_argument("--post", action="store_true", help="post counts for the status page (private FIELD runs)")
     a = ap.parse_args()
-    for S in (sorted(p for p in glob.glob(os.path.join(a.path, "*")) if os.path.exists(os.path.join(p, "CLOSED"))) if a.all else [a.path]):
+    sessions = (sorted(p for p in glob.glob(os.path.join(a.path, "*"))
+                        if os.path.isfile(os.path.join(p, "CLOSED")) and os.path.isfile(os.path.join(p, "ARRIVED")))
+                if a.all else [a.path])
+    failures = 0
+    for S in sessions:
         try:
             process(S, a.force)
         except Exception as e:
-            print(f"[field] {os.path.basename(S)} failed: {e}")
-    if a.post:
+            failures += 1
+            print(f"[field] {os.path.basename(S)} rejected: {e}")
+    if a.post and not failures:
         post_all(a.path if a.all else os.path.dirname(a.path.rstrip("/")))
-
+    if failures:
+        raise SystemExit(2)
 
 
 
