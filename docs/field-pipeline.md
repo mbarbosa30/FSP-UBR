@@ -184,7 +184,7 @@ Boxes are normalised xyxy.
 **`fsp/divergence.json`**:
 - `perception`: per tagged walk-in, found by both, ours only, theirs only, neither; each detection rate with a 95 % Wilson
   interval; outside walk-ins, sightings and alerts per hour from each, and every disagreement with its clip; shadow speed.
-- `world`: per surface tag, measured pace, Wh per km and slip against the simulator's values, as a ratio (1.0 = right).
+- `world`: per surface tag, measured pace and discharge Wh per km against simulator assumptions. Wheel slip is explicitly not measured until wheel radius, wheel mapping and turn-aware odometry are calibrated.
 
 **`fsp/check.json`**: verified arrival marker, source-manifest SHA-256, integrity result, topic rates and largest gaps, km, stretches, walk-ins, clips by reason, what is missing, and explicit clock-alignment caveats. A verified file transfer is not proof that camera frame time is aligned to ROS/sensor time.
 
