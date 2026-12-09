@@ -17,17 +17,25 @@ if [ -n "$DEST" ]; then
   # a heartbeat for the status page: small, sent whenever the DGX answers (counts only, no data)
   python3 "$HERE/fsp_status.py" "$G" > "$FSP_DATA/.status.json" 2>/dev/null && \
     timeout 20 rsync -a --mkpath -e "$SSH" "$FSP_DATA/.status.json" "$HOST:${RPATH%/incoming}/status/${FSP_ROBOT:-$(hostname)}.json" 2>/dev/null || true
-  if [ "$V" = 1 ]; then say "not now"; else
+  if [ "$V" != 0 ] && [ "$V" != 3 ]; then say "upload gate closed or unavailable"; else
     [ "$V" = 0 ] && "$HERE/fsp-shadow" pull >/dev/null 2>&1 && say "shadow model up to date"   # the newest package from the DGX, verified
     for S in "$FSP_DATA"/*/; do S="${S%/}"; [ -f "$S/CLOSED" ] && [ ! -f "$S/UPLOADED" ] || continue; N="$(basename "$S")"; [ "$N" = _untagged ] && continue
+      # Check the planner's exit status before any rsync or remote receipt.
+      mode=(); [ "$V" = 3 ] && mode=(--metadata-only)
+      plan_file="$FSP_DATA/.upload-plan"
+      if ! python3 "$HERE/fsp_gate.py" plan "$S" "${mode[@]}" > "$plan_file"; then
+        say "$N has an invalid manifest; retained for inspection"
+        continue
+      fi
+      if [ ! -s "$plan_file" ]; then continue; fi
       say "sending $N ($(du -sh "$S" | cut -f1))"; n=0; stopped=""
       while read -r B; do n=$((n+1))
-        if [ "$n" -gt 1 ]; then python3 "$HERE/fsp_gate.py" gate "$H" >/dev/null; V=$?; [ "$V" = 0 ] || { stopped=1; say "the gate closed after batch $((n-1)): resuming later"; break; }; fi
+        if [ "$n" -gt 1 ] || [ "$V" = 0 ]; then python3 "$HERE/fsp_gate.py" gate "$H" >/dev/null; V=$?; [ "$V" = 0 ] || { stopped=1; say "the gate closed after batch $((n-1)): resuming later"; break; }; fi
         printf '%s' "$B" | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))' > "$FSP_DATA/.batch"
         nice -n 19 ionice -c3 rsync -a --partial --append-verify --mkpath --bwlimit="${FSP_UPLOAD_BWLIMIT_KBPS:-20000}" --files-from="$FSP_DATA/.batch" -e "$SSH" "$S/" "$DEST/$N/" \
           || { stopped=1; say "batch $n interrupted: resuming later"; break; }
         [ "$V" = 3 ] && { stopped=1; say "metadata sent (cellular link); the rest waits for Wi-Fi"; break; }
-      done < <(python3 "$HERE/fsp_gate.py" plan "$S")
+      done < "$plan_file"
       if [ -z "$stopped" ] && $SSH "$HOST" "cd '$RPATH/$N' && sha256sum -c --quiet MANIFEST.sha256 && touch ARRIVED"; then
         date -u +%Y-%m-%dT%H:%M:%SZ > "$S/UPLOADED"; say "$N verified on the DGX"
       fi

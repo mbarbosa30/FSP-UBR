@@ -1,52 +1,35 @@
-# Santa Margarida pilot handover (2026-12-09)
+# Santa Margarida field handover
 
-Practical notes for the UBR team and the next full FSP training run on the DGX.
+[Field status and operator steps (Português)](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
 
-## Current status (8 Dec 2026)
+## Prepare the receiver and rover
 
-- Full training pipeline is live and self-installing on the DGX.
-- Latest detector package is built and ready at `~/fsp-field/models/current` on the DGX (mAP50 0.818 on the shared held-out set). ONNX export works; the Jetson must build its own TensorRT FP16 engine.
-- Field recorder (`fieldkit/rover`) is read-only: it never publishes, never opens the camera device, and never sends commands.
-- Shadow mode is ready to sit beside UBR's detector and only log.
-- All public hub numbers remain SIM until labelled field data exists.
-
-## Camera operating point
-
-Francisco confirmed the low-resolution / low-FPS video is intentional: it saves compute, and the current training shows limited cost/benefit from more pixels or frames. The training distribution is calibrated to this regime. Do not expect the model to outperform the camera's actual delivery.
-
-## Pilot checklist (on the rover)
+On the DGX, use the receiving account with write access to `/data/shared/field`.
 
 ```bash
-# once
-curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo bash
-sudo nano /etc/fsp-rover.env          # robot id + DGX destination
-fsp-check
-fsp-shadow pull && fsp-shadow bench   # builds TensorRT and measures speed on this Jetson
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | FIELD_WATCH=1 bash
+```
 
-# during the pilot
-fsp-record start --site S01 --note "Santa Margarida pilot"
-# tag every walk-in, false alarm, miss, stuck, surface, weather
-# do a sync clap in camera view at start and end
+The installer prepares the directories and a ten-minute processing schedule. Run the exact rover command the DGX prints. Authorize the rover's SSH key and run `fsp-check` to inspect its streams and connection. The DGX can receive files locally before hub credentials are configured. With credentials, it also posts aggregate status. Raw captures stay on UBR machines.
+
+## Collect a session
+
+Check `fsp-record status` first. Automatic motion capture closes its own sessions after 15 idle minutes. For manual collection, start once and close at the end.
+
+```bash
+fsp-record start --site S01 --note "Santa Margarida"
+# At the end of the session
 fsp-record stop
-# plug in; upload happens automatically when charging + on Wi-Fi, or run fsp-upload
 ```
 
-Raw data stays on UBR machines. Only aggregate FIELD numbers ever reach the private hub page.
+On a new installation, a closed session waits for an idle recorder, confirmed charging and unmetered Wi-Fi or Ethernet for full transfer. An existing power override may allow transfer while power is unknown. The timer checks every five minutes. A heartbeat confirms connectivity. Check for a verified session and inspect the DGX session report for actual duration, sensor coverage, gaps and usable video.
 
-## What the next full DGX run should do
+## Shadow and offline review
 
-1. **Measurement first** — finish the yardstick fixes (shielded baselines, proper confidence intervals, telemetry that can recompute detection, real comms-loss behaviour, consistent site layouts) before scaling maps or adding more Isaac rendering.
-2. **Consume field sessions** — once Santa Margarida sessions land on the DGX, feed `nav_obs`, measured false-alarm rates, and labelled frames into the pipeline.
-3. **Stay calibrated to the real camera** — keep the training distribution matched to the intentional low-res / low-FPS operating point unless a measured detection/energy delta at a higher sustainable point is shown.
-4. **Isaac / Santa Margarida twin** — once Isaac Sim 6.2 access is available on the DGX, render detector frames from the real-site twin (headless, stays on the DGX).
-5. **Audio** — still SIM-only. A real mic array (or measured DoA) remains high leverage but is not required for this vision pilot.
+Check the current release status on Field. When the package is available, run `fsp-shadow pull && fsp-shadow bench` on the idle rover. The Jetson benchmark measures engine performance. During recording, check `fsp-shadow status` for increasing frame counts and confirm timestamped outputs on the DGX. Shadow only logs observations. Capture can proceed while the model package is pending.
 
-## After the pilot
+Keep the rover's deployed camera resolution and frame rate in the session record. Review alert-triggered and random clips offline, retaining the reason each was sampled. Operator tags are optional. Inspect clock alignment before matching streams. For false alarms per hour, retain alert counts, review coverage and observed duration. For paired recall, retain both models' outputs on the same reviewed frames, including empty detections, version identifiers and independently labelled positives. Alert timestamps alone support event review.
 
-On the DGX:
-```bash
-# sessions appear under /data/shared/field/incoming/
-# gym/field_session.py produces nav_obs, divergence reports, and labelling queues
-```
+## Choose the next training experiment
 
-Then decide, with the new field numbers in hand, whether the next full run is a measurement run or a scale-up run.
+Review session integrity and missing streams first. Compare sensor cadence, energy and video coverage with the assumptions used in simulation. Test capture and inference costs on the real device. Reserve complete sessions for evaluation before tuning thresholds. Report field counts, observation time and uncertainty alongside each estimate. Keep simulator results and field measurements labelled separately.

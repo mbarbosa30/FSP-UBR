@@ -1,0 +1,31 @@
+.field-intro {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(20px,7vw,100px);padding:clamp(28px,4vw,70px) 0}
+.field-intro h1 {font-size:clamp(54px,7vw,110px);margin:18px 0}
+.field-intro p,.field-steps p {color:var(--muted)}
+.field-intro p {max-width:45ch}
+.readout {padding:clamp(16px,2.4vw,36px);background:var(--surface)}
+.readout-head,.section-title,.receipt {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.readout-head span,.readout p,.receipt {font:11px/1.5 var(--mono);color:var(--muted)}
+.field-numbers {display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0;border-block:1px solid var(--line);padding:14px 0}
+.field-numbers strong {display:block;font:480 clamp(26px,3vw,48px) Archivo,sans-serif}
+.field-numbers span {font:11px/1.3 var(--mono);color:var(--muted)}
+.readout p {margin-top:8px}.receipt progress {width:90px;accent-color:var(--plot)}
+.pilot-section {border-top:1px solid var(--line);padding:25px 0}
+.section-title a,.mast nav {font-size:14px}
+.field-steps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,3vw,52px);margin:22px 0}
+.field-steps article {border-top:2px solid var(--line);padding:14px 0}
+.field-steps small {color:var(--accent);font:11px var(--mono)}
+.field-steps h3 {margin:8px 0 12px}.field-steps p,.transfer {font-size:15px;line-height:1.55}
+pre {background:var(--surface);padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 var(--mono)}
+.shadow-line {margin-top:14px}.transfer {border-left:2px solid var(--plot);padding:8px 15px;color:var(--muted)}
+.mast a[aria-current] {text-decoration:underline;text-underline-offset:4px}
+@media(max-width:800px){.field-intro,.field-steps{grid-template-columns:1fr}.field-steps{gap:4px}.mast{gap:18px;min-height:62px;padding-block:10px}}
+@media(max-width:420px){.field-numbers{grid-template-columns:1fr 1fr}}
+
+.field-spec {max-width:1020px;padding-block:40px}
+.field-spec h1 {font-size:clamp(44px,6vw,82px);margin-bottom:20px}
+.field-spec h2 {border-top:1px solid var(--line);margin:40px 0 16px;padding-top:20px}
+.field-spec p,.field-spec li {max-width:78ch;margin-block:8px;line-height:1.55}
+.field-spec code {font:0.87em var(--mono);overflow-wrap:anywhere}
+.spec-table {max-width:100%;overflow:auto}
+.spec-table table {min-width:540px;width:100%;border-collapse:collapse;font-size:14px}
+.spec-table td,.spec-table th {text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}

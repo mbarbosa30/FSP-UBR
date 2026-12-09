@@ -63,7 +63,8 @@ Nice=10
 [Install]
 WantedBy=multi-user.target
 UNIT
-systemctl daemon-reload; systemctl enable --now fsp-upload.timer fsp-auto.service >/dev/null 2>&1 || true
+systemctl daemon-reload
+systemctl enable --now fsp-upload.timer fsp-auto.service
 chown -R "$U" /etc/fsp-rover
 . /etc/fsp-rover.env
 if [ -n "${FSP_UPLOAD_DEST:-}" ]; then   # authorise this rover on the DGX once: asks for the DGX password a single time
@@ -73,5 +74,5 @@ if [ -n "${FSP_UPLOAD_DEST:-}" ]; then   # authorise this rover on the DGX once:
     sudo -u "$U" ssh-copy-id -i /etc/fsp-rover/upload_key.pub -o StrictHostKeyChecking=accept-new "$H" </dev/tty || { echo; echo "[install] could not authorise it here. On the DGX, paste:"; echo "  echo '$(cat /etc/fsp-rover/upload_key.pub)' >> ~/.ssh/authorized_keys"; }
   fi
 fi
-echo; echo "Done. This rover now records by itself whenever it patrols, and sends its data to the DGX while it charges on Wi-Fi."
+echo; echo "Kit installed. Run fsp-check to verify the configured streams and DGX access."
 echo "Optional labels during a patrol: fsp tag intruder_start | intruder_end | false_alarm | missed | stuck"

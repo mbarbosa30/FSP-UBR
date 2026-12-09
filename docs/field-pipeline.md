@@ -7,8 +7,7 @@ reads from it. Format version `fsp.field-session/2`. Recorder 2.2: it reuses UBR
 
 - **Read-only on the robot.** The recorder subscribes to ROS 2 topics and reads the MJPEG stream `/clean` (port 8090). It
   never publishes, never opens `/dev/video0`, never sends a command. Our detector (shadow mode) logs only.
-- **Data stays on UBR machines.** Sessions go to the DGX over Tailscale. The public hub only receives aggregate numbers,
-  labelled FIELD and private. The site is named by code (`S01`), never by name.
+- **Data stays on UBR machines.** Sessions go to the DGX over Tailscale. Raw sessions and video stay on UBR machines. The hub receives private FIELD summaries and exposes aggregate counts. Record the site code (`S01`) in session metadata.
 - **Retention.** A session is deleted from the rover 7 days after a verified upload, and never kept more than 30 days.
 
 ## 2. What the rover already records, and what we add
@@ -25,7 +24,7 @@ does not already keep it. On UGV-001-3 (Jetson Orin Nano 8 GB, JetPack 7.2 per o
 | Our detector | none | | shadow on the robot when memory allows (≥ 2.5 GB free), else on the DGX over the clips |
 
 Not on UGV-001-3: microphones, radar, GNSS. The camera finds a seated person at about 5 to 6 m (person boxes need ~90 px).
-Memory: the robot's Cosmos vision model holds ~4.3 GB; ~1.5 GB was free, so on -3 the shadow runs on the DGX.
+Memory: the robot's Cosmos vision model holds ~4.3 GB; ~1.5 GB was free, so check for scored frames and use offline DGX replay when the package and clips are available.
 Disk: 128 GB NVMe (80 GB app partition); the black box keeps 5 GB free. No ffmpeg on the robot, and none is needed.
 
 A robot without these recorders gets the same session format from the FSP recorder itself: a ROS 2 bag spine (MCAP) and,
@@ -150,7 +149,7 @@ Tags are always kept.
 
 | Condition | Rule |
 |---|---|
-| Power | charging: `FSP_POWER_CMD`, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else `BatteryState.power_supply_status`, else a mains supply. A dock that reports nothing counts while no session records. |
+| Power | charging: `FSP_POWER_CMD`, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else `BatteryState.power_supply_status`, else a mains supply. New installations wait for a positive power reading before sending full sessions. An existing installation can explicitly allow unknown power while idle with `FSP_UPLOAD_UNKNOWN_POWER=1`. |
 | Network | the interface to the DGX (under Tailscale, the default route) is Wi-Fi (`wl*`) or wired (`en*`, `eth*`) and not metered. Cellular (`wwan*`, `ppp*`, `usb*`, `rmnet*`): metadata only. |
 | Order | `session.json`, tags, clip index and health → clips by priority → shadow logs → UBR logs and incident ring → spine/video/audio → any future manifest-listed streams → manifest + CLOSED last. Every manifest entry is planned exactly once; the gate is checked again between batches. |
 | Transfer | `rsync --partial --append-verify` over SSH, bandwidth limit 20 MB/s, lowest CPU and disk priority, every 5 min (systemd timer). |
@@ -194,11 +193,10 @@ DGX, once, by anyone with an account there: `curl -fsSL https://fsp-ubr.marco-14
 It prints the rover command with that account in it. Hub keys are optional (they only fill the status page). It
 creates `/data/shared/field/{incoming,models,status}` and a 10-minute schedule that runs
 `gym/field_session.py --all /data/shared/field/incoming --post`: it checks new sessions, runs the divergence report and
-posts counts to the status page (`/hub/#/field`, private).
+posts aggregate counts to the [Field status page](/field/) when hub credentials are configured.
 Rover, once: `curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=<user>@<dgx> bash`. It asks for
 the DGX password once (to authorise the rover's key). The `fsp-auto` service then starts a session when UBR's status says
-moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. By hand, if wanted:
-`fsp start`, `fsp tag <tag>`, `fsp stop`, `fsp status`, `fsp check`.
+moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. For manual capture, run `fsp-record start --site S01 --note "Santa Margarida"` and close the session with `fsp-record stop`.
 Each rover sends a heartbeat (`fsp.rover-status/1`: recording, upload gate, disk, memory, the robot's recorders found,
 shadow model, sessions waiting) to `status/<robot>.json` on the DGX whenever it can reach it.
 Settings: `/etc/fsp-rover.env` on the rover; every setting has a working default except the robot id and the DGX.

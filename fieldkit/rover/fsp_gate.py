@@ -6,7 +6,7 @@
 Gate (FSP_UPLOAD_WHEN, default charging+wifi):
   power    charging or full: FSP_POWER_CMD (exit 0 = charging), else the battery topic as the clipper last saw it
            ($FSP_DATA/.power, under 2 min old), else a mains supply in /sys/class/power_supply. Unknown counts as charging
-           only with FSP_UPLOAD_UNKNOWN_POWER=1 (default 1: docks that report nothing) and no session recording.
+           only with FSP_UPLOAD_UNKNOWN_POWER=1 (opt-in for docks that report nothing) and no session recording.
   network  the interface that carries traffic to the DGX: Wi-Fi or wired passes; cellular (wwan, ppp, usb, rmnet) or a link
            NetworkManager marks metered allows metadata only (FSP_LTE_META=1, default) or nothing.
 """
@@ -72,7 +72,7 @@ def gate(host):
     pw = power(); net, dev = network(host); rec = os.path.exists(os.path.join(E("FSP_DATA", "/data/fsp-field"), ".current"))
     when = E("FSP_UPLOAD_WHEN", "charging+wifi")
     reach = tcp_ok(host, int(E("FSP_UPLOAD_PORT", "22")))
-    power_ok = pw == "charging" or (pw == "unknown" and E("FSP_UPLOAD_UNKNOWN_POWER", "1") == "1" and not rec) or "charging" not in when
+    power_ok = pw == "charging" or (pw == "unknown" and E("FSP_UPLOAD_UNKNOWN_POWER", "0") == "1" and not rec) or "charging" not in when
     net_ok = net in ("wifi", "wired") or when == "always"
     if not reach:
         v, why = 1, "the DGX does not answer"
@@ -83,7 +83,7 @@ def gate(host):
     elif net in ("cellular", "metered") and E("FSP_LTE_META", "1") == "1":
         v, why = 3, f"{net} link: metadata only"
     else:
-        v, why = 1, ("on battery" if not power_ok else f"{net} link")
+        v, why = 1, ("charging not confirmed" if not power_ok else f"{net} link")
     out = {"t": time.time(), "power": pw, "net": net, "dev": dev, "recording": rec, "reach": reach, "verdict": ["full", "no", None, "meta"][v], "why": why}
     try:
         json.dump(out, open(os.path.join(E("FSP_DATA", "/data/fsp-field"), ".upload_gate"), "w"))
@@ -92,7 +92,7 @@ def gate(host):
     print(json.dumps(out)); return v
 
 
-def plan(S):
+def plan(S, metadata_only=False):
     """Emit resumable batches that cover every manifest file exactly once; control markers go last."""
     from pathlib import PurePosixPath
     manifest = os.path.join(S, "MANIFEST.sha256")
@@ -127,6 +127,11 @@ def plan(S):
     # Metadata needed to understand and index the session arrives first.
     take({"session.json", "events.jsonl", "clips.jsonl", "robot_events.jsonl", "system.jsonl"})
 
+    if metadata_only:
+        for group in batches:
+            print(json.dumps(group))
+        return
+
     # Human/operator-tagged and high-priority clips first.
     clips = []
     for cpath in glob.glob(os.path.join(S, "clips", "*", "clip.json")):
@@ -150,4 +155,4 @@ def plan(S):
 
 
 if __name__ == "__main__":
-    sys.exit(gate(sys.argv[2]) if sys.argv[1] == "gate" else plan(sys.argv[2]) or 0)
+    sys.exit(gate(sys.argv[2]) if sys.argv[1] == "gate" else plan(sys.argv[2], metadata_only="--metadata-only" in sys.argv[3:]) or 0)
