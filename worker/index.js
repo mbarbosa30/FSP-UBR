@@ -180,6 +180,70 @@ async function getTelemetryFull(env, demo, hours) {
   const cfg = parse(env.NODES_JSON, []);
   return { nodes: ids.map(id => cfg.find(n => n.id === id) || { id, name: id }), samples: safe };
 }
+// Compact, public-only payload for the physical-intelligence homepage. Do not send the
+// complete run archive, full result matrix, or every raw telemetry point to the landing page.
+async function getObservatory(env, demo) {
+  const allItems = await listItems(env, demo, 'public');
+  const counts = Object.fromEntries(TYPES.map(t => [t, allItems.filter(i => i.type === t).length]));
+  const coreModels = new Set([
+    'hj/patrol-det-b-full',
+    'hj/audio-seld-crnn',
+    'hj/patrol-policy-r3-camera-radar-lidar-mics-listen'
+  ]);
+  const items = allItems.filter(x => x.type === 'robot' || (x.type === 'model' && coreModels.has(x.id)));
+  if (demo) {
+    const runs = vis(DEMO.RUNS, 'public');
+    const latest = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
+    const summary = latest ? (latest.summary || {}) : {};
+    const pipeline = latest ? {
+      id: latest.id, name: latest.name, kind: latest.kind, status: latest.status, started: latest.started,
+      ...liveSummary(latest), summary: { label: summary.label || null, stages: summary.stages || {} }
+    } : null;
+    return { counts, items, pipeline, run_count: runs.length, field_claims: 0,
+      telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
+  }
+
+  const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
+    AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
+    AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
+    AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
+  const [stats, p] = await Promise.all([
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${publicRunFilter}`).first(),
+    env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, config, summary
+      FROM runs WHERE kind = 'pipeline' AND ${publicRunFilter} ORDER BY started DESC LIMIT 1`).first()
+  ]);
+  let pipeline = null;
+  if (p && !fieldRow({ config: parse(p.config), summary: parse(p.summary) })) {
+    const summary = parse(p.summary, {}), live = liveSummary(p);
+    pipeline = {
+      id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started,
+      live_status: live.live_status, last_heartbeat_at: live.last_heartbeat_at,
+      heartbeat_age_s: live.heartbeat_age_s, live_stage: p.live_stage ?? null,
+      live_iter: p.live_iter ?? null, live_progress: p.live_progress ?? null,
+      summary: { label: summary.label || null, stages: summary.stages || {} }
+    };
+  }
+  const since = new Date(Date.now() - 72 * 3600e3).toISOString();
+  const { results } = await env.DB.prepare(`WITH safe AS (
+      SELECT t.node, t.t, t.gpu_util, t.mem_gb, t.power_w, t.temp_c, t.disk_used_pct, t.run_id,
+        ROW_NUMBER() OVER (PARTITION BY CAST(strftime('%s', t.t) AS INTEGER) / 1800 ORDER BY t.t DESC) AS sample_rank
+      FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id
+      WHERE t.t >= ? AND (t.run_id IS NULL OR (
+        COALESCE(r.visibility, '') = 'public'
+        AND UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
+        AND LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field'
+        AND UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) != 'FIELD'
+        AND LOWER(COALESCE(json_extract(r.summary, '$.source'), '')) != 'field'
+      ))
+    )
+    SELECT node, t, gpu_util, mem_gb, power_w, temp_c, disk_used_pct, run_id
+    FROM safe WHERE sample_rank = 1 ORDER BY t`).bind(since).all();
+  return {
+    counts, items, pipeline, run_count: stats?.n || 0, field_claims: 0,
+    telemetry: results.map(x => aliasRow(env, x))
+  };
+}
 async function getRunTelemetry(env, demo, r, id) {
   const run = await getRun(env, demo, r, id); if (!run) return null;
   if (demo) return { samples: [] };
@@ -462,6 +526,7 @@ async function route(req, env, url) {
 
   const src = await source(env); const demo = src.demo;
   const meta = { demo, role: r, note: src.note };
+  if (p === '/api/observatory') return json({ ...meta, role: 'public', ...(await getObservatory(env, demo)) });
   if (p === '/api/summary') {
     const [items, runs, res, tel, jobs] = await Promise.all([listItems(env, demo, r), listRuns(env, demo, r), getResults(env, demo, null, r), getTelemetry(env, demo, 72, r), getJobs(env, demo, r)]);
     const counts = Object.fromEntries(TYPES.map(t => [t, items.filter(i => i.type === t).length]));
