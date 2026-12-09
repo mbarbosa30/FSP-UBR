@@ -104,7 +104,9 @@ async function source(env) {
 // even if it was stored public, and ingest() stores it private in the first place.
 const isField = o => { const x = typeof o === 'string' ? parse(o, null) : o; return !!x && typeof x === 'object' && (String(x.label || '').toUpperCase() === 'FIELD' || String(x.source || '').toLowerCase() === 'field'); };
 const fieldRow = x => isField(x) || isField(x.config) || isField(x.summary) || isField(x.card);
-const vis = (rows, r) => rows.filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
+// Public project observatory: expose ordinary project records regardless of the legacy visibility flag.
+// FIELD-labelled/source evidence remains excluded; raw blobs and clock calibrations retain their own gates.
+const vis = (rows, r) => rows.filter(x => canSeePrivate(r) || !fieldRow(x));
 
 // A dataset card written before the camera profiles were renamed says 'ubr001'; the public sees the generic profile name for the same lens.
 const CAM_ALIAS = { ubr001: 'low-025-rgbd' };
@@ -150,13 +152,13 @@ async function getResults(env, demo, suite, r = 'public') {
   const sql = `SELECT res.*, u.visibility AS run_visibility, u.config AS run_config, u.summary AS run_summary,
     i.visibility AS model_visibility, i.card AS model_card FROM results res
     LEFT JOIN runs u ON u.id = res.run_id LEFT JOIN items i ON i.type = 'model' AND i.id = res.model_id
-    WHERE (? = 1 OR ((u.visibility IS NULL OR u.visibility = 'public') AND (i.visibility IS NULL OR i.visibility = 'public')))${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
-  const q = suite ? env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0, suite) : env.DB.prepare(sql).bind(canSeePrivate(r) ? 1 : 0);
+    WHERE 1 = 1${suite ? ' AND res.suite_id = ?' : ''} ORDER BY res.t`;
+  const q = suite ? env.DB.prepare(sql).bind(suite) : env.DB.prepare(sql);
   const { results } = await q.all();
   const visible = canSeePrivate(r) ? results : results.filter(x => {
-    if (x.run_id) return x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary })
-      && (x.model_visibility == null || (x.model_visibility === 'public' && !fieldRow(parse(x.model_card, {}))));
-    return x.model_visibility === 'public' && !fieldRow(parse(x.model_card, {}));
+    if (x.run_id) return !fieldRow({ config: x.run_config, summary: x.run_summary })
+      && (x.model_visibility == null || !fieldRow(parse(x.model_card, {})));
+    return x.model_visibility == null || !fieldRow(parse(x.model_card, {}));
   });
   // The same cell (suite, scenario, model) is posted again whenever a run is re-scored or backfilled, and the table only ever appends.
   // Rows come oldest first, so the latest post wins; counting both would double the trials and mix two different test sets.
@@ -174,7 +176,7 @@ async function getTelemetryFull(env, demo, hours) {
   if (demo) return { nodes: DEMO.NODES, samples: DEMO.TELEMETRY };
   const since = new Date(Date.now() - hours * 3600e3).toISOString();
   const { results } = await env.DB.prepare("SELECT t.*, r.visibility AS run_visibility, r.config AS run_config, r.summary AS run_summary FROM telemetry t LEFT JOIN runs r ON r.id = t.run_id WHERE t.t >= ? ORDER BY t.t").bind(since).all();
-  const safe = results.filter(x => !x.run_id || (x.run_visibility === 'public' && !fieldRow({ config: x.run_config, summary: x.run_summary })))
+  const safe = results.filter(x => !x.run_id || !fieldRow({ config: x.run_config, summary: x.run_summary }))
     .map(({ run_visibility, run_config, run_summary, ...x }) => x);
   const ids = [...new Set(safe.map(x => x.node))];
   const cfg = parse(env.NODES_JSON, []);
@@ -238,16 +240,14 @@ async function getObservatory(env, demo, r = 'public') {
       telemetry: (DEMO.TELEMETRY || []).slice(-180).map(x => aliasRow(env, x)) };
   }
 
-  const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
-    AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+  const publicRunFilter = `UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
   // Private dashboards (verified Access member, runner or admin) see all evidence classes.
   // Anonymous callers retain the strict public/SIM projection.
   const runFilter = canSeePrivate(r) ? '1 = 1' : publicRunFilter;
-  const metricFilter = canSeePrivate(r) ? '1 = 1' : `COALESCE(mr.visibility, 'public') = 'public'
-    AND UPPER(COALESCE(json_extract(mr.config, '$.label'), '')) != 'FIELD'
+  const metricFilter = canSeePrivate(r) ? '1 = 1' : `UPPER(COALESCE(json_extract(mr.config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(mr.config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(mr.summary, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(mr.summary, '$.source'), '')) != 'field'`;
@@ -280,7 +280,7 @@ async function getObservatory(env, demo, r = 'public') {
       const marks = candidateIds.map(() => '?').join(',');
       const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
       membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => (x.visibility || 'public') !== 'public' || fieldRow(x)).length;
-      childRows = (childResult.results || []).filter(x => canSeePrivate(r) || ((x.visibility || 'public') === 'public' && !fieldRow(x)));
+      childRows = (childResult.results || []).filter(x => canSeePrivate(r) || !fieldRow(x));
     }
     const safeIds = new Set(childRows.map(x => x.id));
     const safeLinks = Object.fromEntries(Object.entries(rawLinks).filter(([k, v]) => typeof v === 'string' && safeIds.has(v)));
@@ -316,8 +316,7 @@ async function getObservatory(env, demo, r = 'public') {
   }
   const since = new Date(Date.now() - 72 * 3600e3).toISOString();
   const safeTelemetry = canSeePrivate(r) ? 't.t >= ?' : `t.t >= ? AND (t.run_id IS NULL OR (
-    COALESCE(r.visibility, '') = 'public'
-    AND UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
+    UPPER(COALESCE(json_extract(r.config, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(r.config, '$.source'), '')) != 'field'
     AND UPPER(COALESCE(json_extract(r.summary, '$.label'), '')) != 'FIELD'
     AND LOWER(COALESCE(json_extract(r.summary, '$.source'), '')) != 'field'
@@ -524,7 +523,7 @@ async function ingest(env, body) {
       restrictedItem('suite', r.suite_id)
     ]);
     const runVisibility = isField(r) || isField(r.config) || datasetRestricted || modelRestricted || suiteRestricted
-      ? 'private' : (r.visibility || 'private');
+      ? 'private' : (r.visibility || 'public');
     const ins = await db.prepare('INSERT INTO runs (id, name, kind, visibility, model_id, dataset_id, suite_id, parent_id, node, status, config, summary, started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(r.id, r.name, r.kind || 'train', runVisibility, r.model_id || null, r.dataset_id || null, r.suite_id || null, r.parent_id || null, r.node || null, 'running', noPaths(JSON.stringify(r.config || {})), '{}', r.started || t).run().catch(e => ({ error: e }));
     if (ins.error) return err(409, 'a run with this id already exists');
@@ -776,11 +775,11 @@ async function route(req, env, url) {
   if (mt) {
     const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found');
     const { live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail, live_series } = run;
-    return json({ ...meta, run_id: mt[1], status: run.status, live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail, live_series });
+    return json({ ...meta, run_id: mt[1], status: run.status, live_status, last_heartbeat_at, heartbeat_age_s, live_stage, live_iter, live_iters_total, live_epoch, live_progress, live_metrics, log_tail: canSeePrivate(r) ? log_tail : null, live_series });
   }
   if (p === '/api/evals') return json({ ...meta, evals: await getEvals(env, demo, r, { run: (url.searchParams.get('run') || '').replace(/[^\w.-]/g, ''), sha: (url.searchParams.get('sha') || '').replace(/[^0-9a-f]/g, ''), full: url.searchParams.get('full') === '1' }) });
   mt = p.match(/^\/api\/runs\/([\w.-]+)$/);
-  if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; return json({ ...meta, run: rest }); }   // live_series lives on /live only
+  if (mt) { const run = await getRun(env, demo, r, mt[1]); if (!run) return err(404, 'not found'); const { live_series, ...rest } = run; if (!canSeePrivate(r)) delete rest.log_tail; return json({ ...meta, run: rest }); }   // live_series lives on /live only
   if (p === '/api/results') return json({ ...meta, results: await getResults(env, demo, url.searchParams.get('suite'), r) });
   if (p === '/api/telemetry') return json({ ...meta, ...(await getTelemetry(env, demo, +url.searchParams.get('hours') || 72, r)) });
   if (p === '/api/home') {   // compact public payload for the story page; never parse the full run archive
@@ -792,8 +791,7 @@ async function route(req, env, url) {
       const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
       return json({ demo, counts, runs: runs.length, running: runs.filter(x => x.status === 'running').length, last });
     }
-    const publicRunFilter = `COALESCE(visibility, 'public') = 'public'
-      AND UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
+    const publicRunFilter = `UPPER(COALESCE(json_extract(config, '$.label'), '')) != 'FIELD'
       AND LOWER(COALESCE(json_extract(config, '$.source'), '')) != 'field'
       AND UPPER(COALESCE(json_extract(summary, '$.label'), '')) != 'FIELD'
       AND LOWER(COALESCE(json_extract(summary, '$.source'), '')) != 'field'`;
