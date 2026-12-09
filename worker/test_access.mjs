@@ -35,7 +35,7 @@ const hb2 = await W.fetch(new Request('https://x.test/api/runs/run-prv2/heartbea
 ok(hb2.status === 200, 'heartbeat accepted for a private run');
 [st] = await get('/api/runs/run-prv2/live'); ok(st === 200, 'synthetic run /live: visible in the public observatory despite legacy private flag');
 const [, , liveBody] = await get('/api/runs/run-prv2/live');
-ok(!liveBody.includes('log_tail'), 'public live endpoint does not expose runner log tail');
+ok(JSON.parse(liveBody).log_tail === null, 'public live endpoint redacts runner log tail');
 [st] = await get('/api/runs/run-prv2/live', 'runner-t'); ok(st === 200, 'runner retains full live access');
 await post({ kind: 'run_start', run: { id: 'run-default-public', name: 'default visibility', config: { source: 'synthetic' } } });
 const defaultRun = await DB.prepare('SELECT visibility FROM runs WHERE id = ?').bind('run-default-public').first();
