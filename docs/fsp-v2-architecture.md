@@ -50,7 +50,7 @@ A passing patrol evaluation is not a deployment authorization. The current API a
 
 A compact, time-indexed representation of derived scene state. It records an opaque site reference, observed and event time, clock domain, time-alignment status, frame/transform version, confidence, uncertainty, source hash and provenance. It does not accept raw media.
 
-A snapshot with `time_status=arrival_only` or `unknown` must not be used to claim capture-time multimodal synchronisation.
+A snapshot with `time_alignment.status=arrival_only` or `unknown` must not be used to claim capture-time multimodal synchronisation. A `calibrated` snapshot must reference a stored calibration record matching its session, clock domain and evidence class.
 
 ### Engram — `fsp.engram/0.1`
 
@@ -63,7 +63,7 @@ Typed, versioned memory with six categories:
 - causal: hypotheses linking conditions, actions and outcomes;
 - capability: what a robot can currently do.
 
-Memories retain status (provisional, verified, disputed, superseded or retracted), evidence class, confidence, provenance and supersession links. A memory is not promoted to verified merely because a model generated it. Conflicts remain visible; negative knowledge and failed hypotheses are retained.
+Memories retain status (provisional, verified, disputed, superseded or retracted), evidence class, confidence, provenance and supersession links. A `verified` engram must include `verified_by` and source references; a memory is not promoted to verified merely because a model generated it. Conflicts remain visible; negative knowledge and failed hypotheses are retained.
 
 ### Clock calibration
 
@@ -109,7 +109,7 @@ Read endpoints:
 - `GET /api/assurance?limit=`
 - `GET /api/clock-calibrations?session=` (private roles only)
 
-Payloads are bounded and path-scrubbed. Public reads exclude FIELD and QUALIFIED evidence. Clock calibrations are private because they can expose session/stream structure. The existing runner token can publish measurements but cannot open the private `/ubr/` proposal page.
+Payloads are bounded and path-scrubbed. Raw media payloads and direct personal-identifier fields are rejected at ingest. Public projections also suppress location/address and filesystem-path fields. Public reads exclude FIELD and QUALIFIED evidence. Clock calibrations are private because they can expose session/stream structure. The existing runner token can publish measurements but cannot open the private `/ubr/` proposal page.
 
 ## Learning rates and safety
 
@@ -124,7 +124,7 @@ No facial recognition, biometric identity or persistent personal identity tracki
 ## Implementation sequence
 
 1. **Truth and contracts (this branch):** additive D1 schema, versioned JSON Schemas, bounded ingest, private-by-default data handling and read APIs.
-2. **Observatory UI:** expose World, Fleet, Memory, Experiments and Assurance as distinct operational views, with provenance and SIM/REPLAY/FIELD/QUALIFIED labels on every record.
+2. **Observatory UI:** the first live-data interface is at `/intelligence/`; extend it with the site digital twin, scene graph, coverage freshness, replay and provenance drill-down. Keep World, Fleet, Memory, Experiments and Assurance distinct, with evidence labels on every record.
 3. **Field temporal calibration:** capture-time clock models for camera, ROS, UBR and audio; persist calibration evidence; fail closed when alignment is unknown.
 4. **Mission benchmark:** unify scenario and episode contracts; paired policy/baseline comparisons, confidence intervals, worst-case analysis and hardware profiles.
 5. **Engram consolidation:** episode association, verification, conflict detection, retention/forgetting and retrieval tests.
