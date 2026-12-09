@@ -151,6 +151,45 @@ class Hub:
             print(f"[hj] heartbeat {run_id}: {e} (dropped)", file=sys.stderr)
             return None
 
+    def publish_intelligence(self, kind, key, record):
+        """Publish one compact FSP v2 intelligence record through the runner API.
+
+        The Worker performs authoritative schema, size and privacy checks. This client
+        additionally forces FIELD/QUALIFIED data private and never upgrades evidence class.
+        """
+        allowed = {
+            "world_snapshot": "snapshot",
+            "engram": "engram",
+            "clock_calibration": "calibration",
+            "robot_capability": "profile",
+            "patrol_evaluation": "evaluation",
+        }
+        if kind not in allowed:
+            raise ValueError(f"unsupported intelligence kind: {kind}")
+        item = dict(record or {})
+        evidence = str(item.get("evidence_class") or "").upper()
+        if self.field:
+            item["evidence_class"] = "FIELD"
+            item["visibility"] = "private"
+        elif evidence in ("FIELD", "QUALIFIED"):
+            item["visibility"] = "private"
+        return self.ingest({"kind": kind, allowed[kind]: item})
+
+    def publish_world_snapshot(self, snapshot):
+        return self.publish_intelligence("world_snapshot", "snapshot", snapshot)
+
+    def publish_engram(self, engram):
+        return self.publish_intelligence("engram", "engram", engram)
+
+    def publish_clock_calibration(self, calibration):
+        return self.publish_intelligence("clock_calibration", "calibration", calibration)
+
+    def publish_robot_capability(self, profile):
+        return self.publish_intelligence("robot_capability", "profile", profile)
+
+    def publish_patrol_evaluation(self, evaluation):
+        return self.publish_intelligence("patrol_evaluation", "evaluation", evaluation)
+
     def publish(self, type_, id_, name, card, summary="", visibility="public"):
         if self.field or _is_field((card or {}).get("source")) or _is_field((card or {}).get("label")):
             visibility = "private"; card = dict(card or {}, label="FIELD")
