@@ -70,6 +70,7 @@ jobs:
       - name: JavaScript syntax
         run: |
           node --check web/assets/observatory.js
+          node --check web/hub/overview.js
           node --check web/hub/hub.js
           node --check web/hub/command.js
           node --check web/hub/lab.js
@@ -79,6 +80,8 @@ jobs:
           node --check simulator/src/p-plan.js
       - name: Worker privacy tests
         run: node worker/test_field.mjs
+      - name: Hub navigation regression
+        run: node worker/test_hub_r14.mjs
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
       - name: Simulator planner tests
