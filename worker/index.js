@@ -131,7 +131,7 @@ async function listRuns(env, demo, r) {
   const pub = x => canSeePrivate(r) ? x : aliasRow(env, x);
   if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub({ ...stripLive(x), ...liveSummary(x) }));
   const { results } = await env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 500').all();
-  return vis(results.map(x => ({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r).map(pub);
+  return vis(results.map(x => ({ ...stripLive(x), config: asObj(x.config), summary: asObj(x.summary), ...liveSummary(x) })), r).map(pub);
 }
 async function getRun(env, demo, r, id) {
   const pub = x => x && !canSeePrivate(r) ? aliasRow(env, x) : x;
