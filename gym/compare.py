@@ -102,8 +102,35 @@ _MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 _STD = np.array([0.229, 0.224, 0.225], np.float32)
 
 
+def _resize_half_pixel(rgb, w, h):
+    """RF-DETR predict() resize: tensorize first, then bilinear half-pixel interpolation, antialias=False.
+
+    This mirrors torchvision Resize on a float tensor. Resizing uint8 PIL/OpenCV pixels first
+    changes the input distribution (especially on downscales) and can create false ONNX parity
+    failures even when the exported graph is correct.
+    """
+    src = np.asarray(rgb, dtype=np.float32)
+    if src.ndim == 2:
+        src = src[:, :, None]
+    ih, iw = src.shape[:2]
+    if ih <= 0 or iw <= 0 or w <= 0 or h <= 0:
+        raise ValueError("resize dimensions must be positive")
+    ys = np.clip((np.arange(h, dtype=np.float32) + 0.5) * (ih / h) - 0.5, 0, ih - 1)
+    xs = np.clip((np.arange(w, dtype=np.float32) + 0.5) * (iw / w) - 0.5, 0, iw - 1)
+    y0 = np.floor(ys).astype(np.intp); y1 = np.minimum(y0 + 1, ih - 1)
+    x0 = np.floor(xs).astype(np.intp); x1 = np.minimum(x0 + 1, iw - 1)
+    wy = (ys - y0).astype(np.float32)[:, None, None]
+    wx = (xs - x0).astype(np.float32)[None, :, None]
+    top = src[y0[:, None], x0[None, :]] * (1.0 - wx) + src[y0[:, None], x1[None, :]] * wx
+    bottom = src[y1[:, None], x0[None, :]] * (1.0 - wx) + src[y1[:, None], x1[None, :]] * wx
+    out = top * (1.0 - wy) + bottom * wy
+    return out.astype(np.float32, copy=False)
+
+
 def blob_squash(rgb, size, norm="imagenet"):
-    t = _resize(rgb, size, size).astype(np.float32) / 255.0
+    # RF-DETR ONNX input contract: ToImage -> float32 [0,1] -> bilinear Resize(antialias=False)
+    # -> ImageNet normalization -> NCHW. Keep the resize on float pixels, not uint8 OpenCV/PIL.
+    t = _resize_half_pixel(rgb, size, size) / 255.0
     if norm == "imagenet":
         t = (t - _MEAN) / _STD
     return np.ascontiguousarray(t.transpose(2, 0, 1)[None], dtype=np.float32)
