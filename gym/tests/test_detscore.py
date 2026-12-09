@@ -266,3 +266,29 @@ def test_prediction_matching_valid_gt_is_not_stolen_by_overlapping_small_gt():
     assert r["ap"] == [(0, 0.9, True)]
     assert r["used"] == [True] and r["fa"] == 0
     assert Acc().add(r).aps([0]) == {0: 1.0}
+
+
+def test_rfdetr_onnx_preprocess_uses_tensor_resize_before_normalization():
+    import compare
+
+    # A 2x2 image resized to 3x3 with align_corners=False / antialias=False
+    # has these half-pixel bilinear values. Resizing uint8 with PIL/OpenCV differs.
+    plane = np.array([[0, 100], [200, 255]], dtype=np.uint8)
+    rgb = np.stack([plane, plane, plane], axis=-1)
+    blob = compare.blob_squash(rgb, 3, "imagenet")
+    assert blob.shape == (1, 3, 3, 3) and blob.dtype == np.float32
+    restored = blob[0].transpose(1, 2, 0) * compare._STD + compare._MEAN
+    restored = restored * 255.0
+    expected = np.array([[0, 50, 100], [100, 138.75, 177.5], [200, 227.5, 255]], dtype=np.float32)
+    np.testing.assert_allclose(restored, np.repeat(expected[:, :, None], 3, axis=2), atol=2e-4)
+
+    # When torch is present, also compare against the reference interpolate operator.
+    try:
+        import torch
+        import torch.nn.functional as F
+    except ImportError:
+        return
+    ref = torch.from_numpy(rgb.copy()).permute(2, 0, 1).float().div(255).unsqueeze(0)
+    ref = F.interpolate(ref, size=(3, 3), mode="bilinear", align_corners=False)
+    ref = (ref - torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)) / torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+    np.testing.assert_allclose(blob, ref.numpy(), atol=2e-6)
