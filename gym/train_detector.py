@@ -412,7 +412,7 @@ def main():
         hub = Hub()
         cfg = {"size": a.size, "resolution": res, "max_minutes": a.max_minutes, "epochs": a.epochs, "batch": a.batch, "grad_accum": a.accum, "lr": a.lr, "init": os.path.basename(a.init) if a.init else "coco",
                "family": "RF-DETR", "architecture_id": architecture["id"], "architecture": architecture,
-               "training": training_spec, "dataset_fingerprints": fingerprints, "seed": a.seed,
+               "training": training_spec, "dataset_fingerprints": fingerprints, "environment": environment, "experiment": experiment, "seed": a.seed,
                "params_m": params_m, "images": split_counts, "parent_run": parent_run, "source": source, "label": label,
                **({"previous_best": prev_best} if prev_best else {})}
         import uuid
