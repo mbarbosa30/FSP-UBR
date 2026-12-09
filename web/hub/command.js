@@ -21,11 +21,11 @@ function piRecall(recall){
  return '<div class="pi-bars">'+rows.map(([k,v])=>'<div><span>'+piE(k.replace(/_/g,' '))+'</span><i><b style="width:'+Math.max(0,Math.min(100,v*100))+'%"></b></i><strong>'+piP(v,0)+'</strong></div>').join('')+'</div>';
 }
 async function commandRoom(){
- const pair=await Promise.all([api('/summary'),api('/runs').catch(()=>({runs:[]}))]),d=pair[0],runs=pair[1].runs||d.runs||[];
+ const d=await api('/summary'),runs=d.runs||[];
  setMode(d);
  const pipes=runs.filter(r=>r.kind==='pipeline').sort((a,b)=>Date.parse(b.started)-Date.parse(a.started));
  const current=pipes.find(r=>r.status==='running')||pipes[0]||null;
- let run=current;if(current){const q=await api('/runs/'+encodeURIComponent(current.id)).catch(()=>null);if(q&&q.run)run=q.run;}
+ const run=current;
  const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status));
  const items=d.items||[],tel=(d.telemetry||[]).slice().sort((a,b)=>Date.parse(a.t)-Date.parse(b.t)),last=tel[tel.length-1];
  const age=last?(Date.now()-Date.parse(last.t))/60000:Infinity,fresh=age<5;
