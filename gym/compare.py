@@ -88,7 +88,8 @@ try:
     import cv2
 except Exception:   # the resize falls back to Pillow; boxes and metrics are unaffected, pixel values differ slightly
     cv2 = None
-RESIZE_IMPL = "cv2.INTER_LINEAR" if cv2 else "PIL.BILINEAR"
+RESIZE_IMPL = "cv2.INTER_LINEAR" if cv2 else "PIL.BILINEAR"  # YOLO letterbox only
+RFDETR_PREPROCESS = "uint8 RGB -> float32 [0,1] -> bilinear half-pixel resize (antialias=False) -> ImageNet normalize -> NCHW"
 
 
 def _resize(rgb, w, h):
@@ -102,8 +103,35 @@ _MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 _STD = np.array([0.229, 0.224, 0.225], np.float32)
 
 
+def _resize_half_pixel(rgb, w, h):
+    """RF-DETR predict() resize: tensorize first, then bilinear half-pixel interpolation, antialias=False.
+
+    This mirrors torchvision Resize on a float tensor. Resizing uint8 PIL/OpenCV pixels first
+    changes the input distribution (especially on downscales) and can create false ONNX parity
+    failures even when the exported graph is correct.
+    """
+    src = np.asarray(rgb, dtype=np.float32)
+    if src.ndim == 2:
+        src = src[:, :, None]
+    ih, iw = src.shape[:2]
+    if ih <= 0 or iw <= 0 or w <= 0 or h <= 0:
+        raise ValueError("resize dimensions must be positive")
+    ys = np.clip((np.arange(h, dtype=np.float32) + 0.5) * (ih / h) - 0.5, 0, ih - 1)
+    xs = np.clip((np.arange(w, dtype=np.float32) + 0.5) * (iw / w) - 0.5, 0, iw - 1)
+    y0 = np.floor(ys).astype(np.intp); y1 = np.minimum(y0 + 1, ih - 1)
+    x0 = np.floor(xs).astype(np.intp); x1 = np.minimum(x0 + 1, iw - 1)
+    wy = (ys - y0).astype(np.float32)[:, None, None]
+    wx = (xs - x0).astype(np.float32)[None, :, None]
+    top = src[y0[:, None], x0[None, :]] * (1.0 - wx) + src[y0[:, None], x1[None, :]] * wx
+    bottom = src[y1[:, None], x0[None, :]] * (1.0 - wx) + src[y1[:, None], x1[None, :]] * wx
+    out = top * (1.0 - wy) + bottom * wy
+    return out.astype(np.float32, copy=False)
+
+
 def blob_squash(rgb, size, norm="imagenet"):
-    t = _resize(rgb, size, size).astype(np.float32) / 255.0
+    # RF-DETR ONNX input contract: ToImage -> float32 [0,1] -> bilinear Resize(antialias=False)
+    # -> ImageNet normalization -> NCHW. Keep the resize on float pixels, not uint8 OpenCV/PIL.
+    t = _resize_half_pixel(rgb, size, size) / 255.0
     if norm == "imagenet":
         t = (t - _MEAN) / _STD
     return np.ascontiguousarray(t.transpose(2, 0, 1)[None], dtype=np.float32)
@@ -550,7 +578,7 @@ def host_info():
         cpu = next(l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name"))
     except Exception:
         cpu = platform.processor()
-    return {"label": "HOST (this machine, not the robot computer)", "platform": platform.platform(), "cpu": cpu, "python": platform.python_version(), "resize": RESIZE_IMPL}
+    return {"label": "HOST (this machine, not the robot computer)", "platform": platform.platform(), "cpu": cpu, "python": platform.python_version(), "resize": RESIZE_IMPL, "rfdetr_preprocess": RFDETR_PREPROCESS}
 
 
 def pct(v):
@@ -774,7 +802,7 @@ def main():
              f"when two model classes map onto one dataset class (car and truck to vehicle) their boxes are merged and overlapping ones (IoU above {a.dedupe_iou}) collapse to the stronger one; a one-to-one class is never touched.",
              f"scorer: gym/detscore.py v{SCORER_VERSION}, the same code eval_detector.py runs. Small ground truth never counts and can never push AP above 1.",
              "a model is only scored on classes its class map covers. A dataset class it cannot name is not counted as a miss for 'own', and is left out of 'common'.",
-             f"resize implementation: {RESIZE_IMPL}. For .pth the rfdetr package does its own resize. Input size per model: " + ", ".join(f"{m.name} {m.size or '?'} ({(m.info or {}).get('resolution_source', 'n/a')})" for m in models) + ".",
+             f"RF-DETR ONNX preprocessing: {RFDETR_PREPROCESS}. YOLO letterbox resize: {RESIZE_IMPL}. For .pth, RF-DETR uses its package preprocessing. Input size per model: " + ", ".join(f"{m.name} {m.size or '?'} ({(m.info or {}).get('resolution_source', 'n/a')})" for m in models) + ".",
              "latency is HOST: this machine, batch 1, preprocess + inference + decode. It is not a robot-computer number. Inference path per model: " + ", ".join(f"{m.name} {(m.info or {}).get('mode', 'n/a')}" for m in models) + ".",
              "class maps are proposals until the model owner confirms them." ]
     for m in models:

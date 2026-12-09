@@ -38,6 +38,13 @@
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
 set -e
+# Restore the hub credentials saved by FIELD_WATCH in a previous shell/session.
+# Explicit environment values always take precedence over the local 0600 file.
+if [ -f "$HOME/.fsp/hub.env" ]; then
+  [ -n "${HJ_URL:-}" ] || HJ_URL="$(sed -n 's/^HJ_URL=//p' "$HOME/.fsp/hub.env" | head -n 1)"
+  [ -n "${HJ_RUNNER_TOKEN:-}" ] || HJ_RUNNER_TOKEN="$(sed -n 's/^HJ_RUNNER_TOKEN=//p' "$HOME/.fsp/hub.env" | head -n 1)"
+  export HJ_URL HJ_RUNNER_TOKEN
+fi
 if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ]; then
   printf '\n\033[1;97;41m !!! HJ_URL and/or HJ_RUNNER_TOKEN is NOT set in this shell (a new tmux window starts without them). !!! \033[0m\n'
   printf '\033[1m This run will NOT show on the hub: no live curves, no scores, no comparison.\033[0m\n'
@@ -49,9 +56,10 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="b661e5932e97a5a3555246c01fb019394b117c1a17bf929e858a07cdffef66bb"
+GYM_SHA256="1cbe2c13bde53c250679574fce71eec45fb8c73903d9921d58175411c0847d6e"
 export GYM_SHA256   # the data card names the exact bundle a run used
-TMP="$(mktemp)"; curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/fsp-gym.tar.gz -o "$TMP"
+BUNDLE_URL="${BUNDLE_URL:-https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/main/web/get/fsp-gym.tar.gz}"
+TMP="$(mktemp)"; curl -fsSL "$BUNDLE_URL" -o "$TMP"
 GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
 tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"

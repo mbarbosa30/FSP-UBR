@@ -19,12 +19,24 @@
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
 set -uo pipefail
 GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
-PY="$HOME/fsp-gym/bin/python"; [ -x "$PY" ] || PY=python3
+PY="$HOME/fsp-gym/bin/python"
 FULL_DIR="${FULL_DIR:-$HOME/fsp-full/current}"
 COCO_ROOT="${COCO_ROOT:-$HOME/fsp-coco-outputs}"
 export COCO_ROOT
 P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
+# Never enter the multi-stage run with system Python: quickstart may create the venv in a child shell,
+# leaving export/parity/audio on the wrong interpreter. Bootstrap it here, then verify CUDA before creating a run.
+if [ ! -x "$PY" ]; then
+  [ -n "${TORCH_ENV:-}" ] || { echo "[full] no ~/fsp-gym and TORCH_ENV is unset; run through /get/gym.sh or set TORCH_ENV to the shared CUDA PyTorch venv"; exit 1; }
+  say "bootstrapping ~/fsp-gym from the shared CUDA PyTorch environment"
+  sh "$GYM/setup.sh"
+fi
+[ -x "$PY" ] || { echo "[full] expected Python environment is missing: $PY"; exit 1; }
+"$PY" -c 'import torch; print("[full] torch", torch.__version__, "| CUDA", torch.cuda.is_available()); assert torch.cuda.is_available(), "CUDA is not available in this Python environment"'
+command -v nvidia-smi >/dev/null 2>&1 || { echo "[full] nvidia-smi is unavailable; refusing to start a DGX training run without GPU telemetry"; exit 1; }
+nvidia-smi --query-gpu=name,memory.total,memory.free,utilization.gpu --format=csv,noheader
+df -h "$HOME" | tail -n 1
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 
 # Live liveness: the hub calls a run Stalled after 300 s without a beat, but export,

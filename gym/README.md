@@ -137,3 +137,19 @@ per-frame provenance, a Label Studio / CVAT task), then `label_qa.py` and `dedup
 FIELD frames never leave the machine and FIELD numbers are private. Every step is hashed, chained and, with
 `sign.py keygen`, signed. Full guide: `docs/real-data.md`. Tests: `python -m pytest gym/tests` (needs `rosbags`,
 `opencv`, `pyyaml`; skips what is missing).
+
+## Full FSP training run on the DGX
+
+Run inside `tmux` on the DGX. The launcher verifies and downloads the pinned bundle, restores
+`HJ_URL` / `HJ_RUNNER_TOKEN` from the private `~/.fsp/hub.env` created by `FIELD_WATCH=1`,
+bootstraps `~/fsp-gym` from the shared CUDA PyTorch environment if needed, and checks CUDA before
+starting the full pipeline. `NEW=1` archives the previous `~/fsp-full/current` state and starts a
+new run rather than resuming it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/main/web/get/gym.sh | NEW=1 FSP_FULL=1 bash
+```
+
+The runner detaches itself and follows the log. You can safely close this terminal; follow progress with
+`tail -f ~/fsp-full/current.log`. The hub receives live stage/metric updates when the saved runner token is present.
+The full run still blocks shadow packaging unless ONNX passes parity on the complete frozen test split.
