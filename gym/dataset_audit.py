@@ -9,6 +9,7 @@ _dataset_audit.json; strict mode exits non-zero on missing provenance or any det
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 from collections import Counter, defaultdict
@@ -150,7 +151,9 @@ def audit_dataset(root, require_manifest=True, near_dup=False):
                     errors.append(f"{split}: invalid bbox in annotation {ann.get('id')}")
                     continue
                 x, y, bw, bh = bbox
-                if not all(isinstance(v, (int, float)) for v in bbox) or bw <= 0 or bh <= 0 or x < 0 or y < 0 or (w and x + bw > w + 1) or (h and y + bh > h + 1):
+                if (not all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in bbox)
+                        or bw <= 0 or bh <= 0 or x < 0 or y < 0
+                        or (w and x + bw > w + 1) or (h and y + bh > h + 1))
                     errors.append(f"{split}: out-of-bounds or non-positive bbox in annotation {ann.get('id')}")
             image_total += 1
         if missing_manifest and require_manifest:
@@ -206,6 +209,66 @@ def audit_dataset(root, require_manifest=True, near_dup=False):
     }
 
 
+
+def enforce_strict_gate(report, root):
+    """Turn unverifiable provenance/checks into hard failures for release-gating audits."""
+    root = os.path.abspath(os.path.expanduser(root))
+    errors = report["errors"]
+    warnings = report["warnings"]
+
+    # A requested pHash check is mandatory in strict mode. A crash is not a successful check.
+    for warning in list(warnings):
+        if warning.startswith("near-duplicate check could not run"):
+            errors.append("strict gate: " + warning)
+            warnings.remove(warning)
+    if report.get("near_duplicate_check", "").startswith("not run"):
+        errors.append("strict gate: near-duplicate pHash check was not executed")
+    if report.get("test_set_sha256") is None:
+        errors.append("strict gate: test-set fingerprint is unavailable")
+    if not os.path.isfile(os.path.join(root, "dataset_card.json")):
+        errors.append("strict gate: dataset_card.json is required")
+
+    hash_missing = 0
+    empty_splits = []
+    for split in SPLITS:
+        d = os.path.join(root, split)
+        coco = read_json(os.path.join(d, "_annotations.coco.json"), {}) or {}
+        images = coco.get("images") or []
+        if not images:
+            empty_splits.append(split)
+            errors.append(f"strict gate: {split} split is empty")
+        try:
+            manifest = read_manifest(os.path.join(d, "_manifest.jsonl"))
+        except Exception as e:
+            errors.append(f"strict gate: {split} manifest cannot be read: {type(e).__name__}: {e}")
+            manifest = {}
+        for im in images:
+            fn = im.get("file_name")
+            row = manifest.get(fn)
+            if row is None and fn:
+                base = re.sub(r"__rep\\d+(?=\\.[^.]+$)", "", fn)
+                row = manifest.get(base)
+            digest = (row or {}).get("sha256")
+            if not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+                hash_missing += 1
+    if hash_missing:
+        errors.append(f"strict gate: {hash_missing} images lack a valid manifest pixel SHA-256")
+
+    report["strict_gate"] = {
+        "enabled": True,
+        "passed": not errors,
+        "pHash_required": True,
+        "test_fingerprint_required": True,
+        "dataset_card_required": True,
+        "pixel_sha256_required_for_every_image": True,
+        "non_empty_splits_required": True,
+        "images_missing_pixel_sha256": hash_missing,
+        "empty_splits": empty_splits,
+    }
+    report["ok"] = not errors
+    return report
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data", required=True)
@@ -213,6 +276,8 @@ def main():
     ap.add_argument("--strict", action="store_true", help="gate mode: manifest provenance is always required, and the near-duplicate (pHash) check runs too")
     a = ap.parse_args()
     report = audit_dataset(a.data, require_manifest=True, near_dup=a.strict)
+    if a.strict:
+        report = enforce_strict_gate(report, a.data)
     out = a.out or os.path.join(os.path.abspath(os.path.expanduser(a.data)), "_dataset_audit.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
