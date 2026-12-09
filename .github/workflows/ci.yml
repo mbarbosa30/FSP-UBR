@@ -79,6 +79,8 @@ jobs:
           node --check simulator/src/p-plan.js
       - name: Worker privacy tests
         run: node worker/test_field.mjs
+      - name: FSP v2 intelligence contracts and privacy
+        run: node worker/test_intelligence_foundation.mjs
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
       - name: Simulator planner tests
