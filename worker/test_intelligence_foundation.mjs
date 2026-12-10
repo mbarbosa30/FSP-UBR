@@ -73,12 +73,14 @@ let [,privateAssurance]=await call('/api/assurance',null,'runner-t'); ok(private
 
 
 await post({kind:'run_start',run:{id:'run-observatory-pipeline',name:'Observatory pipeline',kind:'pipeline',visibility:'public',config:{source:'synthetic'}}});
-await post({kind:'run_end',run_id:'run-observatory-pipeline',status:'running',summary:{label:'SIM',source:'synthetic',links:{patrol_run:'run-observatory-private'}}});
+await post({kind:'run_end',run_id:'run-observatory-pipeline',status:'running',summary:{label:'SIM',source:'synthetic',links:{patrol_run:'run-observatory-private',detector_run:'run-observatory-public'}}});
 await post({kind:'run_start',run:{id:'run-observatory-private',name:'Private patrol simulation',visibility:'private',config:{source:'synthetic'}}});
 await post({kind:'metrics',run_id:'run-observatory-private',step:1,values:{reward:-1,detect_rate:0.2},t:1796774562});
 await call('/api/runs/run-observatory-private/heartbeat',{stage:'patrol',iter:1,iters_total:10,progress:0.1,metrics:{reward:-1}},'runner-t');
+await post({kind:'run_start',run:{id:'run-observatory-public',name:'Public detector simulation',visibility:'public',config:{source:'synthetic'}}});
+await post({kind:'metrics',run_id:'run-observatory-public',step:1,values:{'val/map50':0.91},t:1796774563});
 let [,publicObs]=await call('/api/observatory');
-ok(publicObs.pipeline?.id==='run-observatory-pipeline' && publicObs.children.some(x=>x.id==='run-observatory-private') && publicObs.pipeline.summary.links.patrol_run==='run-observatory-private' && publicObs.members_only===0 && publicObs.metrics['run-observatory-private']?.reward?.length===1,'public observatory includes synthetic child run and its metrics despite legacy private flag');
+ok(publicObs.pipeline?.id==='run-observatory-pipeline' && !publicObs.children.some(x=>x.id==='run-observatory-private') && !publicObs.pipeline.summary.links.patrol_run && !publicObs.metrics['run-observatory-private'] && publicObs.children.some(x=>x.id==='run-observatory-public') && publicObs.metrics['run-observatory-public']?.['val/map50']?.length===1,'public observatory hides explicitly private synthetic child runs while exposing public synthetic child runs');
 let [,privateObs]=await call('/api/observatory',null,'runner-t');
 ok(privateObs.role==='runner' && privateObs.members_only===0 && privateObs.children.some(x=>x.id==='run-observatory-private') && privateObs.metrics['run-observatory-private']?.reward?.length===1,'authenticated observatory includes private run and its metric series');
 
