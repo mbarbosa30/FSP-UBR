@@ -335,7 +335,7 @@
       { lbl: 'Dog bark', ang: 165, r: 60, c: '#8de0b5' },
       { lbl: 'Glass', ang: 225, r: 56, c: '#ff541f' }
     ];
-    const polarSvg = `<svg viewBox="0 0 230 190" role="img" aria-label="4-microphone 360 degree acoustic bearing radar">
+    const polarSvg = `<svg viewBox="-26 -6 282 204" role="img" aria-label="4-microphone 360 degree acoustic bearing radar">
       <g transform="translate(115,96)">
         <circle r="72" fill="none" stroke="#c7d8cd" stroke-opacity="0.14"/>
         <circle r="48" fill="none" stroke="#c7d8cd" stroke-opacity="0.14" stroke-dasharray="2 3"/>
@@ -428,55 +428,55 @@
     const host = document.getElementById('intel-models-sim');
     if (!host) return;
 
-    const loopSvg = `<svg viewBox="0 0 980 210" role="img" aria-label="Three-zone privacy-preserving learning loop: Edge Rover to DGX Spark to Cloudflare Observatory">
+    const loopSvg = `<svg viewBox="0 0 1010 228" role="img" aria-label="Three-zone privacy-preserving learning loop: Edge Rover to DGX Spark to Cloudflare Observatory">
       <defs>
         <marker id="arr-sig" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 Z" fill="#ff541f"/></marker>
         <marker id="arr-mint" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 Z" fill="#8de0b5"/></marker>
       </defs>
 
       <!-- Zone 1: Edge Rover -->
-      <rect x="8" y="18" width="276" height="156" rx="8" fill="#131716" stroke="#ff541f" stroke-opacity="0.55"/>
-      <text x="24" y="42" fill="#ff6933" font-size="10" font-family="IBM Plex Mono,monospace">ZONE 01 · EDGE ROVER (ON-SITE)</text>
-      <text x="24" y="68" fill="#f3f5f3" font-size="19" font-weight="600" font-family="Archivo,sans-serif">UBR Fleet · Orin SM87</text>
-      <text x="24" y="94" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• 19.5 ms TensorRT FP16 (v5)</text>
-      <text x="24" y="114" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Deterministic L0 safety stop</text>
-      <text x="24" y="134" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Raw video &amp; audio stay local</text>
-      <rect x="24" y="148" width="244" height="16" rx="3" fill="#ff541f" fill-opacity="0.14"/>
-      <text x="146" y="159" text-anchor="middle" fill="#ff8459" font-size="9.5" font-family="IBM Plex Mono,monospace">PRIVACY WALL · ZERO RAW UPLOADS</text>
+      <rect x="8" y="16" width="280" height="156" rx="8" fill="#131716" stroke="#ff541f" stroke-opacity="0.55"/>
+      <text x="24" y="40" fill="#ff6933" font-size="10" font-family="IBM Plex Mono,monospace">ZONE 01 · EDGE ROVER (ON-SITE)</text>
+      <text x="24" y="66" fill="#f3f5f3" font-size="19" font-weight="600" font-family="Archivo,sans-serif">UBR Fleet · Orin SM87</text>
+      <text x="24" y="92" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• 19.5 ms TensorRT FP16 (v5)</text>
+      <text x="24" y="112" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Deterministic L0 safety stop</text>
+      <text x="24" y="132" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Raw video &amp; audio stay local</text>
+      <rect x="24" y="146" width="248" height="16" rx="3" fill="#ff541f" fill-opacity="0.14"/>
+      <text x="148" y="157" text-anchor="middle" fill="#ff8459" font-size="9.5" font-family="IBM Plex Mono,monospace">PRIVACY WALL · ZERO RAW UPLOADS</text>
 
       <!-- Arrow 1->2 -->
-      <line x1="284" y1="88" x2="346" y2="88" stroke="#ff541f" stroke-width="2" marker-end="url(#arr-sig)"/>
-      <text x="315" y="76" text-anchor="middle" fill="#9fb0a7" font-size="9" font-family="IBM Plex Mono,monospace">Tailscale</text>
-      <text x="315" y="106" text-anchor="middle" fill="#77847d" font-size="8.5" font-family="IBM Plex Mono,monospace">field_sig</text>
+      <line x1="288" y1="88" x2="352" y2="88" stroke="#ff541f" stroke-width="2" marker-end="url(#arr-sig)"/>
+      <text x="320" y="76" text-anchor="middle" fill="#9fb0a7" font-size="9" font-family="IBM Plex Mono,monospace">Tailscale</text>
+      <text x="320" y="106" text-anchor="middle" fill="#77847d" font-size="8.5" font-family="IBM Plex Mono,monospace">field_sig</text>
 
       <!-- Zone 2: Owner DGX Spark -->
-      <rect x="352" y="18" width="296" height="156" rx="8" fill="#c7d8cd" stroke="#c7d8cd"/>
-      <text x="368" y="42" fill="#2d3833" font-size="10" font-weight="600" font-family="IBM Plex Mono,monospace">ZONE 02 · OWNER DGX SPARK GB10</text>
-      <text x="368" y="68" fill="#0e1110" font-size="19" font-weight="700" font-family="Archivo,sans-serif">Unified v9 Learning Lab</text>
-      <text x="368" y="94" fill="#1f2924" font-size="11.5" font-family="IBM Plex Mono,monospace">• SIM v3 + HF VisDrone + COCO 2017</text>
-      <text x="368" y="114" fill="#1f2924" font-size="11.5" font-family="IBM Plex Mono,monospace">• FSD50K hard negs + MUSAN stress</text>
-      <text x="368" y="134" fill="#1f2924" font-size="11.5" font-family="IBM Plex Mono,monospace">• ONNX parity + Ed25519 manifest</text>
-      <rect x="368" y="148" width="264" height="16" rx="3" fill="#121615"/>
-      <text x="500" y="159" text-anchor="middle" fill="#8de0b5" font-size="9.5" font-family="IBM Plex Mono,monospace">121 GB UNIFIED GPU · PRIVATE REPLAY</text>
+      <rect x="358" y="16" width="298" height="156" rx="8" fill="#c7d8cd" stroke="#c7d8cd"/>
+      <text x="374" y="40" fill="#2d3833" font-size="10" font-weight="600" font-family="IBM Plex Mono,monospace">ZONE 02 · OWNER DGX SPARK GB10</text>
+      <text x="374" y="66" fill="#0e1110" font-size="19" font-weight="700" font-family="Archivo,sans-serif">Unified v9 Learning Lab</text>
+      <text x="374" y="92" fill="#1f2924" font-size="11.5" font-family="IBM Plex Mono,monospace">• SIM v3 + HF VisDrone + COCO 2017</text>
+      <text x="374" y="112" fill="#1f2924" font-size="11.5" font-family="IBM Plex Mono,monospace">• FSD50K hard negs + MUSAN stress</text>
+      <text x="374" y="132" fill="#1f2924" font-size="11.5" font-family="IBM Plex Mono,monospace">• ONNX parity + Ed25519 manifest</text>
+      <rect x="374" y="146" width="266" height="16" rx="3" fill="#121615"/>
+      <text x="507" y="157" text-anchor="middle" fill="#8de0b5" font-size="9.5" font-family="IBM Plex Mono,monospace">121 GB UNIFIED GPU · PRIVATE REPLAY</text>
 
       <!-- Arrow 2->3 -->
-      <line x1="648" y1="88" x2="710" y2="88" stroke="#8de0b5" stroke-width="2" marker-end="url(#arr-mint)"/>
-      <text x="679" y="76" text-anchor="middle" fill="#8de0b5" font-size="9" font-family="IBM Plex Mono,monospace">Signed</text>
-      <text x="679" y="106" text-anchor="middle" fill="#77847d" font-size="8.5" font-family="IBM Plex Mono,monospace">JSON only</text>
+      <line x1="656" y1="88" x2="720" y2="88" stroke="#8de0b5" stroke-width="2" marker-end="url(#arr-mint)"/>
+      <text x="688" y="76" text-anchor="middle" fill="#8de0b5" font-size="9" font-family="IBM Plex Mono,monospace">Signed</text>
+      <text x="688" y="106" text-anchor="middle" fill="#77847d" font-size="8.5" font-family="IBM Plex Mono,monospace">JSON only</text>
 
       <!-- Zone 3: Cloudflare Edge -->
-      <rect x="716" y="18" width="256" height="156" rx="8" fill="#131716" stroke="#8de0b5" stroke-opacity="0.5"/>
-      <text x="732" y="42" fill="#8de0b5" font-size="10" font-family="IBM Plex Mono,monospace">ZONE 03 · CLOUDFLARE EDGE</text>
-      <text x="732" y="68" fill="#f3f5f3" font-size="19" font-weight="600" font-family="Archivo,sans-serif">Public Observatory</text>
-      <text x="732" y="94" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Worker fsp-ubr + D1 registry</text>
-      <text x="732" y="114" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Fail-closed FIELD SQL filter</text>
-      <text x="732" y="134" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Live curves, CIs &amp; release gate</text>
-      <rect x="732" y="148" width="224" height="16" rx="3" fill="#8de0b5" fill-opacity="0.14"/>
-      <text x="844" y="159" text-anchor="middle" fill="#8de0b5" font-size="9.5" font-family="IBM Plex Mono,monospace">AUDITABLE · ZERO MEDIA STORED</text>
+      <rect x="726" y="16" width="276" height="156" rx="8" fill="#131716" stroke="#8de0b5" stroke-opacity="0.5"/>
+      <text x="742" y="40" fill="#8de0b5" font-size="10" font-family="IBM Plex Mono,monospace">ZONE 03 · CLOUDFLARE EDGE</text>
+      <text x="742" y="66" fill="#f3f5f3" font-size="19" font-weight="600" font-family="Archivo,sans-serif">Public Observatory</text>
+      <text x="742" y="92" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Worker fsp-ubr + D1 registry</text>
+      <text x="742" y="112" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Fail-closed FIELD SQL filter</text>
+      <text x="742" y="132" fill="#9fb0a7" font-size="11.5" font-family="IBM Plex Mono,monospace">• Live curves, CIs &amp; release gate</text>
+      <rect x="742" y="146" width="244" height="16" rx="3" fill="#8de0b5" fill-opacity="0.14"/>
+      <text x="864" y="157" text-anchor="middle" fill="#8de0b5" font-size="9.5" font-family="IBM Plex Mono,monospace">AUDITABLE · ZERO MEDIA STORED</text>
 
       <!-- Feedback return arrow -->
-      <path d="M500,174 L500,198 L146,198 L146,178" fill="none" stroke="#ff541f" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr-sig)"/>
-      <text x="325" y="194" text-anchor="middle" fill="#ff8459" font-size="9.5" font-family="IBM Plex Mono,monospace">Signed shadow package (gated by ONNX parity + bench TRT)</text>
+      <path d="M507,172 L507,196 L148,196 L148,176" fill="none" stroke="#ff541f" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arr-sig)"/>
+      <text x="328" y="216" text-anchor="middle" fill="#ff8459" font-size="10" font-family="IBM Plex Mono,monospace">Signed shadow package (gated by ONNX parity + bench TRT)</text>
     </svg>`;
 
     const mix = [
