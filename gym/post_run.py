@@ -87,7 +87,7 @@ def safe_dataset_stats(card):
     keep = {k: card.get(k) for k in ("schema", "label", "made", "classes", "filters", "split_rule", "images", "boxes", "manifest_sha256", "camera_profiles_sha256") if card.get(k) is not None}
     keep["by_profile"] = {s: alias(v) for s, v in (card.get("by_profile") or {}).items()}
     keep["by_height_bin"] = card.get("by_height_bin") or {}
-    keep["source"] = "synthetic"
+    keep["source"] = "mixed" if card.get("source") == "mixed" else "synthetic"
     return keep
 
 
@@ -255,7 +255,11 @@ def main():
     parent_run = cfg.get("parent_run") or (load(os.path.join(parent_dir, "summary.json"), {}) or {}).get("run_id") if parent_dir else cfg.get("parent_run")
     eps = epochs_from(run_dir)
     import field, provenance
-    dc0 = load(cfg.get("dataset_card") or "", None) if cfg.get("dataset_card") else None
+    data = cfg.get("data") or (os.path.dirname(cfg["dataset_card"]) if cfg.get("dataset_card") else None)
+    dc_path = cfg.get("dataset_card") or (os.path.join(data, "dataset_card.json") if data else None)
+    dc0 = load(dc_path) if dc_path else None
+    if (dc0 or {}).get("merge_provenance", {}).get("privacy_inherited") or cfg.get("confidential") or field.confidential(run_dir) or (data and field.confidential(data)):
+        sys.exit("[post] confidential inputs: general backfill would update shared catalog entries; keep this run local")
     LBL = "FIELD" if (str(cfg.get("label", "")).upper() == "FIELD" or cfg.get("source") == "field" or field.is_field_card(dc0)) else "SIM"
     if LBL == "FIELD":
         a.private = True
@@ -321,7 +325,10 @@ def main():
         print(f"[post] final eval: mAP50 {final.get('map50')} on {final.get('images')} test images ({LBL})")
     for p in sorted(glob.glob(os.path.join(run_dir, "*", "eval.json"))):
         sub = os.path.basename(os.path.dirname(p)); ev = load(p)
-        if not ev or sub.startswith("fixed-"):   # fixed-* come from rescore_run.sh and are posted by --rescore, with the old score marked superseded
+        # Older full runs stored their public-photo eval here with an erroneous SIM
+        # label. Only the matched benchmark publishes these measurements, never the
+        # generic rescore path (which also includes per-image evidence).
+        if not ev or sub.startswith(("fixed-", "real-coco-val")) or ev.get("label") == "REAL-PUBLIC" or (LBL != "FIELD" and field.is_field_card(ev)) or field.confidential(os.path.dirname(p)):
             continue
         att = provenance.public_attestation(os.path.dirname(p), "eval")
         if att:
@@ -330,7 +337,7 @@ def main():
             pname = sub[len("baseline-"):]
             pid = find_run_id(pname) or (parent_run if parent_dir and os.path.basename(parent_dir) == pname else None)
             ev["model_id"] = None
-            if pid:
+            if pid and LBL != "FIELD":
                 hub.post_eval(pid, ev, role="baseline", for_run=run_id)
             else:
                 hub.post_eval(run_id, ev, role="baseline", for_run=run_id, tag="baseline")
@@ -344,23 +351,29 @@ def main():
             print(f"[post] re-score {sub}: mAP50 {ev.get('map50')} ({LBL})")
 
     # dataset card: split counts by camera profile and height bin
-    dc_path = cfg.get("dataset_card") or (os.path.join(cfg["data"], "dataset_card.json") if cfg.get("data") else None)
-    dc = load(dc_path) if dc_path else None
+    dc = dc0
     if LBL == "FIELD" or field.is_field_card(dc):
         dc = None   # a FIELD dataset card stays on this machine
     if dc:
         item = hub.get("dataset", dataset_id) or {}
         card = dict(item.get("card") or {"source": "synthetic", "classes": dc.get("classes")})
         card["splits"] = safe_dataset_stats(dc)
-        hub.publish("dataset", dataset_id, item.get("name") or dataset_id.split("/")[-1], card, summary=item.get("summary") or "Synthetic (SIM) patrol frames with exact labels.",
+        mixed = dc.get("source") == "mixed"
+        card["source"] = card["splits"]["source"]
+        hub.publish("dataset", dataset_id, item.get("name") or dataset_id.split("/")[-1], card, summary="Mixed-source training corpus; evaluation sources are reported separately." if mixed else item.get("summary") or "Synthetic (SIM) patrol frames with exact labels.",
                     visibility=item.get("visibility") or "public")
         print(f"[post] dataset card {dataset_id}: split counts {dc.get('images')}")
 
     # summary and status
     if eps:
-        best_ep = max(eps, key=lambda e: eps[e].get("val/map50", -1))
-        heads.update({"best_epoch": best_ep, "best_val_map50": round(eps[best_ep].get("val/map50", 0), 4), "best_map50": round(eps[best_ep].get("val/map50", 0), 4),
-                      "best_val_map": round(max(e.get("val/map", 0) for e in eps.values()), 4), "epochs_done": len(eps)})
+        heads["epochs_done"] = len(eps)
+        scored = {ep: d["val/map50"] for ep, d in eps.items() if isinstance(d.get("val/map50"), (int, float))}
+        if scored:
+            best_ep = max(scored, key=scored.get)
+            heads.update(best_epoch=best_ep, best_val_map50=round(scored[best_ep], 4), best_map50=round(scored[best_ep], 4))
+        mp = [d["val/map"] for d in eps.values() if isinstance(d.get("val/map"), (int, float))]
+        if mp:
+            heads["best_val_map"] = round(max(mp), 4)
     heads = {k: v for k, v in heads.items() if v is not None}
     if summ:
         body = {**{k: v for k, v in summ.items() if k not in ("run_id",) and v is not None}, **heads}
