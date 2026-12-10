@@ -30,6 +30,9 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .ctl span{font-size:13px;color:var(--mut)}
 .legend{display:flex;gap:18px;font-size:12.5px;color:var(--mut);flex-wrap:wrap;margin-top:16px}.legend i{display:inline-block;width:18px;height:3px;margin-right:7px;vertical-align:3px}
 @media (max-width:820px){.hero{flex-direction:column;min-height:auto}.hero::before{display:none}.hero #map{position:relative;order:2;height:auto;aspect-ratio:780/620;margin-top:-8px}.hero .in{padding-bottom:8px}}
+.hero{min-height:0}
+.hero .disp{font-size:clamp(40px,5vw,64px);font-weight:500;max-width:12ch}
+.hero .lede{font-size:15px}
 .cap{display:flex;flex-direction:column}.cap .lab{margin-bottom:22px}.cap svg.ins{height:200px}.cap .h3{margin-top:28px}.cap .body{margin-top:8px}
 .bar{display:grid;grid-template-columns:1fr auto;gap:8px 14px;align-items:end;margin-top:20px}
 .bar i{display:block;height:14px;border-radius:2px;background:var(--sig);grid-column:1/-1;transform-origin:left;transform:scaleX(var(--v));transition:transform 1.6s var(--ease)}

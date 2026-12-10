@@ -46,3 +46,12 @@ pre { background: var(--paper); border: 1px solid var(--line); border-radius: 8p
 .spec-table { max-width: 100%; overflow: auto }
 .spec-table table { min-width: 540px; width: 100%; border-collapse: collapse; font-size: 14px }
 .spec-table td, .spec-table th { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line) }
+
+.field-intro { padding: 20px 0 8px; gap: clamp(16px, 4vw, 48px) }
+.field-intro h1 { font-size: clamp(40px, 4.4vw, 64px); font-weight: 500; margin: 0 0 12px }
+.field-intro .eyebrow { display: none }
+.readout { background: transparent; border: 0; border-radius: 0; padding: 0 }
+.field-numbers { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 }
+.field-steps article { background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 14px 0 }
+.section-title h2 { font-size: clamp(22px, 2.4vw, 32px); font-weight: 500 }
+.transfer { background: transparent; border-radius: 0 }
