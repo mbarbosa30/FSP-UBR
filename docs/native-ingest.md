@@ -10,6 +10,22 @@ and logs every key it did not expect.
 
 ## Run
 
+On the DGX, no copying needed (the scripts come from GitHub through Cloudflare, checked against a pinned SHA-256; the only network call is that download):
+
+```sh
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | NATIVE=2026-12-10 bash
+```
+
+`NATIVE=<date folder>`, `NATIVE=/full/path` or `NATIVE=latest`. It reads `/data/shared/field/s01-native/<date>/` (read only; `NATIVE_ROOT=` changes the root),
+writes `~/fsp-native/<date>/` (`OUT=` changes it), uses `~/fsp-gym/bin/python` when present and `python3` otherwise (3.9 or newer), runs ingest with `--replay`, and prints the replay files
+and one private command for the laptop: `ssh -L 8765:127.0.0.1:8765 USER@DGX 'cd ~/fsp-native/<date> && python3 -m http.server 8765 --bind 127.0.0.1'`, then open
+`http://127.0.0.1:8765/replay/` (or `scp -r USER@DGX:~/fsp-native/<date> .`). Nothing is exposed publicly; the server binds to 127.0.0.1 only.
+It needs no hub token and posts nothing. If the date folder is not there it says "data not rsynced yet"; if the input cannot be read or the output folder is not writable it
+says which and stops before downloading. ffmpeg is optional (no clips or video frames without it) and numpy is optional (without it the SIM column is a labelled estimate).
+The scripts are unpacked in `~/fsp-native-src`, separate from the training copy.
+
+Or, with the single file:
+
 ```sh
 python3 native-ingest.pyz ingest /data/shared/field/s01-native/<date>        # or: cd gym && python3 -m native ingest <folder>
 python3 native-ingest.pyz score --labels ~/fsp-native/<date>/labelset/annotations.json /data/shared/field/s01-native/<date>/detections.jsonl

@@ -34,6 +34,11 @@
 # EXPORT=1 (or EXPORT=~/fsp-runs/<folder>): ONNX + TensorRT FP16 at 512 and 640, p50/p95 latency and fps, labelled DGX GPU.
 # FIELD_FA=1 FIELD_FA_DATA=<ingested folder or a video>: FIELD false alarms per hour without labels (ABSENT=fence_damage,anomaly),
 #   blurred review crops stay local; POST_FIELD=1 posts the numbers as a private FIELD run.
+# NATIVE=<date> (or NATIVE=/full/path, or NATIVE=latest): offline post-patrol replay of one rover export, this machine only. Reads
+#   /data/shared/field/s01-native/<date>/ (read only; NATIVE_ROOT= changes the root), writes ~/fsp-native/<date>/ (OUT= changes it):
+#   ingest report, review clips, and one self-contained replay HTML per boot (path in the odom frame, scrubber, FIELD vs SIM table).
+#   Needs no hub token, posts nothing, and the only network call is the bundle download. Prints how to view the pages from a laptop.
+#   curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | NATIVE=2026-12-10 bash
 # VERBOSE=1 keeps torch/rfdetr/transformers warnings (hidden by default; our [eval]/[fix]/[post] lines always print).
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
@@ -47,17 +52,39 @@ _fsp_envval() {   # _fsp_envval FILE VAR
   case "$v" in \"*\") v="${v#\"}"; v="${v%\"}";; \'*\') v="${v#\'}"; v="${v%\'}";; esac
   printf '%s' "$v"
 }
-if [ -f "$HOME/.fsp/hub.env" ]; then
+if [ -f "$HOME/.fsp/hub.env" ] && [ -z "${NATIVE:-}" ]; then
   [ -n "${HJ_URL:-}" ] || HJ_URL="$(_fsp_envval "$HOME/.fsp/hub.env" HJ_URL)"
   [ -n "${HJ_RUNNER_TOKEN:-}" ] || HJ_RUNNER_TOKEN="$(_fsp_envval "$HOME/.fsp/hub.env" HJ_RUNNER_TOKEN)"
   export HJ_URL HJ_RUNNER_TOKEN
 fi
-if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ]; then
+if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ] && [ -z "${NATIVE:-}" ]; then
   printf '\n\033[1;97;41m !!! HJ_URL and/or HJ_RUNNER_TOKEN is NOT set in this shell (a new tmux window starts without them). !!! \033[0m\n'
   printf '\033[1m This run will NOT show on the hub: no live curves, no scores, no comparison.\033[0m\n'
   printf ' Stop now with Ctrl-c and paste the command again with both set in front of it:\n   HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=<your token> ...\n'
   printf ' (continuing in 15 s; set NO_HUB=1 to run without the hub on purpose and skip this wait)\n\n'
   sleep 15
+fi
+# NATIVE mode, checks first (before any download): where the data is, whether the output folder is writable. No hub, no token.
+if [ -n "${NATIVE:-}" ]; then
+  unset HJ_URL HJ_RUNNER_TOKEN
+  NATIVE_ROOT="${NATIVE_ROOT:-/data/shared/field/s01-native}"
+  case "$NATIVE" in
+    /*) NATIVE_IN="${NATIVE%/}" ;;
+    1|latest)
+      NATIVE_IN="$(ls -1d "$NATIVE_ROOT"/*/ 2>/dev/null | sort | tail -n 1)"; NATIVE_IN="${NATIVE_IN%/}"
+      [ -n "$NATIVE_IN" ] || { echo "[native] data not rsynced yet: no date folder under $NATIVE_ROOT"; exit 1; } ;;
+    *)
+      case "$NATIVE" in *[!A-Za-z0-9._-]*|.|..) echo "[native] NATIVE must be a date folder name such as 2026-12-10, or a full path"; exit 1;; esac
+      NATIVE_IN="$NATIVE_ROOT/$NATIVE" ;;
+  esac
+  NATIVE_DATE="$(basename "$NATIVE_IN")"
+  [ -d "$NATIVE_IN" ] || { echo "[native] data not rsynced yet: $NATIVE_IN does not exist. Once the rsync has finished, run this line again."; exit 1; }
+  { [ -r "$NATIVE_IN" ] && [ -x "$NATIVE_IN" ]; } || { echo "[native] cannot read $NATIVE_IN: ask for read access to $NATIVE_ROOT (this script only reads it)"; exit 1; }
+  [ -n "$(ls -A "$NATIVE_IN" 2>/dev/null)" ] || { echo "[native] data not rsynced yet: $NATIVE_IN is empty"; exit 1; }
+  OUT="${OUT:-$HOME/fsp-native/$NATIVE_DATE}"; OUT="${OUT%/}"
+  case "$OUT/" in "$NATIVE_IN"/*) echo "[native] OUT must not be inside the input folder (the input is read only): $OUT"; exit 1;; esac
+  { mkdir -p "$OUT" 2>/dev/null && [ -w "$OUT" ]; } || { echo "[native] cannot write to $OUT. It must be a folder you can write to (your home folder is the default). Set OUT=/some/writable/folder and run again."; exit 1; }
+  SRC="${SRC:-$HOME/fsp-native-src}"   # its own copy of the scripts: never overwrite what a training run is reading
 fi
 [ -n "${FIELD_WATCH:-}" ] && SRC="${SRC:-$HOME/fsp-field-src}"   # field processing keeps its own copy: never overwrite the scripts a training run is reading
 SRC="${SRC:-$HOME/fsp-gym-src}"
@@ -71,6 +98,32 @@ GOT="$( (sha256sum "$TMP" 2>/dev/null || shasum -a 256 "$TMP") | cut -d' ' -f1)"
 [ "$GOT" = "$GYM_SHA256" ] || { echo "[gym] bundle checksum mismatch (got $GOT, expected $GYM_SHA256): not running it"; rm -f "$TMP"; exit 1; }
 tar -xzf "$TMP" -C "$SRC"; rm -f "$TMP"
 if [ -n "${FETCH_ONLY:-}" ]; then echo "[gym] verified scripts unpacked in $SRC (nothing run)"; exit 0; fi
+if [ -n "${NATIVE:-}" ]; then   # offline replay of one native export: read-only input, output in the home folder, no network after the download
+  PYN="$HOME/fsp-gym/bin/python"; [ -x "$PYN" ] || PYN=python3
+  command -v "$PYN" >/dev/null 2>&1 || { echo "[native] python3 not found"; exit 1; }
+  "$PYN" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' || { echo "[native] needs Python 3.9 or newer ($PYN is older)"; exit 1; }
+  command -v ffmpeg >/dev/null 2>&1 || echo "[native] note: ffmpeg not found, so no review clips or video frames are cut. The path, timeline and alert JPEGs still work."
+  "$PYN" -c "import numpy" 2>/dev/null || echo "[native] note: numpy not found in $PYN, so the SIM column is an arithmetic estimate, labelled SIM-ESTIMATE."
+  echo "[native] reading $NATIVE_IN (read only), writing $OUT, python: $PYN"
+  cd "$SRC/gym"
+  NRC=0; PYTHONDONTWRITEBYTECODE=1 "$PYN" -m native ingest "$NATIVE_IN" --out "$OUT" --replay --sim-dir "$SRC/fsp_patrol" || NRC=$?
+  [ "$NRC" -eq 0 ] || { echo "[native] ingest stopped (exit $NRC). The lines above say why; nothing was changed in $NATIVE_IN."; exit "$NRC"; }
+  NPORT="${NATIVE_PORT:-8765}"
+  ME="${USER:-$(id -un)}@$(tailscale status --self --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].split(".")[0])' 2>/dev/null || hostname)"
+  echo
+  if ls "$OUT"/replay/*.html >/dev/null 2>&1; then
+    echo "Replay pages (one per boot):"; ls -1 "$OUT"/replay/*.html | sed 's/^/  /'
+    echo
+    echo "View them from your laptop (one command; the tunnel is private, nothing is exposed):"
+    echo "  ssh -L $NPORT:127.0.0.1:$NPORT $ME 'cd $OUT && python3 -m http.server $NPORT --bind 127.0.0.1'"
+    echo "then open http://127.0.0.1:$NPORT/replay/ in a browser on the laptop (Ctrl-c in that terminal stops it)."
+    echo "Or copy them: scp -r $ME:$OUT ."
+    echo "The pages can contain video and frames from the rover: treat them like the raw data."
+  else
+    echo "[native] no replay page was written: no boot had an odom path. See $OUT/ingest_report.txt (section UNKNOWN KEYS) for the real field names."
+  fi
+  exit 0
+fi
 if [ -n "${FIELD_WATCH:-}" ]; then   # the DGX side of the field pilot, set up once: folders, then every 10 min process what rovers sent and post the status page
   FIELD_ROOT="${FIELD_ROOT:-/data/shared/field}"
   mkdir -p "$FIELD_ROOT/incoming" "$FIELD_ROOT/models" "$FIELD_ROOT/status" 2>/dev/null && chmod 1777 "$FIELD_ROOT/incoming" "$FIELD_ROOT/status" 2>/dev/null; [ -w "$FIELD_ROOT/incoming" ] || { echo "[field] cannot create $FIELD_ROOT: ask for write access there"; exit 1; }
