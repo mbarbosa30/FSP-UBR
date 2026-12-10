@@ -250,7 +250,15 @@ def test_end_to_end_rerun_into_the_same_output_works(real):
 
 def test_end_to_end_without_ffmpeg_still_makes_pages(real):
     real.day(synthetic=True)
-    r = real.run(PATH=str(real.bin) + ":" + os.path.dirname(sys.executable) + ":/nonexistent")
+    tools = real.tmp / "tools"; tools.mkdir()           # a PATH with the basics and no ffmpeg
+    for name in ("bash", "sh", "ls", "sed", "sort", "tail", "head", "basename", "dirname", "cat", "mkdir", "id", "hostname", "cp", "tar", "gzip",
+                 "sha256sum", "shasum", "cut", "mktemp", "rm", "date", "env", "tr", "grep", "uname", "sleep", "touch", "chmod", "python3"):
+        src = shutil.which(name)
+        if src and not (tools / name).exists():
+            (tools / name).symlink_to(src)
+    assert not (tools / "ffmpeg").exists()
+    r = real.run(PATH="%s:%s" % (real.bin, tools))
+    assert "ffmpeg not found" in r.stdout
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-1000:]
     assert list((real.home / "fsp-native" / DATE / "replay").glob("replay-*.html"))
 
