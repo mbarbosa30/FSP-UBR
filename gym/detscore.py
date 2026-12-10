@@ -302,3 +302,16 @@ def test_set_fingerprint(d):
         return hh.hexdigest(), "labels+pixels"
     with open(ann, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest(), "labels only (no _manifest.jsonl)"
+
+
+def require_pinned_test(split_dir, pin_path):
+    """Refuse unless this test split is the one frozen in pin_path. A different split makes scores incomparable."""
+    import json
+    with open(pin_path, encoding="utf-8") as f:
+        pin = json.load(f)
+    sha, kind = test_set_fingerprint(split_dir)
+    want, want_kind = pin.get("sha256"), pin.get("kind")
+    if sha != want or kind != want_kind:
+        raise SystemExit(f"[pinned-test] REFUSED: this test split is {sha} ({kind}); "
+                         f"the frozen split is {want} ({want_kind}). Scores on a different split are not comparable.")
+    return sha

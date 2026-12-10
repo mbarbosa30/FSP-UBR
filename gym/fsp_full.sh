@@ -13,7 +13,7 @@
 #   per 1,000 frames for the operating point fed to the patrol sim)  ROVERS=3  SENSORS=camera,radar,lidar,mics  ITERS=300  EPS=12
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
 #   REPLACE=1 (stop a run that is going, then carry on)  REDO=patrol,specs (run those stages again with this code)
-#   FSP_FIELD=<path> (field calibration for the sim-against-field check; default: the hub's private copy FIELD_NAME=ugv-001-3)
+#   FSP_FIELD=<path> (field calibration for the sim-against-field check; default name "field", never a unit id)
 # Resume only with the same verified recipe, code and effective settings. For changed inputs or legacy state, use a
 # fresh FULL_DIR (or NEW=1 to archive the inactive old directory); neither KEEP_RUN nor REDO overrides lineage.
 # ZOO=1 enables the optional strategy comparison after the patrol decision (ZOO_TIMEOUT_S defaults to 900).
@@ -50,6 +50,10 @@ fi
 [ -n "${FSP_SKIP_CUDA_CHECK:-}" ] || command -v nvidia-smi >/dev/null 2>&1 || { echo "[full] nvidia-smi is unavailable; refusing to start a DGX training run without GPU telemetry"; exit 1; }
 [ -n "${FSP_SKIP_CUDA_CHECK:-}" ] || nvidia-smi --query-gpu=name,memory.total,memory.free,utilization.gpu --format=csv,noheader || { echo "[full] GPU telemetry failed; refusing to start"; exit 1; }
 df -h "$HOME" | tail -n 1
+if [ -z "${FSP_SKIP_CUDA_CHECK:-}" ]; then
+  free_kb=$(df -Pk "$HOME" | awk 'NR==2 {print $4}')
+  [ "${free_kb:-0}" -ge 31457280 ] || { echo "[full] refusing to start: under 30 GiB free under $HOME"; exit 1; }
+fi
 done_() { P 'done?' "$FULL_DIR" "$1"; }
 
 # Live liveness: the hub calls a run Stalled after 300 s without a beat, but export,
@@ -89,7 +93,8 @@ trap '' HUP
 
 export FULL_RECIPE="fsp-full-v10"
 lineage() { "$PY" "$GYM/run_lineage.py" "$@" ; }
-FN="$(echo "${FIELD_NAME:-ugv-001-3}" | tr -cd 'a-z0-9_.-')"; FF="$FULL_DIR/.field-$FN.json"
+FN="$(echo "${FIELD_NAME:-field}" | tr -cd 'a-z0-9_.-')"; FF="$FULL_DIR/.field-$FN.json"
+export FSP_PINNED_TEST="${FSP_PINNED_TEST:-$GYM/pinned_test_split.json}"
 resolve_local_fields() {
   if [ -z "${FSP_FIELD:-}" ]; then
     if [ -f "$FF" ]; then FSP_FIELD="$FF"
@@ -235,7 +240,7 @@ else
       say "preparing real public photo rehearsal (HF VisDrone2019-DET + COCO 2017) -> $REAL_COCO"
       "$PY" "$GYM/hf_rehearsal.py" --out "$REAL_COCO" --visdrone-train "${HF_VISDRONE_TRAIN:-1000}" --visdrone-valid "${HF_VISDRONE_VALID:-120}" \
         --coco-src "${COCO_SUB_SRC:-$HOME/fsp-v6/work/coco-sub}" --coco-train "${COCO_REHEARSAL_TRAIN:-1400}" --coco-valid "${COCO_REHEARSAL_VALID:-150}" \
-        --workers "${HF_WORKERS:-8}" --seed "${SEED:-42}" || { say "real rehearsal build failed; continuing without real rehearsal"; REAL_COCO=""; }
+        --workers "${HF_WORKERS:-8}" --seed "${SEED:-42}" || { say "real rehearsal build failed; stopping before training on a different mix"; exit 1; }
     else
       say "reusing real public photo rehearsal at $REAL_COCO"
     fi

@@ -73,6 +73,7 @@ if [ -n "${FSP_CONFIG_SHA256:-}" ] && [ -f "$FSP_PIPELINE/detector_inputs.json" 
   EPOCHS=$("$PY" "$GYM/run_lineage.py" check-data "$FSP_PIPELINE" --coco "$COCO")
   say "reusing the verified detector inputs and their $EPOCHS-epoch schedule"
 else
+if [ -z "${FSP_REUSE_COCO:-}" ]; then   # a fresh dataset. FSP_REUSE_COCO=1 keeps one whose test split matches the pin.
 st render start
 if [ "${GEN:-}" = "here" ]; then
   say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
@@ -167,11 +168,24 @@ if [ -n "${ISAAC_COCO:-}" ] && [ -f "$ISAAC_COCO/train/_annotations.coco.json" ]
   }
 fi
 
+else
+  [ -f "$COCO/train/_annotations.coco.json" ] && [ -f "$COCO/test/_annotations.coco.json" ] || { echo "[quickstart] REFUSED: FSP_REUSE_COCO set but $COCO has no train and test annotations" >&2; exit 1; }
+  say "reusing $COCO: rebuilding wild training copies from the current field aggregates; the test split is not rewritten"
+  "$PY" "$GYM/wild_augment.py" "$COCO" --strip || exit 1
+  if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then
+    "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" --seed "${WILD_SEED:-7}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"} || exit 1
+  fi
+fi
+
 # Decontaminate before the audit: different seeds can render the same patrol moment (same beat, same
 # viewpoint) and land in different splits, so near-duplicates of a test frame sit in train/valid. Drop those
 # copies (train/valid only; the test split is never touched, its fingerprint is checked) with a report.
 say "decontaminating cross-split near-duplicates (test split untouched, report in _decontamination.json)"
 "$PY" "$GYM/decontaminate.py" "$COCO"
+if [ -n "${FSP_PINNED_TEST:-}" ] && [ -z "${FSP_SKIP_CUDA_CHECK:-}" ]; then
+  say "checking the test split against the frozen pin"
+  "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); from detscore import require_pinned_test; print("[pinned-test]", require_pinned_test(sys.argv[2], sys.argv[3])[:16])' "$GYM" "$COCO/test" "$FSP_PINNED_TEST" || exit 1
+fi
 
 # Audit the final dataset (including any real-site twin) before augmentation or training.
 say "auditing dataset provenance, labels and cross-split leakage"

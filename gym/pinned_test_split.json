@@ -1,0 +1,8 @@
+{
+  "schema": "fsp.pinned-test-split/1",
+  "sha256": "dcf6854ee8a4d4ad7a3407ff7c7147cdaf9b531b44fc6d14d19fe12822052cc3",
+  "kind": "labels+pixels",
+  "images": 272,
+  "frozen": "2026-12-10",
+  "note": "The v10 realmix test split. Decontamination on 2026-12-10 left these 272 images unchanged. Detector comparisons use this split only."
+}
