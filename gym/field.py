@@ -1,5 +1,4 @@
-import os
-"""FIELD vs SIM: one place that decides whether a dataset is real robot data, and what that forbids.
+"""Distinguish robot FIELD data, REAL-PUBLIC photos (local evaluation, no replay), and SIM frames.
 
 A dataset is FIELD when its dataset_card.json (in the COCO folder or the folder above a split) says source FIELD, or when
 FSP_SOURCE=FIELD is set. FIELD means:
@@ -39,17 +38,24 @@ def is_field_card(card):
     return bool(card) and (str(card.get("source", "")).upper() == "FIELD" or str(card.get("label", "")).upper() == "FIELD")
 
 
+def is_public_photo_card(card):
+    return bool(card) and (str(card.get("label", "")).upper() == "REAL-PUBLIC" or
+                           str(card.get("source", "")).lower() in {"public-real", "public-photos"})
+
+
 def label_of(data_dir=None):
-    """'FIELD' or 'SIM'."""
+    """Privacy overrides always take precedence over a public source."""
     if os.environ.get("FSP_SOURCE", "").upper() == "FIELD":
         return "FIELD"
     card, _ = find_card(data_dir)
-    return "FIELD" if is_field_card(card) else "SIM"
+    if is_field_card(card):
+        return "FIELD"
+    return "REAL-PUBLIC" if is_public_photo_card(card) or os.environ.get("FSP_SOURCE", "").upper() == "REAL-PUBLIC" else "SIM"
 
 
 def source_of(data_dir=None):
-    """The 'source' field the gym writes: 'field' or 'synthetic' (kept lower case, as older eval.json files have it)."""
-    return "field" if label_of(data_dir) == "FIELD" else "synthetic"
+    """Keep the original spellings used in training and evaluation records."""
+    return {"FIELD": "field", "REAL-PUBLIC": "public-real", "SIM": "synthetic"}[label_of(data_dir)]
 
 
 def missing_permission(card):
