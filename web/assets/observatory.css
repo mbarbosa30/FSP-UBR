@@ -708,6 +708,15 @@ footer b { font-weight:520; letter-spacing:-.03em }
 .board #board-gate b { background:#121614 }
 .board .ring circle { stroke:#ddd6cb }
 .board .ring circle:last-child { stroke:#ff541f }
+.decision { display:grid; grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:clamp(16px,3vw,40px); align-items:end; margin:0 0 14px }
+.decision h2 { font:500 clamp(40px,5vw,72px)/.92 Archivo,sans-serif; letter-spacing:-.055em; margin:8px 0 12px }
+.decision p { max-width:38ch; margin:0; color:var(--muted) }
+.decision-figs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.decision-figs article { background:#f4f1ea; color:#141816; border-radius:18px; padding:16px 14px 12px; min-width:0 }
+.decision-figs span, .decision-figs small { display:block; color:#5e675f; font-size:12px }
+.decision-figs strong { display:block; color:#121614; font-size:clamp(28px,3.2vw,48px); letter-spacing:-.05em; line-height:1; margin:12px 0 8px }
+.decision-next { max-width:54ch; margin:0 0 40px; color:var(--muted); font-size:13px }
+.decision-next a { color:inherit }
 .registry-band { margin-top:28px; border:0; gap:8px }
 .registry-band > a { border:0; padding:18px 8px 8px; border-top:1px solid var(--line) }
 .registry-band .measure strong { font-size:clamp(40px,5.5vw,76px); letter-spacing:-.06em }
@@ -743,4 +752,7 @@ footer b { font-weight:520; letter-spacing:-.03em }
   .board strong { font-size:clamp(32px,10vw,48px) }
   .with-ring .ring { width:36px; height:36px }
   #intel-workbench .wb-out h3 { font-size:64px }
+  .decision { grid-template-columns:1fr }
+  .decision h2 { font-size:clamp(36px,10vw,52px) }
+  .decision-figs strong { font-size:clamp(26px,8vw,36px) }
 }

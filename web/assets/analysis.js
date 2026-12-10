@@ -462,7 +462,7 @@ function findings(d) {
     if (L && B) {
       const [la, lb] = wilson(L.passes, L.trials), [ba, bb] = wilson(B.passes, B.trials), sep = lb < ba || bb < la;
       const ttd = Number.isFinite(L.ttd_median_s) && Number.isFinite(B.ttd_median_s) ? `, median time to detect ${Math.round(L.ttd_median_s)} s versus ${Math.round(B.ttd_median_s)} s` : '';
-      out.push(`SIM patrol: the learned policy detects ${pc(L.passes / L.trials)} of intruders against ${pc(B.passes / B.trials)} for the rule${sep ? '' : ' (intervals overlap)'}${ttd}, and gets stuck ${L.stuck_per_6h} versus ${B.stuck_per_6h} times per 6 h. ${L.passes / L.trials < B.passes / B.trials ? 'It is faster and gets stuck less, and it detects fewer intruders. That is a trade-off, not a win.' : ''}`);
+      out.push(`SIM patrol: the learned policy detects ${pc(L.passes / L.trials)} of intruders against ${pc(B.passes / B.trials)} for the policy already in use${sep ? '' : ' (intervals overlap)'}${ttd}, and gets stuck ${L.stuck_per_6h} versus ${B.stuck_per_6h} times per 6 h. ${L.passes / L.trials < B.passes / B.trials ? 'It is faster and gets stuck less, and it detects fewer intruders. That is a trade-off, not a win.' : ''}`);
     }
   }
   return out.map(s => `<li>${s}</li>`).join('');
