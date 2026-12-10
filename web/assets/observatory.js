@@ -27,9 +27,9 @@ function drawTelemetry(samples) {
     (rows.length ? '' : '<text x="320" y="88" text-anchor="middle">No samples in this window</text>');
 }
 function renderPipeline(run){
- if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat'])setText(id,'');setText('#release-gate b','Release gate');setText('#release-gate p','Awaiting evidence');setText('#release-gate .gate-mark','·');return false}
+ if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat','#run-ended'])setText(id,'');setText('#release-gate b','Release gate');setText('#release-gate p','Awaiting evidence');setText('#release-gate .gate-mark','·');return false}
  const stages=run.summary?.stages||{},names=[['render','WORLD'],['train','PERCEPTION'],['eval','SEALED EVAL'],['export','RUNTIME PARITY'],['audio','AUDIO'],['deploy','SHADOW PACKAGE'],['nav','NAVIGATION'],['patrol','EMBODIED POLICY'],['field_fa','FIELD VERIFY'],['posted','PUBLISH']],entries=Object.entries(stages),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):entries.length?terminal/entries.length:0,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0],status=run.status==='cancelled'?'cancelled':run.live_status||(run.status==='done'?'finished':run.status||'unknown'),stage=status==='failed'?(failedStage?failedStage+' failed':'failure stage unreported'):status==='running'||status==='stalled'?run.live_stage||'awaiting stage':lastDone||'no completed stage';
- setText('#pipeline-name',run.name||run.id);setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',status==='running'?fmt(p*100,1)+'%':entries.filter(([,v])=>v.status==='done').length+' complete');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
+ const nameEl=$('#pipeline-name');if(nameEl)nameEl.innerHTML='<a href="'+esc('/hub/#/run/'+encodeURIComponent(run.id))+'">'+esc(run.name||run.id)+'</a>';setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',status==='running'?fmt(p*100,1)+'%':entries.filter(([,v])=>v.status==='done').length+' complete');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
  const tone=status==='running'?'live':(['stalled','failed','cancelled'].includes(status)?'warn':'');$('#pipeline-status').className='pill '+tone;
  $('#pipeline-stages').innerHTML=names.map(([n,label])=>{const x=stages[n]||{};let state=['done','running','failed','pending','stalled','skipped','cancelled'].includes(x.status)?x.status:status==='running'?'pending':'unreported';if(status==='running'&&n===run.live_stage&&state==='pending')state='running';return '<div class="stage '+state+'"><div class="stage-dot"></div><b>'+label+'</b><small>'+esc(state)+'</small></div>'}).join('');
  const gate = $('#release-gate'), exportState = stages.export?.status, deployState = stages.deploy?.status;
@@ -38,7 +38,7 @@ function renderPipeline(run){
  gate.querySelector('.gate-mark').textContent = blocked ? '×' : '·';
  gate.querySelector('b').textContent = blocked ? 'Shadow package blocked' : deployState === 'done' ? 'Shadow package published' : 'Shadow package pending';
  gate.querySelector('p').textContent = stages.deploy?.note || stages.export?.note || 'Awaiting the frozen-test runtime comparison.';
- setText('#run-id','RUN '+(run.id||'—'));setText('#run-started','STARTED '+(run.started?age(run.started):'—'));setText('#run-heartbeat','HEARTBEAT '+age(run.last_heartbeat_at));return blocked;
+ setText('#run-id','RUN '+(run.id||'—'));setText('#run-started','STARTED '+(run.started?age(run.started):'—'));setText('#run-heartbeat','HEARTBEAT '+age(run.last_heartbeat_at));let endedEl=$('#run-ended');if(!endedEl){endedEl=document.createElement('span');endedEl.id='run-ended';const meta=document.querySelector('.run-meta');if(meta)meta.append(endedEl);}endedEl.textContent=run.ended?'ENDED '+age(run.ended):'';return blocked;
 }
 function renderBars(hbin){const el=$('#height-bars');if(!hbin){el.innerHTML='<span class="loading">No camera-height breakdown available.</span>';return}const keys=Object.keys(hbin).sort((a,b)=>parseFloat(a)-parseFloat(b));el.innerHTML=keys.map(k=>{const v=hbin[k]||{},r=Number(v.recall);return '<div class="bar-row '+(r<.9?'low':'')+'"><span>'+esc(k)+'</span><div class="bar-track"><i style="width:'+Math.max(0,Math.min(100,r*100))+'%"></i></div><strong>'+fmt(r*100,0)+'%</strong></div>'}).join('')}
 function renderClassRecall(recall){const el=$('#class-bars');if(!recall){el.innerHTML='<span class="loading">No class recall breakdown available.</span>';return}const entries=Object.entries(recall).sort((a,b)=>a[1]-b[1]);el.innerHTML=entries.map(([k,v])=>'<div class="bar-row '+(v<.8?'low':'')+'"><span>'+esc(k.replaceAll('_',' '))+'</span><div class="bar-track"><i style="width:'+Math.max(0,Math.min(100,v*100))+'%"></i></div><strong>'+fmt(v*100,0)+'%</strong></div>').join('')}
@@ -123,11 +123,20 @@ async function refreshFieldPulse() {
 }
 refreshFieldPulse();
 
+function connectionLabel(sum) {
+  // API reachability alone says nothing about the data behind it: the
+  // observatory can answer while its telemetry is a day old.
+  if (sum.demo) return 'Demo data';
+  const latest = sum.telemetry_stats?.latest ?? sum.telemetry?.at(-1)?.t;
+  const ms = latest ? Date.parse(latest) : NaN;
+  if (!Number.isFinite(ms)) return 'API online · telemetry unknown';
+  return Date.now() - ms < 180000 ? 'API online · telemetry live' : 'API online · telemetry stale ' + age(latest);
+}
 async function boot() {
   try {
     const sum = await get('/observatory');
     const items = sum.items || [];
-    setText('#connection', sum.demo ? 'Demo data' : 'API online');
+    setText('#connection', connectionLabel(sum));
     setText('#updated', 'Updated ' + new Date().toLocaleTimeString());
     setText('#run-count', sum.run_count?.toLocaleString() ?? '—');
     setText('#metric-count', sum.metric_count?.toLocaleString() ?? '—');
