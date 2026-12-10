@@ -1,0 +1,19 @@
+ts,video,frame,persons_visible,person_boxes,person_match,suitcase_fp,handbag_fp,backpack_fp,notes
+1796322520,seg-1796322460192-v.mkv,599,,,,,,,video segment missing from bundle - not labellable; detector row 1001 reports 1 person box [469,202,526,326] conf 0.84
+1796322540,seg-1796322520649-v.mkv,194,1,1,1,0,0,0,one seated person at right-hand desk legs visible under desk occluded by chair/desk; person box [469,203,528,327] conf 0.82
+1796322560,seg-1796322520649-v.mkv,394,1,1,1,0,0,0,same seated person; person box [455,198,519,325] conf 0.70
+1796322580,seg-1796322520649-v.mkv,594,1,1,1,0,0,0,same seated person; person box [466,200,532,328] conf 0.73
+1796322600,seg-1796322601430-v.mkv,0,1,1,1,0,0,0,same seated person; person box [466,202,524,328] conf 0.81
+1796322620,seg-1796322611936-v.mkv,48,,,,,,,LIVE SIGNAL OFFLINE screen - no scene to judge; detector row reports 0 boxes (correct)
+1796322640,seg-1796322627207-v.mkv,129,1,1,1,0,0,0,same seated person; person box [465,201,528,330] conf 0.82
+1796322660,seg-1796322660744-v.mkv,0,1,1,1,1,0,0,same seated person; person box [464,202,523,328] conf 0.84; suitcase box [389,238,433,339] conf 0.56 is a FALSE POSITIVE on the green bag / black chair at the back wall - no suitcase visible
+1796322680,seg-1796322669596-v.mkv,105,1,1,1,0,0,0,same seated person; person box [465,201,526,328] conf 0.89
+1796322700,seg-1796322669596-v.mkv,305,1,1,1,0,0,0,same seated person; person box [461,200,518,327] conf 0.87
+1796322720,seg-1796322669596-v.mkv,505,1,1,1,0,0,0,same seated person; person box [457,202,519,330] conf 0.85
+1796322740,seg-1796322729763-v.mkv,103,1,1,1,0,0,0,same seated person; person box [460,202,524,329] conf 0.88
+1796322760,seg-1796322729763-v.mkv,303,1,1,1,0,0,0,same seated person; person box [460,201,522,329] conf 0.87
+1796322780,seg-1796322729763-v.mkv,503,1,1,1,0,0,0,same seated person; person box [457,201,521,329] conf 0.90
+1796322800,seg-1796322789934-v.mkv,102,1,1,1,0,0,0,same seated person legs more visible; person box [460,202,516,329] conf 0.85
+1796322820,seg-1796322789934-v.mkv,302,1,1,1,0,0,0,same seated person; person box [458,201,523,329] conf 0.86
+1796322840,seg-1796322789934-v.mkv,502,1,1,1,0,0,0,same seated person; person box [455,200,520,333] conf 0.89
+1796322860,seg-1796322850158-open.mkv,99,1,1,1,0,0,0,same seated person; person box [466,201,519,335] conf 0.87
