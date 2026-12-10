@@ -17,7 +17,12 @@ MODEL = "ab" * 32
 
 
 def jpeg(w, h):
-    """A header-only JPEG: enough for a size parser, not decodable. Fine for the ingest, which never decodes alert JPEGs."""
+    """A w x h JPEG. A real test pattern when ffmpeg is there; otherwise a header-only stub (enough for a size parser)."""
+    if shutil.which("ffmpeg"):
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc=size={w}x{h}:rate=1", "-frames:v", "1",
+                            "-f", "image2pipe", "-vcodec", "mjpeg", "-"], capture_output=True)
+        if r.returncode == 0 and r.stdout[:2] == b"\xff\xd8":
+            return r.stdout
     return (b"\xff\xd8\xff\xc0" + (17).to_bytes(2, "big") + b"\x08" + h.to_bytes(2, "big") + w.to_bytes(2, "big")
             + b"\x03\x01\x11\x00\x02\x11\x01\x03\x11\x01\xff\xd9")
 
@@ -34,6 +39,23 @@ def write_lines(path, rows):
             f.write((r if isinstance(r, str) else json.dumps(r)) + "\n")
 
 
+SQUARE = 30.0   # the synthetic route: a 30 m square, driven at 2.4 m/s with an 8 s stop
+
+
+def odom_at(tau, v=2.4):
+    """(x, y, yaw, speed) of the synthetic robot tau seconds after the start of boot A's ring. It stops for 8 s at 24 m of path."""
+    if tau < 10.0:
+        s, sp = v * tau, v
+    elif tau < 18.0:
+        s, sp = v * 10.0, 0.0
+    else:
+        s, sp = v * (tau - 8.0), v
+    s = s % (4 * SQUARE)
+    side, d = int(s // SQUARE), s % SQUARE
+    x, y, yaw = [(d, 0.0, 0.0), (SQUARE, d, 1.5708), (SQUARE - d, SQUARE, 3.1416), (0.0, SQUARE - d, -1.5708)][side]
+    return x, y, yaw, sp
+
+
 def ring_rows(boot, t0, n, hz=10, skip_odom=None):
     rows = [{"boot_id": boot, "hello": "synthetic ring header"}]
     for i in range(n):
@@ -41,7 +63,13 @@ def ring_rows(boot, t0, n, hz=10, skip_odom=None):
         for typ in ("odom", "imu", "wheels", "battery", "lidar", "power", "sys"):
             if typ == "odom" and skip_odom and skip_odom[0] <= m < skip_odom[1]:
                 continue
-            rows.append({"type": typ, "mono_s": m, "x": i * 0.1, "v": 24.1})
+            if typ == "odom":
+                x, y, yaw, sp = odom_at(m - t0)
+                rows.append({"type": typ, "mono_s": m, "x": x, "y": y, "yaw": yaw, "vx": sp})
+            elif typ == "battery":
+                rows.append({"type": typ, "mono_s": m, "v": 25.2 - 0.002 * (m - t0), "a": 1.6 + (0.0 if 10.0 <= m - t0 < 18.0 else 0.9)})
+            else:
+                rows.append({"type": typ, "mono_s": m, "x": i * 0.1, "v": 24.1})
     return rows
 
 

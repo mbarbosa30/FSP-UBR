@@ -46,7 +46,7 @@ def parse_ring(path, keylog: KeyLog, stats: ReadStats):
         if typ not in RING_TYPES:
             keylog.note("ring.type", "unexpected type value: " + typ[:24])
         keylog.observe("ring." + typ, rec, GENERIC_KEYS | set(TYPE_KEYS))
-        yield {"boot_id": cur_boot, "mono_s": t["mono_s"], "wall": t["wall"], "type": typ, "line": ln, "mono_key": t["mono_key"]}
+        yield {"boot_id": cur_boot, "mono_s": t["mono_s"], "wall": t["wall"], "type": typ, "line": ln, "mono_key": t["mono_key"], "rec": rec}
 
 
 def parse_log(path, kind: str, keylog: KeyLog, stats: ReadStats):

@@ -344,10 +344,12 @@ def test_cli_ingest_without_clips_lists_ranges(day, tmp_path, capsys):
 
 def test_module_has_no_network_or_cross_imports():
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    banned = ("import requests", "urllib", "http.client", "socket", "import numpy", "import cv2", "workers.dev", "from field_session", "import hj")
+    banned = ("import requests", "urllib", "http.client", "socket", "import cv2", "workers.dev", "from field_session", "import hj", "fetch(", "XMLHttpRequest")
     for f in sorted(os.listdir(here)):
         if f.endswith(".py"):
             src = open(os.path.join(here, f)).read()
             for b in banned:
                 assert b not in src, f"{f} mentions {b}"
             assert "\u2014" not in src, f"{f} has an em dash"
+            if f != "simbridge.py":
+                assert "import numpy" not in src, f"{f} imports numpy; only the optional sim bridge may, inside a function"

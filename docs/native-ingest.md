@@ -63,9 +63,36 @@ python3 native-ingest.pyz score --labels ~/fsp-native/<date>/labelset/annotation
 | A17 | A detection burst is lines with at least one box, no more than 2 s apart, at least 3 lines, padded by 3 s, split at 60 s. These are review choices, not UBR numbers. | tune with the options in `clips.py` |
 | A18 | Gaps are reported above max(5 s, 5 times the median spacing) per stream. Missing segment numbers are reported when the numbers look like a small counter. | |
 | A19 | For scoring, boxes in `frame_size` pixels are scaled to the labelled image with one factor per axis (alert JPEGs are a plain downscale, no crop or letterbox). The working confidence default 0.30 is ours, not UBR's deployed threshold. | set `--conf` to the deployed value once known |
+| A20 | Odom lives in ring lines of kind odom/odometry/pose. Position is x,y (or px,py, pos_x,pos_y, position_x/y, or under a pose or position object), heading yaw/theta/heading, speed under speed/v/vx/linear_x or twist.linear.x. The keys that matched are recorded in `series.json` keys_used and shown as ASSUMED in the replay. Units are metres and radians in a local odom frame. The replay uses positions only and derives its own speed over a 1 s window. | no path in the replay for that boot (the CLI says so); fix the key tuples in `series.py` |
+| A21 | Battery or power lines (kind battery/power/bms) carry voltage V under v/volt/voltage/pack_v/battery_v and current A under a/amp/current/pack_a. Positive current is discharge. Energy is the integral of V times A, shown as a signed Wh and labelled ASSUMED. | the battery chart is empty or the energy sign is flipped; the replay prints the signed value so a flip is visible |
+| A22 | The replay stand-in fence is the convex hull of the real path plus 20 m. It is not the real fence. Ground is uniform paving in the sim run. Both are labelled ASSUMED and decide the coverage numbers. | coverage and expected-alert numbers are only comparable between runs on the same stand-in |
 
-Known gaps in this version: no use of ring payloads (battery V/A, odom, IMU) beyond counts and gaps; no frame-accurate video
+Known gaps in this version: ring payloads are read only for odom and battery V/A (A20, A21), not IMU; no frame-accurate video
 index (needs the real container timestamps); no audio handling; no mAP; the incident bundle's own video is not read.
+
+## Replay (post-patrol, one HTML per boot)
+
+`replay` turns ingest output into one self-contained HTML per boot (`<out>/replay/replay-<boot>.html`). All data is inlined, there are
+no network calls, no fonts, no map tiles, no GPS and no site name. Nothing is uploaded. Open it on the DGX or copy the file to a laptop.
+The page can hold base64 video and thumbnails, so treat the file like the raw data it was built from.
+
+    python3 native-ingest.pyz ingest /data/shared/field/s01-native/<date> --replay      # ingest, then replay at the end
+    python3 native-ingest.pyz replay ~/fsp-native/<date>                                # replay only, from ingest output
+
+What it shows (every block carries a label: FIELD = from the robot files, SIM = from the simulator, ASSUMED = a format or stand-in assumption):
+
+1. Path in the odom frame, origin shifted to the boot's first odom sample, coloured by time; alerts and incidents as markers; detection bursts as class coloured marks at the robot position of the burst.
+2. Scrubber (drag, arrow keys, or `#t=<mono_s>` in the URL): nearest alert JPEG or review clip, detections at that moment (boxes drawn only when the frame time is known; an alert JPEG placed at the trigger is APPROXIMATE and gets no boxes), battery V and A, speed from positions, stops (red) and odom gaps (grey).
+3. FIELD vs SIM table: lap time, route length, mean moving speed, stops, energy per km, alerts in this run, coverage of the stand-in fence, detection bursts.
+4. Assumptions block listing what was guessed.
+
+Simulator side. The simulator in `fsp_patrol/` takes a site plan plus a policy, not a route, so it cannot replay an arbitrary route as is.
+What the replay does instead: snap the real track to the sim's 15 m node graph, run a route-following policy through the sim's own physics for 30 seeds
+(batch A at the real duration for lap, energy and stops; batch B at 7200 s for rates, coverage, detections, false alerts), on a stand-in fence and uniform ground (A22).
+It needs numpy and the `fsp_patrol` folder; the folder is found from `--sim-dir`, `$FSP_PATROL_DIR`, or `~/fsp-gym-src`, `~/fsp-field-src`, `~/fsp-gym-post`, `~/fsp-ubr`.
+Without them the SIM column is plain arithmetic on the stand-in fence and is labelled SIM-ESTIMATE (no simulation was run).
+Cannot do: know the real fence, ground, buildings or slopes; follow the route closer than the node spacing (snapping error up to about 10 m); model camera frames, so detection bursts have no SIM counterpart; say anything about safety.
+Distance across an odom gap is a straight line over the gap, so it is a lower bound.
 
 ## First real run: what to check
 

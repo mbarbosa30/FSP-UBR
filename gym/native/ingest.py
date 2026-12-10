@@ -9,6 +9,7 @@ import time
 from collections import Counter, defaultdict
 
 from . import SCHEMA, __version__, card, clips, inventory, labelset, media, parsers
+from .series import Series
 from .classes import CLASSES
 from .common import KeyLog, ReadStats, atomic_write, human_bytes, iso_utc, log, write_json
 from .timeline import ClockMap, StreamStats, boot_order, build as build_timeline
@@ -69,6 +70,7 @@ def _run(input_dir, out_dir, o, do_clips, do_frames, ring_tl, keep_audio, opt):
         entries.append(e)
 
     last_ring_sample = {}
+    series = Series()
     for f in files:
         kind, rel = f["kind"], f["path"]
         fi = {"path": rel, "kind": kind, "bytes": f["bytes"], "sha256": f["sha256"], "flags": f["flags"]}
@@ -105,6 +107,7 @@ def _run(input_dir, out_dir, o, do_clips, do_frames, ring_tl, keep_audio, opt):
                     types["mono_key=" + r["mono_key"]] += 1
                 if kind == "ring":
                     types[r["type"]] += 1
+                    series.add_ring(b, r["type"], m, r["rec"])
                     if sid and sid not in ring_first and m is not None and b is not None:
                         ring_first[sid] = (b, m)
                     if ring_tl != "none" and m is not None:
@@ -117,6 +120,7 @@ def _run(input_dir, out_dir, o, do_clips, do_frames, ring_tl, keep_audio, opt):
                         add_entry({"boot_id": b, "mono_s": None, "wall": r["wall"], "source": "ring", "file": rel, "line": r["line"], "label": r["type"]})
                 elif kind == "detections":
                     det_extra["lines"] += 1
+                    series.add_det(b, r)
                     r["file"] = rel
                     dets.append(r)
                     if r["wall"] is None:
@@ -299,9 +303,28 @@ def _run(input_dir, out_dir, o, do_clips, do_frames, ring_tl, keep_audio, opt):
                      "duplicates": sum(1 for f in frames if f.get("duplicate_of"))},
         "anomalies": list(dict.fromkeys(anomalies)),
     }
+    series.write(os.path.join(out_dir, "series.json"))
+    rep["series"] = {"keys_used": {k: dict(v) for k, v in series.used.items()}, "odom_lines_without_xy": series.no_xy,
+                     "boots_with_odom": sorted(series.odom), "odom_points": {b: len(v["t"]) for b, v in series.odom.items()}}
+    if series.no_xy:
+        rep["anomalies"].append(f"{series.no_xy} odom lines had no x,y under the guessed key names (see series.keys_used)")
+    if not series.odom:
+        rep["anomalies"].append("no odom path could be read from the ring: the replay needs odom x,y (key names are guessed)")
     card.build(out_dir, date, rep, frames, synthetic)
     write_json(os.path.join(out_dir, "ingest_report.json"), rep)
     atomic_write(os.path.join(out_dir, "ingest_report.txt"), text_report(rep))
+    if opt.get("replay"):
+        from . import replay
+        try:
+            made = replay.build_all(out_dir, sim_dir=opt.get("sim_dir") or "auto", seeds=opt.get("seeds") or 30, max_inline_mb=opt.get("max_inline_mb") or 25.0)
+        except Exception as e:   # the ingest result stands even if the replay cannot be made
+            made = []
+            rep["anomalies"].append(f"replay failed: {type(e).__name__}: {str(e)[:120]}")
+        rep["replay"] = [os.path.relpath(m, out_dir) for m in made]
+        if not made:
+            rep["anomalies"].append("no replay page was made (no boot had an odom path)")
+        write_json(os.path.join(out_dir, "ingest_report.json"), rep)
+        atomic_write(os.path.join(out_dir, "ingest_report.txt"), text_report(rep))
     return rep
 
 
@@ -340,5 +363,7 @@ def text_report(rep) -> str:
     L += ["", "THINGS TO LOOK AT:"] + ([f"- {a}" for a in rep["anomalies"][:40]] or ["- nothing flagged"])
     if len(rep["anomalies"]) > 40:
         L.append(f"- ... {len(rep['anomalies']) - 40} more")
+    if rep.get("replay"):
+        L += ["", "REPLAY (one self-contained HTML per boot, no network):"] + [f"- {p}" for p in rep["replay"]]
     L += ["", "Nothing was uploaded. Raw files, frames and clips stay on this machine."]
     return "\n".join(L) + "\n"
