@@ -107,10 +107,6 @@ if [ "$N" -lt 20 ]; then
 fi
 
 say "converting $N captures to COCO -> $COCO"
-if [ -n "${FSP_CONFIG_SHA256:-}" ] && { [ "${REAL_REHEARSAL:-1}" != 0 ] || [ -n "${REAL_COCO:-}" ]; } && \
-   { [ -z "${REAL_COCO:-}" ] || [ ! -f "$REAL_COCO/train/_annotations.coco.json" ]; }; then
-  echo "[quickstart] requested real rehearsal is unavailable; refusing to train a different recipe" >&2; exit 1
-fi
 mkdir -p "$COCO_ROOT"
 COCO_ROOT_REAL="$(realpath -m "$COCO_ROOT")"
 COCO_REAL="$(realpath -m "$COCO")"

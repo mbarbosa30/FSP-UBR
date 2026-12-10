@@ -109,7 +109,13 @@ def test_full_run_background_loop_covers_long_stages():
     # one loop per long span, each anchored where the span starts:
     assert "hb_start   # render + dataset build" in _FULL      # quickstart: render/train/eval
     assert "hb_start   # export + parity + deploy" in _FULL
-    assert "hb_start   # audio data render" in _FULL
+    # One uninterrupted parent heartbeat covers export, audio and its held-out
+    # noise test. Check the commands in that span, not the wording of a comment.
+    commands = [s.partition("#")[0].strip() for s in _FULL.splitlines()]
+    for token in ('"$SRC/fsp_audio/audio.sh"', '"$GYM/musan_gate.py" run'):
+        index = next(i for i, s in enumerate(commands) if token in s)
+        assert [s for s in commands[:index] if s in ("hb_start", "hb_stop")][-1:] == ["hb_start"]
+        assert [s for s in commands[index:] if s in ("hb_start", "hb_stop")][:1] == ["hb_stop"]
     assert "hb_start   # nav: 24 rounds" in _FULL
     assert "hb_start   # field_fa: a long run" in _FULL
     assert _FULL.count("hb_start") >= 7   # the five spans above + two background waits

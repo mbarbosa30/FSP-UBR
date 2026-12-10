@@ -112,7 +112,8 @@ def settings(env):
         RESCORE_SMALL PATIENCE MIN_DELTA MIN_EPOCHS NAV_SITES NAV_ROUNDS NAV_MISSIONS VAL_SITES VAL_EVERY MIN_ITERS
         MIN_GAIN ROLL_WORKERS ROLL_TIMEOUT_S CURRICULUM SUITE_EVERY SUITE_EPS LISTEN_EPS RESIDUAL PPO_ENT BC_BETA0
         BC_BETA1 ZOO_SITES ATTACK_SITES SIZE_SITES TERRAIN_SITES ZOO_SIZES ZOO_WORKERS TWIN_ROVERS TWIN_P TWIN_SEEDS
-        LISTEN_FLEET_SITES TELEMETRY_SITES DEPLOY_OUT ORT_PROVIDERS""".split()
+        LISTEN_FLEET_SITES TELEMETRY_SITES DEPLOY_OUT ORT_PROVIDERS FSP_NAV NO_RESUME FSP_MACHINE_LABEL
+        SAMPLES SAMPLE_EVERY FORCE_PUBLISH_CARD""".split()
     values = {**{k: get(k, v) for k, v in defaults.items()}, **{k: get(k) for k in optional}}
     # A signed simulator URL may carry a query credential; bind it without storing it.
     if values["SIM_URL"]:
@@ -174,7 +175,7 @@ def bind(directory, env, root=ROOT, check_only=False):
         init = resolve_model(s["INIT"], home)
         resolved = {"INIT": init, "BASELINE": resolve_model(s["BASELINE"], home, init),
                     "COCO": s["COCO"] or str(Path(s["COCO_ROOT"]) / ("fsp-data-v10-realmix-" + uuid.uuid4().hex[:12]))}
-    external = ("FIELD_SIG", "FSP_FIELD", "FSP_LAP_INPUTS", "FSP_NATIVE_MOTION_SPLIT", "FSP_FIELD_SIM",
+    external = ("FIELD_SIG", "FSP_FIELD", "FSP_LAP_INPUTS", "FSP_NATIVE_MOTION_SPLIT", "FSP_FIELD_SIM", "FSP_NAV",
                 "REAL_VAL_SRC", "EXTRA", "REAL_COCO", "ISAAC_COCO", "FIELD_FA_DATA", "COSTS", "AUDIO_EVAL", "AUDIO_EVAL_HARDNEG")
     inputs = {k: input_hash(s[k]) for k in external}
     if s["FSP_SITE"] and Path(s["FSP_SITE"]).is_dir():
@@ -216,12 +217,16 @@ def dataset_receipt(directory, coco, epochs=None, check=False):
     splits = {}
     for split in ("train", "valid", "test"):
         d = coco / split
-        if not (d / "_annotations.coco.json").is_file():
+        ann = d / "_annotations.coco.json"
+        if not ann.is_file():
             raise ValueError("missing detector split: " + split)
-        splits[split] = tree_hash(d, d.rglob("*"))
+        names = [im["file_name"] for im in json.loads(ann.read_text()).get("images", [])]
+        splits[split] = {**tree_hash(d, d.rglob("*")), "images": len(names), "real_rehearsal_images": sum(n.startswith("real_") for n in names),
+                         "isaac_images": sum(n.startswith("isaac_") for n in names), "wild_images": sum(n.startswith("wild_") for n in names)}
     card_path = coco / "dataset_card.json"
     card = json.loads(card_path.read_text()) if card_path.is_file() else {}
     card.pop("made", None)
+    card.pop("merged_at", None)
     return receipt(path, {"schema": "fsp.detector-inputs/1", "config_sha256": cfg["sha256"], "data_card_sha256": digest(card),
                           "effective_epochs": int(epochs), "splits": splits, "wild": input_hash(str(coco / "wild.json"))})
 

@@ -24,7 +24,8 @@ def spec(tmp_path):
 
 
 def pipeline(run, doc, **extra):
-    (run / "pipeline.json").write_text(json.dumps({"recipe": L.RECIPE, "config_sha256": doc["sha256"], **extra}))
+    (run / "pipeline.json").write_text(json.dumps({"recipe": L.RECIPE, "config_sha256": doc["sha256"],
+                                                  "created": "fixture", "stages": {}, "links": {}, **extra}))
 
 
 def test_private_frozen_effective_options_and_process_controls(spec):
