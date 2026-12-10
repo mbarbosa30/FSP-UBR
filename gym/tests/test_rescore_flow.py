@@ -105,7 +105,8 @@ def test_rescore_refuses_an_eval_from_the_old_scorer(tmp_path):
 def test_regular_post_skips_fixed_dirs(tmp_path):
     """A later plain post_run must not re-file fixed-* evals as 'rescore' over the superseding keys."""
     src = open(os.path.join(GYM, "post_run.py")).read()
-    assert 'sub.startswith("fixed-")' in src
+    import re
+    assert re.search(r'sub\.startswith\(\(?"fixed-"', src)   # alone, or first in the tuple of skipped evidence dirs
 
 
 # ------------------------------------------------------------------ pick_init

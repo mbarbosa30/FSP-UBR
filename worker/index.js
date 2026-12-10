@@ -163,14 +163,52 @@ async function getItemRaw(env, demo, r, type, id) {
   const x = await env.DB.prepare('SELECT * FROM items WHERE type = ? AND id = ?').bind(type, id).first();
   return x && vis([x], r)[0] ? { ...x, card: parse(x.card) } : null;
 }
+const pipelineChildren = s => Object.entries(s?.links || {}).filter(([k,v]) =>
+  ['detector_run','audio_run','nav_run','patrol_run','field_fa_run','real_photo_run'].includes(k) && typeof v === 'string');
+async function visiblePipelineChildren(env, summaries, demo) {
+  const ids = [...new Set(summaries.flatMap(s => pipelineChildren(s).map(([,id])=>id)))];
+  if (!ids.length) return new Set();
+  const rows = demo ? DEMO.RUNS : (await env.DB.prepare(
+    'SELECT id, visibility, config, summary FROM runs WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all()).results;
+  return new Set(rows.filter(projectVisible).map(x=>x.id));
+}
+const stageView = stages => Object.fromEntries(Object.entries(stages || {}).map(([key,v])=>[key,
+  Object.fromEntries(['status','started','ended'].filter(f=>typeof v?.[f]==='string').map(f=>[f,v[f]]))]));
+function publicPipeline(row, ids) {
+  if (row?.kind !== 'pipeline') return row;
+  const s = row.summary || {}, links = Object.fromEntries(pipelineChildren(s).filter(([,id])=>ids.has(id)));
+  const summary = { label:s.label, kind:'pipeline', stages:stageView(s.stages), links, field_qualified:false };
+  if (/^[0-9a-f]{64}$/.test(s.bundle_sha256 || '')) summary.bundle_sha256=s.bundle_sha256;
+  const sc = s.scorecard || {}, allowed = {perception:'detector_run',edge:'detector_run','public real photos':'detector_run',hearing:'audio_run',navigation:'nav_run',
+    patrol:'patrol_run',scenarios:'patrol_run',listening:'patrol_run',trust:'patrol_run','MUSAN noise stress':'audio_run'};
+  if (Array.isArray(sc.layers)) summary.scorecard = { made:sc.made, field_qualified:false, layers:sc.layers.filter(l=>links[allowed[l?.layer]]).map(l=>{
+    const layer={layer:l.layer,rows:(Array.isArray(l.rows)?l.rows:[]).filter(v=>['SIM','DGX','PUBLIC AUDIO','REAL-PUBLIC','ASSUMED'].includes(v?.label)).map(v=>
+      Object.fromEntries(['name','value','label','before','ci95','n','threshold','p95','fps'].filter(k=>v[k]!=null).map(k=>[k,v[k]])))};
+    for (const k of ['images','clips','hours','false_alarms_per_h']) if (Number.isFinite(l[k])) layer[k]=l[k];
+    if (/^[a-f0-9]{64}$/.test(l.test_set_sha256 || '')) layer.test_set_sha256=l.test_set_sha256;
+    for (const k of ['parent_checkpoint_sha256','checkpoint_sha256','protocol_sha256']) if (/^[a-f0-9]{64}$/.test(l[k] || '')) layer[k]=l[k];
+    if (['not_measured','done','skipped','failed','invalid','running'].includes(l.status)) layer.status=l.status;
+    if (['not_measured','pass','fail','skipped','failed'].includes(l.outcome)) layer.outcome=l.outcome;
+    return layer;
+  })};
+  // Old runners forwarded child metrics/logs onto their public parent, even for private children.
+  // Detailed curves are available from the independently visibility-checked child records.
+  const live_metrics = Object.fromEntries(Object.entries(row.live_metrics || {}).filter(([k,v])=>['stages_done','stages_total'].includes(k) && Number.isInteger(v)));
+  return {...row,summary,live_metrics,live_series:[],series:{},log_tail:null};
+}
 async function listRuns(env, demo, r) {
-  const pub = x => canSeePrivate(r) ? x : aliasRow(env, x);
-  if (demo) return vis(DEMO.RUNS, r).map(({ series, ...x }) => pub({ ...stripLive(x), ...liveSummary(x) }));
+  const project = async rows => {
+    if (canSeePrivate(r)) return rows;
+    const ids = await visiblePipelineChildren(env, rows.filter(x=>x.kind==='pipeline').map(x=>x.summary),demo);
+    return rows.map(x=>aliasRow(env, publicPipeline(x,ids)));
+  };
+  if (demo) return project(vis(DEMO.RUNS, r).map(({ series, ...x }) => ({ ...stripLive(x), ...liveSummary(x) })));
   const { results } = await env.DB.prepare('SELECT * FROM runs ORDER BY started DESC LIMIT 500').all();
-  return vis(results.map(x => ({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r).map(pub);
+  return project(vis(results.map(x => ({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r));
 }
 async function getRun(env, demo, r, id) {
-  const pub = x => x && !canSeePrivate(r) ? aliasRow(env, x) : x;
+  const pub = async x => x && !canSeePrivate(r) ? aliasRow(env, x.kind==='pipeline'
+    ? publicPipeline(x,await visiblePipelineChildren(env,[x.summary],demo)) : x) : x;
   if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? pub({ ...stripLive(x), ...liveDetail(x), live_series: asArr(x.live_series) }) : null; }
   const x = await env.DB.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first();
   if (!x || !vis([x], r)[0]) return null;
@@ -243,30 +281,30 @@ function compactObservatoryItem(x) {
       card: { form: card.form || null, sensors: (card.sensors || []).map(s => ({ type: s.type || null })).filter(s => s.type) } };
   }
   const e = card.eval || {}, a = e.attestation || {};
-  const attestation = a.manifest_sha256 ? { signed: !!a.signed, manifest_sha256: a.manifest_sha256 } : null;
+  const attestation = /^[a-f0-9]{64}$/.test(a.manifest_sha256 || '') ? { signed: a.signed === true, manifest_sha256: a.manifest_sha256 } : null;
   let compactEval = {};
   if (x.id === 'hj/patrol-det-b-full') {
     compactEval = {
       map50: e.map50, map50_ci95: e.map50_ci95, recall: e.recall,
       indicators: { calibration_error: e.indicators?.calibration_error, worst_condition: e.indicators?.worst_condition, joules_per_image: e.indicators?.joules_per_image },
-      ms_per_image: e.ms_per_image, by_camera: { hbin: e.by_camera?.hbin },
+      ms_per_image: e.ms_per_image, by_camera: { hbin: e.by_camera?.hbin }, images:e.images, resolution:e.resolution, scorer_version:e.scorer_version,
       run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
     };
   } else if (x.id === 'hj/audio-seld-crnn') {
     compactEval = {
       pooled: { macro_f1: e.pooled?.macro_f1, recall: e.pooled?.recall },
-      doa: { median_deg: e.doa?.median_deg },
-      false_alarms: { per_hour: e.false_alarms?.per_hour, by_class: e.false_alarms?.by_class },
+      doa: { median_deg: e.doa?.median_deg, n:e.doa?.n },
+      false_alarms: { per_hour: e.false_alarms?.per_hour, by_class: e.false_alarms?.by_class, hours:e.false_alarms?.hours },
       run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
     };
   } else if (x.id === 'hj/patrol-policy-r3-camera-radar-lidar-mics-listen') {
     compactEval = {
-      detect_rate: e.detect_rate, detect_ci95: e.detect_ci95, ttd_median_s: e.ttd_median_s,
+      detect_rate: e.detect_rate, detect_ci95: e.detect_ci95, intruders:e.intruders, ttd_median_s: e.ttd_median_s,
       stale_share: e.stale_share, stuck_per_6h: e.stuck_per_6h, false_alerts_per_h: e.false_alerts_per_h,
       run_id: e.run_id, test_set_sha256: e.test_set_sha256, attestation
     };
   }
-  return { type: x.type, id: x.id, name: x.name, summary: x.summary, visibility: x.visibility,
+  return { type: x.type, id: x.id, name: x.name, summary: x.summary, visibility: x.visibility, updated:x.updated || null,
     card: { family: card.family || null, source: card.source || null, label: card.label || e.label || null, eval: compactEval } };
 }
 
@@ -310,11 +348,11 @@ async function getObservatory(env, demo, r = 'public') {
   if (p && !fieldRow({ config: parse(p.config), summary: parse(p.summary) })) {
     const summary = parse(p.summary, {}), live = liveSummary(p);
     pipeline = {
-      id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started,
+      id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started, ended:p.ended,
       live_status: live.live_status, last_heartbeat_at: live.last_heartbeat_at,
       heartbeat_age_s: live.heartbeat_age_s, live_stage: p.live_stage ?? null,
       live_iter: p.live_iter ?? null, live_progress: p.live_progress ?? null,
-      summary: { label: summary.label || null, stages: summary.stages || {} }
+      summary: { label: summary.label || null, stages: canSeePrivate(r) ? summary.stages || {} : stageView(summary.stages) }
     };
   }
 
@@ -333,7 +371,19 @@ async function getObservatory(env, demo, r = 'public') {
     const safeIds = new Set(childRows.map(x => x.id));
     const safeLinks = Object.fromEntries(Object.entries(rawLinks).filter(([k, v]) => typeof v === 'string' && safeIds.has(v)));
     pipeline.summary.links = safeLinks;
-    pipeline.live_metrics = parse(p.live_metrics, {});
+    const publicIds = new Set(childRows.filter(projectVisible).map(x=>x.id));
+    const layers = publicPipeline({...pipeline,summary}, publicIds).summary.scorecard?.layers || [];
+    pipeline.checks = { photos:layers.find(l=>l.layer==='public real photos') || null, noise:layers.find(l=>l.layer==='MUSAN noise stress') || null };
+    if (safeLinks.detector_run && publicIds.has(safeLinks.detector_run) && !pipeline.checks.photos?.rows.length) {
+      // Independent follow-ups do not rewrite a completed pipeline to add evidence.
+      const evaluation = await env.DB.prepare("SELECT id, ended, summary FROM runs WHERE kind='eval' AND parent_id=? AND status='done' AND json_extract(config,'$.pipeline_run')=? AND json_extract(config,'$.recipe')='paired-public-photos' AND " + publicRunSql('') + " ORDER BY ended DESC LIMIT 1").bind(safeLinks.detector_run,p.id).first();
+      const layer = parse(evaluation?.summary,{}).public_photos;
+      if (layer?.layer === 'public real photos') {
+        const view = publicPipeline({...pipeline,summary:{links:safeLinks,scorecard:{layers:[layer]}}},publicIds).summary.scorecard.layers[0];
+        if (view?.status==='done') pipeline.checks.photos={...view,run_id:evaluation.id,ended:evaluation.ended};
+      }
+    }
+    pipeline.live_metrics = canSeePrivate(r) ? parse(p.live_metrics, {}) : publicPipeline({...pipeline,live_metrics:parse(p.live_metrics,{})},safeIds).live_metrics;
     children = childRows.map(x => {
       const s = parse(x.summary, {}), live = liveSummary(x), nav = s.navigation || {};
       return {
@@ -558,8 +608,15 @@ async function ingest(env, body) {
         !Array.isArray(x.provenance.source_refs) || x.provenance.source_refs.length > 64 || !x.provenance.source_refs.every(keyOk) || (x.status === 'verified' && !keyOk(x.provenance.verified_by))) return err(400, 'invalid engram contract; verified memories require verified_by and source_refs');
     for (const z of ['event_at','valid_from','valid_to','retention_until']) if (x[z] != null && !timeOk(x[z])) return err(400, z + ' must be an ISO timestamp');
     const visibility = visibilityFor(x.evidence_class, x.visibility, x);
-    await db.prepare('INSERT OR REPLACE INTO engrams (id, site_ref, memory_type, subject_ref, event_at, valid_from, valid_to, status, evidence_class, confidence, content, provenance, supersedes, retention_until, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(x.engram_id, x.site_ref, x.memory_type, keyOk(x.subject_ref) ? x.subject_ref : null, x.event_at || null, x.valid_from || null, x.valid_to || null, x.status, x.evidence_class, x.confidence, content, provenance, keyOk(x.supersedes) ? x.supersedes : null, x.retention_until || null, visibility, t).run();
+    const updated = await db.prepare(`INSERT INTO engrams (id, site_ref, memory_type, subject_ref, event_at, valid_from, valid_to, status, evidence_class, confidence, content, provenance, supersedes, retention_until, visibility, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET memory_type=excluded.memory_type, subject_ref=excluded.subject_ref, event_at=excluded.event_at,
+      valid_from=excluded.valid_from, valid_to=excluded.valid_to, status=excluded.status, evidence_class=excluded.evidence_class,
+      confidence=excluded.confidence, content=excluded.content, provenance=excluded.provenance, supersedes=excluded.supersedes,
+      retention_until=CASE WHEN engrams.retention_until IS NULL OR julianday(excluded.retention_until)<julianday(engrams.retention_until)
+        THEN excluded.retention_until ELSE engrams.retention_until END, visibility=excluded.visibility
+      WHERE engrams.site_ref=excluded.site_ref`)
+      .bind(x.engram_id, x.site_ref, x.memory_type, keyOk(x.subject_ref) ? x.subject_ref : null, x.event_at || null, x.valid_from || null, x.valid_to || null, x.status, x.evidence_class, x.confidence, content, provenance, keyOk(x.supersedes) ? x.supersedes : null, x.retention_until ? new Date(x.retention_until).toISOString() : null, visibility, t).run();
+    if (!updated.meta.changes) return err(409, 'memory identity already belongs to a different site');
     return json({ ok: true, id: x.engram_id, visibility });
   }
   if (k === 'clock_calibration') {
@@ -771,6 +828,28 @@ async function route(req, env, url) {
   const p = url.pathname.replace(/\/+$/, ''); const r = await role(req, env); const m = req.method;
   if (p === '/api/health') return json({ ok: true, db: !!env.DB, time: nowIso() });
 
+  // Operations apply only to derived memories for this site, never source recordings.
+  if (p === '/api/admin/memory-retention') {
+    if (r !== 'admin') return err(403, 'admin token required');
+    if (!env.DB) return err(503, 'no D1 database bound');
+    const site = url.searchParams.get('site'), id = url.searchParams.get('id');
+    if (!/^[a-fA-F0-9]{16,64}$/.test(site || '')) return err(400, 'site reference required');
+    const expired = "julianday(retention_until) <= julianday('now')";
+    if (m === 'GET') {
+      const counts = await env.DB.prepare(`SELECT COUNT(*) AS total,
+        COUNT(CASE WHEN ${expired} THEN 1 END) AS expired,
+        COUNT(CASE WHEN retention_until IS NULL THEN 1 END) AS no_deadline FROM engrams WHERE site_ref=?`).bind(site).first();
+      return json({ ...counts, deleted: 0 });
+    }
+    if (m !== 'DELETE') return err(405, 'method not allowed');
+    let stmt;
+    if (id && /^[\w.:-]{1,96}$/.test(id) && !url.searchParams.has('scope')) {
+      stmt = env.DB.prepare('DELETE FROM engrams WHERE site_ref=? AND id=?').bind(site, id);
+    } else if (!url.searchParams.has('id') && url.searchParams.get('scope') === 'expired') {
+      stmt = env.DB.prepare(`DELETE FROM engrams WHERE site_ref=? AND ${expired}`).bind(site);
+    } else return err(400, 'specify one memory id or scope=expired');
+    return json({ deleted: Number((await stmt.run()).meta.changes) });
+  }
   if (p === '/api/admin/seed-catalog' && m === 'POST') {   // one-time: copy the descriptive public cards (robots, twins, scenarios, suites) into D1; no datasets, models or runs
     if (!env.DB) return err(503, 'no D1 database bound');
     if (r !== 'admin') return err(401, 'admin token required');
@@ -830,7 +909,7 @@ async function route(req, env, url) {
     if (site && !/^[a-fA-F0-9]{16,64}$/.test(site)) return err(400, 'site reference must be an opaque hex token');
     if (type && !['episodic','semantic','spatial','procedural','causal','capability'].includes(type)) return err(400, 'invalid memory type');
     const where = canSeePrivate(r) ? '1=1' : "visibility = 'public' AND evidence_class IN ('SIM','REPLAY')";
-    let sql = 'SELECT * FROM engrams WHERE ' + where, args = [];
+    let sql = `SELECT * FROM engrams WHERE (retention_until IS NULL OR julianday(retention_until) > julianday('now')) AND ` + where, args = [];
     if (site) { sql += ' AND site_ref = ?'; args.push(site); }
     if (type) { sql += ' AND memory_type = ?'; args.push(type); }
     sql += ' ORDER BY created_at DESC LIMIT ?'; args.push(limit);
@@ -975,7 +1054,7 @@ export default {
       // anonymous reads are served from a short in-memory cache per isolate: every open run page polls every 20 s, and
       // each poll would otherwise read every run and metric row again (7 Dec: the free daily D1 read quota ran out).
       // /live is never cached: it is the endpoint run pages poll for fresh staleness.
-      const anon = req.method === 'GET' && !url.pathname.endsWith('/live') && !req.headers.get('authorization') && !req.headers.get('cf-access-jwt-assertion') && !(req.headers.get('cookie') || '').includes('CF_Authorization');
+      const anon = req.method === 'GET' && !/^\/api\/memory\/*$/.test(url.pathname) && !url.pathname.endsWith('/live') && !req.headers.get('authorization') && !req.headers.get('cf-access-jwt-assertion') && !(req.headers.get('cookie') || '').includes('CF_Authorization');
       if (anon) {
         const k = url.pathname + url.search, hit = API_CACHE.get(k), now = Date.now();
         if (hit && hit.exp > now) return new Response(hit.body, { status: 200, headers: hit.headers });

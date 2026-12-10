@@ -1,5 +1,4 @@
-import os
-"""FIELD vs SIM: one place that decides whether a dataset is real robot data, and what that forbids.
+"""Distinguish robot FIELD data, REAL-PUBLIC photos (local evaluation, no replay), and SIM frames.
 
 A dataset is FIELD when its dataset_card.json (in the COCO folder or the folder above a split) says source FIELD, or when
 FSP_SOURCE=FIELD is set. FIELD means:
@@ -32,24 +31,71 @@ def confidential(data_dir=None):
     if os.environ.get("FSP_CONFIDENTIAL") == "1":
         return True
     d = os.path.abspath(data_dir or ".")
-    return any(os.path.exists(os.path.join(x, "CONFIDENTIAL")) for x in (d, os.path.dirname(d)))
+    if any(os.path.exists(os.path.join(x, "CONFIDENTIAL")) for x in (d, os.path.dirname(d))):
+        return True
+    card, path = find_card(d)
+    if not path:
+        return False
+    return (not isinstance(card, dict) or bool(card.get("confidential")) or card.get("visibility") == "private"
+            or bool((card.get("merge_provenance") or {}).get("privacy_inherited")))
 
 
 def is_field_card(card):
     return bool(card) and (str(card.get("source", "")).upper() == "FIELD" or str(card.get("label", "")).upper() == "FIELD")
 
 
+def is_public_photo_card(card):
+    return bool(card) and (str(card.get("label", "")).upper() == "REAL-PUBLIC" or
+                           str(card.get("source", "")).lower() in {"public-real", "public-photos"})
+
+
 def label_of(data_dir=None):
-    """'FIELD' or 'SIM'."""
+    """Privacy overrides always take precedence over a public source."""
     if os.environ.get("FSP_SOURCE", "").upper() == "FIELD":
         return "FIELD"
     card, _ = find_card(data_dir)
-    return "FIELD" if is_field_card(card) else "SIM"
+    if is_field_card(card):
+        return "FIELD"
+    return "REAL-PUBLIC" if is_public_photo_card(card) or os.environ.get("FSP_SOURCE", "").upper() == "REAL-PUBLIC" else "SIM"
 
 
 def source_of(data_dir=None):
-    """The 'source' field the gym writes: 'field' or 'synthetic' (kept lower case, as older eval.json files have it)."""
-    return "field" if label_of(data_dir) == "FIELD" else "synthetic"
+    """Keep the original spellings used in training and evaluation records."""
+    return {"FIELD": "field", "REAL-PUBLIC": "public-real", "SIM": "synthetic"}[label_of(data_dir)]
+
+
+def replayable_files(split_dir):
+    """Names eligible for public replay, or None for a legacy SIM split with no manifest.
+
+    The root of a SIM+rehearsal mixture is labelled SIM because its held-out test is synthetic.
+    That label alone does not establish that a specific validation/training image is synthetic.
+    """
+    root = os.path.dirname(os.path.abspath(split_dir))
+    mixed = False
+    for d in (root, split_dir):
+        if confidential(d) or label_of(d) != "SIM":
+            return set()
+        card, _ = find_card(d)
+        mixed = mixed or str((card or {}).get("source", "")).lower() == "mixed"
+    manifest = os.path.join(split_dir, "_manifest.jsonl")
+    if not os.path.isfile(manifest):
+        return set() if mixed else None
+    names, eligible = set(), set()
+    try:
+        with open(manifest, encoding="utf-8") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                name = row.get("file") or row.get("file_name")
+                if not isinstance(name, str) or not name or os.path.basename(name) != name or name in names:
+                    return set()
+                names.add(name)
+                if str(row.get("source", "")).lower() in {"sim", "synthetic"}:
+                    eligible.add(name)
+    except (OSError, ValueError, AttributeError):
+        return set()
+    return eligible
 
 
 def missing_permission(card):

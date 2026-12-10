@@ -12,7 +12,7 @@ model on every image, matches predictions to ground truth (same class, IoU >= 0.
   * by camera: mAP50 and recall per camera profile and per lens-height bin (from fsp_to_coco.py's _conditions.json),
     each recall with a Clopper-Pearson 95 % interval, so a bin with few objects shows how little it proves
 
-Every number is labelled SIM (held-out rendered frames) or FIELD (a real robot dataset: its dataset_card.json says
+Every number is labelled SIM (held-out rendered frames), REAL-PUBLIC (local public-photo evaluation), or FIELD (a real robot dataset: its dataset_card.json says
 source FIELD, see gym/field.py). A FIELD score publishes nothing by default; --post-field sends the metrics only, as a
 private FIELD eval, never frames or a replay, and never updates a public model card. eval.json is hashed, chained and
 signed (gym/provenance.py) and the attestation goes with the posted score. The input resolution is the training run's
@@ -66,7 +66,13 @@ def clopper_pearson(k, n, alpha=0.05):
 
 def publish_replay(hub, a, d, frames, names):
     """Publish a sample of test frames with true and predicted boxes, for the hub's 'Watch the model' player.
-    Only synthetic frames are published; pass --replay 0 for anything else."""
+    Only synthetic, non-confidential frames may be published."""
+    import field
+    eligible = field.replayable_files(d)
+    if eligible is not None:
+        frames = [f for f in frames if f.get("file") in eligible]
+    if not frames or getattr(hub, "field", False):
+        return None
     import io, re as _re
     from PIL import Image
     rank = lambda f: (-(any(g[0] in ("person", "fence_damage") for g in f["gt"])), -(f["misses"] + f["false_alarms"]))
@@ -233,17 +239,26 @@ def main():
     ap_.add_argument("--post-field", action="store_true", help="FIELD data only: post the metrics as a private FIELD eval (no frames, no public card)")
     a = ap_.parse_args()
     import field
-    label, source = field.label_of(a.data), field.source_of(a.data)
-    if field.confidential(a.data):   # a confidential site: scores stay local unless posted privately, never frames
-        a.replay = 0; a.no_publish = True if not a.post_field else a.no_publish
+    d = os.path.join(a.data, a.split)
+    labels = {field.label_of(a.data), field.label_of(d)}
+    label = "FIELD" if "FIELD" in labels else "REAL-PUBLIC" if "REAL-PUBLIC" in labels else "SIM"
+    source = {"FIELD": "field", "REAL-PUBLIC": "public-real", "SIM": "synthetic"}[label]
+    secret = field.confidential(a.data) or field.confidential(d)
+    if secret:   # --post-field authorizes private FIELD metrics only, not a public SIM card
+        a.replay = 0
+        if label != "FIELD" or not a.post_field:
+            a.no_publish = True
         print("[eval] confidential dataset: no frames, no replay, no public card")
+    if label == "REAL-PUBLIC":
+        a.replay = 0
+        a.no_publish = True
+        print("[eval] REAL-PUBLIC photos: local metrics only; no replay or synthetic suite post")
     if label == "FIELD":
         a.replay = 0   # real frames never leave the machine
         if not a.post_field:
             a.no_publish = True
         print("[eval] FIELD dataset: scores stay local" + (" except a private FIELD metrics post" if a.post_field else "") + "; no frames are posted")
 
-    d = os.path.join(a.data, a.split)
     coco = json.load(open(os.path.join(d, "_annotations.coco.json")))
     conds = json.load(open(os.path.join(d, "_conditions.json"))) if os.path.exists(os.path.join(d, "_conditions.json")) else {}
     names = {c["id"]: c["name"] for c in coco["categories"]}
@@ -391,6 +406,8 @@ def main():
         check_unit(aps)
     except ScoreError as e:
         sys.exit(f"[eval] refusing to publish: {e}")
+    if not aps and label == "REAL-PUBLIC":
+        sys.exit("[eval] REAL-PUBLIC split has no scorable ground truth; mAP is undefined")
     map50 = sum(aps.values()) / len(aps) if aps else 0.0
     boot = bootstrap_map50(per_image_scores, list(names.values()))   # 95% interval for mAP50, stored with the score
     map50_ci95 = [boot["lo"], boot["hi"]] if boot else None
@@ -440,6 +457,7 @@ def main():
     by_range = [{"class": c, "band": b, "tod": t, "trials": rtrials[(c, b, t)], "passes": rpasses[(c, b, t)]} for (c, b, t) in sorted(rtrials)]
     person_px = px_curve(px_tr, px_pa, px_sum)
     if person_px:
+        person_px["label"] = label
         print(f"[eval] person found at the working threshold by pixel height: half at {person_px['px50']} px (Hill slope {person_px['hill']}), {person_px['people']} people", flush=True)
     def within(cls, tods, max_m):   # recall inside a claimed detection range, e.g. people within 15 m at night
         rows_ = [r for r in by_range if r["class"] == cls and r["tod"] in tods and r["band"] != "?" and int(r["band"].split("-")[0].rstrip("m+")) < max_m]
@@ -515,7 +533,7 @@ def main():
                 pairs.append((im, [(int(c), [float(v) for v in b], float(s_)) for b, c, s_ in zip(det.xyxy, det.class_id, det.confidence)]))
             corruptions["by"][nm] = score_set(pairs)
             print(f"[eval] {nm}: mAP50 {corruptions['by'][nm]['map50']} vs clean {corruptions['clean']['map50']} on the same {len(sub)} images (SIM)")
-    out = {"source": source, "label": label, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px,
+    out = {"source": source, "label": label, "confidential": secret, "class_offset": off, "family": "RF-DETR", "params_m": params_m, "model_id": a.model_id, "size": a.size, "resolution": res, "min_px": a.min_px,
            "scorer": {"version": SCORER_VERSION, "module": "gym/detscore.py"},
            "inference": {**runtime, "resolution": res, "resolution_source": linfo["resolution_source"], "loader": linfo["loader"], "mode": linfo["mode"], "latency_label": "HOST (the machine that ran the eval, not the robot computer)",
                          "checkpoint_file": os.path.basename(ckpt), "checkpoint_mtime": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(os.path.getmtime(ckpt)))}, "by_camera": by_camera,
@@ -565,7 +583,11 @@ def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, r
     headline, and the whole eval as evals/<run_id>/<test-set-sha>.json for the run page and the comparison view.
     Used by this script and by post_run.py (backfill). Only counts and scores leave the machine.
     A FIELD eval is posted as the private eval blob only: no suite rows, no model card, no frames."""
-    if str(out.get("label", "")).upper() == "FIELD" or out.get("source") == "field":
+    import field
+    if not field.is_field_card(out) and (field.is_public_photo_card(out) or out.get("confidential")):
+        print("[eval] local-only evaluation; no hub publication")
+        return
+    if field.is_field_card(out):
         hub.field = True
         if run_id:
             hub.post_eval(run_id, out, role="final")

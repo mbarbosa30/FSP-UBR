@@ -15,30 +15,33 @@
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
-  <a href="#overview" data-view="overview">Overview</a><a href="#learning" data-view="learning">Experiments</a><a href="#perception" data-view="perception">Perception</a><a href="#fleet" data-view="fleet">Fleet</a><a href="#registry" data-view="registry">Registry</a><a href="#evidence" data-view="evidence">Assurance</a><a class="ws-ext" href="/sim/">3D Twin ↗</a>
+  <label for="workspace-picker">Workspace</label><select id="workspace-picker">
+    <option value="overview">Overview</option><option value="learning">Experiments</option><option value="analysis">Benchmarks</option>
+    <option value="perception">Perception</option><option value="fleet">Fleet</option><option value="registry">Registry</option><option value="evidence">Assurance</option>
+  </select><a class="ws-ext" href="/paired-replay/">Paired replay · local-only ↗</a>
 </nav>
 <main id="main"><section data-workspace="overview">
 <div class="world-stage">
 <div class="world-intro">
   <span class="eyebrow"><i></i> FSP × UBR · Physical AI Learning Loop</span>
   <h1>Patrols that<br>learn<span>.</span></h1>
-  <p class="hero-uvp">The shortest verified loop from a real security patrol to a smarter fleet — training on synthetic worlds &amp; open real data, proving safety on hardware, and keeping every raw frame private on-site.</p>
+  <p class="hero-uvp">Which robot upgrade is worth an operator’s time? FSP tests a new model against the one it replaces, from simulation to the same recorded shift. The goal: fewer alerts to review without missing more events.</p>
   <div class="vision-rail" aria-label="Three-stage product vision">
-    <div><span>01</span><b>Assisted today</b><small>Rovers patrol &amp; flag · L0 safety fixed</small></div>
-    <div><span>02</span><b>Nightly DGX loop</b><small>Sim + real vision &amp; audio upgrades</small></div>
-    <div><span>03</span><b>Fleet memory</b><small>Shared site engrams · zero raw uploads</small></div>
+    <div><span>01</span><b>Explore a site</b><small>Schematic route and simulated sensor views</small></div>
+    <div><span>02</span><b>Inspect a run</b><small>Recorded conditions and evaluation counts</small></div>
+    <div><span>03</span><b>Compare evidence</b><small>Simulation, replay and hardware are different tests</small></div>
   </div>
   <div class="hero-cta-row">
-    <a class="cta" id="hero-live-cta" href="/hub/#/runs">Watch live run →</a>
+    <a class="cta" id="hero-live-cta" href="/hub/#/runs">Browse run records →</a>
     <a class="cta-ghost" href="/sim/">Open 3D twin ↗</a>
-    <a class="cta-link" href="#intel-workbench">Trade-off deck ↓</a>
+    <a class="cta-link" href="#intel-workbench">Explore a simulation ↓</a>
   </div>
 </div>
 <figure class="world-plate" id="hero-visual">
-  <div id="hero-tactical-map" class="tactical-map-host" aria-label="Interactive tactical perimeter patrol trajectory"></div>
+  <div id="hero-tactical-map" class="tactical-map-host"></div>
   <img id="world-image" src="/img/sub-rgb.jpg" alt="Overhead visible-light render of the substation digital twin" hidden>
   <figcaption>
-    <div><span class="eyebrow" id="hero-plate-kicker">LIVE TACTICAL PERIMETER · 3 ROVERS</span><h2 id="hero-plate-title">Site S01 · Autonomous Loop</h2></div>
+    <div><span class="eyebrow" id="hero-plate-kicker">ILLUSTRATION · NOT A RECORDED ROUTE</span><h2 id="hero-plate-title">Site notebook</h2></div>
     <div class="channels" role="group" aria-label="World sensor layer">
       <button data-channel="tactical" aria-pressed="true">Map</button>
       <button data-channel="rgb" aria-pressed="false">RGB</button>
@@ -48,14 +51,22 @@
   </figcaption>
 </figure>
 </div>
-<section id="intel-thesis" class="ir-sec ir-orion" aria-label="Live mission telemetry and benchmarks"></section>
-<section id="intel-field-autopsy" class="ir-sec" aria-label="Real UBR hardware and field visual analytics"></section>
-<section id="intel-models-sim" class="ir-sec" aria-label="Closed learning loop, datasets and architecture"></section>
-<section id="intel-workbench" class="ir-sec" aria-label="Interactive fleet and sensor trade-off workbench"></section>
+<section id="intel-thesis" class="ir-sec ir-orion" aria-label="Latest pipeline record"></section>
+<section id="intel-field-autopsy" class="ir-sec" aria-label="Recorded detector slices"></section>
+<section id="intel-models-sim" class="ir-sec" aria-label="Simulation and field evidence">
+  <div class="duo-panels"><article class="vis-card"><span class="vis-tag vis-tag-sim">SIM · Public</span><h3>What changed in the model?</h3><p>Compare candidates on the same frozen images and scoring protocol. Unmatched runs do not establish a gain.</p><a href="#learning">Inspect the experiment →</a></article>
+  <article class="vis-card"><span class="vis-tag vis-tag-edge">FIELD · Local-only</span><h3>Read the same moment twice.</h3><p>Inspect a pair of local replay inputs. A mask or a change in predictions alone does not establish a field fix.</p><a href="/paired-replay/">Open paired replay · local-only →</a></article></div>
+</section>
+<section id="intel-workbench" class="ir-sec" aria-label="Recorded simulation workbench"></section>
 <section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
-<section id="intel-infra" class="ir-sec" hidden aria-label="Infrastructure details"></section>
-<section class="study"><div class="study-title"><div><span class="eyebrow">Published detector / held-out SIM test</span><h2>Where does recall change?</h2></div><a id="study-source" href="#perception">Model evidence →</a></div>
-<div class="study-body"><div><strong id="study-score">—</strong><p>mAP50 on the test set</p><p class="note" id="study-ci"></p><a id="study-run" href="#learning">Training record →</a></div>
+<section id="intel-infra" class="ir-sec" aria-label="Published dataset inventory">
+  <div class="ir-sec-head"><div><span class="eyebrow">03 / Dataset notebook</span><h2>Which images are counted?</h2></div>
+  <p class="ir-sec-note">Explore the splits a dataset card actually reports. Training composition is not an evaluation result.</p></div>
+  <article class="env-explorer"><label>Dataset card <select id="dataset-picker" disabled></select></label>
+  <div id="dataset-splits">Dataset inventory unavailable.</div><p id="dataset-source" class="vis-foot"></p></article>
+</section>
+<section class="study"><div class="study-title"><div><span class="eyebrow">Detector model card / SIM</span><h2>Where does recall change?</h2></div><a id="study-source" hidden>Model evidence →</a></div>
+<div class="study-body"><div><strong id="study-score">—</strong><p>Reported mAP50</p><p class="note" id="study-ci"></p><a id="study-run" hidden>Training record →</a></div>
 <div><div class="study-controls"><b id="slice-title">Recall by camera height</b><label>Group by <select id="slice"><option value="hbin">Height</option><option value="profile">Camera profile</option></select></label></div>
 <div id="slice-plot" role="group" aria-labelledby="slice-title">Loading measurements…</div><p class="note">Dot = recall · line = 95% interval · n = images</p></div></div></section>
 <section id="physics-envelope" class="pe-sec" aria-label="Hardware versus software physics envelope"></section>
@@ -71,7 +82,7 @@
 <div class="measure"><span>Peak temperature</span><strong id="gpu-temp">—</strong></div>
 </div><svg id="gpu-chart" viewBox="0 0 640 180" role="img" aria-label="GPU utilisation and temperature by time"></svg>
 <div class="chart-legend"><span>GPU utilisation (%)</span><span>Temperature (°C)</span></div><p class="note" id="telemetry-note"></p></article><article>
-<header class="heading"><span>Experiments / Current pipeline</span><div><h2>Training run</h2><span class="pill" id="pipeline-status">Loading</span></div></header>
+<header class="heading"><span>Experiments / Registry snapshot</span><div><h2>Training run</h2><span class="pill" id="pipeline-status">Loading</span></div></header>
 <h3 id="pipeline-name">Loading run…</h3><div class="progress-label"><span id="progress-stage"></span><strong id="progress-value"></strong></div>
 <div class="progress"><i id="progress-bar"></i></div><div id="pipeline-stages" class="pipeline"></div>
 <div class="run-meta"><span id="run-id"></span><span id="run-started"></span><span id="run-heartbeat"></span></div>
@@ -140,6 +151,8 @@
 <article class="an-wide"><h3>Does the learned patrol beat the rules?</h3><div id="an-patrol"></div><p class="note" id="an-patrol-note"></p></article>
 </section>
 <section data-workspace="evidence" hidden>
+<section class="study" aria-labelledby="candidate-checks-title"><div class="study-title"><div><span class="eyebrow">Current pipeline · evidence by test</span><h2 id="candidate-checks-title">What has this candidate proved?</h2></div></div>
+<div id="candidate-checks" aria-live="polite">Checking the run registry…</div></section>
 <header class="heading"><span>Public registry / Evidence</span><div><h2>Evidence inventory</h2></div></header>
 <div id="registry-flow"></div>
 <header class="heading"><span>Sim-to-real / Validation</span><div><h2>What still needs testing?</h2></div></header>
@@ -152,7 +165,7 @@
 <div class="grid"><div class="loop-step"><small>01</small><h3>Capture</h3><small id="loop-rover">Awaiting field evidence</small></div><div class="loop-step"><small>02</small><h3>Transfer</h3><small id="loop-transfer">ARRIVED gate</small></div><div class="loop-step"><small>03</small><h3>Integrity</h3><small id="loop-integrity">SHA-256</small></div><div class="loop-step"><small>04</small><h3>Clock alignment</h3><small id="loop-sync">Not qualified</small></div><div class="loop-step"><small>05</small><h3>Dataset freeze</h3><small id="loop-annotation">QA required</small></div><div class="loop-step"><small>06</small><h3>Training</h3><small id="loop-dgx">DGX</small></div><div class="loop-step"><small>07</small><h3>Publication</h3><small id="loop-cloud">Worker + D1</small></div><div class="loop-step"><small>08</small><h3>Qualification</h3><small id="loop-gate">No autonomous OTA</small></div></div>
 <p class="note">FIELD qualification requires a labelled evaluation on target hardware.</p></section>
 <section data-workspace="fleet" hidden>
-<header class="heading"><span>Hardware / UBR</span><div><h2>Rover anatomy</h2></div></header>
+<header class="heading"><span>Hardware / Historical photographs, not a connected device</span><div><h2>Rover anatomy</h2></div></header>
 <figure class="hardware"><div class="photo-frame"><img id="rover-photo" src="/img/ubr-exterior.webp" width="1000" height="1333" loading="lazy" alt="Black four-wheeled UBR rover on rocky ground">
 <span class="photo-tag" id="photo-tag">UBR / Exterior</span>
 <div class="photo-switch" aria-label="Hardware photograph"><button type="button" data-photo="exterior" aria-pressed="true">Exterior</button><button type="button" data-photo="chassis" aria-pressed="false">Open chassis</button></div></div>
@@ -161,5 +174,5 @@
 <dl><dt>Drive</dt><dd>Four wheels flank the chassis.</dd><dt>Electronics</dt><dd>Board assemblies share the central bay.</dd><dt>Wiring</dt><dd>Harnesses run between the boards and along both sides.</dd></dl></div></div>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="#registry">Registry</a><a href="#perception">Perception</a><a href="#evidence">Assurance</a><a href="/hub/#/lab">Model lab</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/intelligence-report.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>
 </body></html>

@@ -50,8 +50,10 @@ def detector_card(dataset_card, dataset_id=None, eval_json=None):
             prof[CAM_ALIAS.get(k, k)] += n
     man = dc.get("manifest_sha256") or {}
     test_sha = (eval_json or {}).get("test_set_sha256")
-    return {"schema": SCHEMA, "label": "SIM",
+    mixed = dc.get("source") == "mixed"
+    return {"schema": SCHEMA, "label": "MIXED" if mixed else "SIM",
             "dataset": {"id": dataset_id, "version": (man.get("train") or "")[:12] or None, "made": dc.get("made"),
+                        "source": "mixed" if mixed else "synthetic",
                         "images": dc.get("images"), "boxes": dc.get("boxes"), "split_rule": dc.get("split_rule")},
             "simulator": {"renderer": dc.get("renderer") or "FSP browser simulator (three.js)", "sim_gen": gens,
                           "build_sha256": [b[:12] for b in builds] or None,
@@ -59,7 +61,8 @@ def detector_card(dataset_card, dataset_id=None, eval_json=None):
             "scenarios": dict(by_site), "seeds": {s: _ranges(v) for s, v in seeds.items()},
             "camera_profiles": dict(prof), "camera_profiles_sha256": (dc.get("camera_profiles_sha256") or "")[:12] or None,
             "test_set_sha256": test_sha, "conditions": "time of day and weather per capture (see the test score slices)",
-            "streams": {"camera": {"type": "RGB synthetic (three.js renders), exact boxes", "use": "the detector trains and is tested on these frames only"}},
+            "streams": {"camera": {"type": "RGB, mixed-source annotations" if mixed else "RGB synthetic (three.js renders), exact boxes",
+                                   "use": "Training mixture; check each benchmark's held-out split and evidence label." if mixed else "the detector trains and is tested on these frames only"}},
             "detector_input": "camera RGB only; no audio, radar, lidar or IMU goes into the detector",
             "code": code_version()}
 

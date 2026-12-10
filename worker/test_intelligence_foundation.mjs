@@ -47,6 +47,23 @@ ok(st===400,'memory ingest rejects personal identifiers instead of storing them'
 ok(st===400,'memory ingest rejects embedded base64-like raw payloads');
 let [,memory]=await call('/api/memory'); ok(memory.memories.length===1 && memory.memories[0].id==='mem-public-1','public memory API excludes private engrams');
 
+const expiring = {engram_id:'short-lived',site_ref:siteDemo,memory_type:'episodic',status:'provisional',evidence_class:'SIM',confidence:0.6,
+  content:{event:'fixture'},provenance:{source_refs:[]},visibility:'public'};
+await post({kind:'engram',engram:{...expiring,retention_until:'2001-01-01T04:30:00+04:30'}});
+await post({kind:'engram',engram:expiring});
+for (const token of [null,'runner-t','admin-t']) {
+  const [,list]=await call('/api/memory',null,token);
+  ok(!list.memories.some(x=>x.id===expiring.engram_id),'expired memory stays unavailable after retry for '+(token||'public'));
+}
+const retention='/api/admin/memory-retention?site='+siteDemo;
+const [,preview]=await call(retention,null,'admin-t');
+ok(preview.expired===1 && preview.deleted===0 && preview.no_deadline>0,'retention preview distinguishes missing deadlines without deleting');
+const del=async (url,token)=>W.fetch(new Request('https://x.test'+url,{method:'DELETE',headers:{authorization:'Bearer '+token}}),env);
+ok((await del(retention+'&scope=expired','runner-t')).status===403,'runner cannot remove memories');
+ok((await del(retention,'admin-t')).status===400,'an unscoped delete is rejected');
+ok((await (await del(retention.replace(siteDemo,sitePrivate)+'&id=short-lived','admin-t')).json()).deleted===0,'memory id alone cannot cross the site boundary');
+ok((await (await del(retention+'&scope=expired','admin-t')).json()).deleted===1 && (await (await del(retention+'&scope=expired','admin-t')).json()).deleted===0,'site expiry sweep is idempotent and preserves undated records');
+
 [st]=await post({kind:'clock_calibration',calibration:{id:'clock-bad',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',method:'cross-correlation',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{}}});
 ok(st===400,'calibrated clock record requires offset and uncertainty');
 [st,body]=await post({kind:'clock_calibration',calibration:{id:'clock-1',session_id:'session-1',stream_id:'camera',clock_domain:'camera-clock',offset_ms:12.4,uncertainty_ms:2.1,method:'hardware-trigger',version:'v1',status:'calibrated',evidence_class:'FIELD',evidence:{samples:100}}});
@@ -79,6 +96,18 @@ await post({kind:'metrics',run_id:'run-observatory-private',step:1,values:{rewar
 await call('/api/runs/run-observatory-private/heartbeat',{stage:'patrol',iter:1,iters_total:10,progress:0.1,metrics:{reward:-1}},'runner-t');
 await post({kind:'run_start',run:{id:'run-observatory-public',name:'Public detector simulation',visibility:'public',config:{source:'synthetic'}}});
 await post({kind:'metrics',run_id:'run-observatory-public',step:1,values:{'val/map50':0.91},t:1796774563});
+const mixedSummary = { label:'SIM',links:{patrol_run:'run-observatory-private',detector_run:'run-observatory-public'},
+  stages:{patrol:{status:'running',note:'private site note'}},learnings:['private site conclusion'], sim_gap:{private:1},
+  scorecard:{layers:[{layer:'perception',rows:[{name:'mAP50',label:'SIM',value:0}]},{layer:'patrol',rows:[{name:'private child metric',value:9,label:'SIM'}]},{layer:'field false alarms',rows:[{name:'private field alert rate'}]}]}};
+await post({kind:'run_end',run_id:'run-observatory-pipeline',status:'running',summary:mixedSummary});
+const [,mixedPublic]=await call('/api/runs/run-observatory-pipeline'), [,mixedList]=await call('/api/runs');
+for (const v of [mixedPublic.run, mixedList.runs.find(x=>x.id==='run-observatory-pipeline')]) {
+  const text=JSON.stringify(v);
+  ok(!text.includes('private site') && !text.includes('private child') && !text.includes('private field') && !v.summary.sim_gap && !v.summary.links.patrol_run &&
+    v.summary.scorecard.layers[0]?.rows[0]?.value===0,'mixed public parent keeps measured zero and excludes private child rollups and prose');
+}
+const [,mixedOwner]=await call('/api/runs/run-observatory-pipeline',null,'admin-t');
+ok(mixedOwner.run.summary.sim_gap.private===1,'source record remains intact for authorized reader');
 let [,publicObs]=await call('/api/observatory');
 ok(publicObs.pipeline?.id==='run-observatory-pipeline' && !publicObs.children.some(x=>x.id==='run-observatory-private') && !publicObs.pipeline.summary.links.patrol_run && !publicObs.metrics['run-observatory-private'] && publicObs.children.some(x=>x.id==='run-observatory-public') && publicObs.metrics['run-observatory-public']?.['val/map50']?.length===1,'public observatory hides explicitly private synthetic child runs while exposing public synthetic child runs');
 let [,privateObs]=await call('/api/observatory',null,'runner-t');

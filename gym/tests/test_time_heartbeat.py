@@ -11,6 +11,8 @@ the detector watcher, the "auto" stage derivation for background shell beats,
 and the shell/child wiring that carries them. No torch needed.
 """
 import pathlib
+import os
+import subprocess
 
 import pipeline
 import train_detector as td
@@ -103,13 +105,38 @@ _NAV = pathlib.Path(_GYM / ".." / "fsp_patrol" / "navigate.py").read_text()
 _PAT = pathlib.Path(_GYM / ".." / "fsp_patrol" / "train.py").read_text()
 
 
+def test_stopping_parent_heartbeat_reaps_its_timer_and_releases_output(tmp_path):
+    wrapper = tmp_path / "sleep"
+    wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "$$" > "$FULL_DIR/timer"\nexec /bin/sleep "$@"\n')
+    wrapper.chmod(0o755)
+    functions = _FULL.split('HB_PID=""\n', 1)[1].split("# The night must", 1)[0]
+    script = functions + '''
+P() { :; }
+exec 9>"$FULL_DIR/launcher-lock"
+hb_start
+for ((i=0;i<100;i++)); do [ -s "$FULL_DIR/timer" ] && break; /bin/sleep .02; done
+read -r timer < "$FULL_DIR/timer" || exit 1
+hb_stop
+! kill -0 "$timer" 2>/dev/null
+'''
+    subprocess.run(["bash", "-c", script], timeout=5, check=True, capture_output=True,
+                   env={**os.environ, "FULL_DIR":str(tmp_path), "HJ_URL":"fixture", "HJ_RUNNER_TOKEN":"fixture",
+                        "PATH":str(tmp_path) + os.pathsep + os.environ["PATH"]})
+
+
 def test_full_run_background_loop_covers_long_stages():
     assert "hb_start()" in _FULL and "hb_stop()" in _FULL
     assert "trap 'hb_stop 2>/dev/null; P finish" in _FULL   # the loop dies with the run
     # one loop per long span, each anchored where the span starts:
     assert "hb_start   # render + dataset build" in _FULL      # quickstart: render/train/eval
     assert "hb_start   # export + parity + deploy" in _FULL
-    assert "hb_start   # audio data render" in _FULL
+    # One uninterrupted parent heartbeat covers export, audio and its held-out
+    # noise test. Check the commands in that span, not the wording of a comment.
+    commands = [s.partition("#")[0].strip() for s in _FULL.splitlines()]
+    for token in ('"$SRC/fsp_audio/audio.sh"', '"$GYM/musan_gate.py" run'):
+        index = next(i for i, s in enumerate(commands) if token in s)
+        assert [s for s in commands[:index] if s in ("hb_start", "hb_stop")][-1:] == ["hb_start"]
+        assert [s for s in commands[index:] if s in ("hb_start", "hb_stop")][:1] == ["hb_stop"]
     assert "hb_start   # nav: 24 rounds" in _FULL
     assert "hb_start   # field_fa: a long run" in _FULL
     assert _FULL.count("hb_start") >= 7   # the five spans above + two background waits

@@ -18,7 +18,7 @@ and records the wild provenance (source file, ops applied). This is the same pat
 fsp_to_coco.py, except the hash is of the new file. A second run is a no-op: if wild copies already exist in the
 train COCO, only missing manifest/conditions rows are repaired, never duplicated.
 """
-import argparse, hashlib, io, json, os, re, sys
+import argparse, hashlib, io, json, math, os, re, sys
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -171,38 +171,78 @@ def _repair_provenance(tr, J):
 
 
 def _field_op_weights(sig_path):
-    """Calibrate wild augmentation operator weights from a numeric-only field_sig.json."""
+    """Only allowlisted scalar aggregates may leave this reader. Weights are a SIM heuristic, not measurements."""
     w = {op: 1.0 for op in OPS}
-    if not sig_path or not os.path.isfile(sig_path):
-        return w, None
-    try:
-        sig = json.load(open(sig_path, encoding="utf-8"))
-        blur = float(((sig.get("sharpness") or {}).get("blur_share") or sig.get("blur_share") or 0.0))
-        shake = float(((sig.get("shake") or {}).get("pitch_rms_deg") or 0.0))
-        dark = float(((sig.get("brightness") or {}).get("dark_share") or 0.0))
-        if blur > 0.15 or shake > 2.0:
-            w["motion_blur"] = round(min(4.0, 1.5 + blur * 4.0 + shake * 0.2), 2)
-            w["defocus"] = round(min(3.0, 1.2 + blur * 3.0), 2)
-        if dark > 0.15:
-            w["low_light"] = round(min(3.5, 1.2 + dark * 3.5), 2)
-            w["exposure"] = round(min(2.5, 1.1 + dark * 2.0), 2)
-        return w, {"blur_share": round(blur, 4), "pitch_rms_deg": round(shake, 3), "dark_share": round(dark, 4)}
-    except Exception:
-        return w, None
+    status, sig, file_digest = "not_supplied", {}, None
+    if sig_path:
+        try:
+            with open(sig_path, "rb") as f:
+                body = f.read()
+            file_digest = hashlib.sha256(body).hexdigest()
+            parsed = json.loads(body)
+            if isinstance(parsed, dict) and parsed.get("schema") in (None, "fsp.clip-signature/0.1"):
+                sig, status = parsed, "read"
+            else:
+                status = "unsupported"
+        except (OSError, ValueError):
+            status = "unreadable"
+
+    features = {}
+    def aggregate(name, paths, maximum=None):
+        for path in paths:
+            value = sig
+            for key in path.split("."):
+                if not isinstance(value, dict) or key not in value:
+                    break
+                value = value[key]
+            else:
+                if type(value) in (float, int) and 0 <= value <= (sys.float_info.max if maximum is None else maximum) and math.isfinite(value):
+                    features[name] = {"status": "measured", "key": path, "value": value, "applied": False}
+                    return value
+                features[name] = {"status": "invalid", "key": path, "value": None, "applied": False}
+                return None
+        features[name] = {"status": "missing", "value": None, "applied": False}
+        return None
+
+    # Native 0.1 paths take precedence (including true zero). Unversioned inputs also used the nested aliases.
+    legacy = "schema" not in sig
+    blur = aggregate("blur_share", ["blur_share"] + (["sharpness.blur_share"] if legacy else []), 1)
+    shake = aggregate("pitch_rms_deg", ["shake_rms_deg.pitch"] + (["shake.pitch_rms_deg"] if legacy else []))
+    # Neither ground_crush nor ground_level measures the share of dark frames. Do not substitute either.
+    dark = aggregate("dark_share", ["brightness.dark_share"], 1)
+    if (blur is not None and blur > 0.15) or (shake is not None and shake > 2.0):
+        weight = 1.5
+        if blur is not None:
+            weight += 4 * blur
+            features["blur_share"]["applied"] = True
+        if shake is not None:
+            weight += 0.2 * shake
+            features["pitch_rms_deg"]["applied"] = True
+        w["motion_blur"] = round(min(4.0, weight), 2)
+    if blur is not None and blur > 0.15:
+        w["defocus"] = round(min(3.0, 1.2 + blur * 3.0), 2)
+    if dark is not None and dark > 0.15:
+        features["dark_share"]["applied"] = True
+        w["low_light"] = round(min(3.5, 1.2 + dark * 3.5), 2)
+        w["exposure"] = round(min(2.5, 1.1 + dark * 2.0), 2)
+    return w, {"status": status, "schema": sig.get("schema"), "signature_sha256": file_digest, "features": features}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("coco"); ap.add_argument("--frac", type=float, default=0.5); ap.add_argument("--seed", type=int, default=7)
-    ap.add_argument("--field-sig", default="", help="optional numeric-only field_sig.json to calibrate blur/shake/dark weights")
+    ap.add_argument("--field-sig", default="", help="optional clip signature; infer sampling weights from available aggregates")
     a = ap.parse_args(argv)
     tr = os.path.join(a.coco, "train"); jf = os.path.join(tr, "_annotations.coco.json"); J = json.load(open(jf))
     if any(str(im.get("file_name", "")).startswith("wild_") for im in J["images"]):
         _repair_provenance(tr, J); return
-    op_weights, sig_used = _field_op_weights(a.field_sig)
-    probs = np.array([op_weights[o] for o in OPS], dtype=np.float64); probs /= probs.sum()
-    if sig_used:
-        print(f"[wild] calibrated op weights from field_sig: {sig_used} -> {op_weights}", flush=True)
+    op_weights, summary = _field_op_weights(a.field_sig)
+    weighted = any(v != 1.0 for v in op_weights.values())
+    probs = None  # numpy's uniform p vector uses a DIFFERENT RNG path from the original unweighted sampler
+    if weighted:
+        probs = np.array([op_weights[o] for o in OPS], dtype=np.float64); probs /= probs.sum()
+    if a.field_sig:
+        print(f"[wild] field aggregates: {summary}; sampling weights: {op_weights}", flush=True)
     r = np.random.default_rng(a.seed); seen = {}; uniq = []
     for im in J["images"]:   # one copy per distinct file, not per repeat (repeat-factor sampling lists some files several times)
         if im["file_name"] not in seen:
@@ -241,9 +281,10 @@ def main(argv=None):
             print(f"[wild] {k_}/{len(pick)}", flush=True)
     json.dump(J, open(jf, "w"))
     _write_manifest_and_conds(tr, rows, conds)
-    info = {"schema": "fsp.wild-augment/0.1", "label": "SIM", "train_images_before": len(uniq), "wild_copies": len(pick), "frac": a.frac, "seed": a.seed,
-            "ops_applied": counts, "op_weights": op_weights, "field_sig_calibrated": bool(sig_used), "field_sig_summary": sig_used,
-            "ranges": RANGES, "split_changed": "train only (validation and test stay clean)", "assumed": not bool(sig_used),
+    info = {"schema": "fsp.wild-augment/0.2", "label": "SIM", "train_images_before": len(uniq), "wild_copies": len(pick), "frac": a.frac, "seed": a.seed,
+            "ops_applied": counts, "op_weights": op_weights, "field_sig_calibrated": False, "field_sig_applied": weighted, "field_sig_summary": summary,
+            "op_weight_sources": {k: "inferred from measured aggregates" if v != 1.0 else "assumed uniform default" for k, v in op_weights.items()},
+            "ranges": RANGES, "split_changed": "train only (validation and test stay clean)", "assumed": True,
             "manifest_rows_added": len(pick), "conditions_entries_added": len(pick)}
     json.dump(info, open(os.path.join(a.coco, "wild.json"), "w"), indent=1)
     print(f"[wild] {len(pick)} wild copies added to {len(uniq)} train images: {counts}", flush=True)

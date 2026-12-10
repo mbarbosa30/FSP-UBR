@@ -23,103 +23,48 @@
     const host = document.getElementById('evidence-horizon');
     if (!host) return;
     const obs = latestObs || {};
+    const model = obs.items?.find(i=>i.type==='model' && i.id==='hj/patrol-det-b-full');
     const field = latestField || {};
-    const models = (obs.items || []).filter(i => i.type === 'model');
-    const det = models.find(m => m.id === 'hj/patrol-det-b-full')?.card?.eval || {};
-    const map50 = Number.isFinite(det.map50) ? pct(det.map50, 1) : '—';
-    const verified = Number.isFinite(field.verified_sessions) ? field.verified_sessions : 0;
-    const rovers = Number.isFinite(field.rovers_reporting) ? field.rovers_reporting : 0;
-    const fieldClaims = Number.isFinite(obs.field_claims) ? obs.field_claims : 0;
-
+    const n = v => Number.isSafeInteger(v) && v>=0 ? v : 'unavailable';
     const lanes = [
-      {
-        step: '01',
-        tag: 'SIM · Twin',
-        state: det.map50 != null ? 'ready' : 'pending',
-        score: map50,
-        meter: det.map50 != null ? Math.min(1, det.map50) : 0,
-        title: 'Synthetic perception & physics',
-        why: det.map50 != null
-          ? 'Strong held-out simulator scores with exact labels and 95% intervals. Useful for design, never sufficient for field release.'
-          : 'Awaiting scored held-out synthetic models.'
-      },
-      {
-        step: '02',
-        tag: 'REPLAY · UBR Logs',
-        state: 'partial',
-        score: '77 min + 0027',
-        meter: 0.45,
-        title: 'Offline native rover replay',
-        why: 'UGV-001-3 3-lap patrol (6,803 frames) + ugv-a incident 0027 (1,962 rows @ 3 Hz) analysed offline. Exposed 66.8% own-tyre FPs & 17% seated recall; audio tap & independent labels still missing.'
-      },
-      {
-        step: '03',
-        tag: 'EDGE · Jetson',
-        state: 'partial',
-        score: '19.5 ms (v5)',
-        meter: 0.55,
-        title: 'On-robot TensorRT FP16',
-        why: 'Measured on ubr-robot-1 (Orin SM87, 25W, TRT 10.16): RF-DETR v5 640px runs 19.5 ms median (62.8 MB). v6/v8 @ 768px & Orin Nano 8 GB thermals remain unmeasured.'
-      },
-      {
-        step: '04',
-        tag: 'FIELD · S01',
-        state: verified > 0 && fieldClaims > 0 ? 'ready' : 'blocked',
-        score: `${verified} verified`,
-        meter: verified > 0 ? Math.min(1, verified / 5) : 0,
-        title: 'Verified physical shifts',
-        why: verified > 0
-          ? `${verified} SHA-256 verified session(s) from ${rovers} rover(s).`
-          : 'Zero verified rover sessions uploaded yet. No model is eligible for autonomous field deployment until this turns mint.'
-      }
+      ['SIM','Detector card', model?.card?.eval?.map50 != null ? 'Inspect the published detector evaluation and its camera slices.' : 'No detector score available.',
+        model ? '/hub/#/item/model/'+encodeURIComponent(model.id) : '#perception'],
+      ['REPLAY','Local-only comparison','Open a paired recording locally. The public page has no field replay measurements.', '/paired-replay/'],
+      ['EDGE','Historical hardware','A photographed platform or registry declaration does not report a device online. Current device state unavailable.', '#fleet'],
+      ['FIELD','Receiver inventory',`Hash-verified sessions: ${n(field.verified_sessions)}. Checked: ${n(field.sessions_checked)}. Last report: ${field.latest_report_at || 'unavailable'}. Integrity is not a performance evaluation.`, '/api/field/status']
     ];
-
-    const ring = (frac, state) => {
-      const r = 16, c = 2 * Math.PI * r, dash = (c * Math.max(0.04, frac)).toFixed(1);
-      const color = state === 'ready' ? 'var(--plot)' : state === 'partial' ? 'var(--amb, #f2b04d)' : 'var(--accent)';
-      return `<svg class="eh-ring" viewBox="0 0 40 40" aria-hidden="true">
-        <circle cx="20" cy="20" r="${r}" fill="none" stroke="var(--line)" stroke-width="3"/>
-        <circle cx="20" cy="20" r="${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"
-          stroke-dasharray="${frac > 0 ? dash : 0} ${c.toFixed(1)}" transform="rotate(-90 20 20)"/>
-      </svg>`;
-    };
 
     host.innerHTML = `<div class="eh-head">
         <div>
-          <span class="eyebrow"><i></i> Evidence boundary · What is proven today</span>
-          <h2>Four gates from simulator to physical rover</h2>
+          <span class="eyebrow"><i></i> Evidence boundary</span>
+          <h2>Four different kinds of evidence</h2>
         </div>
-        <p class="eh-lede">Every number on this site is stamped with its evidence lane. High synthetic recall only clears Gate 01; physical qualification requires all four.</p>
+        <p class="eh-lede">Simulation tests the model inside its world. Field performance needs independent labels and matched observations.</p>
       </div>
-      <div class="eh-grid">${lanes.map(l => `
-        <article class="eh-card" data-state="${l.state}">
-          <div class="eh-top">
-            <span class="eh-step">${l.step} / ${esc(l.tag)}</span>
-            ${ring(l.meter, l.state)}
-          </div>
-          <strong class="eh-score">${esc(l.score)}</strong>
-          <h3>${esc(l.title)}</h3>
-          <p>${esc(l.why)}</p>
+      <div class="eh-grid">${lanes.map(([tag,title,why,url],i) => `
+        <article class="eh-card">
+          <span class="eh-step">0${i+1} / ${tag}</span>
+          <h3><a href="${esc(url)}">${title} ↗</a></h3>
+          <p>${esc(why)}</p>
         </article>`).join('')}
       </div>`;
   }
 
   document.addEventListener('fsp:evidence', e => { latestObs = e.detail; renderHorizon(); });
-  fetch('/api/field/status', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => {
-    if (d) { latestField = d; renderHorizon(); }
-  }).catch(() => {});
+  document.addEventListener('fsp:field-status', e => { latestField = e.detail; renderHorizon(); });
+  renderHorizon();
 
   /* ==================== 2. FENCE PHYSICS ENVELOPE ==================== */
-  const PLAT_LABELS = { now: 'FSP Reference', go2: 'Unitree Go2 Pro', beast_ros2: 'UGV Beast PT' };
-  const STRAT_LABELS = { reactive: 'Loop + alerts', sectors: 'Sectors', rule: 'Ground-station rule' };
-  const TERRAIN_LABELS = { 0: 'Original ground', 2: 'Very rough' };
-
-  function mountPhysicsEnvelope(hostId) {
+  function mountPhysicsEnvelope(hostId,payload) {
     const host = document.getElementById(hostId);
     if (!host) return;
-    let payload = null;
+    if (!Array.isArray(payload?.cells) || !payload.cells.length) {
+      host.textContent = 'Simulation envelope unavailable.';
+      return;
+    }
     let platFilter = 'all', stratFilter = 'all';
     let pinnedIdx = null;
+    const PLAT_LABELS=payload.axes?.platform || {}, STRAT_LABELS=payload.axes?.strategy || {}, TERRAIN_LABELS=payload.axes?.terrain || {};
 
     function selectBestDefault(cells) {
       // Default inspector highlights a compelling feasible point (or the top-detected point in the active slice)
@@ -129,29 +74,26 @@
     }
 
     function diagnose(cell) {
-      if (!cell) return '<p class="note">Hover or focus any configuration point to inspect its physics and detection outcome.</p>';
+      if (!cell) return '<p class="note">No complete observations in this slice.</p>';
       const m = cell.metrics || {}, f = cell.feasibility || {};
-      const det = m.detect_rate ?? 0;
-      const ci = wilson(cell.detection_events || 0, cell.events || 0);
-      const lap = f.lap_s_median || 0, limit = f.max_stale_s || 900;
-      const ratio = lap / limit;
+      const det = m.detect_rate;
+      const ci = Number.isSafeInteger(cell.detection_events) && cell.events>0 && cell.detection_events>=0 && cell.detection_events<=cell.events ? wilson(cell.detection_events, cell.events) : null;
+      const lap = f.lap_s_median, limit = f.max_stale_s;
       const plat = PLAT_LABELS[cell.platform] || cell.platform;
       const strat = STRAT_LABELS[cell.strategy] || cell.strategy;
-      const siteM = cell.grid === 72 ? '360 m × 360 m' : '240 m × 240 m';
+      const siteM = Number.isFinite(payload.cell_m) ? `${cell.grid * payload.cell_m} m square` : `${cell.grid} cells per side`;
       const terr = TERRAIN_LABELS[cell.terrain] || `Terrain ${cell.terrain}`;
-      const kit = cell.kit === 'configured' ? 'Full sensor kit' : 'Camera only';
-      const verdict = f.infeasible
-        ? `Physically infeasible: a ${num(lap)} s median lap is ${ratio.toFixed(1)}× slower than the ${num(limit)} s max-stale fence budget. Software tuning alone cannot close a hardware physics gap.`
-        : `Holds the ${num(limit)} s fence (${num(lap)} s median lap, ${(100 * (1 - ratio)).toFixed(0)}% speed margin). Hardware headroom allows ${strat} to find ${pct(det, 1)} of intruders.`;
+      const kit = payload.axes?.kit?.[cell.kit] || cell.kit || 'Sensor kit unavailable';
+      const verdict = `This is a simulation under the report’s platform and terrain assumptions; it is not a physical device test.`;
 
       return `<div class="pe-ins-head">
-          <span class="pe-badge" data-infeasible="${f.infeasible ? 'true' : 'false'}">${f.infeasible ? 'Cannot hold fence' : 'Holds 900 s fence'}</span>
-          <span class="mono">${esc(plat)} · ${cell.rovers} ${cell.rovers === 1 ? 'rover' : 'rovers'}</span>
+          <span class="pe-badge" data-infeasible="${f.infeasible}">${f.infeasible ? 'Outside SIM budget' : 'Within SIM budget'}</span>
+          <span class="mono">${esc(plat)} · ${esc(cell.rovers)} ${cell.rovers === 1 ? 'rover' : 'rovers'}</span>
         </div>
         <h4>${esc(strat)} · ${esc(kit)}</h4>
-        <p class="pe-sub">${esc(siteM)} · ${esc(terr)} · 40 matched site seeds</p>
+        <p class="pe-sub">${esc(siteM)} · ${esc(terr)} · ${num(f.sites)} sites · N=${num(cell.events)} simulated events</p>
         <div class="pe-kpis">
-          <div><span>Intruders found</span><strong>${pct(det, 1)}</strong><small>95% CI ${pct(ci[0], 0)}–${pct(ci[1], 0)}</small></div>
+          <div><span>Intruders found</span><strong>${pct(det, 1)}</strong><small>${ci ? `Event-level Wilson 95%: ${pct(ci[0], 0)}–${pct(ci[1], 0)}` : 'Interval unavailable'}</small></div>
           <div><span>Median lap</span><strong>${num(lap)} s</strong><small>limit ${num(limit)} s</small></div>
           <div><span>Energy / find</span><strong>${Number.isFinite(m.wh_per_detection) ? num(m.wh_per_detection) + ' Wh' : '—'}</strong><small>${Number.isFinite(m.stuck_per_6h) ? num(m.stuck_per_6h, 2) + ' stuck/6h' : ''}</small></div>
         </div>
@@ -172,31 +114,32 @@
 
     function render() {
       if (!payload) return;
-      const all = payload.cells || [];
+      const all = payload.cells.filter(c=>Number.isFinite(c?.metrics?.detect_rate) && c.metrics.detect_rate>=0 && c.metrics.detect_rate<=1 && Number.isFinite(c.feasibility?.lap_s_median) && c.feasibility.lap_s_median>0 && typeof c.feasibility.infeasible==='boolean');
+      if (!all.length) { host.textContent='Simulation measurements unavailable.'; return; }
       const shown = all.filter(c => (platFilter === 'all' || c.platform === platFilter) && (stratFilter === 'all' || c.strategy === stratFilter));
       const feasible = shown.filter(c => !c.feasibility?.infeasible);
       const infeasible = shown.filter(c => c.feasibility?.infeasible);
       const mean = xs => xs.length ? xs.reduce((s, c) => s + (c.metrics?.detect_rate || 0), 0) / xs.length : null;
 
       const W = 680, H = 336, L = 56, R = 22, T = 28, B = 48;
-      const minLog = Math.log10(150), maxLog = Math.log10(12000), maxY = 0.7;
+      const budgets=[...new Set(all.map(c=>c.feasibility.max_stale_s))];
+      const budget=budgets.length===1 && Number.isFinite(budgets[0]) && budgets[0]>0 ? budgets[0] : null;
+      const minLog = Math.log10(Math.min(150,...all.map(c=>c.feasibility.lap_s_median),budget ?? 150)), maxLog = Math.log10(Math.max(12000,...all.map(c=>c.feasibility.lap_s_median),budget ?? 12000)), maxY = 1;
       const xOf = lap => {
-        const v = Math.max(150, Math.min(12000, lap || 150));
-        return L + (Math.log10(v) - minLog) / (maxLog - minLog) * (W - L - R);
+        return L + (Math.log10(lap) - minLog) / (maxLog - minLog) * (W - L - R);
       };
       const yOf = rate => T + (1 - Math.min(maxY, Math.max(0, rate || 0)) / maxY) * (H - T - B);
-      const wallX = xOf(900);
-
-      const xTicks = [200, 450, 900, 2000, 5000, 10000];
-      const yTicks = [0, 0.2, 0.4, 0.6];
+      const wallX = budget ? xOf(budget) : null;
+      const xTicks = [...new Set([200,450,2000,5000,10000,...(budget?[budget]:[])])].sort((a,b)=>a-b);
+      const yTicks = [0,.25,.5,.75,1];
       const patId = `pe-hatch-${hostId}`;
 
       let svg = `<defs><pattern id="${patId}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="8" stroke="var(--muted)" stroke-opacity=".16" stroke-width="2"/>
         </pattern></defs>`;
       // Left feasible tint + right hatched infeasible physics wall
-      svg += `<rect x="${L}" y="${T}" width="${(wallX - L).toFixed(1)}" height="${H - T - B}" fill="var(--plot)" fill-opacity=".06"/>`;
-      svg += `<rect x="${wallX.toFixed(1)}" y="${T}" width="${(W - R - wallX).toFixed(1)}" height="${H - T - B}" fill="url(#${patId})"/>`;
+      if (budget) svg += `<rect x="${L}" y="${T}" width="${(wallX - L).toFixed(1)}" height="${H - T - B}" fill="var(--plot)" fill-opacity=".06"/>
+        <rect x="${wallX.toFixed(1)}" y="${T}" width="${(W - R - wallX).toFixed(1)}" height="${H - T - B}" fill="url(#${patId})"/>`;
       // Grid lines
       for (const yv of yTicks) {
         const yy = yOf(yv);
@@ -205,21 +148,19 @@
       }
       for (const xv of xTicks) {
         const xx = xOf(xv);
-        const isWall = xv === 900;
+        const isWall = xv === budget;
         svg += `<path d="M${xx.toFixed(1)} ${T}V${H - B}" stroke="${isWall ? 'var(--accent)' : 'var(--line)'}" stroke-width="${isWall ? 2 : 1}" ${isWall ? 'stroke-dasharray="5 4"' : ''}/>
           <text x="${xx.toFixed(1)}" y="${H - B + 18}" text-anchor="middle" ${isWall ? 'fill="var(--accent)" font-weight="600"' : ''}>${xv >= 1000 ? (xv / 1000) + 'k s' : xv + ' s'}</text>`;
       }
       // Zone headers
-      svg += `<text x="${L + 8}" y="${T + 15}" fill="var(--plot)" font-weight="600">FEASIBLE · HOLDS 900 s FENCE</text>`;
-      svg += `<text x="${W - R - 8}" y="${T + 15}" text-anchor="end" fill="var(--accent)" font-weight="600">PHYSICS WALL · TOO SLOW TO HOLD FENCE</text>`;
+      if (budget) svg += `<text x="${wallX+6}" y="${T+15}">SIM budget: ${budget} s</text>`;
       svg += `<text x="${L}" y="14">Intruders detected (%)</text>`;
       svg += `<text x="${W - R}" y="${H - 6}" text-anchor="end">Median perimeter lap time (seconds, log scale) →</text>`;
 
-      // Deterministic slight jitter for identical lap_s points so overlapping strategies stay individually clickable
+      // Keep coordinates exact; coincident observations are still individually focusable.
       const activeCell = (pinnedIdx != null && shown[pinnedIdx]) ? shown[pinnedIdx] : selectBestDefault(shown);
       shown.forEach((c, idx) => {
-        const jx = ((idx % 5) - 2) * 2.1;
-        const cx = Math.max(L + 5, Math.min(W - R - 5, xOf(c.feasibility?.lap_s_median) + jx));
+        const cx = xOf(c.feasibility.lap_s_median);
         const cy = yOf(c.metrics?.detect_rate);
         const infeas = !!c.feasibility?.infeasible;
         const isSel = c === activeCell;
@@ -232,13 +173,13 @@
       });
 
       const mkBtn = (group, val, txt, active) =>
-        `<button type="button" data-pe-group="${group}" data-pe-val="${val}" aria-pressed="${String(active)}">${esc(txt)}</button>`;
+        `<button type="button" data-pe-group="${group}" data-pe-val="${esc(val)}" aria-pressed="${String(active)}">${esc(txt)}</button>`;
 
       host.innerHTML = `<div class="pe-head">
           <div>
-            <span class="eyebrow"><i></i> SIM / Hardware-vs-software frontier · 5,760 matched episodes</span>
-            <h2>Why software cannot fix a slow robot</h2>
-            <p class="pe-lede">Each shape is one of 144 robot, site, terrain and strategy setups. Once median lap time crosses the <strong>900 s physics wall</strong> (orange dashed line), 75% of setups fail to hold the fence regardless of algorithm.</p>
+            <span class="eyebrow"><i></i> SIM / ${num(payload.completed_episodes)} recorded episodes</span>
+            <h2>How does lap time relate to detection?</h2>
+            <p class="pe-lede">Each point is a recorded simulator configuration. Inspect a point for the site, sensor kit, terrain and sample count. <a href="/assets/patrol-crossed-v2.json">Source: crossed SIM report v2 ↗</a> · Report timestamp: ${esc(payload.generated_at || 'unavailable')}.</p>
           </div>
           <div class="pe-summary">
             <div><span>Feasible setups</span><strong>${feasible.length} / ${shown.length}</strong></div>
@@ -249,21 +190,17 @@
         <div class="pe-controls">
           <div class="pe-filter" role="group" aria-label="Filter by robot platform">
             <span>Platform</span>
-            ${mkBtn('plat', 'all', 'All (3)', platFilter === 'all')}
-            ${mkBtn('plat', 'now', 'FSP Ref', platFilter === 'now')}
-            ${mkBtn('plat', 'go2', 'Go2 Pro', platFilter === 'go2')}
-            ${mkBtn('plat', 'beast_ros2', 'UGV Beast', platFilter === 'beast_ros2')}
+            ${mkBtn('plat', 'all', 'All', platFilter === 'all')}
+            ${[...new Set(all.map(c=>c.platform))].map(k=>mkBtn('plat',k,PLAT_LABELS[k] || k,k===platFilter)).join('')}
           </div>
           <div class="pe-filter" role="group" aria-label="Filter by patrol strategy">
             <span>Strategy</span>
             ${mkBtn('strat', 'all', 'All', stratFilter === 'all')}
-            ${mkBtn('strat', 'reactive', '● Loop + alerts', stratFilter === 'reactive')}
-            ${mkBtn('strat', 'sectors', '◆ Sectors', stratFilter === 'sectors')}
-            ${mkBtn('strat', 'rule', '▲ Rule', stratFilter === 'rule')}
+            ${[...new Set(all.map(c=>c.strategy))].map(k=>mkBtn('strat',k,STRAT_LABELS[k] || k,k===stratFilter)).join('')}
           </div>
         </div>
         <div class="pe-stage">
-          <div class="pe-svg-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Detection rate versus median lap time across 144 simulated patrol configurations">${svg}</svg></div>
+          <div class="pe-svg-wrap"><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Detection rate versus median lap time across simulated configurations">${svg}</svg></div>
           <aside class="pe-inspector" aria-live="polite">${diagnose(activeCell)}</aside>
         </div>`;
 
@@ -273,8 +210,9 @@
         const show = () => { if (insEl && shown[idx]) insEl.innerHTML = diagnose(shown[idx]); };
         node.addEventListener('mouseenter', show);
         node.addEventListener('focus', show);
-        node.addEventListener('click', () => { pinnedIdx = idx; render(); });
-        node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pinnedIdx = idx; render(); } });
+        const pin = () => { pinnedIdx = idx; render(); host.querySelector(`[data-idx="${idx}"]`)?.focus({preventScroll:true}); };
+        node.addEventListener('click', pin);
+        node.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pin(); } });
       });
     }
 
@@ -285,26 +223,23 @@
       else stratFilter = btn.dataset.peVal;
       pinnedIdx = null;
       render();
+      host.querySelector(`[data-pe-group="${btn.dataset.peGroup}"][data-pe-val="${CSS.escape(btn.dataset.peVal)}"]`)?.focus({preventScroll:true});
     });
 
-    fetch('/assets/patrol-crossed-v2.json').then(r => r.ok ? r.json() : null).then(d => {
-      if (!d) return;
-      payload = d;
-      render();
-    }).catch(() => {
-      host.innerHTML = '<p class="note">Physics envelope unavailable (patrol-crossed-v2.json could not be loaded).</p>';
-    });
+    render();
   }
 
-  mountPhysicsEnvelope('physics-envelope');
-  mountPhysicsEnvelope('an-physics-envelope');
+  fetch('/assets/patrol-crossed-v2.json').then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{
+    document.dispatchEvent(new CustomEvent('fsp:patrol-report',{detail:d}));
+    mountPhysicsEnvelope('physics-envelope',d); mountPhysicsEnvelope('an-physics-envelope',d);
+  });
 
   /* ==================== 3. PIPELINE STAGE SURVIVAL FUNNEL ==================== */
   function renderPipelineFunnel(runs) {
     const host = document.getElementById('pipeline-funnel');
     if (!host) return;
     const pipes = (runs || []).filter(r => r.kind === 'pipeline' || r.summary?.kind === 'pipeline');
-    if (!pipes.length) { host.innerHTML = '<p class="note">No pipeline runs recorded yet.</p>'; return; }
+    if (!pipes.length) { host.textContent = Array.isArray(runs) ? 'No pipelines in this registry response.' : 'Pipeline inventory unavailable.'; return; }
 
     const stages = [
       ['render', 'Dataset'],
@@ -354,8 +289,9 @@
         </div>`;
       }).join('')}</div>
       <p class="note">${worst && worst.failed > 0
-        ? `Primary bottleneck: ${worst.label} (${worst.failed} explicit failures across ${total} pipelines; most runs clear vision training, ONNX parity, audio and navigation cleanly before stalling or failing in Patrol RL).`
-        : 'All recorded pipeline stages completed without explicit failures.'}</p>`;
+        ? `Most recorded failures: ${worst.label} (${worst.failed} across ${total} pipelines).`
+        : 'No explicit stage failures in this response; unreported stages are not passes.'}
+        <a href="/api/runs?limit=100">Source: run registry ↗</a> · Latest pipeline start: ${esc(pipes.map(p=>p.started).filter(s=>Number.isFinite(Date.parse(s))).sort().at(-1) || 'unavailable')}.</p>`;
   }
 
   document.addEventListener('fsp:registry', e => renderPipelineFunnel(e.detail));

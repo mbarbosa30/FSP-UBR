@@ -5,6 +5,8 @@ on:
     branches: [main, codex/reliability-ux-hardening-2026-12]
     paths:
       - "gym/**"
+      - "web/paired-replay/**"
+      - "docs/paired-replay.md"
       - "fsp_patrol/**"
       - "fsp_audio/**"
       - "runner/**"

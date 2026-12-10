@@ -55,11 +55,35 @@ def hub():
 
 def public_summary(st):
     """What the hub run carries: stage times and statuses, linked run ids, the scorecard and learnings. No paths."""
-    return {"label": "SIM", "kind": "pipeline", "stages": st.get("stages", {}), "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},
-            **({"scorecard": st["scorecard"]} if st.get("scorecard") else {}), **({"learnings": st["learnings"]} if st.get("learnings") else {}),
-            **({"data_card": st["data_card"]} if st.get("data_card") else {}), **({"telemetry": st["telemetry"]} if st.get("telemetry") else {}),
-            **({"supersedes": st["supersedes"]} if st.get("supersedes") else {}), **({"bundle_sha256": st["bundle_sha256"]} if st.get("bundle_sha256") else {}),
-            **({"sim_gap": st["sim_gap"]} if st.get("sim_gap") else {})}
+    saved = st.get("scorecard") or {}
+    sc = {"made": saved.get("made"), "layers": saved.get("layers", [])} if saved else {}
+    if sc:
+        # Also apply on a resumed run: older pipeline.json files included private
+        # field-fa tags, tested model names, hours and rates in this public post.
+        sc["layers"] = [({"layer": "field false alarms", "rows": [], "note": "Private field evidence is not published here."}
+                         if layer.get("layer") == "field false alarms" else layer)
+                        for layer in sc.get("layers", []) if layer.get("layer") != "private shadow qualification"]
+        sc["field_qualified"] = False
+        # Patrol rollups and prose can incorporate a private calibrated child, including
+        # on resumed legacy runs. Its detailed evidence stays on the child/local scorecard.
+        sc["layers"] = [l for l in sc["layers"] if l.get("layer") not in
+                        ("sim-to-real", "patrol", "scenarios", "listening", "trust", "provenance")]
+        # Re-project optional evidence from its bounded schema, even when re-posting
+        # saved state. Do not copy arbitrary columns from a local scorecard.
+        out = st.get("paths", {}).get("detector_out")
+        for i, layer in enumerate(sc["layers"]):
+            if layer.get("layer") == "public real photos":
+                ev = load(os.path.join(out, "eval.json")) if out else None
+                sc["layers"][i] = real_photo_layer(out, ev)
+            elif layer.get("layer") == "MUSAN noise stress":
+                sc["layers"][i] = stress_layer(st)
+            elif layer.get("layer") == "target hardware shadow":
+                sc["layers"][i] = target_layer()
+    stages = {k: {f: v[f] for f in ("status", "started", "ended") if f in v}
+              for k, v in (st.get("stages") or {}).items() if isinstance(v, dict)}
+    return {"label": "SIM", "kind": "pipeline", "stages": stages, "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},
+            "field_qualified": False, **({k:st[k] for k in ("recipe", "config_sha256") if st.get(k)}), **({"scorecard": sc} if sc else {}),
+            **({"supersedes": st["supersedes"]} if st.get("supersedes") else {}), **({"bundle_sha256": st["bundle_sha256"]} if st.get("bundle_sha256") else {})}
 
 
 def refresh_cards(st):
@@ -70,7 +94,8 @@ def refresh_cards(st):
     if out and os.path.exists(os.path.join(out, "config.json")):
         cfg = load(os.path.join(out, "config.json"), {})
         dc = load(cfg.get("dataset_card") or os.path.join(cfg.get("data") or "", "dataset_card.json"))
-        if dc and str(dc.get("source", "synthetic")).lower() != "field":
+        import field
+        if dc and not field.is_field_card(dc) and not dc.get("merge_provenance", {}).get("privacy_inherited") and not field.confidential(cfg.get("data") or out):
             det = datacard.detector_card(dc, cfg.get("dataset_id"), load(os.path.join(out, "eval.json")))
     pev = load(os.path.join(P.get("patrol_out", ""), "eval.json")) if P.get("patrol_out") else None
     if pev:
@@ -91,7 +116,12 @@ def push(st, status="running"):
 
 def stage_order(st):
     motion = (st.get("stages", {}).get("native_motion") or {}).get("status")
-    return ["native_motion", *STAGES] if motion and motion != "skipped" else STAGES
+    order = list(STAGES)
+    if "real_photo" in st.get("stages", {}):
+        order.insert(order.index("eval") + 1, "real_photo")
+    if "musan" in st.get("stages", {}):
+        order.insert(order.index("audio") + 1, "musan")
+    return ["native_motion", *order] if motion and motion != "skipped" else order
 
 
 def running_stage(st):
@@ -178,20 +208,33 @@ def forward_heartbeat(d, stage_name, frac=None, metrics=None, log_tail=None, epo
 
 def init(d, name=None):
     st = read(d)
+    sha = os.environ.get("FSP_CONFIG_SHA256")
+    if sha:
+        import re
+        if not re.fullmatch(r"[a-f0-9]{64}", sha) or (st.get("created") and st.get("config_sha256") != sha):
+            raise ValueError("config identity differs from original pipeline")
     if not st.get("created"):
         st.update({"created": now(), "name": name or "FSP full run " + time.strftime("%Y-%m-%d %H:%M"), "node": socket.gethostname()})
+        for check in ("real_photo", "musan"):
+            st["stages"].setdefault(check, {"status": "pending"})
         if os.environ.get("GYM_SHA256"):
             st["bundle_sha256"] = os.environ["GYM_SHA256"]   # the bundle this run started with (a re-paste on a newer bundle resumes)
         if os.environ.get("FULL_RECIPE"):
             st["recipe"] = os.environ["FULL_RECIPE"]   # a different recipe starts a new run; v1 runs recorded none
+        if sha:
+            st["config_sha256"] = sha
     h = hub()
     if h and not st.get("run_id"):
         # Ensure pipeline catalog refs exist publicly before run_start (Worker fails closed on unknown model_id/suite_id).
         h.publish("model", "hj/fsp-full", "FSP full pipeline", {"label": "SIM", "family": "pipeline"}, summary="End-to-end synthetic FSP training pipeline", visibility="public")
-        h.publish("suite", "fsp/full-run", "FSP full-run suite", {"label": "SIM", "stages": STAGES}, summary="End-to-end synthetic detector, audio, nav and patrol pipeline suite", visibility="public")
+        order = stage_order(st)
+        if os.environ.get("FSP_NATIVE_MOTION_SPLIT") and "native_motion" not in order:
+            order = ["native_motion", *order]
+        h.publish("suite", "fsp/full-run", "FSP full-run suite", {"label": "SIM", "stages": order}, summary="Detector, public-photo and audio checks, SIM navigation and patrol", visibility="public")
         r = h.start_run(st["name"], kind="pipeline", visibility="public", track=False, model_id="hj/fsp-full", suite_id="fsp/full-run",
-                        config={"label": "SIM", "source": "synthetic", "stages": ["native_motion", *STAGES] if os.environ.get("FSP_NATIVE_MOTION_SPLIT") else STAGES, "recipe": "fsp-full", "bundle_sha256": os.environ.get("GYM_SHA256"),
-                                "what": "detector (from the pretrained RF-DETR weights) -> eval and operating point -> export (DGX) -> patrol policy (BC+PPO) -> post"})
+                        config={"label": "SIM", "source": "synthetic", "stages": order, "recipe": st.get("recipe") or "fsp-full", "bundle_sha256": st.get("bundle_sha256"),
+                                **({"config_sha256": st["config_sha256"]} if st.get("config_sha256") else {}),
+                                "what": "Training and held-out benchmarks; the training machine is not the target robot."})
         st["run_id"] = r.id
     write(d, st); push(st)
     print(f"[full] state {state_path(d)}" + (f" · hub run {st['run_id']}" if st.get("run_id") else " · no hub (HJ_URL/HJ_RUNNER_TOKEN not set)"))
@@ -203,6 +246,8 @@ def stage(d, name, status, note=None):
     s["status"] = status
     if status == "start":
         s["status"] = "running"; s["started"] = now(); s.pop("ended", None)
+        # Do not keep publishing an old candidate's final scorecard during a retry.
+        st.pop("scorecard", None); st.pop("learnings", None)
     else:
         s["ended"] = now()
     if note:
@@ -310,13 +355,98 @@ def rule_value(zoo, name):
     return None
 
 
+def real_photo_layer(out, ev):
+    """Public projection of real_photo_benchmark's evidence, never its free text or arbitrary keys."""
+    import hashlib, math, re
+    import field
+    layer = {"layer": "public real photos", "label": "REAL-PUBLIC", "status": "not_measured", "rows": [],
+             "note": "Public COCO val2017 slice; not robot footage. Robot, anomaly and fence damage are untested."}
+    if not out:
+        return layer
+    report = load(os.path.join(out, "real-coco-val", "evidence.json"))
+    cfg = load(os.path.join(out, "config.json"), {}) or {}
+    if (not isinstance(report, dict) or not isinstance(ev, dict) or ev.get("confidential") or
+            field.confidential(out) or field.is_field_card(ev) or field.label_of(out) == "FIELD" or cfg.get("confidential")
+            or field.is_field_card(cfg) or (cfg.get("data") and (field.confidential(cfg["data"]) or field.label_of(cfg["data"]) == "FIELD"))):
+        return layer
+    def need(condition):
+        if not condition:
+            raise ValueError("invalid real-photo evidence")
+    def digest(v):
+        return isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v)
+    def metric(v):
+        need(type(v) in (float, int) and math.isfinite(v) and 0 <= v <= 1)
+        return v
+    import real_photo_benchmark as benchmark
+    classes = benchmark.COVERED
+    try:
+        need(report["schema"] == "fsp.real-photo-benchmark/1" and report["label"] == "REAL-PUBLIC" and report["source"] == "public-real")
+        status = report["status"]; need(status in ("running", "skipped", "failed", "done"))
+        layer["status"] = status
+        if status == "running" or not report.get("candidate") or report["candidate"]["status"] != "done":
+            need(status != "done")
+            return layer
+        need(report["candidate"]["checkpoint_sha256"] == ev["checkpoint_sha256"] and digest(ev["checkpoint_sha256"]))
+        need(set(report["covered_classes"]) == set(classes) and set(report["unsupported_classes"]) == {"robot", "anomaly", "fence_damage"})
+        need(all(report["overlap"][s][k] == 0 and type(report["overlap"][s][k]) is int
+                 for s in ("train", "valid") for k in ("id_overlap", "sha256_overlap")))
+        need(all(type(report["support"][c]) == int and report["support"][c] > 0 for c in classes))
+        need(type(report["images"]) == int and report["images"] > 0 and digest(report["test_set_sha256"]))
+        settings = report["protocol"]
+        need(settings["classes"] == list(benchmark.CLASSES) and settings["source_to_fsp"] == benchmark.MAP
+             and settings["mode"] == "eager" and type(settings["input_px"]) == int and settings["input_px"] > 0
+             and type(settings["scorer_version"]) == int and settings["scorer_version"] > 0 and digest(settings["scorer_sha256"]))
+        protocol = json.dumps(settings, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+        need(hashlib.sha256(protocol).hexdigest() == report["protocol_sha256"])
+        models = [report["candidate"]]
+        if status == "done":
+            need(report["parent"]["status"] == "done" and digest(report["parent"]["checkpoint_sha256"]))
+            models.append(report["parent"])
+        need(all(m["images"] == report["images"] for m in models))
+        rows = []
+        for name, key, cls in [("FSP mAP50 (covered classes)", "map50", None), ("FSP mAP50:95 (covered classes)", "map50_95", None),
+                               *[(f"AP50 {c}", "ap50", c) for c in classes]]:
+            vals = [metric(m[key][cls] if cls else m[key]) for m in models]
+            rows.append({"name": name, "label": "REAL-PUBLIC", "value": vals[0],
+                         "n": report["support"][cls] if cls else report["images"],
+                         **({"before": vals[1], "before_name": "parent on same images", "delta": vals[0] - vals[1]} if len(vals) == 2 else {})})
+        layer.update(rows=rows, images=report["images"], checkpoint_sha256=ev["checkpoint_sha256"],
+                     test_set_sha256=report["test_set_sha256"], protocol_sha256=report["protocol_sha256"])
+        if status == "done":
+            layer["parent_checkpoint_sha256"] = models[1]["checkpoint_sha256"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        layer["status"] = "invalid"
+    return layer
+
+
+def stress_layer(st):
+    from pathlib import Path
+    import musan_gate
+    aout = st.get("paths", {}).get("audio_out")
+    stress = musan_gate.summary(Path(aout)) if aout else {"outcome": "not_measured", "candidate_sha256": None, "reason": "no_candidate"}
+    if (st.get("stages", {}).get("musan") or {}).get("status") in ("running", "failed") and stress["outcome"] == "pass":
+        stress = {"outcome": "not_measured", "candidate_sha256": stress["candidate_sha256"], "reason": "no_bound_result"}
+    return {"layer": "MUSAN noise stress", **stress, "checkpoint_sha256": stress["candidate_sha256"], "rows": [
+        {"name": "false alarms per hour on held-out noise", "value": stress.get("false_alarms_per_h"), "n": stress.get("clips"), "label": "PUBLIC AUDIO"}],
+        "note": "Public MUSAN noise rendered through a simulated array. Observed budget: 1 false alarm/h at the fixed 1/h validation operating point, at least 1 h exposure; not field audio."}
+
+
+def target_layer():
+    return {"layer": "target hardware shadow", "rows": [], "status": "not_measured",
+            "note": "Not evaluated by the training pipeline. DGX latency, parity and packaging are not target-hardware qualification."}
+
+
 def build_scorecard(st, runs_root):
+    import field
     P = st.get("paths", {}); out = P.get("detector_out")
     ev = load(os.path.join(out, "eval.json")) if out else None
     exp = load(os.path.join(out, "export", "export.json")) if out else None
+    if out and (field.confidential(out) or field.label_of(out) != "SIM" or field.is_field_card(ev)
+                or field.is_public_photo_card(ev) or (ev or {}).get("confidential")):
+        ev = exp = None   # a private/REAL-PUBLIC eval is never a synthetic perception row
     pat = load(os.path.join(P.get("patrol_out", ""), "eval.json")) if P.get("patrol_out") else None
-    ffa = load(os.path.join(P.get("field_fa_out", ""), "field_fa.json")) if P.get("field_fa_out") else None
-    sc = {"made": now(), "layers": []}
+    sc = {"made": now(), "field_qualified": False, "layers": []}
+    sc["layers"].append(real_photo_layer(out, ev))
     if ev:
         prev = previous_best(ev, runs_root)
         pe = prev[1] if prev else None
@@ -338,16 +468,8 @@ def build_scorecard(st, runs_root):
         sc["layers"].append({"layer": "perception", "rows": rows, "test_set_sha256": ev.get("test_set_sha256"), "images": ev.get("images"),
                              "before_from": ({"file": os.path.relpath(prev[0], runs_root), "map50": pe.get("map50")} if prev else None),
                              "note": "held-out synthetic frames; 'before' is the best other model scored on the same test set (same sha256, same scorer)"})
-    if ffa:
-        rows = []
-        for m in ffa.get("models", []):
-            for c, r in m["classes"].items():
-                if r.get("absent_in_footage"):
-                    rows.append({"name": f"{m['name']}: false alarm alerts per hour, {c}", "value": r["alerts_per_hour"], "ci95": r["alerts_per_hour_ci95"], "label": "FIELD"})
-        sc["layers"].append({"layer": "field false alarms", "rows": rows, "hours": ffa.get("hours"), "tag": ffa.get("tag"), "test_set_sha256": ffa.get("manifest_sha256"),
-                             "note": "real footage, unlabelled: only classes a reviewer marked absent; posted private"})
-    else:
-        sc["layers"].append({"layer": "field false alarms", "rows": [], "note": "not run yet (FIELD_FA_DATA unset); no field number exists"})
+    sc["layers"].append({"layer": "field false alarms", "rows": [], "note": "Private field evidence is not published here."})
+    sc["layers"].append(target_layer())
     if exp:
         rows = []
         for res, row in (exp.get("by_input") or {}).items():
@@ -362,7 +484,10 @@ def build_scorecard(st, runs_root):
             if k != "pytorch" and v.get("map50") is not None:
                 rows.append({"name": f"{k} accuracy vs PyTorch, mAP50 difference", "value": v.get("delta_map50_vs_pytorch"), "label": "DGX", "note": v.get("verdict")})
         sc["layers"].append({"layer": "edge", "rows": rows, "note": exp.get("latency_label")})
-    aud = load(os.path.join(P.get("audio_out", ""), "eval.json")) if P.get("audio_out") else None
+    aout = P.get("audio_out")
+    stages = st.get("stages", {})
+    sc["layers"].append(stress_layer(st))
+    aud = load(os.path.join(aout, "eval.json")) if aout and (stages.get("audio") or {}).get("status") not in ("failed", "skipped", "running") else None
     if aud:   # fsp_audio: simulated hearing (SIM); its operating point feeds the patrol sim's mic sensor
         oi = (aud.get("operating_points") or {}).get("intrusion_cues", {}).get("1.0") or {}; ob = (aud.get("baseline") or {}).get("operating_points", {}).get("1.0") or {}
         oa = (aud.get("operating_points") or {}).get("any_event", {}).get("1.0") or {}
@@ -483,8 +608,7 @@ def learnings(sc, prev_sc):
         if a.get("ci95") and b.get("ci95"):
             word = "better" if a["ci95"][0] > b["ci95"][1] else "worse" if a["ci95"][1] < b["ci95"][0] else "no clear change"
             out.append(f"Patrol detect rate vs the previous full run: {b['value']:.0%} -> {a['value']:.0%}, {word} (95% intervals).")
-    if not (lay.get("field false alarms") or {}).get("rows"):
-        out.append("No FIELD number yet: run FIELD_FA on real footage for false alarms per hour.")
+    out.append("Training completion is not field qualification. Target-hardware shadow evidence stays private.")
     return out
 
 
@@ -521,7 +645,7 @@ def scorecard(d, runs_root):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["init", "stage", "done?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede", "finished?", "heartbeat"]); ap.add_argument("dir")
+    ap.add_argument("cmd", choices=["init", "stage", "done?", "succeeded?", "scorecard", "finish", "link", "show", "bundle", "recipe", "supersede", "finished?", "heartbeat"]); ap.add_argument("dir")
     ap.add_argument("rest", nargs="*"); ap.add_argument("--name"); ap.add_argument("--note"); ap.add_argument("--runs", default=os.path.expanduser("~/fsp-runs"))
     a = ap.parse_args()
     if a.cmd == "init":
@@ -530,6 +654,8 @@ def main():
         stage(a.dir, a.rest[0], a.rest[1], a.note)
     elif a.cmd == "done?":
         sys.exit(0 if is_done(a.dir, a.rest[0]) else 1)
+    elif a.cmd == "succeeded?":
+        sys.exit(0 if read(a.dir).get("stages", {}).get(a.rest[0], {}).get("status") == "done" else 1)
     elif a.cmd == "link":
         st = read(a.dir)
         if a.rest[0].endswith("_out"):
