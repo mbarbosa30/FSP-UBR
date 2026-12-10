@@ -29,7 +29,7 @@ def sim_build(url):
         return None
 
 
-SIM_GEN = 2   # bump when the simulator changes what a capture looks like (2: camera follows the body, ground detail, 5 Dec)
+SIM_GEN = 3   # bump when the simulator changes what a capture looks like (3: seated & far people up to 55 m + realistic textured own-tyre occluder, 10 Dec)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cameras
 

@@ -76,8 +76,8 @@ if [ "${GEN:-}" = "here" ]; then
     echo "Could not install the headless browser here. Make the captures on the Mac instead (see gym/README.md, step 1)."; exit 1
   fi
   for gl in ${GL:-egl vulkan swiftshader}; do   # first graphics backend that renders wins
-    if "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs \
-         ${PROFILES:+--profiles "$PROFILES"} --dataset-id "$DATASET_ID"; then break; fi
+    if "$PY" "$GYM/make_dataset.py" ${SIM_URL:+--url "$SIM_URL"} --out "$DATA" --seeds "${SEEDS:-1-60}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs \
+         ${PROFILES:+--profiles "$PROFILES"} ${V6_EXTRAS:+--v6-extras} --dataset-id "$DATASET_ID"; then break; fi
     echo "[quickstart] rendering with $gl failed; trying the next backend"
   done
 fi
@@ -85,8 +85,8 @@ if [ "${GEN:-}" = "here" ] && [ -n "${ADD_CAPTURES:-}" ]; then   # a second rend
   for spec in $ADD_CAPTURES; do
     say "rendering more captures: profiles ${spec%@*}, seeds ${spec#*@}"
     for gl in ${GL:-egl vulkan swiftshader}; do
-      if "$PY" "$GYM/make_dataset.py" --out "$DATA" --seeds "${spec#*@}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs \
-           --profiles "${spec%@*}" --dataset-id "$DATASET_ID"; then break; fi
+      if "$PY" "$GYM/make_dataset.py" ${SIM_URL:+--url "$SIM_URL"} --out "$DATA" --seeds "${spec#*@}" --frames "${FRAMES:-8}" --workers "${WORKERS:-4}" --gl "$gl" --no-pairs \
+           --profiles "${spec%@*}" ${V6_EXTRAS:+--v6-extras} --dataset-id "$DATASET_ID"; then break; fi
       echo "[quickstart] rendering with $gl failed; trying the next backend"
     done
   done
@@ -139,6 +139,14 @@ printf 'FSP generated COCO output; safe for quickstart to replace.\\n' > "$COCO_
 if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: degraded copies of a share of the train images (val and test stay clean)
   say "wild training frames: blur, shake, compression, low light, low resolution, lens weather on ${WILD_FRAC:-0.5} of the train images"
   "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" || echo "[quickstart] wild augmentation failed; training on clean frames"
+fi
+
+if [ -n "${REAL_COCO:-}" ] && [ -f "$REAL_COCO/train/_annotations.coco.json" ]; then   # real public photos (HF VisDrone + COCO 2017 rehearsal), merged into train/valid; test stays frozen synthetic
+  say "merging real public photo rehearsal from $REAL_COCO (HF VisDrone2019-DET + COCO 2017)"
+  "$PY" "$GYM/merge_coco.py" "$COCO" "$REAL_COCO" --prefix real_ || {
+    echo "[quickstart] REFUSED: the real-photo rehearsal dataset could not be merged cleanly; stopping before training." >&2
+    exit 1
+  }
 fi
 
 if [ -n "${ISAAC_COCO:-}" ] && [ -f "$ISAAC_COCO/train/_annotations.coco.json" ]; then   # photoreal frames of a real-site twin (gym/isaac_capture.py), kept private
