@@ -34,7 +34,7 @@ jobs:
         run: python -m pytest -q gym/tests edge/tests runner/tests fsp_patrol/test_patrol_gates.py fsp_patrol/test_listening.py
       - name: Shell syntax
         run: |
-          bash -n gym/quickstart.sh gym/field_eval.sh gym/fsp_full.sh web/get/gym.sh web/get/rover.sh
+          for script in gym/quickstart.sh gym/field_eval.sh gym/fsp_full.sh web/get/gym.sh web/get/rover.sh; do bash -n "$script" || exit 1; done
           sh -n tools/pack_gym.sh
           bash -n tools/pack_rover.sh
       - name: Verify pinned gym and rover bundles
@@ -45,6 +45,7 @@ jobs:
           test "$gym_expected" = "$gym_actual"
           tar -tzf web/get/fsp-gym.tar.gz | grep -Fxq 'gym/field_session.py'
           tar -xOf web/get/fsp-gym.tar.gz gym/field_session.py | cmp - gym/field_session.py
+          tar -xOf web/get/fsp-gym.tar.gz web/paired-replay/model.js | cmp - web/paired-replay/model.js
           bash tools/pack_rover.sh
           rover_expected=$(sed -n 's/^ROVER_SHA256="\([0-9a-f]*\)"/\1/p' web/get/rover.sh)
           rover_actual=$(sha256sum web/get/fsp-rover.tar.gz | cut -d' ' -f1)
@@ -72,6 +73,9 @@ jobs:
       - name: JavaScript syntax
         run: |
           node --check web/assets/observatory.js
+          node --check web/assets/intelligence-report.js
+          node --check web/assets/candidate-checks.js
+          for f in web/paired-replay/*.js gym/paired_replay.cjs; do node --check "$f"; done
           node --check web/assets/analysis.js
           node --check web/hub/hub.js
           node --check web/hub/command.js
@@ -84,13 +88,13 @@ jobs:
         run: node -e "for (const f of ['contracts/fsp.world-state/0.1.schema.json','contracts/fsp.engram/0.1.schema.json','contracts/fsp.clock-calibration/0.1.schema.json','contracts/fsp.robot-capability/0.1.schema.json','contracts/fsp.patrol-evaluation/0.1.schema.json']) JSON.parse(require('node:fs').readFileSync(f,'utf8'))"
       - name: Worker privacy, access, signing and hub tests
         run: |
-          for t in worker/test_field.mjs worker/test_access.mjs worker/test_signing.mjs worker/test_hub_stats.mjs worker/test_hub_r8.mjs worker/test_hub_r9.mjs worker/test_hub_r10.mjs worker/test_hub_r11.mjs worker/test_hub_r13.mjs worker/test_hub_r14.mjs; do
+          for t in worker/test_*.mjs; do
             echo "== $t"; node "$t" || exit 1
           done
-      - name: FSP v2 intelligence contracts and privacy
-        run: node worker/test_intelligence_foundation.mjs
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
+      - name: Paired replay unit and browser tests
+        run: node --test gym/tests/test_paired_replay*.cjs
       - name: Simulator planner tests
         run: |
           cd simulator

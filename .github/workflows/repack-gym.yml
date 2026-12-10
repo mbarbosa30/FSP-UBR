@@ -5,6 +5,8 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "gym/**"
+      - "web/paired-replay/**"
+      - "docs/paired-replay.md"
       - "runner/**"
       - "fieldkit/**"
       - "fsp_patrol/**"
