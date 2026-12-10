@@ -12,11 +12,9 @@ getting stuck) shows only once something drives it. This module learns that cost
      Poisson regression on slip counts.
   4. A planner routes on cost = time + 60 s per Wh + recovery time x P(stuck) (weights ASSUMED, stated in the eval).
 
-It is scored where it cannot have memorised anything: sites it never drove, the same 160 missions per checkpoint, against
-the shortest route, a planner that trusts the map's surface table, and the best route possible (true costs). Every
-number comes with its sample size and a 95 % bootstrap interval. A second test drives one unseen site repeatedly and
-lets the fleet remember each stretch it has felt (per-stretch posterior on top of the model): the regret should fall as
-it drives.
+Learning curves and map blend selection use validation sites. The final comparison routes identical missions on
+separate test sites against the shortest route, the map surface table, and the simulated optimum. The paired verdict
+bootstraps site means. The repeat-drive experiment shows per-stretch memory on one simulated site.
 
 Synthetic sites only (env.Site, terrain levels 1 and 2). The site twin has no height map, so it is not used here.
 Run: python3 fsp_patrol/navigate.py --out ~/fsp-runs/nav  (HJ_URL / HJ_RUNNER_TOKEN set: posted as a hub run)
@@ -245,18 +243,42 @@ def score(cases, planners, n_per_site, seed):
     return res
 
 
+def paired_sites(candidate, baseline):
+    differences = candidate["_x"] - baseline["_x"]
+    sections = np.split(differences, np.cumsum(candidate["site_counts"])[:-1])
+    site_rows = [{"site": i + 1, "missions": len(x), "delta": float(x.mean())}
+                 for i, x in enumerate(sections) if len(x)]
+    site_means = [row["delta"] for row in site_rows]
+    return {
+        "diff_mean": float(differences.mean()),
+        "diff_ci95": ci(differences, 11),
+        "learned_better_share": float((differences < -1e-9).mean()),
+        "worse_share": float((differences > 1e-9).mean()),
+        "sites": site_rows,
+        "site_mean_differences": site_means,
+        "site_equal_weight_diff_mean": float(np.mean(site_means)),
+        "site_equal_weight_diff_ci95": ci(site_means, 11) if len(site_means) >= 2 else None,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", required=True); ap.add_argument("--train-sites", type=int, default=int(os.environ.get("NAV_SITES", 48)))
+    ap.add_argument("--val-sites", type=int, default=8)
     ap.add_argument("--test-sites", type=int, default=8); ap.add_argument("--rounds", type=int, default=int(os.environ.get("NAV_ROUNDS", 24)))
     ap.add_argument("--missions", type=int, default=int(os.environ.get("NAV_MISSIONS", 40)), help="training missions driven per round")
     ap.add_argument("--eval-missions", type=int, default=20, help="per held-out site"); ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--parent-run", default=os.environ.get("PARENT_RUN")); a = ap.parse_args()
+    if min(a.train_sites, a.val_sites, a.test_sites, a.missions, a.eval_missions) < 1 or a.rounds < 0:
+        ap.error("site and mission counts must be positive, and rounds cannot be negative")
+    if max(a.train_sites, a.val_sites, a.test_sites) > 40_000:
+        ap.error("site counts must fit in the disjoint seed ranges")
     os.makedirs(a.out, exist_ok=True); t0 = time.time(); r = np.random.default_rng(a.seed)
     lv = lambda k: 1 + (k % 2)   # terrain levels 1 (rough) and 2 (very rough), alternating
     train = [SiteCase(10_000 + a.seed * 1000 + k, lv(k)) for k in range(a.train_sites)]
+    val = [SiteCase(50_000 + a.seed * 1000 + k, lv(k)) for k in range(a.val_sites)]
     test = [SiteCase(90_000 + a.seed * 1000 + k, lv(k)) for k in range(a.test_sites)]
-    print(f"[nav] {len(train)} training sites, {len(test)} held-out sites, {sum(len(c.keys) for c in train)} training stretches")
+    print(f"[nav] {len(train)} training sites, {len(val)} validation sites, {len(test)} held-out test sites, {sum(len(c.keys) for c in train)} training stretches")
 
     hub = run = None
     try:
@@ -264,7 +286,7 @@ def main():
         if os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
             hub = hj.Hub()
             rid = hub.start_run("navigation: paths of least resistance", kind="train", visibility="public", model_id="hj/nav-cost", suite_id="fsp/nav-sim",
-                                config={"recipe": "nav-cost", "kind": "navigation", "source": "synthetic", "train_sites": a.train_sites, "test_sites": a.test_sites, "rounds": a.rounds,
+                                config={"recipe": "nav-cost", "kind": "navigation", "source": "synthetic", "train_sites": a.train_sites, "val_sites": a.val_sites, "test_sites": a.test_sites, "rounds": a.rounds,
                                         "missions_per_round": a.missions, "eval_missions": a.eval_missions * a.test_sites,
                                         "assumed": {"w_wh_s": W_WH, "slips_per_stuck": SLIPS_PER_STUCK, "obs_noise": OBS_NOISE, "map_miss": MAP_MISS, "map_flip": MAP_FLIP, "dem_m": DEM_CELLS * E.CFG["cell_m"], "dem_noise_m": DEM_NOISE_M}},
                                 **({"parent_id": a.parent_run} if a.parent_run else {}))
@@ -324,7 +346,7 @@ def main():
         threading.Thread(target=nav_time_beat, daemon=True).start()
 
     model = Model(); curve = []; km = 0.0; fixed = {"shortest": lambda c: c.m, "map table": lambda c: c.Cmap}
-    base = score(test, fixed, a.eval_missions, 777); [v.pop("_x", None) for v in base.values()]
+    base = score(val, fixed, a.eval_missions, 777); [v.pop("_x", None) for v in base.values()]
     print(f"[nav] before driving: shortest {base['shortest']['regret_mean']:.1%} over the best route, map table {base['map table']['regret_mean']:.1%}")
     for rd in range(a.rounds + 1):
         if rd:   # drive: each mission routed on the current belief, with Thompson-style noise so untried ground gets tried
@@ -337,9 +359,9 @@ def main():
             Xs = np.vstack([c.X[c.drives > 0] for c in train]); sel = lambda f: np.concatenate([f(c)[c.drives > 0] for c in train])
             model.fit(Xs, sel(lambda c: c.m), sel(lambda c: c.t_sum / np.maximum(1, c.drives)), sel(lambda c: c.e_sum / np.maximum(1, c.drives)),
                       sel(lambda c: c.slips), sel(lambda c: c.stucks), sel(lambda c: c.drives))
-        sc = score(test, {"learned": lambda c: model_cost(model, c)}, a.eval_missions, 777)["learned"]; sc.pop("_x", None)
+        sc = score(val, {"learned": lambda c: model_cost(model, c)}, a.eval_missions, 777)["learned"]; sc.pop("_x", None)
         pt = {"round": rd, "km": round(km, 2), "regret": sc["regret_mean"], "regret_ci95": sc["regret_ci95"], "best_share": sc["best_share"], "stucks_per_km": sc["stucks_per_km"]}
-        curve.append(pt); print(f"[nav] round {rd:2d}  {km:7.1f} km driven  learned {sc['regret_mean']:.1%} [{sc['regret_ci95'][0]:.1%}, {sc['regret_ci95'][1]:.1%}] over the best route")
+        curve.append(pt); print(f"[nav] validation round {rd:2d}  {km:7.1f} km driven  learned {sc['regret_mean']:.1%} [{sc['regret_ci95'][0]:.1%}, {sc['regret_ci95'][1]:.1%}] over the best route")
         if run:
             try: run.log(rd, {"val/regret_learned": sc["regret_mean"], "val/regret_map": base["map table"]["regret_mean"], "val/regret_shortest": base["shortest"]["regret_mean"],
                               "km_driven": km, "val/best_share": sc["best_share"], "val/stucks_per_km": sc["stucks_per_km"]})
@@ -354,7 +376,20 @@ def main():
             forward_parent("nav", _nav_last["frac"], metrics=_nav_last["metrics"],
                            log_tail=_nav_last["log_tail"], iters=rd, iters_total=a.rounds + 1)
 
-    final = score(test, {"shortest": lambda c: c.m, "map table": lambda c: c.Cmap, "learned": lambda c: model_cost(model, c), "best possible": lambda c: c.C}, a.eval_missions, 777)
+    blend_weights = (0.0, 0.25, 0.5, 0.75, 1.0)
+
+    def blended_cost(case, weight):
+        return (1 - weight) * case.Cmap + weight * model_cost(model, case)
+
+    val_blends = score(val, {w: lambda c, w=w: blended_cost(c, w) for w in blend_weights}, a.eval_missions, 777)
+    blend = min(blend_weights, key=lambda w: val_blends[w]["regret_mean"])
+    candidate = {"learned_weight": blend, "chosen_on": "validation", "validation": [
+        {"learned_weight": w, "regret_mean": val_blends[w]["regret_mean"]} for w in blend_weights
+    ]}
+    print(f"[nav] validation selected {blend:.0%} learned cost in the map blend")
+    final = score(test, {**fixed, "learned": lambda c: model_cost(model, c),
+                         "map blend": lambda c: blended_cost(c, blend), "best possible": lambda c: c.C},
+                  a.eval_missions, 777)
     # memory on one unseen site: the fleet drives it again and again and remembers each stretch it felt
     mem_case = test[0]; mem = []; rm = np.random.default_rng(a.seed + 5)
     for k in range(0, 61):
@@ -379,29 +414,24 @@ def main():
            "h": np.round(pc.s.h, 2).tolist() if pc.s.h is not None else None, "nodes": pc.s.nodes.tolist(),
            "cost_true": np.round(per_cell(pc.C), 2).tolist(), "cost_learned": np.round(per_cell(model_cost(model, pc)), 2).tolist(), "routes": routes, "surfaces": SURF, "terrain": pc.terrain}
     pic = json.loads(json.dumps(pic).replace("NaN", "null"))
-    ev = {"kind": "navigation", "label": "SIM", "sites": {"train": a.train_sites, "test": a.test_sites, "terrain_levels": [1, 2]}, "missions_scored": final["learned"]["n"],
-          "planners": final, "curve": curve, "memory": mem, "km_driven": round(km, 1), "model": model.to_json(), "picture": pic,
+    ev = {"kind": "navigation", "label": "SIM", "sites": {"train": a.train_sites, "validation": a.val_sites, "test": a.test_sites, "terrain_levels": [1, 2]}, "missions_scored": final["learned"]["n"],
+          "planners": final, "curve": curve, "curve_split": "validation", "map_blend": candidate, "memory": mem, "km_driven": round(km, 1), "model": model.to_json(), "picture": pic,
           "cost": {"formula": "seconds + 60 s per Wh + recovery time x P(stuck)", "w_wh_s": W_WH, "recover_s": RECOVER_S, "label": "ASSUMED"},
           "assumed": {"slips_per_stuck": SLIPS_PER_STUCK, "obs_noise": OBS_NOISE, "map_miss": MAP_MISS, "map_flip": MAP_FLIP, "dem_m": DEM_CELLS * E.CFG["cell_m"], "dem_noise_m": DEM_NOISE_M},
           "claim": "routes planned on costs learned from driving come closer to the best route on unseen sites than the shortest route or the map's surface table",
           "minutes": round((time.time() - t0) / 60, 1)}
-    L, M_, S_ = final["learned"], final["map table"], final["shortest"]
-    # paired: the same missions routed by both planners, so the per-mission difference is what is tested
-    pair = {k: {"diff_mean": float((L["_x"] - final[k]["_x"]).mean()), "diff_ci95": ci(L["_x"] - final[k]["_x"], 11), "learned_better_share": float((L["_x"] < final[k]["_x"] - 1e-9).mean()),
-                "worse_share": float((L["_x"] > final[k]["_x"] + 1e-9).mean())} for k in ("map table", "shortest")}
-    for name, result in pair.items():
-        differences = L["_x"] - final[name]["_x"]
-        offset = 0
-        site_means = []
-        for n in L["site_counts"]:
-            if n:
-                site_means.append(float(differences[offset:offset + n].mean()))
-            offset += n
-        result["site_mean_differences"] = site_means
-        result["site_equal_weight_diff_ci95"] = ci(site_means, 11) if len(site_means) >= 2 else None
-    held = all(v["diff_ci95"][1] < 0 for v in pair.values())
+    L = final["learned"]
+    pair = {name: paired_sites(L, final[name]) for name in ("map table", "shortest")}
     ev["paired"] = pair
-    ev["verdict"] = {"held": bool(held), "why": f"learned {L['regret_mean']:.1%} over the best route, map table {M_['regret_mean']:.1%}, shortest {S_['regret_mean']:.1%}; paired difference against the map table {pair['map table']['diff_mean']:+.1%} [{pair['map table']['diff_ci95'][0]:+.1%}, {pair['map table']['diff_ci95'][1]:+.1%}]; n = {L['n']} missions on {a.test_sites} unseen sites"}
+    ev["map_blend"]["paired_vs_map"] = paired_sites(final["map blend"], final["map table"])
+    held = all(result["site_equal_weight_diff_ci95"] is not None
+               and result["site_equal_weight_diff_ci95"][1] < 0 for result in pair.values())
+    map_pair = pair["map table"]
+    bounds = map_pair["site_equal_weight_diff_ci95"]
+    interval = f" [{bounds[0]:+.1%}, {bounds[1]:+.1%}]" if bounds else " (interval unavailable)"
+    ev["verdict"] = {"held": held, "unit": "site",
+                     "why": f"learned minus map table {map_pair['site_equal_weight_diff_mean']:+.1%}{interval}; "
+                            f"95% interval bootstrapped by site; {L['n']} missions on {len(map_pair['sites'])} unseen sites"}
     for v in final.values():
         v.pop("_x", None)
     json.dump(ev, open(os.path.join(a.out, "eval.json"), "w")); json.dump(model.to_json(), open(os.path.join(a.out, "nav_model.json"), "w"))

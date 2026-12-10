@@ -84,13 +84,56 @@ function fleetChart({ scaling }) {
   return chartCard('Detection by fleet size', 'Held-out simulation. Vertical marks show 95% intervals where available.', graph, '<div class="an-legend"><span>● Ground-station rule</span><span class="an-legend-accent">● Learned policy</span></div>');
 }
 
+function navigationSiteChart(n) {
+  const learned = n.paired?.['map table'];
+  const blend = n.map_blend?.paired_vs_map;
+  const siteRows = paired => paired?.sites || (paired?.site_mean_differences || [])
+    .map((delta, i) => ({site:i+1, delta}));
+  const series = [
+    {name:'Learned', color:'var(--plot)', points:siteRows(learned), summary:learned},
+    {name:'Map blend', color:'var(--accent)', points:siteRows(blend), summary:blend},
+  ].filter(s => s.points.some(p => Number.isFinite(p.delta)));
+  const sites = [...new Set(series.flatMap(s => s.points.map(p => p.site)))].sort((a,b) => a-b);
+  if (!sites.length) return '';
+  const allValues = series.flatMap(s => [
+    ...s.points.map(p => p.delta), ...(s.summary.site_equal_weight_diff_ci95 || []),
+  ]).filter(Number.isFinite);
+  const max = Math.max(.01, ...allValues.map(Math.abs));
+  const x = delta => 318 + 224 * delta / max;
+  const signed = v => (v > 0 ? '+' : '') + (100*v).toFixed(1) + ' pp';
+  const axis = 50 + sites.length * 22;
+  const ticks = [-max, -max/2, 0, max/2, max].map(v =>
+    `<path d="M${x(v)} 24V${axis}" stroke="var(--line)" stroke-width="${v === 0 ? 2 : 1}"/><text x="${x(v)}" y="${axis+19}" text-anchor="middle">${signed(v)}</text>`).join('');
+  const marks = sites.map((site, i) => {
+    const y = 33 + i * 22;
+    const points = series.map(({name,color,points}, j) => {
+      const row = points.find(p => p.site === site);
+      if (!Number.isFinite(row?.delta)) return '';
+      return `<circle tabindex="0" cx="${x(row.delta)}" cy="${y + (series.length === 2 ? (j ? 4 : -4) : 0)}" r="4" fill="${color}"><title>Site ${esc(site)} · ${name} · ${signed(row.delta)}${Number.isInteger(row.missions) ? ` · ${row.missions} missions` : ''}</title></circle>`;
+    }).join('');
+    return `<text x="74" y="${y+4}" text-anchor="end">Site ${esc(site)}</text>${points}`;
+  }).join('');
+  const graph = `<svg viewBox="0 0 640 ${axis+32}" role="img" aria-label="Paired differences against the map table by simulated site">${ticks}${marks}</svg>`;
+  const legend = series.map(({name, summary}) => {
+    const bounds = summary.site_equal_weight_diff_ci95?.filter(Number.isFinite);
+    const mean = summary.site_equal_weight_diff_mean ?? (summary.site_mean_differences?.reduce((a,b) => a+b, 0) / summary.site_mean_differences?.length);
+    const result = Number.isFinite(mean) ? ` · ${signed(mean)} site mean` : '';
+    const ci = bounds?.length === 2 ? ` · 95% interval ${bounds.map(signed).join(' to ')}` : '';
+    return `<li><b>${name}</b><span>${result}${ci}</span></li>`;
+  }).join('');
+  const weight = n.map_blend?.learned_weight;
+  const note = 'Each dot compares planners on the same simulated missions. Values below zero favor the candidate. ' +
+    (Number.isFinite(weight) ? `The map blend uses ${pc(weight)} learned cost, selected on validation sites.` : '');
+  return chartCard('Route advantage by site', note.trim(), graph, `<ul class="an-stack-readout">${legend}</ul>`);
+}
+
 function benchmarkChart(type, s) {
   if (type === 'hardware') return hardwareChart(s);
   if (type === 'patrol') return fleetChart(s);
   if (type === 'hearing') return hearingChart(s.audio);
   if (type === 'navigation') {
     const rows = Object.entries(s.navigation.planners || {}).map(([name,x]) => ({name:label(name), value:x.regret_mean, ci:x.regret_ci95, highlight:name === 'learned'}));
-    return barChart('Route cost above the simulated optimum', 'Smaller is better. Whiskers show 95% intervals across the benchmark missions.', rows);
+    return barChart('Route cost above the simulated optimum', 'Smaller is better. Whiskers show 95% intervals across the benchmark missions.', rows) + navigationSiteChart(s.navigation);
   }
   const names = { assumed:'Default simulator', fielded:'Calibrated rover', hd720:'Calibrated + HD720', hd1080_small:'HD1080 + small-object model', software:'Software changes', best:'Combined upgrades' };
   const rows = (s.field_check.rows || []).filter(r => Object.hasOwn(names,r.key)).map(r => ({name:names[r.key], value:r.found, highlight:r.key === 'fielded'}));
