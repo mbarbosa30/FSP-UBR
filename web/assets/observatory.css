@@ -686,15 +686,23 @@ footer b { font-weight:520; letter-spacing:-.03em }
 .workspace-nav a[data-view][aria-current="page"] { background:var(--ink); color:var(--bg, #0e1210); box-shadow:none }
 .workspace-nav .ws-ext { margin-left:auto; border:0; padding:7px 0; background:transparent; color:var(--muted); font-size:12px }
 .workspace-nav label, .workspace-nav select { position:absolute; left:0; top:0; width:1px; height:1px; margin:0; padding:0; overflow:hidden; clip:rect(0 0 0 0); border:0 }
-.chap { display:block; margin:36px 0 10px; font:11px var(--mono); letter-spacing:.16em; text-transform:uppercase; color:var(--muted) }
+.chap { display:block; margin:56px 0 14px; font:11px var(--mono); letter-spacing:.18em; text-transform:uppercase; color:var(--muted) }
+.chap b { display:block; margin-bottom:8px; font:500 clamp(64px,8vw,112px)/.8 Archivo,sans-serif; letter-spacing:-.07em; color:var(--ink); text-transform:none }
 .world-intro .chap { margin-top:0 }
-.world-stage { padding:clamp(28px,6vw,84px) 0 clamp(12px,2vw,28px); align-items:end }
-.world-intro h1 { font-size:clamp(52px,6.6vw,108px); letter-spacing:-.055em; line-height:.9; margin:10px 0 16px }
-.tactical-map-host { min-height:clamp(240px,32vw,420px) }
-.board { gap:12px; margin:8px 0 8px }
-.board article { background:#f4f1ea; color:#141816; border:0; border-radius:18px; padding:22px 18px 16px }
+.world-intro .chap b { font-size:clamp(48px,5vw,72px) }
+.world-stage { min-height:calc(100vh - 148px); padding:8px 0 12px; align-items:stretch; grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr); gap:clamp(20px,4vw,56px) }
+.world-intro { display:flex; flex-direction:column; justify-content:flex-end; padding-bottom:12px }
+.world-intro h1 { font-size:clamp(56px,7.2vw,124px); letter-spacing:-.06em; line-height:.86; margin:8px 0 18px }
+.world-plate { height:100%; min-height:520px; border:0; border-radius:28px; display:flex; flex-direction:column; background:#070808 }
+.tactical-map-host { flex:1; display:flex; flex-direction:column; min-height:440px; background:transparent }
+.map-drawing { flex:1; min-height:360px; background:#070808 }
+.map-drawing svg { width:100%; height:100%; display:block }
+.world-plate img { width:100%; height:100%; min-height:440px; object-fit:cover; aspect-ratio:auto }
+.board { gap:14px; margin:0 }
+.board article { background:#f4f1ea; color:#141816; border:0; border-radius:22px; padding:26px 20px 18px; min-height:168px }
 .board span, .board small { color:#5e675f }
-.board strong { color:#121614 }
+.board strong { color:#121614; font-size:clamp(44px,5.2vw,84px); margin:18px 0 10px }
+.with-ring .ring { width:54px; height:54px; top:18px; right:18px }
 .board .spark { background:#e3ddd2 }
 .board .spark b { background:#ff541f }
 .board #board-gate b { background:#121614 }
@@ -718,8 +726,21 @@ footer b { font-weight:520; letter-spacing:-.03em }
 [data-workspace="perception"] .scene { border-radius:18px; overflow:hidden }
 .loop-step { padding-top:16px }
 .loop-step h3 { font-size:17px; margin-top:8px }
+.fh { background:rgba(8,10,9,.72); border-bottom-color:transparent }
+#intel-workbench .wb-deck { background:transparent; border:0; padding:8px 0 0 }
+#intel-workbench .wb-out { background:#f4f1ea; color:#141816; border-radius:22px; min-height:200px }
+#intel-workbench .wb-out h3 { color:#121614; font-size:clamp(64px,8vw,108px) }
+#intel-workbench .wb-out p, #intel-workbench .wb-out span { color:#3c463f }
+[data-workspace] > header.heading h2 { font-size:clamp(52px,7vw,104px); letter-spacing:-.06em; line-height:.9 }
 @media (max-width:720px) {
   .fh nav[aria-label="Sections"] { flex-basis:100%; margin-left:0 }
   [data-workspace="overview"] .ops-grid, .eh-grid, .registry-band { grid-template-columns:1fr 1fr }
   .workspace-nav .ws-ext { margin-left:0 }
+  .world-stage { grid-template-columns:1fr; min-height:0 }
+  .world-plate, .tactical-map-host, .map-drawing, .world-plate img { min-height:280px }
+  .world-intro h1 { font-size:clamp(48px,14vw,76px) }
+  .chap b, .world-intro .chap b { font-size:56px }
+  .board strong { font-size:clamp(32px,10vw,48px) }
+  .with-ring .ring { width:36px; height:36px }
+  #intel-workbench .wb-out h3 { font-size:64px }
 }

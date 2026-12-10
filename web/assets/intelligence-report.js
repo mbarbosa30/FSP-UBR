@@ -11,22 +11,25 @@
   function mountMap() {
     const host = el('hero-tactical-map');
     const nodes = [
-      [98,167,'Entry',''],
-      [238,94,'Courtyard',''],
-      [363,143,'Boundary',''],
-      [466,70,'Overlook','']
+      [120,286,'Entry',''],
+      [230,196,'Courtyard',''],
+      [352,246,'Boundary',''],
+      [448,154,'Overlook','']
     ];
     const path = nodes.map(([x,y],i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
     host.innerHTML = `<div class="map-drawing">
-      <svg viewBox="0 0 560 220" aria-hidden="true">
-        <defs><pattern id="notebook-grid" width="21" height="21" patternUnits="userSpaceOnUse"><path d="M21 0H0V21" fill="none" stroke="#799787" opacity=".19"/></pattern></defs>
-        <rect width="560" height="220" fill="url(#notebook-grid)"/>
-        <g fill="none" stroke="#688978" opacity=".34"><path d="M-20 177Q85 140 166 171T375 159T585 110"/><path d="M-20 191Q85 151 166 184T375 172T585 124"/><path d="M-20 204Q85 165 166 198T375 187T585 138"/></g>
-        <path d="M64 182L101 54L409 32L505 60L485 175L205 193Z" stroke="#88a396" fill="none" stroke-dasharray="4 5"/>
-        <g fill="#20332b" stroke="#597868"><rect x="131" y="71" width="66" height="40"/><rect x="272" y="64" width="69" height="43"/><rect x="243" y="144" width="69" height="27"/></g>
-        <path d="${path}" fill="none" stroke="#ff753e" opacity=".24" stroke-width="9"/><path d="${path}" fill="none" stroke="#ff753e" stroke-width="2.5"/>
-        <circle id="route-cursor" r="6" fill="white" stroke="#ff753e" stroke-width="2"/>
-      </svg>${nodes.map(([x,y,name],i)=>`<button type="button" class="map-pin" data-node="${i}" style="left:${100*x/560}%;top:${100*y/220}%" aria-label="Inspect ${name}" aria-pressed="false"><span>${i+1}</span></button>`).join('')}</div>
+      <svg viewBox="0 0 560 420" aria-hidden="true">
+        <defs>
+          <radialGradient id="field-glow" cx="58%" cy="42%" r="62%"><stop offset="0%" stop-color="#1a2420"/><stop offset="70%" stop-color="#0b0e0d"/><stop offset="100%" stop-color="#070808"/></radialGradient>
+          <filter id="route-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
+        </defs>
+        <rect width="560" height="420" fill="url(#field-glow)"/>
+        <g fill="none" stroke="#24302b" stroke-width="1" opacity=".7"><path d="M40 340C140 300 180 250 280 246"/><path d="M80 360C190 310 240 270 360 268"/><path d="M30 300C90 220 160 180 240 170"/></g>
+        <path d="M70 330L150 150L390 120L500 168L470 320L210 348Z" stroke="#3d5248" fill="none"/>
+        <path d="${path}" fill="none" stroke="#ff753e" stroke-width="14" opacity=".28" filter="url(#route-blur)"/>
+        <path d="${path}" fill="none" stroke="#ff8a4a" stroke-width="1.6"/>
+        <circle id="route-cursor" r="5.5" fill="#fff" stroke="#ff753e" stroke-width="2"/>
+      </svg>${nodes.map(([x,y,name],i)=>`<button type="button" class="map-pin" data-node="${i}" style="left:${100*x/560}%;top:${100*y/420}%" aria-label="Inspect ${name}" aria-pressed="false"><span>${i+1}</span></button>`).join('')}</div>
       <div class="map-controls">
         <p id="node-inspection" aria-live="polite"></p>
         <label for="tac-scrub-range">Route position <output for="tac-scrub-range" id="route-value"></output></label>
