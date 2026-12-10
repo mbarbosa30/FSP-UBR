@@ -60,6 +60,10 @@ def test_listening_families_and_ablation_shape():
         env = SC.build(f, SC.EVAL_BASE + 1, 2, KIT, audio={"listen": True}); assert all(isinstance(e.get("seg", 0), int) for e in env.events)
     res = LI.ablation(E.policy_target_audio, 2, KIT, episodes=1, families=["sentinel", "behind_wall"])
     assert set(res) == {"sentinel", "behind_wall"} and res["sentinel"]["on"]["intruders"] == res["sentinel"]["off"]["intruders"]
+    for row in res.values():
+        assert row["paired_detect"]["sites"] == 1
+        assert row["off"]["audio"]["false_cues_per_h"] == 0
+        assert all(isinstance(row[arm]["false_confirmed_per_fleet_h"], (int, float)) for arm in ("on", "off"))
     rc = LI.range_curves(); i60 = rc["distance_m"].index(60)
     assert rc["label"] == "ASSUMED" and rc["camera"]["day"][i60] == 0 and rc["hearing"]["loud_clear"][i60] > 0   # loud events heard past camera range
     assert rc["hearing"]["loud_wind"][i60] == 0   # wind shrinks it

@@ -23,6 +23,23 @@ class T(unittest.TestCase):
         self.assertTrue(PG.should_stop_early(99, -1, 300))
         self.assertTrue(PG.should_stop_early(124, -1, 300))
 
+    def test_bounded_run_can_stop_on_a_validation_checkpoint(self):
+        plan = PG.validation_schedule(72)
+        self.assertEqual(plan, {"val_every": 12, "min_iters": 36, "patience": 2})
+        self.assertFalse(PG.should_stop_early(23, -1, 72, **plan))
+        self.assertTrue(PG.should_stop_early(35, -1, 72, **plan))
+        self.assertFalse(PG.should_stop_early(35, 23, 72, **plan))
+        self.assertTrue(PG.should_stop_early(47, 23, 72, **plan))
+        self.assertEqual(PG.validation_schedule(300), {"val_every": 25, "min_iters": 100, "patience": 4})
+
+    def test_audio_report_keeps_target_separate_from_heldout_alarm_rate(self):
+        point = {"resolvable": True, "val_false_alarms_per_h": 0.9, "test_false_alarms_per_h": 6.125}
+        report = PG.audio_budget_report(1.0, 1.0, point)
+        self.assertEqual(report["status"], "over_budget")
+        self.assertEqual(report["requested_raw_cues_per_h"], 1.0)
+        self.assertEqual(report["heldout_raw_cues_per_h"], 6.125)
+        self.assertEqual(PG.audio_budget_report(1, None, {})["status"], "unverified")
+
     def test_early_stop_gain_resets_the_clock(self):
         self.assertFalse(PG.should_stop_early(99, 24, 300))    # gain at 24: only 75 iters since
         self.assertTrue(PG.should_stop_early(124, 24, 300))    # 100 iters since, patience exhausted

@@ -18,6 +18,7 @@ import numpy as np
 
 import env as E
 import scenarios as SC
+from zoo import paired_diff
 
 LIST_BASE = SC.EVAL_BASE + 7000   # held-out seeds, never trained on
 
@@ -41,9 +42,12 @@ def ablation(policy, rovers, kit, episodes=8, families=None, base=LIST_BASE):
         for x, S in ((A, SA), (B, SB)):
             x.pop("ttd_s", None)
             x["confirmed_share"] = round(float(np.mean([s["confirmed_rate"] for s in S if s["confirmed_rate"] is not None])), 3) if any(s["confirmed_rate"] is not None for s in S) else None
+            hours = sum(s["hours"] for s in S)
+            x["false_confirmed_per_fleet_h"] = round(sum(s["false_confirmed"] for s in S) / hours, 3) if hours else None
             x["_heard"] = [d for s in S for d in s.get("heard_by_distance", [])]; x["_seen"] = [d for s in S for d in s.get("seen_by_distance", [])]
         d = (A["detect_rate"] - B["detect_rate"]) if A["detect_rate"] is not None and B["detect_rate"] is not None else None
-        out[f] = {"on": A, "off": B, "delta_detect": round(d, 3) if d is not None else None, "seeds": [seeds[0], seeds[-1]]}
+        out[f] = {"on": A, "off": B, "delta_detect": round(d, 3) if d is not None else None,
+                  "paired_detect": paired_diff(SA, SB), "seeds": [seeds[0], seeds[-1]]}
     return out
 
 
