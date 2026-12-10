@@ -47,6 +47,8 @@ The parity report schema `fsp.parity/0.3` records:
 
 A `--limit` run is diagnostic only. It must not produce a release PASS. ONNX must pass on the full test split for the exact package input size. DGX parity does not certify Jetson latency or hardware compatibility.
 
+Reading a parity report: its absolute mAP50 figures are not the detector's score. Parity re-scores the checkpoint and the exported ONNX on the same frozen test frames at the package input size (512 for v8), so its PyTorch figure (0.7876 for v8, pipeline run-5834d180 / detector run-ad2bee79) is the checkpoint measured at 512, while the detector test score (0.9416, 95% CI [0.9103, 0.9721], frozen test set c403da4a0ba1, 304 images, scorer v3) was measured at the detector's eval input size (768). The two numbers answer different questions — parity asks whether the export changed the model (v8: ONNX 0.7878 vs PyTorch 0.7876, delta 0.0002, within PARITY_TOL 0.01, PASS); the detector test score asks how accurate the model is. Never quote the parity PyTorch figure as the detector score, and never compare parity absolutes across runs scored at different input sizes.
+
 ## Robot readiness
 
 The capability manifest is an onboarding declaration, not hardware certification. A READY result requires complete on-device evidence and the validation model SHA-256 must equal `runtime.model.sha256`.

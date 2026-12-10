@@ -928,13 +928,36 @@ async function route(req, env, url) {
 }
 
 const API_CACHE = new Map();   // anonymous GET /api/* responses, per isolate, 15-60 s
+
+// Minimal gated landing page for /ubr/ when the visitor is not a verified member or admin.
+// Deliberately plain: it says the area is private and points home, and reveals nothing about
+// what sits behind the gate (no sub-page links, no numbers, no partner detail).
+const UBR_GATED_PAGE = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private area · FSP</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<style>body{margin:0;background:#0d1110;color:#eceee9;font:17px/1.6 Archivo,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}main{max-width:640px;margin:0 auto;padding:22vh 28px 40px}.eb{font:500 12px/1 'IBM Plex Mono',ui-monospace,Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:#ff6a2b;display:flex;align-items:center;gap:12px;margin:0 0 22px}.eb::before{content:"";width:22px;height:1px;background:#ff6a2b}h1{font-size:clamp(30px,5vw,44px);line-height:1.1;font-weight:500;letter-spacing:-.02em;margin:0}p{color:#949c97;margin:18px 0 0;max-width:52ch}a{color:#eceee9}</style>
+</head>
+<body>
+<main>
+<p class="eb">FSP &times; UBR</p>
+<h1>This area is private.</h1>
+<p>The UBR partner pages are open to verified members only. If you are on the UBR team, sign in with your member account and try again.</p>
+<p><a href="/">Back to the public observatory &rarr;</a></p>
+</main>
+</body>
+</html>`;
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/ubr' || url.pathname.startsWith('/ubr/')) {   // private partner pages: fail closed unless a verified Access member or the admin.
       // The runner token does NOT open them: it is pasted into shells on GPU machines and is meant for posting runs only.
       let r = 'public'; try { r = await role(req, env); } catch { /* stay public */ }
-      if (r !== 'member' && r !== 'admin') return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
+      // Gated landing page, still 404 and fail-closed: no private content, no sub-page links, noindex.
+      if (r !== 'member' && r !== 'admin') return new Response(UBR_GATED_PAGE, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
       if (url.pathname === '/ubr') return Response.redirect(url.origin + '/ubr/', 301);
       const res = await env.ASSETS.fetch(req); const h = new Headers(res.headers); h.set('cache-control', 'private, no-store'); h.set('x-robots-tag', 'noindex, nofollow');
       return new Response(res.body, { status: res.status, headers: h });
