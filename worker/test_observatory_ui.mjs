@@ -132,6 +132,12 @@ test('overview separates the schematic, simulation outcomes and source records a
   }
   await evaluate(`document.querySelector('[data-channel="thermal"]').click()`);
   assert.ok(await evaluate(`document.getElementById('hero-tactical-map').hidden && document.getElementById('world-image').alt.includes('Thermal')`));
+  await evaluate(`location.hash='evidence'`);
+  await until(`!document.querySelector('[data-workspace="evidence"]').hidden`);
+  assert.equal(await evaluate(`document.querySelector('[data-workspace="evidence"] h2').textContent`),'Readiness');
+  assert.match(await evaluate(`document.querySelector('#candidate-checks').textContent`),/Visible checks for Test pipeline/);
+  assert.match(await evaluate(`document.querySelector('#candidate-checks').textContent`),/Operational approvalThis view has no approval record/);
+  assert.equal(await evaluate(`document.querySelector('#registry-flow').closest('[data-workspace]').dataset.workspace`),'registry');
   await evaluate(`location.hash='calibration-plot'`);await until(`!document.querySelector('[data-workspace="perception"]').hidden`);
   await evaluate(`document.querySelector('#workspace-picker').value='fleet';document.querySelector('#workspace-picker').dispatchEvent(new Event('change'))`);
   await until(`location.hash==='#fleet' && !document.querySelector('[data-workspace="fleet"]').hidden`);

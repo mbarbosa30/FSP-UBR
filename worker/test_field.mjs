@@ -209,13 +209,16 @@ await post({ kind: 'run_start', run: { id: 'run-observatory-pipeline', name: 'Ob
 raw.prepare("UPDATE runs SET summary = ? WHERE id = ?").run(JSON.stringify({ label: 'SIM', stages: { render: { status: 'done' }, export: { status: 'failed', note: 'ONNX parity failed' }, patrol: { status: 'running' } } }), 'run-observatory-pipeline');
 await hb('run-observatory-pipeline', { stage: 'patrol', progress: 0.617 });
 await post({ kind: 'run_start', run: { id: 'run-observatory-field', name: 'Private field pipeline', kind: 'pipeline', visibility: 'public', config: { label: 'FIELD' } } });
+await post({ kind: 'run_start', run: { id: 'run-observatory-stalled', name: 'Stalled pipeline', kind: 'pipeline', visibility: 'public', config: { source: 'synthetic' } } });
+raw.prepare('UPDATE runs SET started = ?, last_heartbeat_at = ? WHERE id = ?')
+  .run('2099-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z', 'run-observatory-stalled');
 // Keep both public fixtures in the same 30-minute bucket even when CI starts at a boundary.
 const obsNow = Math.floor(Date.now() / 1800e3) * 1800e3 - 120e3;
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-pipeline', t: new Date(obsNow - 60e3).toISOString(), gpu_util: 42, temp_c: 61 } });
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-pipeline', t: new Date(obsNow).toISOString(), gpu_util: 57, temp_c: 64 } });
 await post({ kind: 'telemetry', sample: { node: 'dgx-observatory', run_id: 'run-observatory-field', t: new Date(obsNow + 1e3).toISOString(), gpu_util: 99, temp_c: 88 } });
 let [, obs] = await call('/api/observatory');
-ok(obs.pipeline?.id === 'run-observatory-pipeline' && obs.pipeline.live_stage === 'patrol' && obs.pipeline.summary.stages.export.status === 'failed', 'compact observatory reports the latest public pipeline and release blocker');
+ok(obs.pipeline?.id === 'run-observatory-pipeline' && obs.pipeline.live_stage === 'patrol' && obs.pipeline.summary.stages.export.status === 'failed', 'a newer stalled pipeline cannot displace the active public pipeline or its release blocker');
 ok(obs.counts.robot >= 1 && obs.counts.model >= 1 && obs.items.some(x => x.id === 'hj/patrol-det-b-full') && obs.items.some(x => x.id === 'obs/rover'), 'observatory returns registry counts and only the selected public robot/model cards');
 ok(!obs.items.some(x => x.id === 'm/field-observatory') && obs.run_count > 0, 'observatory excludes FIELD items while reporting public run count');
 const obsDetector = obs.items.find(x => x.id === 'hj/patrol-det-b-full');
