@@ -26,21 +26,34 @@ function drawTelemetry(samples) {
   svg.innerHTML = grid + ticks + trace('gpu_util','var(--plot)') + trace('temp_c','var(--accent)') +
     (rows.length ? '' : '<text x="320" y="88" text-anchor="middle">No samples in this window</text>');
 }
-function renderPipeline(run){
- if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');$('#pipeline-status').className='pill';$('#release-gate').className='gate';setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat','#run-ended'])setText(id,'');setText('#release-gate b','Release gate');setText('#release-gate p','Awaiting evidence');setText('#release-gate .gate-mark','·');return false}
- const stages=run.summary?.stages||{},names=[['render','WORLD'],['train','PERCEPTION'],['eval','SEALED EVAL'],['export','RUNTIME PARITY'],['audio','AUDIO'],['deploy','SHADOW PACKAGE'],['nav','NAVIGATION'],['patrol','EMBODIED POLICY'],['field_fa','FIELD VERIFY'],['posted','PUBLISH']],entries=Object.entries(stages).filter(([,v])=>v?.status),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=Number.isFinite(run.live_progress)?Math.max(0,Math.min(1,run.live_progress)):entries.length?terminal/entries.length:null,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0];
+function renderPipeline(run, children){
+ if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');$('#pipeline-status').className='pill';$('#release-gate').className='gate';setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat','#run-ended'])setText(id,'');setText('#release-gate b','Release');setText('#release-gate p','After training finishes.');setText('#release-gate .gate-mark','·');return false}
+ const labels={real_photo:'Photos',musan:'Noise',native_motion:'Motion',render:'World',train:'Training',eval:'Test',export:'Export',audio:'Hearing',deploy:'Package',nav:'Routes',patrol:'Patrol',field_fa:'Field',posted:'Published'};
+ const stages=run.summary?.stages||{},entries=Object.entries(stages).filter(([,v])=>v?.status),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=Number.isFinite(run.live_progress)?Math.max(0,Math.min(1,run.live_progress)):entries.length?terminal/entries.length:null,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0];
  const ageMs=Date.now()-Date.parse(run.last_heartbeat_at), reported=run.live_status || run.status;
  const status=run.status==='done'?'finished':['failed','cancelled'].includes(run.status)?run.status:reported==='running'&&!(ageMs>=0&&ageMs<300e3)?'last reported running':reported||'unknown';
- const stage=status==='failed'?(failedStage?failedStage+' failed':'failure stage unreported'):run.live_stage||lastDone||'stage unavailable';
- const nameEl=$('#pipeline-name');if(nameEl)nameEl.innerHTML='<a href="'+esc('/hub/#/run/'+encodeURIComponent(run.id))+'">'+esc(run.name||run.id)+'</a>';setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',p==null?'—':status==='running'?fmt(p*100,1)+'%':entries.filter(([,v])=>v.status==='done').length+' complete');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
+ const stage=status==='failed'?(failedStage?labels[failedStage]||failedStage:'Stopped'):labels[run.live_stage]||labels[lastDone]||'Training';
+ const det=(children||[]).find(c=>c&&c.kind==='train'&&(c.live_status==='running'||c.status==='running'));
+ const detMap=Number(det?.live_metrics?.['val/map50']);
+ const detP=Number(det?.live_progress);
+ const epochN=Number.isFinite(Number(run.live_epoch))?Number(run.live_epoch)+1:Number.isFinite(Number(det?.live_epoch))?Number(det.live_epoch)+1:null;
+ const training=status==='running'&&(run.live_stage==='train'||!!det);
+ const short=String(run.name||run.id||'').replace(/\s*\([^)]*\)\s*$/,'').trim()||run.id;
+ const nameEl=$('#pipeline-name');if(nameEl)nameEl.innerHTML='<a href="'+esc('/hub/#/run/'+encodeURIComponent(run.id))+'">'+esc(short)+'</a>';
+ setText('#pipeline-stage',stage);setText('#progress-stage',training?(epochN?'Epoch '+epochN+' · val mAP50':'Training'):stage);
+ setText('#progress-value',training&&Number.isFinite(detMap)?detMap.toFixed(3):p==null?'—':status==='running'?fmt((Number.isFinite(detP)?detP:p)*100,0)+'%':entries.filter(([,v])=>v.status==='done').length+' done');
+ const bar=training&&Number.isFinite(detP)?detP:p;
+ $('#progress-bar').style.width=Math.max(0,Math.min(100,(bar||0)*100))+'%';setText('#pipeline-status',status.toUpperCase());
  const tone=status==='running'?'live':(['stalled','failed','cancelled'].includes(status)?'warn':'');$('#pipeline-status').className='pill '+tone;
- $('#pipeline-stages').innerHTML=names.map(([n,label])=>{const x=stages[n]||{};let state=['done','running','failed','pending','stalled','skipped','cancelled'].includes(x.status)?x.status:status==='running'?'pending':'unreported';if(status==='running'&&n===run.live_stage&&state==='pending')state='running';return '<div class="stage '+state+'"><div class="stage-dot"></div><b>'+label+'</b><small>'+esc(state)+'</small></div>'}).join('');
+ const visible=entries.filter(([,v])=>['running','done','failed'].includes(v.status));
+ $('#pipeline-stages').innerHTML=(visible.length?visible:entries.filter(([,v])=>v.status==='running')).map(([n,v])=>'<div class="stage '+esc(v.status)+'"><b>'+esc(labels[n]||n)+'</b><small>'+(v.status==='running'?'now':esc(v.status))+'</small></div>').join('');
  const gate = $('#release-gate'), exportState = stages.export?.status, deployState = stages.deploy?.status;
- const blocked = exportState === 'failed' || ['failed','skipped'].includes(deployState);
+ const blocked = exportState === 'failed' || deployState === 'failed';
+ const waiting = !exportState && !deployState;
  gate.className = blocked ? 'gate fail' : 'gate';
  gate.querySelector('.gate-mark').textContent = blocked ? '×' : '·';
- gate.querySelector('b').textContent = blocked ? 'Shadow package blocked' : deployState === 'done' ? 'Shadow package published' : 'Shadow package pending';
- gate.querySelector('p').textContent = stages.deploy?.note || stages.export?.note || 'Awaiting the frozen-test runtime comparison.';
+ gate.querySelector('b').textContent = blocked ? 'Package stopped' : deployState === 'done' ? 'Package ready' : 'Release';
+ gate.querySelector('p').textContent = blocked ? (stages.deploy?.note || stages.export?.note || 'The package step stopped.') : waiting ? 'Comes after training finishes.' : (stages.deploy?.note || stages.export?.note || 'Waiting on the frozen-test comparison.');
  setText('#run-id','RUN '+(run.id||'—'));setText('#run-started','STARTED '+(run.started?age(run.started):'—'));setText('#run-heartbeat','HEARTBEAT '+age(run.last_heartbeat_at));let endedEl=$('#run-ended');if(!endedEl){endedEl=document.createElement('span');endedEl.id='run-ended';const meta=document.querySelector('.run-meta');if(meta)meta.append(endedEl);}endedEl.textContent=run.ended?'ENDED '+age(run.ended):'';return blocked;
 }
 function renderBars(hbin){const el=$('#height-bars'),keys=Object.keys(hbin||{}).filter(k=>Number.isFinite(hbin[k]?.recall)).sort((a,b)=>parseFloat(a)-parseFloat(b));el.innerHTML=keys.map(k=>{const r=hbin[k].recall;return '<div class="bar-row '+(r<.9?'low':'')+'"><span>'+esc(k)+'</span><div class="bar-track"><i style="width:'+Math.max(0,Math.min(100,r*100))+'%"></i></div><strong>'+fmt(r*100,0)+'%</strong></div>'}).join('') || '<span class="loading">No camera-height breakdown available.</span>'}
@@ -148,7 +161,7 @@ function renderSnapshot(sum) {
     setText('#metric-count', sum.metric_count?.toLocaleString() ?? '—');
     setText('#k-robots', sum.counts?.robot ?? '—');
     setText('#k-models', sum.counts?.model ?? '—');
-    const blocked = renderPipeline(sum.pipeline);
+    const blocked = renderPipeline(sum.pipeline, sum.children);
     const samples = (Array.isArray(sum.telemetry) ? sum.telemetry : []).filter(v => {
       const age = Date.now()-Date.parse(v?.t);
       return age >= 0 && age <= 72*3600e3;

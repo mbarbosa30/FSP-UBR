@@ -68,12 +68,16 @@
     const run = sum?.demo ? null : sum?.pipeline;
     const link = el('hero-live-cta');
     link.href = run?.id ? runUrl(run.id) : '/hub/#/runs';
-    link.textContent = run?.id ? 'Inspect pipeline record →' : 'Browse run records →';
-    const stages = Object.entries(run?.summary?.stages || {}).filter(([,v])=>typeof v?.status==='string');
-    el('intel-thesis').innerHTML = `<article class="or-dark"><div class="or-top"><div><span class="or-eyebrow">Run</span>
-      <h2 class="or-title">${esc(run?.name || run?.id || 'No pipeline record')}</h2></div>
-      <a class="or-pill" href="${esc(link.getAttribute('href'))}">${run?.id ? 'Source' : 'Registry'} ↗</a></div>
-      ${stages.length ? `<div class="or-gantt">${stages.map(([k,v])=>`<div class="or-cell ${v.status==='done'?'or-done':v.status==='failed'?'or-failed':''}"><span>${esc(k)}</span><b>${esc(v.status)}</b></div>`).join('')}</div>` : ''}</article>`;
+    link.textContent = run?.id ? 'Open the run →' : 'Browse runs →';
+    const det = (sum?.children || []).find(c => c && c.kind === 'train' && (c.live_status === 'running' || c.status === 'running'));
+    const map = Number(det?.live_metrics?.['val/map50']);
+    const epoch = Number.isFinite(Number(run?.live_epoch)) ? Number(run.live_epoch) + 1 : Number.isFinite(Number(det?.live_epoch)) ? Number(det.live_epoch) + 1 : null;
+    const training = run && (run.live_status === 'running' || run.status === 'running') && (run.live_stage === 'train' || det);
+    const host = el('intel-thesis');
+    if (!run) { host.innerHTML = ''; return; }
+    host.innerHTML = training
+      ? `<article class="or-live"><span>Training</span><strong>${Number.isFinite(map) ? map.toFixed(3) : '—'}</strong><small>${epoch ? 'epoch ' + epoch + ' · ' : ''}validation mAP50</small><a href="${esc(link.getAttribute('href'))}">Run →</a></article>`
+      : `<article class="or-live"><span>${esc(run.live_status || run.status || 'Run')}</span><a href="${esc(link.getAttribute('href'))}">Run →</a></article>`;
   }
 
   function mountSlices() {

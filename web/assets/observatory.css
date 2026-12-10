@@ -437,6 +437,11 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .or-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap }
 .or-eyebrow { display:block; font:500 10.5px var(--mono); letter-spacing:.09em; color:#8ea398; text-transform:uppercase }
 .or-title { margin:4px 0 0; font-size:clamp(22px,2.3vw,32px); font-weight:560; letter-spacing:-.035em; color:#f4f7f5 }
+.or-live { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; padding:4px 0 8px }
+.or-live span { font:11px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--muted) }
+.or-live strong { font-size:clamp(36px,5vw,64px); font-weight:520; letter-spacing:-.045em; line-height:.95 }
+.or-live small { color:var(--muted); font-size:13px }
+.or-live a { margin-left:auto; font-size:13px; text-decoration:underline; text-underline-offset:4px }
 .or-pill { display:inline-flex; align-items:center; gap:7px; font:500 11px var(--mono); padding:6px 11px; border-radius:999px; border:1px solid rgba(199,216,205,.25); color:#c7d8cd; background:rgba(255,255,255,.04) }
 .or-pill i { width:7px; height:7px; border-radius:50%; background:#8de0b5 }
 .or-pill.is-live { border-color:rgba(255,84,31,.65); color:#ff8d66; background:rgba(255,84,31,.12) }

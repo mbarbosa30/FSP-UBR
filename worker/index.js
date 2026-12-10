@@ -356,7 +356,7 @@ async function getObservatory(env, demo, r = 'public') {
   const metricFilter = canSeePrivate(r) ? '1 = 1' : publicRunSql('mr.');
   const [stats, pipelineRows, metricStats] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${runFilter}`).first(),
-    env.DB.prepare(`SELECT id, name, kind, status, started, ended, last_heartbeat_at, live_stage, live_iter, live_progress, live_metrics, config, summary
+    env.DB.prepare(`SELECT id, name, kind, status, started, ended, last_heartbeat_at, live_stage, live_iter, live_epoch, live_progress, live_metrics, config, summary
       FROM runs WHERE kind = 'pipeline' AND ${runFilter} ORDER BY started DESC LIMIT 12`).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM metrics m JOIN runs mr ON mr.id = m.run_id WHERE ${metricFilter}`).first()
   ]);
@@ -368,7 +368,7 @@ async function getObservatory(env, demo, r = 'public') {
       id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started, ended:p.ended,
       live_status: live.live_status, last_heartbeat_at: live.last_heartbeat_at,
       heartbeat_age_s: live.heartbeat_age_s, live_stage: p.live_stage ?? null,
-      live_iter: p.live_iter ?? null, live_progress: p.live_progress ?? null,
+      live_iter: p.live_iter ?? null, live_epoch: p.live_epoch ?? null, live_progress: p.live_progress ?? null,
       summary: { label: summary.label || null, stages: canSeePrivate(r) ? summary.stages || {} : stageView(summary.stages) }
     };
   }
@@ -381,7 +381,7 @@ async function getObservatory(env, demo, r = 'public') {
     let childRows = [];
     if (candidateIds.length) {
       const marks = candidateIds.map(() => '?').join(',');
-      const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, ended, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
+      const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, ended, last_heartbeat_at, live_stage, live_epoch, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
       membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => !projectVisible(x)).length;
       childRows = (childResult.results || []).filter(x => canSeePrivate(r) || projectVisible(x));
     }
@@ -407,7 +407,7 @@ async function getObservatory(env, demo, r = 'public') {
         id:x.id, name:x.name, kind:x.kind, status:x.status, started:x.started,
         live_status:live.live_status, last_heartbeat_at:live.last_heartbeat_at,
         heartbeat_age_s:live.heartbeat_age_s, live_stage:x.live_stage ?? null,
-        live_progress:x.live_progress ?? null, live_metrics:parse(x.live_metrics, {}),
+        live_epoch:x.live_epoch ?? null, live_progress:x.live_progress ?? null, live_metrics:parse(x.live_metrics, {}),
         summary:{ label:s.label || null, navigation:nav.planners ? { planners:nav.planners, curve:(nav.curve || []).slice(-40) } : null }
       };
     });
