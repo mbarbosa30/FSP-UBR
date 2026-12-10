@@ -61,10 +61,18 @@ done_() { P 'done?' "$FULL_DIR" "$1"; }
 HB_PID=""
 hb_start() {
   if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -n "$FULL_DIR" ]; then
-    ( trap 'exit 0' TERM; while true; do P heartbeat "$FULL_DIR" auto >/dev/null 2>&1; sleep 60 & wait $!; done ) & HB_PID=$!
+    (
+      timer=
+      trap 'if [ -n "$timer" ]; then kill "$timer" 2>/dev/null; wait "$timer" 2>/dev/null; fi; exit 0' TERM
+      while true; do
+        P heartbeat "$FULL_DIR" auto
+        sleep 60 & timer=$!
+        wait "$timer"; timer=
+      done
+    ) 9>&- </dev/null >/dev/null 2>&1 & HB_PID=$!
   fi
 }
-hb_stop() { if [ -n "$HB_PID" ]; then kill "$HB_PID" 2>/dev/null; HB_PID=""; fi; }
+hb_stop() { if [ -n "$HB_PID" ]; then kill "$HB_PID" 2>/dev/null; wait "$HB_PID" 2>/dev/null; HB_PID=""; fi; }
 
 # The night must not depend on the terminal. Closing the SSH window, a dropped Wi-Fi link or a laptop going to sleep sends a
 # hang-up that kills a run started in the foreground (run-2cffbb69 died that way at 02:34, mid-patrol). So the run re-starts
@@ -352,10 +360,10 @@ if [ ${#AEV[@]} -eq 0 ] || [[ ",${REDO:-}," == *,musan,* ]] || ! "$PY" "$GYM/mus
 else
   MUSAN_RC=0
 fi
-MUSAN_RESULT="$("$PY" "$GYM/musan_gate.py" summary --run "$AOUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["outcome"])')"
+MUSAN_RESULT="$("$PY" "$GYM/musan_gate.py" summary --run "$AOUT" | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s["outcome"]+":"+s["reason"])')"
 case "$MUSAN_RC:$MUSAN_RESULT" in
-  0:pass) P stage "$FULL_DIR" musan done --note "Held-out MUSAN noise passed the measured stress budget.";;
-  0:skipped|0:not_measured) P stage "$FULL_DIR" musan skipped --note "Held-out MUSAN noise not measured.";;
+  0:pass:observed_rate) P stage "$FULL_DIR" musan done --note "Held-out MUSAN noise passed the measured stress budget.";;
+  0:skipped:audio_disabled|0:not_measured:no_manifest) P stage "$FULL_DIR" musan skipped --note "Held-out MUSAN noise not measured.";;
   *) P stage "$FULL_DIR" musan failed --note "Held-out MUSAN noise failed its budget or lacks usable evidence; see scorecard.";;
 esac
 
@@ -453,14 +461,19 @@ if [ -n "$FIELD_PID" ]; then hb_start; wait "$FIELD_PID" && say "field check pos
 if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; hb_start; wait "$SPECS_PID" && say "spec sweep posted" || say "spec sweep failed (see $FULL_DIR/specs.log); the run is posted without it"; hb_stop; fi
 P heartbeat "$FULL_DIR" posted
 P stage "$FULL_DIR" posted start
+POST_RC=0
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
-  "$PY" "$GYM/post_run.py" "$DET" --name "$NAME" --model-id "$MODEL_ID" --dataset-id "$DATASET_ID" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
+  "$PY" "$GYM/post_run.py" "$DET" --name "$NAME" --model-id "$MODEL_ID" --dataset-id "$DATASET_ID" || POST_RC=$?
 fi
 if ! P scorecard "$FULL_DIR" --runs "$HOME/fsp-runs"; then
   P stage "$FULL_DIR" posted failed --note "Scorecard generation failed; retry to rebuild."
   exit 2
 fi
-P stage "$FULL_DIR" posted done
+if [ "$POST_RC" != 0 ]; then
+  P stage "$FULL_DIR" posted failed --note "Detector post command failed. Local scorecard preserved; retry the pipeline."
+  exit 2
+fi
+P stage "$FULL_DIR" posted done --note "Scorecard complete; not field qualification."
 say "done. scorecard: $FULL_DIR/scorecard.json · learnings: $FULL_DIR/learnings.md · ledger: $(dirname "$FULL_DIR")/LEARNINGS.md"
 RID="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run_id") or "")')"
 [ -n "${HJ_URL:-}" ] && [ -n "$RID" ] && echo "  on the hub: $HJ_URL/hub/#/run/$RID"
