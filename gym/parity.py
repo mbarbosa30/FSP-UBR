@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--res", type=int, default=512)
     ap.add_argument("--limit", type=int, default=0, help="diagnostic sample only; sampled runs cannot pass the release gate")
     ap.add_argument("--split", default="test")
+    ap.add_argument("--classmap", default=os.path.join(HERE, "classmaps", "ours-7.yaml"), help="class map of the model and the dataset (v6: classmaps/det10.yaml)")
     ap.add_argument("--require-backend", action="append", default=None,
                     choices=["onnx", "trt_fp16"], help="backend that must pass (default: onnx; repeatable)")
     a = ap.parse_args()
@@ -59,7 +60,7 @@ def main():
     ex = os.path.join(run, "export")
     out = os.path.join(ex, "parity")
     report_path = os.path.join(ex, "parity.json")
-    cmap = os.path.join(HERE, "classmaps", "ours-7.yaml")
+    cmap = os.path.abspath(a.classmap)
 
     try:
         from detscore import test_set_fingerprint, SCORER_VERSION

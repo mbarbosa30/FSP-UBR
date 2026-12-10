@@ -61,7 +61,7 @@ SCN.airbase = {
     for (const x of [120, 135, 150]) put(new T.CylinderGeometry(5, 5, 8, 40), mat('tankW', { color: 0xdfe2df, roughness: .45, metalness: .25 }), x, 4, 135, .22);
     aircraft(-25, 90); aircraft(25, 92);
     /* an aircraft that lands, taxis, parks, taxis out and takes off, on a loop */
-    S.plane = aircraft(-1100, 0); S.plane.userData.cls = 5; S.plane.rotation.order = 'YXZ';
+    S.plane = aircraft(-1100, 0); S.plane.userData.cls = 5; S.plane.userData.kind = 'aircraft'; S.plane.rotation.order = 'YXZ';
     const nl = (c, x, y, z, k = 5, r = .16) => put(new T.SphereGeometry(r, 10, 8), glow(c, k), x, y, z, .7, { parent: S.plane, cast: false, nolidar: true });
     nl(0xff2a1a, -15, 4.4, -1.5); nl(0x2aff6a, 15, 4.4, -1.5);
     S.strobes = [nl(0xffffff, -15.1, 4.55, -1.1, 10), nl(0xffffff, 15.1, 4.55, -1.1, 10), nl(0xffffff, 0, 9.1, 10.9, 10)];

@@ -779,14 +779,14 @@ function makePerson(jacket = 0x353b42) {
 }
 function walk(p, t, amp) { const s = Math.sin(t * 6.5) * amp; p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * .8; p.armR.rotation.x = s * .8; }
 function car(color, t = .2, parent) {
-  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5;
+  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5; g.userData.kind = 'car';
   put(rbox(1.82, .62, 4.4, .22, 4), new T.MeshStandardMaterial({ color, metalness: .6, roughness: .28 }), 0, .58, 0, t, P);
   put(rbox(1.6, .56, 2.3, .2, 4), new T.MeshStandardMaterial({ color: 0x0c1215, metalness: .85, roughness: .08 }), 0, 1.14, .2, t * .8, P);
   for (const x of [-.86, .86]) for (const z of [-1.38, 1.38]) put(new T.CylinderGeometry(.34, .34, .24, 20).rotateZ(Math.PI / 2), TYRE(), x, .34, z, t, P);
   (parent || G).add(g); return g;
 }
 function van(color, t = .3, parent) {
-  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5;
+  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5; g.userData.kind = 'van';
   put(rbox(2, 2.1, 5.2, .22, 4), new T.MeshStandardMaterial({ color, metalness: .45, roughness: .35 }), 0, 1.35, 0, t, P);
   put(new T.PlaneGeometry(1.7, .8).rotateY(Math.PI), GLASS(), 0, 1.9, -2.61, t, { parent: g, cast: false });
   for (const x of [-.95, .95]) for (const z of [-1.7, 1.7]) put(new T.CylinderGeometry(.38, .38, .26, 20).rotateZ(Math.PI / 2), TYRE(), x, .38, z, t, P);
@@ -1171,7 +1171,7 @@ SCN.port = {
     pads([[-31, 10], [-31, 15]]);
     S.lamps = [[-6.5, -17, -1], [-6.5, 14, -1], [-36, 4, 1], [14, 17, 1], [30, -16, -1]].map(([x, z, d]) => lamp(x, z, d));
     /* truck, cars, bag */
-    const trk = new T.Group(); trk.userData.cls = 5; trk.position.set(-17, 0, -25); G.add(trk); const P = { parent: trk };
+    const trk = new T.Group(); trk.userData.cls = 5; trk.userData.kind = 'truck'; trk.position.set(-17, 0, -25); G.add(trk); const P = { parent: trk };
     put(rbox(2.5, 2.9, 2.5, .25), mat('cab', { color: 0x2d4a63, metalness: .5, roughness: .35 }), 0, 1.85, -6.2, .8, P);
     put(new T.PlaneGeometry(2.1, 1).rotateY(Math.PI), GLASS(), 0, 2.5, -7.46, .5, { parent: trk, cast: false });
     put(boxUV(rbox(2.5, 3.1, 9.4, .12), 2.5, 3.1, 9.4, 1 / 4.88), corrM('trl', 0xc4c8ca), 0, 2.15, -.2, .2, P);
@@ -1238,7 +1238,7 @@ SCN.port = {
     label({ en: 'North gate', pt: 'Portão norte' }, new T.Vector3(-11.5, 3.6, -38), 'port-1');
     S.perL = label({ en: 'person?', pt: 'pessoa?' }, PER.g, 'port-3', 'alert', 2.3);
     /* small craft for the water beat */
-    S.boat = new T.Group(); S.boat.userData.cls = 5; S.boat.visible = false; G.add(S.boat);
+    S.boat = new T.Group(); S.boat.userData.cls = 5; S.boat.userData.kind = 'boat'; S.boat.visible = false; G.add(S.boat);
     { const P = { parent: S.boat }, bm = mat('rib', { color: 0x2b3135, roughness: .55, metalness: .2 }), tb = mat('ribT', { color: 0x3a4249, roughness: .6 });
       put(rbox(5.4, .6, 2, .25), bm, 0, .25, 0, .2, P);
       for (const z of [-1.02, 1.02]) put(new T.CapsuleGeometry(.32, 4.8, 6, 16).rotateZ(Math.PI / 2), tb, .1, .55, z, .16, P);
@@ -1736,7 +1736,7 @@ SCN.airbase = {
     for (const x of [120, 135, 150]) put(new T.CylinderGeometry(5, 5, 8, 40), mat('tankW', { color: 0xdfe2df, roughness: .45, metalness: .25 }), x, 4, 135, .22);
     aircraft(-25, 90); aircraft(25, 92);
     /* an aircraft that lands, taxis, parks, taxis out and takes off, on a loop */
-    S.plane = aircraft(-1100, 0); S.plane.userData.cls = 5; S.plane.rotation.order = 'YXZ';
+    S.plane = aircraft(-1100, 0); S.plane.userData.cls = 5; S.plane.userData.kind = 'aircraft'; S.plane.rotation.order = 'YXZ';
     const nl = (c, x, y, z, k = 5, r = .16) => put(new T.SphereGeometry(r, 10, 8), glow(c, k), x, y, z, .7, { parent: S.plane, cast: false, nolidar: true });
     nl(0xff2a1a, -15, 4.4, -1.5); nl(0x2aff6a, 15, 4.4, -1.5);
     S.strobes = [nl(0xffffff, -15.1, 4.55, -1.1, 10), nl(0xffffff, 15.1, 4.55, -1.1, 10), nl(0xffffff, 0, 9.1, 10.9, 10)];
@@ -2929,6 +2929,21 @@ function drPerson(r, pose) {   /* a person of random build and clothing, posed; 
   }
   g.scale.setScalar(H); return g;
 }
+/* left luggage and a person lying down: the classes the base generator could not make (kept in their own stream, opt-in) */
+function drLying(r) {   /* a person lying on the ground: a standing build rotated flat, inside an outer group that carries the class */
+  const inner = drPerson(r, 'stand'); delete inner.userData.cls;
+  const g = drGroup(6, .93); inner.rotation.x = -Math.PI / 2; inner.position.y = .13 * inner.scale.y; g.add(inner); return g;
+}
+const LEFT = {
+  suitcase(r) { const g = drGroup(14, .25), P = { parent: g }, c = [0x23272c, 0x7a1f1f, 0x1f3a5a, 0x5b5f63][Math.floor(r() * 4)], w = .38 + r() * .12, h = .6 + r() * .18; put(rbox(w, h, .24, .04), drMat('case' + c, { color: c, roughness: .55, metalness: .1 }), 0, h / 2 + .05, 0, .25, P); put(rbox(.2, .22, .03, .01), drMat('caseH', { color: 0x15181b, roughness: .5 }), 0, h + .14, 0, .25, P); for (const x of [-.14, .14]) put(new T.CylinderGeometry(.03, .03, .03, 10).rotateZ(Math.PI / 2), drMat('caseW', { color: 0x111315 }), x, .03, .07, .25, P); return g; },
+  handbag(r) { const g = drGroup(14, .15), P = { parent: g }, c = [0x5a2f1d, 0x1b1d20, 0x8a2f3c, 0xb59a6b][Math.floor(r() * 4)]; put(rbox(.32, .22, .12, .05), drMat('hb' + c, { color: c, roughness: .6 }), 0, .11, 0, .15, P); put(new T.TorusGeometry(.1, .012, 6, 18, Math.PI), drMat('hbS', { color: 0x1a1a1a, roughness: .7 }), 0, .22, 0, .15, P); return g; }
+};
+function drExtras(P, sc) {
+  const r = mulberry((P.place ^ 0x5bd1e995) >>> 0), add = (g, p, kind) => { g.position.copy(p); g.rotation.y = r() * 6.283; g.userData.kind = kind; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
+  if (r() < .6) { const p = drPlace(sc, r, 4, 30, 1.6); if (p) { add(drLying(r), p, 'person_lying'); DR.people = (DR.people || 0) + 1; } }
+  const n = r() < .25 ? 0 : 1 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) { const k = r() < .5 ? 'suitcase' : 'handbag', p = drPlace(sc, r, 4, 30, 1.2); if (p) add(LEFT[k](r), p, k); }
+}
 function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-35 m from the robot, panel set just inside the line */
   const o = R1.g.position, segs = FENCE_SEGS.filter(f => f.g === sc.group);
   for (let k = 0; k < 60 && segs.length; k++) {
@@ -2944,14 +2959,15 @@ function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-3
 }
 function drSpawn(P, sc) {
   const r = mulberry(P.place), add = (g, p) => { g.position.copy(p); g.rotation.y = r() * 6.283; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
-  const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) add(PROPS[pk[Math.floor(r() * pk.length)]](r), p); }
-  if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const a = add(animal(['dog', 'fox', 'boar'][Math.floor(r() * 3)], r), p); a.userData.walk.home = p.clone(); DR.animals.push(a); }
+  const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) { const k = pk[Math.floor(r() * pk.length)], g = add(PROPS[k](r), p); g.userData.kind = k; } }
+  if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const ak = ['dog', 'fox', 'boar'][Math.floor(r() * 3)], a = add(animal(ak, r), p); a.userData.kind = ak; a.userData.walk.home = p.clone(); DR.animals.push(a); }
   const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
   for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, crouched at the fence, a few near the robot and many far */
     const crouch = r() < .3, fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 4, 45, 1.2); if (!p) continue;
-    const g = add(drPerson(r, crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand'), p); if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
+    const pose = crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand', g = add(drPerson(r, pose), p); g.userData.kind = 'person_' + pose; if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
     DR.people = (DR.people || 0) + 1;
   }
+  if (DR.extras) drExtras(P, sc);   /* v6 extras: a separate seeded stream (P.place ^ constant), so the scene above is identical with extras off */
   if (sensor === 'thermal') swapThermal(sc.group, true);
   DR.sc = sc; sc.bvhDirty = true;
 }
@@ -3170,7 +3186,7 @@ async function captureFrame(idx, pairs, add) {
     if (e.n >= 40 && solo++ < 12) { const hw = w >> 1, hh = h >> 1, S = gtRender(C, hw, hh, info.root); let q = 0; for (let i = 0; i < S.inst.length; i++) if (S.inst[i] === id) q++; full = Math.max(e.n, q * (w * h) / (hw * hh)); }
     const dist = ob ? +ob.center.clone().applyMatrix4(camInv).length().toFixed(2) : null, chg = DR.changes.find(c => c.root === info.root);
     boxes.push({ instance_id: id, class_id: e.cls, class: CLASSES[e.cls].name, box2d: [e.x0, e.y0, e.x1 + 1, e.y1 + 1], box2d_amodal: amodal, truncated: amodal ? amodal[0] < 0 || amodal[1] < 0 || amodal[2] > w || amodal[3] > h : null, visible_px: e.n, visibility: full ? +(e.n / full).toFixed(3) : null,
-      box3d: ob ? { frame: 'fsp_site', center: toSite(ob.center), size_lwh: ob.size, yaw: ob.yaw } : null, distance_m: dist, changed: !!chg, change: chg ? chg.kind : null });
+      box3d: ob ? { frame: 'fsp_site', center: toSite(ob.center), size_lwh: ob.size, yaw: ob.yaw } : null, distance_m: dist, changed: !!chg, change: chg ? chg.kind : null, kind: info.root.userData.kind || null });
   }
   /* the change mask: where the before and after views differ because of a planted change */
   let mask = null;
@@ -5250,12 +5266,12 @@ window.fspBatch = {
           'low-025-rgbd': { fwd: .86, h: .25, lookH: .2, hfov: 79.2 },
           'tall-060': { fwd: .78, h: .6, lookH: .9, hfov: 90 } },
   profile(cam) { const c = this.cams[cam]; if (!c) throw new Error('unknown camera profile "' + cam + '"; use one of ' + Object.keys(this.cams).join(', ')); return c; },
-  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
+  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp', extras = false } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
     Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
-    DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
+    DR.faults = !!faults; DR.extras = !!extras; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
     await gtCapture();
     if (!GT.blob) throw new Error('capture failed');
@@ -5263,13 +5279,14 @@ window.fspBatch = {
     return { name: GT.name, b64, frames: GT.frames, seed: DR.seed, site: cur.sc.id, cam };
   },
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
-  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
+  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd', extras = false } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
     Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
-      DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
+      DR.faults = true; DR.extras = !!extras; drApply(s >>> 0); pov.updateMatrixWorld();
       const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(pov.projectionMatrix, pov.matrixWorldInverse));
+      for (const g of DR.dyn) { const k = g.userData.kind; if (!k) continue; const p = g.position.clone(); p.y += .3; out.push({ seed: s, thing: k, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
       for (const c of DR.changes) { const p = c.root.position.clone(); p.y += .6; out.push({ seed: s, kind: c.kind, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
     }
     return out;

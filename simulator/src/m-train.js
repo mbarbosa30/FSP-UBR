@@ -137,6 +137,21 @@ function drPerson(r, pose) {   /* a person of random build and clothing, posed; 
   }
   g.scale.setScalar(H); return g;
 }
+/* left luggage and a person lying down: the classes the base generator could not make (kept in their own stream, opt-in) */
+function drLying(r) {   /* a person lying on the ground: a standing build rotated flat, inside an outer group that carries the class */
+  const inner = drPerson(r, 'stand'); delete inner.userData.cls;
+  const g = drGroup(6, .93); inner.rotation.x = -Math.PI / 2; inner.position.y = .13 * inner.scale.y; g.add(inner); return g;
+}
+const LEFT = {
+  suitcase(r) { const g = drGroup(14, .25), P = { parent: g }, c = [0x23272c, 0x7a1f1f, 0x1f3a5a, 0x5b5f63][Math.floor(r() * 4)], w = .38 + r() * .12, h = .6 + r() * .18; put(rbox(w, h, .24, .04), drMat('case' + c, { color: c, roughness: .55, metalness: .1 }), 0, h / 2 + .05, 0, .25, P); put(rbox(.2, .22, .03, .01), drMat('caseH', { color: 0x15181b, roughness: .5 }), 0, h + .14, 0, .25, P); for (const x of [-.14, .14]) put(new T.CylinderGeometry(.03, .03, .03, 10).rotateZ(Math.PI / 2), drMat('caseW', { color: 0x111315 }), x, .03, .07, .25, P); return g; },
+  handbag(r) { const g = drGroup(14, .15), P = { parent: g }, c = [0x5a2f1d, 0x1b1d20, 0x8a2f3c, 0xb59a6b][Math.floor(r() * 4)]; put(rbox(.32, .22, .12, .05), drMat('hb' + c, { color: c, roughness: .6 }), 0, .11, 0, .15, P); put(new T.TorusGeometry(.1, .012, 6, 18, Math.PI), drMat('hbS', { color: 0x1a1a1a, roughness: .7 }), 0, .22, 0, .15, P); return g; }
+};
+function drExtras(P, sc) {
+  const r = mulberry((P.place ^ 0x5bd1e995) >>> 0), add = (g, p, kind) => { g.position.copy(p); g.rotation.y = r() * 6.283; g.userData.kind = kind; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
+  if (r() < .6) { const p = drPlace(sc, r, 4, 30, 1.6); if (p) { add(drLying(r), p, 'person_lying'); DR.people = (DR.people || 0) + 1; } }
+  const n = r() < .25 ? 0 : 1 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) { const k = r() < .5 ? 'suitcase' : 'handbag', p = drPlace(sc, r, 4, 30, 1.2); if (p) add(LEFT[k](r), p, k); }
+}
 function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-35 m from the robot, panel set just inside the line */
   const o = R1.g.position, segs = FENCE_SEGS.filter(f => f.g === sc.group);
   for (let k = 0; k < 60 && segs.length; k++) {
@@ -152,14 +167,15 @@ function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-3
 }
 function drSpawn(P, sc) {
   const r = mulberry(P.place), add = (g, p) => { g.position.copy(p); g.rotation.y = r() * 6.283; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
-  const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) add(PROPS[pk[Math.floor(r() * pk.length)]](r), p); }
-  if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const a = add(animal(['dog', 'fox', 'boar'][Math.floor(r() * 3)], r), p); a.userData.walk.home = p.clone(); DR.animals.push(a); }
+  const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) { const k = pk[Math.floor(r() * pk.length)], g = add(PROPS[k](r), p); g.userData.kind = k; } }
+  if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const ak = ['dog', 'fox', 'boar'][Math.floor(r() * 3)], a = add(animal(ak, r), p); a.userData.kind = ak; a.userData.walk.home = p.clone(); DR.animals.push(a); }
   const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
   for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, crouched at the fence, a few near the robot and many far */
     const crouch = r() < .3, fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 4, 45, 1.2); if (!p) continue;
-    const g = add(drPerson(r, crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand'), p); if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
+    const pose = crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand', g = add(drPerson(r, pose), p); g.userData.kind = 'person_' + pose; if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
     DR.people = (DR.people || 0) + 1;
   }
+  if (DR.extras) drExtras(P, sc);   /* v6 extras: a separate seeded stream (P.place ^ constant), so the scene above is identical with extras off */
   if (sensor === 'thermal') swapThermal(sc.group, true);
   DR.sc = sc; sc.bvhDirty = true;
 }
@@ -378,7 +394,7 @@ async function captureFrame(idx, pairs, add) {
     if (e.n >= 40 && solo++ < 12) { const hw = w >> 1, hh = h >> 1, S = gtRender(C, hw, hh, info.root); let q = 0; for (let i = 0; i < S.inst.length; i++) if (S.inst[i] === id) q++; full = Math.max(e.n, q * (w * h) / (hw * hh)); }
     const dist = ob ? +ob.center.clone().applyMatrix4(camInv).length().toFixed(2) : null, chg = DR.changes.find(c => c.root === info.root);
     boxes.push({ instance_id: id, class_id: e.cls, class: CLASSES[e.cls].name, box2d: [e.x0, e.y0, e.x1 + 1, e.y1 + 1], box2d_amodal: amodal, truncated: amodal ? amodal[0] < 0 || amodal[1] < 0 || amodal[2] > w || amodal[3] > h : null, visible_px: e.n, visibility: full ? +(e.n / full).toFixed(3) : null,
-      box3d: ob ? { frame: 'fsp_site', center: toSite(ob.center), size_lwh: ob.size, yaw: ob.yaw } : null, distance_m: dist, changed: !!chg, change: chg ? chg.kind : null });
+      box3d: ob ? { frame: 'fsp_site', center: toSite(ob.center), size_lwh: ob.size, yaw: ob.yaw } : null, distance_m: dist, changed: !!chg, change: chg ? chg.kind : null, kind: info.root.userData.kind || null });
   }
   /* the change mask: where the before and after views differ because of a planted change */
   let mask = null;

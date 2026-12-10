@@ -9,12 +9,12 @@ window.fspBatch = {
           'low-025-rgbd': { fwd: .86, h: .25, lookH: .2, hfov: 79.2 },
           'tall-060': { fwd: .78, h: .6, lookH: .9, hfov: 90 } },
   profile(cam) { const c = this.cams[cam]; if (!c) throw new Error('unknown camera profile "' + cam + '"; use one of ' + Object.keys(this.cams).join(', ')); return c; },
-  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
+  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp', extras = false } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
     Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
-    DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
+    DR.faults = !!faults; DR.extras = !!extras; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
     await gtCapture();
     if (!GT.blob) throw new Error('capture failed');
@@ -22,13 +22,14 @@ window.fspBatch = {
     return { name: GT.name, b64, frames: GT.frames, seed: DR.seed, site: cur.sc.id, cam };
   },
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
-  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
+  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd', extras = false } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
     Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
-      DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
+      DR.faults = true; DR.extras = !!extras; drApply(s >>> 0); pov.updateMatrixWorld();
       const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(pov.projectionMatrix, pov.matrixWorldInverse));
+      for (const g of DR.dyn) { const k = g.userData.kind; if (!k) continue; const p = g.position.clone(); p.y += .3; out.push({ seed: s, thing: k, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
       for (const c of DR.changes) { const p = c.root.position.clone(); p.y += .6; out.push({ seed: s, kind: c.kind, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
     }
     return out;

@@ -19,6 +19,9 @@
 # ZOO=1 enables the optional strategy comparison after the patrol decision (ZOO_TIMEOUT_S defaults to 900).
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
 set -uo pipefail
+# DETECTOR_ONLY=1: detector, eval, export, parity and post only. Audio, navigation, the spec sweep and the patrol policy are skipped (each is
+# marked skipped on the run page), so a detector run cannot fail or stall on them. NO_PATROL=1 skips just the patrol policy.
+if [ -n "${DETECTOR_ONLY:-}" ]; then NO_AUDIO=1; NO_NAV=1; NO_SPECS=1; NO_PATROL=1; export NO_AUDIO NO_NAV NO_SPECS NO_PATROL; fi
 GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
 PY="$HOME/fsp-gym/bin/python"
 FULL_DIR="${FULL_DIR:-$HOME/fsp-full/current}"
@@ -271,12 +274,13 @@ POUT="$FULL_DIR/patrol"
 if [ ${#AEV[@]} -gt 0 ]; then
   if [ -f "$POUT/eval.json" ] && ! python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("listen") else 1)' "$POUT/eval.json" 2>/dev/null; then
     P link "$FULL_DIR" patrol_noaudio_out "$POUT"; POUT="$FULL_DIR/patrol-listen"
-    if ! [ -f "$POUT/eval.json" ]; then P stage "$FULL_DIR" patrol start --note "re-training with hearing (the earlier patrol is kept for comparison)"; fi
+    if ! [ -f "$POUT/eval.json" ] && [ -z "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" patrol start --note "re-training with hearing (the earlier patrol is kept for comparison)"; fi
   fi
   [ -d "$FULL_DIR/patrol-listen" ] && POUT="$FULL_DIR/patrol-listen"
 fi
 P link "$FULL_DIR" patrol_out "$POUT"
-if done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
+if [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" patrol skipped --note "NO_PATROL set"; say "patrol: skipped (NO_PATROL)"
+elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
   P stage "$FULL_DIR" patrol start
   DRUN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("run_id") or "")' "$DET/summary.json" 2>/dev/null || true)"
   mkdir -p "$POUT"

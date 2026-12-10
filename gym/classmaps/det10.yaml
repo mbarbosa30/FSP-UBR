@@ -1,0 +1,28 @@
+# The v6 candidate's 10 classes, identity map (gym/v6_classes.py is the source of truth; a test keeps the two equal).
+# The order is the deployment owner's, ASSUMED until read from the model's own metadata (classmaps/import_classes.py).
+schema: fsp.classmap/0.1
+status: v6 candidate classes, identity map
+arch: rfdetr
+class_offset: auto
+model_classes:
+- person
+- person_lying
+- backpack
+- handbag
+- suitcase
+- dog
+- car
+- truck
+- box
+- object
+map:
+  person: person
+  person_lying: person_lying
+  backpack: backpack
+  handbag: handbag
+  suitcase: suitcase
+  dog: dog
+  car: car
+  truck: truck
+  box: box
+  object: object

@@ -153,3 +153,17 @@ def test_fresh_full_run_hears_from_the_start(tmp_path, fake_hub, fsp_home):   # 
     ups = [b for b in got if b["kind"] == "run_end" and b["run_id"] == st["run_id"]]
     assert ups[-1]["status"] == "done" and "scorecard" in ups[-1]["summary"]
     assert any(b["kind"] == "run_end" and (b.get("summary") or {}).get("audio") for b in got)   # the audio run posts its SIM eval
+
+
+def test_detector_only_skips_audio_nav_specs_and_patrol(tmp_path, fake_hub, fsp_home):
+    """DETECTOR_ONLY=1: a detector run cannot die on, or wait for, the stages it does not need (run-5834d180 ended failed after its patrol was interrupted)."""
+    url, got = fake_hub
+    env, fd, run, P, det = _prepared(tmp_path, url)
+    r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, DETECTOR_ONLY="1"))
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    S = json.load(open(os.path.join(fd, "pipeline.json")))["stages"]
+    assert all(S[k]["status"] == "skipped" for k in ("audio", "nav", "patrol")), S
+    assert S["posted"]["status"] == "done" and not os.path.exists(os.path.join(fd, "patrol", "eval.json")) and not os.path.exists(os.path.join(fd, "specs"))
+    assert "NO_PATROL" in S["patrol"].get("note", "")
+    r2 = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, DETECTOR_ONLY="1"))
+    assert r2.returncode == 0 and "finished" in r2.stdout   # a second paste does nothing

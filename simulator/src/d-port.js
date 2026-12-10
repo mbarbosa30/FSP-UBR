@@ -81,7 +81,7 @@ SCN.port = {
     pads([[-31, 10], [-31, 15]]);
     S.lamps = [[-6.5, -17, -1], [-6.5, 14, -1], [-36, 4, 1], [14, 17, 1], [30, -16, -1]].map(([x, z, d]) => lamp(x, z, d));
     /* truck, cars, bag */
-    const trk = new T.Group(); trk.userData.cls = 5; trk.position.set(-17, 0, -25); G.add(trk); const P = { parent: trk };
+    const trk = new T.Group(); trk.userData.cls = 5; trk.userData.kind = 'truck'; trk.position.set(-17, 0, -25); G.add(trk); const P = { parent: trk };
     put(rbox(2.5, 2.9, 2.5, .25), mat('cab', { color: 0x2d4a63, metalness: .5, roughness: .35 }), 0, 1.85, -6.2, .8, P);
     put(new T.PlaneGeometry(2.1, 1).rotateY(Math.PI), GLASS(), 0, 2.5, -7.46, .5, { parent: trk, cast: false });
     put(boxUV(rbox(2.5, 3.1, 9.4, .12), 2.5, 3.1, 9.4, 1 / 4.88), corrM('trl', 0xc4c8ca), 0, 2.15, -.2, .2, P);
@@ -148,7 +148,7 @@ SCN.port = {
     label({ en: 'North gate', pt: 'Portão norte' }, new T.Vector3(-11.5, 3.6, -38), 'port-1');
     S.perL = label({ en: 'person?', pt: 'pessoa?' }, PER.g, 'port-3', 'alert', 2.3);
     /* small craft for the water beat */
-    S.boat = new T.Group(); S.boat.userData.cls = 5; S.boat.visible = false; G.add(S.boat);
+    S.boat = new T.Group(); S.boat.userData.cls = 5; S.boat.userData.kind = 'boat'; S.boat.visible = false; G.add(S.boat);
     { const P = { parent: S.boat }, bm = mat('rib', { color: 0x2b3135, roughness: .55, metalness: .2 }), tb = mat('ribT', { color: 0x3a4249, roughness: .6 });
       put(rbox(5.4, .6, 2, .25), bm, 0, .25, 0, .2, P);
       for (const z of [-1.02, 1.02]) put(new T.CapsuleGeometry(.32, 4.8, 6, 16).rotateZ(Math.PI / 2), tb, .1, .55, z, .16, P);

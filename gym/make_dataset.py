@@ -64,6 +64,7 @@ async def main():
     ap.add_argument("--gl", default="default", choices=list(GL), help="graphics backend for Chrome")
     ap.add_argument("--chrome", default=None, help="path to a Chrome binary (default: Playwright's Chromium)")
     ap.add_argument("--dataset-id", default="fsp/patrol-synth-v1", help="card to update on the hub when HJ_URL is set")
+    ap.add_argument("--v6-extras", action="store_true", help="also draw a person lying down and left suitcases and handbags (own seeded stream; needs a simulator build that has them: serve simulator/dist and pass --url)")
     a = ap.parse_args()
     from playwright.async_api import async_playwright
     os.makedirs(a.out, exist_ok=True)
@@ -101,7 +102,7 @@ async def main():
             return t[2]["builtin"] and SIM_GEN == 1   # legacy fixed-camera captures had no sidecar
         want = {k: v for k, v in t[2].items() if k not in ("builtin", "status")}
         have = {k: v for k, v in (side.get("camera") or {}).items() if k != "status"}
-        return side.get("sim_gen", 1) == SIM_GEN and have == want
+        return side.get("sim_gen", 1) == SIM_GEN and have == want and bool(side.get("v6_extras")) == bool(a.v6_extras)
     stale = [t for t in todo if os.path.exists(os.path.join(a.out, f"fsp-dataset-{t[0]}-seed{t[1]}-{t[2]['profile']}.zip")) and not current(t)]
     if stale:
         print(f"re-rendering {len(stale)} captures made with an older camera profile or simulator", flush=True)
@@ -153,7 +154,7 @@ async def main():
                 for attempt in range(2):
                     try:
                         r = await page.evaluate("o => fspBatch.capture(o)", {"beat": beat, "seed": sd, "frames": a.frames, "pairs": not a.no_pairs,
-                                                                               "robot": not a.overview, "cam": cam_name})
+                                                                               "robot": not a.overview, "cam": cam_name, "extras": bool(a.v6_extras)})
                         break
                     except Exception as e:
                         print(f"[retry] {site} seed {sd}: {str(e)[:160]}", file=sys.stderr)
@@ -174,7 +175,7 @@ async def main():
                     f.write(data)
                 side = {"schema": "fsp.capture-camera/0.1", "file": os.path.basename(name), "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
                         "site": site, "seed": sd, "beat": beat, "frames": a.frames, "camera": {k: v for k, v in cam.items() if k != "builtin"},
-                        "sim_camera": sim_cam, "sim_camera_name": cam_name, "sim_gen": SIM_GEN, "sim_build_sha256": SIM_BUILD, "sim_url": a.url, "gl": a.gl, "source": "synthetic",
+                        "sim_camera": sim_cam, "sim_camera_name": cam_name, "sim_gen": SIM_GEN, "sim_build_sha256": SIM_BUILD, "sim_url": a.url, "gl": a.gl, "v6_extras": bool(a.v6_extras), "source": "synthetic",
                         "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
                 with open(name + ".cam.json", "w") as f:
                     json.dump(side, f, indent=1)

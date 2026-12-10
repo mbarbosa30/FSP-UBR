@@ -115,14 +115,14 @@ function makePerson(jacket = 0x353b42) {
 }
 function walk(p, t, amp) { const s = Math.sin(t * 6.5) * amp; p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * .8; p.armR.rotation.x = s * .8; }
 function car(color, t = .2, parent) {
-  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5;
+  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5; g.userData.kind = 'car';
   put(rbox(1.82, .62, 4.4, .22, 4), new T.MeshStandardMaterial({ color, metalness: .6, roughness: .28 }), 0, .58, 0, t, P);
   put(rbox(1.6, .56, 2.3, .2, 4), new T.MeshStandardMaterial({ color: 0x0c1215, metalness: .85, roughness: .08 }), 0, 1.14, .2, t * .8, P);
   for (const x of [-.86, .86]) for (const z of [-1.38, 1.38]) put(new T.CylinderGeometry(.34, .34, .24, 20).rotateZ(Math.PI / 2), TYRE(), x, .34, z, t, P);
   (parent || G).add(g); return g;
 }
 function van(color, t = .3, parent) {
-  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5;
+  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5; g.userData.kind = 'van';
   put(rbox(2, 2.1, 5.2, .22, 4), new T.MeshStandardMaterial({ color, metalness: .45, roughness: .35 }), 0, 1.35, 0, t, P);
   put(new T.PlaneGeometry(1.7, .8).rotateY(Math.PI), GLASS(), 0, 1.9, -2.61, t, { parent: g, cast: false });
   for (const x of [-.95, .95]) for (const z of [-1.7, 1.7]) put(new T.CylinderGeometry(.38, .38, .26, 20).rotateZ(Math.PI / 2), TYRE(), x, .38, z, t, P);
