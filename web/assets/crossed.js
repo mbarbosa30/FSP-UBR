@@ -50,6 +50,7 @@
     const slice = report.cells.filter(c => c.grid === grid && c.terrain === terrain && c.rovers === rovers);
     const value = cell => metric === 'delta' ? cell.vs_rule?.mean : cell.metrics[metric];
     const holds = cell => !cell.feasibility?.infeasible;
+    renderSliceSummary({ grid, terrain, rovers, holdCount: slice.filter(holds).length, infeasibleCount: slice.filter(c => !holds(c)).length, total: slice.length });
     const values = slice.filter(holds).map(value).filter(Number.isFinite);
     const lo = Math.min(0, ...values), hi = Math.max(0, ...values);
     const color = v => metric === 'delta' ? (Math.abs(v) / (Math.max(hi,-lo) || 1)) : (v - lo) / (hi - lo || 1);
@@ -81,6 +82,45 @@
       : 'Numbers are simulated. Shading encodes the displayed metric within this slice. Camera-only and configured sensor suites use the same site seeds.';
   }
 
+  function sliceHasHold(grid, terrain, rovers) {
+    return report.cells.some(c => c.grid === grid && c.terrain === terrain && c.rovers === rovers && !c.feasibility?.infeasible);
+  }
+
+  function applyParams() {
+    // A shared link restores the exact slice when it names valid values.
+    const params = new URLSearchParams(location.search);
+    const applied = {};
+    for (const [key, select] of Object.entries(filters)) {
+      const value = params.get(key);
+      applied[key] = value != null && [...select.options].some(o => o.value === value);
+      if (applied[key]) select.value = value;
+    }
+    return applied;
+  }
+
+  function defaultFeasibleRovers() {
+    // The first grid/terrain/rovers values open on a slice where nothing holds
+    // the fence. Default to the smallest rover count whose slice holds at all.
+    const grid = Number(filters.grid.value), terrain = Number(filters.terrain.value);
+    const feasible = report.axes.rovers.find(r => sliceHasHold(grid, terrain, r));
+    if (feasible != null) filters.rovers.value = String(feasible);
+  }
+
+  function writeParams() {
+    const params = new URLSearchParams();
+    for (const [key, select] of Object.entries(filters)) params.set(key, select.value);
+    history.replaceState(null, '', `${location.pathname}?${params}${location.hash}`);
+  }
+
+  function renderSliceSummary({ grid, terrain, rovers, holdCount, infeasibleCount, total }) {
+    let line = root.querySelector('#an-crossed-slice');
+    if (!line) { line = document.createElement('p'); line.id = 'an-crossed-slice'; line.className = 'note'; root.querySelector('#an-crossed-note').after(line); }
+    const terrainName = report.axes.terrain[terrain] ?? terrain;
+    line.textContent = total
+      ? `${rovers} ${rovers === 1 ? 'rover' : 'rovers'} · ${grid * report.cell_m} m square · terrain ${terrainName}: ${holdCount} of ${total} configurations hold the fence${infeasibleCount ? `, ${infeasibleCount} cannot` : ''}.`
+      : 'No configurations in this slice.';
+  }
+
   async function load() {
     try {
       let response = await fetch('/assets/patrol-crossed-v2.json');
@@ -95,6 +135,8 @@
       filters.terrain.innerHTML = optionList(report.axes.terrain);
       filters.rovers.innerHTML = optionList(Object.fromEntries(report.axes.rovers.map(r => [r,String(r)])));
       filters.metric.innerHTML = optionList(Object.fromEntries(Object.entries(metrics).map(([k,v]) => [k,v.label])));
+      const applied = applyParams();
+      if (!applied.rovers) defaultFeasibleRovers();
       for (const select of Object.values(filters)) select.disabled = false;
       status.textContent = `${report.cells.length} configurations · ${report.completed_episodes} simulated shifts · ${report.site_seeds.length} paired site seeds per cell · SIM`;
       renderAssumed();
@@ -104,6 +146,6 @@
     }
   }
 
-  root.addEventListener('change', render);
+  root.addEventListener('change', () => { writeParams(); render(); });
   load();
 })();

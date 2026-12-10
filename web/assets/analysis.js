@@ -396,14 +396,31 @@ function patrol(p) {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of simulated intruders detected by each patrol policy, with 95% intervals">${svg}</svg>${table}`;
 }
 
+function sameEvalContract(a, b) {
+  // Two runs are comparable only on the same frozen test set under the same
+  // scorer, resolution and architecture. A field absent from either record
+  // cannot prove a mismatch, so it is not held against the comparison.
+  // The payload carries no per-class identity, so no class-map check is possible.
+  if (!a || !b || a.test_set !== b.test_set) return false;
+  const same = (x, y) => x == null || y == null || String(x) === String(y);
+  const sameArch = (x, y) => x == null || y == null || JSON.stringify(x) === JSON.stringify(y);
+  return same(a.scorer, b.scorer) && same(a.resolution, b.resolution) && sameArch(a.architecture, b.architecture);
+}
+
 function findings(d) {
   const out = [], dets = d.detectors, last = dets.at(-1);
   if (last) {
-    const prev = [...dets].reverse().find(x => x.id !== last.id && x.test_set && x.test_set === last.test_set);
-    if (prev) {
+    const prev = [...dets].reverse().find(x => x.id !== last.id && sameEvalContract(x, last));
+    const base = last.baseline_run ? dets.find(x => x.id === last.baseline_run) : null;
+    const baseOk = base && base.id !== last.id && sameEvalContract(base, last) && Number.isFinite(base.test_map50) && Number.isFinite(last.test_map50);
+    if (baseOk) {
+      const gap = (last.test_map50 - base.test_map50) * 100;
+      out.push(`Declared baseline for test set ${groups(dets).get(last.test_set)}: <b>${pc(base.test_map50, 1)}</b> mAP50 (${esc(short(base.id))}). Latest detector scores <b>${pc(last.test_map50, 1)}</b> — ${Math.abs(gap).toFixed(1)} points ${gap >= 0 ? 'above' : 'below'} the baseline it must beat.`);
+    }
+    if (prev && (!baseOk || prev.id !== base.id)) {
       const delta = (last.test_map50 - prev.test_map50) * 100;
       out.push(`Latest detector scores <b>${pc(last.test_map50, 1)}</b> mAP50 on held-out test set ${groups(dets).get(last.test_set)}, ${delta >= 0 ? '+' : ''}${delta.toFixed(1)} points over the previous run on the same set (${pc(prev.test_map50, 1)}). No paired interval is published for this difference yet.`);
-    } else out.push(`Latest detector scores <b>${pc(last.test_map50, 1)}</b> mAP50, but no earlier run used its test set, so there is nothing to compare it with.`);
+    } else if (!baseOk) out.push(`Latest detector scores <b>${pc(last.test_map50, 1)}</b> mAP50, but no earlier run shared its evaluation contract (same test set, scorer, resolution and architecture), so there is nothing to compare it with.`);
     const sets = groups(dets).size;
     if (sets > 1) out.push(`${dets.length} scored runs span <b>${sets} different test sets</b>. Scores from different sets are not comparable, so the chart joins runs only within a set.`);
   }
