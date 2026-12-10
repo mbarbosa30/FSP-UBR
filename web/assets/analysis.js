@@ -197,29 +197,31 @@ function renderBenchmarks() {
 const pipelineSelect = q('#an-pipeline');
 const pipelineStages = [
   ['render','Dataset'], ['train','Vision training','detector_run'], ['eval','Vision evaluation','detector_run'],
-  ['export','Export'], ['audio','Hearing','audio_run'], ['nav','Navigation','nav_run'],
+  ['export','Export'], ['deploy','Shadow package'], ['audio','Hearing','audio_run'], ['nav','Navigation','nav_run'],
   ['patrol','Patrol','patrol_run'], ['field_fa','Field replay'], ['posted','Scorecard'],
 ];
 const stageLabel = { done:'Done', running:'Running', failed:'Failed', skipped:'Skipped', cancelled:'Cancelled', unknown:'Unreported' };
 
 function stageState(run, key) {
-  const state = run.summary.stages?.[key]?.status;
+  const state = run.summary?.stages?.[key]?.status;
   return Object.hasOwn(stageLabel, state) ? state : 'unknown';
 }
 
+function executionState(run) {
+  return ['done', 'cancelled', 'failed'].includes(run.status)
+    ? run.status : run.live_status || run.status || 'unknown';
+}
+
 function renderPipelineEvidence() {
-  const pipelines = registry.filter(r => r.summary?.kind === 'pipeline');
+  const pipelines = registry.filter(r => r.kind === 'pipeline' || r.summary?.kind === 'pipeline');
   const chosen = pipelineSelect.value;
   const current = pipelines.find(r => r.id === chosen) || pipelines[0];
-  const counts = [
-    ['pipelines', pipelines.length],
-    ['scored detectors', registry.filter(r => Number.isFinite(r.summary?.test_map50)).length],
-    ['hearing evaluations', registry.filter(r => r.summary?.audio && r.status === 'done').length],
-    ['navigation studies', registry.filter(r => r.summary?.navigation && r.status === 'done').length],
-    ['hardware studies', registry.filter(r => r.summary?.specs && r.status === 'done').length],
-    ['calibration studies', registry.filter(r => r.summary?.field_check && r.status === 'done').length],
-  ];
-  q('#an-registry-status').textContent = `${registry.length} visible run records · ${counts.filter(([, n]) => n).map(([name,n]) => `${n} ${name}`).join(' · ')}`;
+  const states = ['done', 'running', 'stalled', 'failed', 'cancelled'];
+  const stateNames = { done:'finished', running:'live', stalled:'stalled', failed:'failed', cancelled:'cancelled' };
+  const countLine = runs => states.map(state => [runs.filter(r => executionState(r) === state).length, stateNames[state]])
+    .filter(([count]) => count).map(([count, name]) => `${count} ${name}`).join(' · ');
+  q('#an-registry-status').textContent = `${registry.length} visible records: ${countLine(registry) || 'none'}.
+    ${pipelines.length} pipelines: ${countLine(pipelines) || 'none'}.`;
   pipelineSelect.innerHTML = pipelines.map(r => `<option value="${esc(r.id)}">${esc(day(r.started))} · ${esc(r.name || r.id)} · ${esc(short(r.id))}</option>`).join('');
   pipelineSelect.disabled = !current;
   q('#an-pipeline-history').hidden = !current;
@@ -232,11 +234,21 @@ function renderPipelineEvidence() {
   const visible = new Set(registry.map(r => r.id));
   const items = pipelineStages.map(([key,name,link]) => {
     const state = stageState(current,key);
-    const target = current.summary.links?.[link];
+    const target = current.summary?.links?.[link];
     const content = `<span>${esc(name)}</span><strong>${stageLabel[state]}</strong>`;
     return `<li data-state="${state}">${visible.has(target) ? `<a href="${esc(runUrl(target))}">${content}</a>` : content}</li>`;
   }).join('');
-  q('#an-pipeline-map').innerHTML = `<ol class="an-pipeline-flow" aria-label="Published stages for selected pipeline">${items}</ol><p class="note"><a href="${esc(runUrl(current.id))}">Open selected pipeline</a> · ${esc(current.live_status || current.status)}${current.live_stage ? ' · ' + esc(label(current.live_stage)) : ''}</p>`;
+  const failed = pipelineStages.filter(([key]) => stageState(current,key) === 'failed').map(([,name]) => name);
+  const skipped = pipelineStages.filter(([key]) => stageState(current,key) === 'skipped').map(([,name]) => name);
+  const complete = pipelineStages.filter(([key]) => stageState(current,key) === 'done').length;
+  const state = executionState(current);
+  const outcome = [
+    [stateNames[state] || 'unreported', 'Execution', state],
+    [String(complete), 'Completed stages', 'done'],
+    ...(failed.length ? [[failed.join(', '), 'Failed stages', 'failed']] : []),
+    ...(skipped.length ? [[skipped.join(', '), 'Skipped stages', 'skipped']] : []),
+  ].map(([value, name, tone]) => `<li data-state="${esc(tone)}">${esc(name)} <strong>${esc(value)}</strong></li>`).join('');
+  q('#an-pipeline-map').innerHTML = `<ul class="an-outcome" aria-label="Pipeline outcome">${outcome}</ul><ol class="an-pipeline-flow" aria-label="Published stages for selected pipeline">${items}</ol><p class="note"><a href="${esc(runUrl(current.id))}">Open selected pipeline</a>${state === 'running' && current.live_stage ? ' · ' + esc(label(current.live_stage)) : ''}</p>`;
   const columns = pipelineStages.map(([,name]) => `<th scope="col">${esc(name)}</th>`).join('');
   const rows = pipelines.map(r => `<tr><th scope="row"><a href="${esc(runUrl(r.id))}">${esc(r.name || r.id)}</a><small>${esc(day(r.started))} · ${esc(short(r.id))}</small></th>${pipelineStages.map(([key]) => {
     const state = stageState(r,key);
@@ -252,10 +264,10 @@ async function loadBenchmarks() {
     registry = (await response.json()).runs;
     renderBenchmarks();
     renderPipelineEvidence();
-    const jobs = registry.filter(r => r.summary?.kind === 'pipeline').slice(0, 3);
+    const jobs = registry.filter(r => r.kind === 'pipeline' || r.summary?.kind === 'pipeline').slice(0, 3);
     q('#an-job-list').innerHTML = jobs.map(r => {
-      const state = r.live_status || r.status;
-      const stage = r.live_stage ? ' · ' + label(r.live_stage) : '';
+      const state = executionState(r);
+      const stage = state === 'running' && r.live_stage ? ' · ' + label(r.live_stage) : '';
       return `<a href="${esc(runUrl(r.id))}">${esc(r.name || r.id)}</a> · ${esc(state + stage)}`;
     }).join('<br>') || 'No public pipeline runs.';
   } catch (error) {

@@ -28,10 +28,10 @@ function drawTelemetry(samples) {
 }
 function renderPipeline(run){
  if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat'])setText(id,'');setText('#release-gate b','Release gate');setText('#release-gate p','Awaiting evidence');setText('#release-gate .gate-mark','·');return false}
- const stages=run.summary?.stages||{},names=[['render','WORLD'],['train','PERCEPTION'],['eval','SEALED EVAL'],['export','RUNTIME PARITY'],['audio','AUDIO'],['deploy','SHADOW PACKAGE'],['nav','NAVIGATION'],['patrol','EMBODIED POLICY'],['field_fa','FIELD VERIFY'],['posted','PUBLISH']],entries=Object.entries(stages),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):entries.length?terminal/entries.length:0,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0],stage=run.live_stage||failedStage||lastDone||'awaiting stage',status=run.live_status||(run.status==='done'?'finished':run.status||'UNKNOWN');
- setText('#pipeline-name',run.name||run.id);setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',fmt(p*100,1)+'%');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
+ const stages=run.summary?.stages||{},names=[['render','WORLD'],['train','PERCEPTION'],['eval','SEALED EVAL'],['export','RUNTIME PARITY'],['audio','AUDIO'],['deploy','SHADOW PACKAGE'],['nav','NAVIGATION'],['patrol','EMBODIED POLICY'],['field_fa','FIELD VERIFY'],['posted','PUBLISH']],entries=Object.entries(stages),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):entries.length?terminal/entries.length:0,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0],status=run.status==='cancelled'?'cancelled':run.live_status||(run.status==='done'?'finished':run.status||'unknown'),stage=status==='failed'?(failedStage?failedStage+' failed':'failure stage unreported'):status==='running'||status==='stalled'?run.live_stage||'awaiting stage':lastDone||'no completed stage';
+ setText('#pipeline-name',run.name||run.id);setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',status==='running'?fmt(p*100,1)+'%':entries.filter(([,v])=>v.status==='done').length+' complete');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
  const tone=status==='running'?'live':(['stalled','failed','cancelled'].includes(status)?'warn':'');$('#pipeline-status').className='pill '+tone;
- $('#pipeline-stages').innerHTML=names.map(([n,label])=>{const x=stages[n]||{};let state=['done','running','failed','pending','stalled','skipped'].includes(x.status)?x.status:'pending';if(n===run.live_stage&&state==='pending')state='running';return '<div class="stage '+state+'"><div class="stage-dot"></div><b>'+label+'</b><small>'+esc(state)+'</small></div>'}).join('');
+ $('#pipeline-stages').innerHTML=names.map(([n,label])=>{const x=stages[n]||{};let state=['done','running','failed','pending','stalled','skipped','cancelled'].includes(x.status)?x.status:status==='running'?'pending':'unreported';if(status==='running'&&n===run.live_stage&&state==='pending')state='running';return '<div class="stage '+state+'"><div class="stage-dot"></div><b>'+label+'</b><small>'+esc(state)+'</small></div>'}).join('');
  const gate = $('#release-gate'), exportState = stages.export?.status, deployState = stages.deploy?.status;
  const blocked = exportState === 'failed' || ['failed','skipped'].includes(deployState);
  gate.className = blocked ? 'gate fail' : 'gate';
@@ -155,15 +155,6 @@ async function boot() {
   }
   setTimeout(boot, 30000);
 }
-try {
-  const savedTheme = localStorage.getItem('fsp-observatory-theme');
-  if (['light','dark'].includes(savedTheme)) document.documentElement.dataset.theme = savedTheme;
-} catch {}
-$('#theme').addEventListener('click', () => {
-  const root = document.documentElement;
-  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-  try { localStorage.setItem('fsp-observatory-theme', root.dataset.theme); } catch {}
-});
 boot();
 
 function renderRecallMatrix(v){

@@ -1,22 +1,22 @@
 <!doctype html>
-<html lang="en" data-theme="dark"><head>
+<html lang="en" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FSP | Physical Intelligence Observatory</title>
 <meta name="description" content="Explore robotics models, datasets, simulated worlds and the experiments that test whether they transfer to physical hardware.">
 <link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
+<link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="/assets/observatory.css">
 </head><body>
 <a class="skip" href="#main">Skip to workspace</a>
-<header class="mast"><a class="brand" href="/" aria-label="FSP home">FSP<span>.</span></a>
-<nav class="views" aria-label="Observatory workspaces">
-<a href="#overview" data-view="overview">Observatory</a>
-<a href="#learning" data-view="learning">Experiments</a>
-<a href="#analysis" data-view="analysis">Intelligence</a>
-<a href="#fleet" data-view="fleet">Fleet</a>
-<a href="/hub/#/runs">Runs</a>
-<a href="/field/">Field</a>
-<a href="/system/">System</a>
-</nav><div class="actions"><button type="button" id="theme" aria-label="Switch color theme">◐</button></div></header>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="tonight"><a href="/">Observatory</a><a href="/#analysis">Intelligence</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a></nav>
+  <button class="theme" type="button" aria-label="Switch theme"></button>
+</div></header>
+<nav class="workspace-nav in" aria-label="Observatory workspaces">
+  <a href="#overview" data-view="overview">Overview</a><a href="#learning" data-view="learning">Experiments</a><a href="#perception" data-view="perception">Perception</a><a href="#fleet" data-view="fleet">Fleet</a><a href="#registry" data-view="registry">Registry</a><a href="#evidence" data-view="evidence">Evidence</a>
+</nav>
 <main id="main"><section data-workspace="overview">
 <div class="world-stage">
 <div class="world-intro"><span class="eyebrow"><i></i> FSP Observatory</span><h1>Physical<br>intelligence<span>.</span></h1>
@@ -95,7 +95,7 @@
 <div class="heat-wrap"><table class="patrol-table an-evidence"><thead><tr><th scope="col">Stage</th><th scope="col">Current evidence</th><th scope="col">Effect on model or decision</th></tr></thead><tbody>
 <tr><th scope="row">Field lap timing</th><td>Matched rover intervals benchmark travel timing. The input data and timing report stay on the DGX.</td><td>Checks speed, turn and wait assumptions. <a href="/hub/#/run/run-906e34c9">DGX benchmark</a></td></tr>
 <tr><th scope="row">Patrol and navigation</th><td>Rover measurements parameterize simulated patrol episodes. Simulated drives supply navigation training data.</td><td>The route-cost model feeds the patrol policy. Imitation and PPO train on simulated episodes. Human takeovers have yet to enter training.</td></tr>
-<tr><th scope="row">Detector training data</th><td>The published RF-DETR Small runs train on synthetic RGB.</td><td>Field frames stay outside detector training. A comparison on real footage requires independently reviewed labels.</td></tr>
+<tr><th scope="row">Detector training data</th><td>Published full-run detectors use synthetic RGB. The opt-in v6 candidate adds public COCO rehearsal.</td><td>Native UBR evaluation needs approved independent labels and the incumbent’s predictions on the same frames.</td></tr>
 <tr><th scope="row">Engrams and capabilities</th><td>The private timing replay creates provisional engrams from earlier laps and scores retrieval on later laps.</td><td>Compares timing with and without memory. Patrol still needs verified cross-session retrieval and a replay on independent routes.</td></tr>
 </tbody></table></div>
 </article>
@@ -129,5 +129,5 @@
 <dl><dt>Drive</dt><dd>Four wheels flank the chassis.</dd><dt>Electronics</dt><dd>Board assemblies share the central bay.</dd><dt>Wiring</dt><dd>Harnesses run between the boards and along both sides.</dd></dl></div></div>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="#registry">Registry</a><a href="#perception">Perception</a><a href="#evidence">Assurance</a><a href="/hub/#/lab">Model lab</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
-<script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>
 </body></html>

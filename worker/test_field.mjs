@@ -162,6 +162,9 @@ ok(live2.live_status === 'stalled' && live2.heartbeat_age_s >= 300, 'no heartbea
 await post({ kind: 'run_end', run_id: 'run-live2', status: 'done', summary: { best_map50: 0.7 } });
 [, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
 ok(live2.live_status === 'finished', 'a finished run is never re-labelled stalled by an old heartbeat');
+raw.prepare("UPDATE runs SET status = ? WHERE id = 'run-live2'").run('cancelled');
+[, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
+ok(live2.status === 'cancelled' && live2.live_status === 'cancelled', 'a cancelled run stays cancelled even with an old heartbeat');
 // the v6 case: a run still 'running' that never sent a heartbeat is judged by its start time
 raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, started, status) VALUES ('run-live-old', 'old no heartbeat', 'train', 'public', '{}', '{}', '2026-01-01T00:00:00.000Z', 'running')").run();
 let [, liveOld] = await call('/api/runs/run-live-old/live', null, 'runner-t');

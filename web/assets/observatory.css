@@ -1,22 +1,11 @@
-@font-face {
-  font-family: Archivo; src: url('/fonts/archivo-latin-wdth-normal.woff2') format('woff2');
-  font-weight: 100 900; font-display: swap;
-}
-@font-face {
-  font-family: Plex; src: url('/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); font-display: swap;
-}
+/* Observatory layouts use the System page’s theme, type and content grid. */
 :root {
-  color-scheme: light; --paper: #f5f4ee; --ink: #1c211f; --muted: #59615d; --line: #c9cdc4;
-  --surface: #e8ebe4; --accent: #b23c18; --plot: #376c61; --inverse: #fff;
-  --mono: Plex, monospace; --gutter: clamp(18px, 4vw, 72px);
-}
-:root[data-theme=dark] {
-  color-scheme: dark; --paper: #151918; --ink: #f1f1e9; --muted: #acb7ae; --line: #414944;
-  --surface: #252d29; --accent: #ff8050; --plot: #9dd5bc; --inverse: #131816;
+  --paper:var(--bg); --surface:var(--bg2); --muted:var(--mut); --accent:var(--sig);
+  --plot:var(--mint); --inverse:var(--bg); --mono:var(--fm, monospace); --gutter:var(--gut);
 }
 * { box-sizing: border-box }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.45 Archivo, Arial, sans-serif; -webkit-font-smoothing: antialiased }
-main, .mast, footer { max-width: 1680px; margin: auto; padding-inline: var(--gutter) }
+main, footer { max-width: var(--w); margin: auto; padding-inline: var(--gutter) }
 button, summary { cursor: pointer }
 button, a { color: inherit; font: inherit }
 a { text-decoration: none }
@@ -300,3 +289,12 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
   .an-stack-readout li > :last-child { max-width: 12ch; text-align: right }
 }
 #an-patrol svg { max-width: 760px }
+
+
+.workspace-nav { display:flex; gap:clamp(16px,3vw,34px); overflow-x:auto; padding-block:14px; border-bottom:1px solid var(--line); font-size:14px; white-space:nowrap; }
+.workspace-nav a { color:var(--mut); }
+.workspace-nav a:hover,.workspace-nav a[aria-current] { color:var(--ink); }
+.workspace-nav a[aria-current] { box-shadow:0 2px var(--sig); }
+.an-outcome { display:flex; flex-wrap:wrap; gap:.3em 1.15em; padding:0; margin:.8em 0; list-style:none; font-size:14px; }
+.an-outcome strong { color:var(--ink); }
+.an-outcome [data-state="failed"] strong { color:var(--sig); }

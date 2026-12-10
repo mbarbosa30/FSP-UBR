@@ -128,8 +128,7 @@ function rpHeader(D) {
   const st = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
   const cur = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
   const stateTxt = live === 'running' ? 'Training now' : live === 'stalled' ? `Stalled — no heartbeat for ${rpAge(r.heartbeat_age_s)}` : live === 'finished' ? 'Finished' : live === 'failed' ? 'Failed' : rpEsc(r.status);
-  // One status, from the same live_status as the pill above: a run the hub marked
-  // cancelled (superseded by a newer run) reads Failed here, with the cancellation
+  // Use the same execution status as the header badge, with any replacement
   // explained once instead of a second, conflicting status.
   const sup = typeof runSuperseded === 'function' ? runSuperseded(r) : '';
   return `<header class="rp-head">
@@ -534,7 +533,7 @@ async function vRunPage(r) {
   const tl = rpTimeline(D);
   // The nav entry follows the section heading: 'Live' only while the run is live,
   // otherwise the run's state (Failed / Finished / Stalled).
-  const liveLabel = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status)] || 'Live';
+  const liveLabel = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished', cancelled: 'Cancelled' }[r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status)] || 'Unknown';
   const machine = rpCompute(D);
   const nav = [['live', liveLabel], ['learn', 'Learning'], ['field', 'Sim vs robot'], ...(D.navRun?.summary?.navigation || D.S.data_card?.detector?.dataset || D.det?.summary?.data_card?.dataset || D.pat?.config?.kit?.length ? [['evidence', 'Navigation and data']] : []), ...(machine ? [['machine', 'Run environment']] : []), ['hw', 'Hardware'], ['strat', 'Strategies'], ['score', 'Scorecard']];
   return `<div class="rp">${rpHeader(D)}

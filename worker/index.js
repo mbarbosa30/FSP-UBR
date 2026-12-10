@@ -76,7 +76,7 @@ function liveOf(row, nowMs = Date.now()) {
   const silentFor = last ? age : (Number.isFinite(startedMs) ? Math.max(0, Math.floor((nowMs - startedMs) / 1000)) : null);
   let live_status;
   if (row.status === 'done') live_status = 'finished';
-  else if (row.status === 'failed' || row.status === 'cancelled') live_status = 'failed';
+  else if (row.status === 'failed' || row.status === 'cancelled') live_status = row.status;
   else live_status = silentFor != null && silentFor > STALE_AFTER_S ? 'stalled' : 'running';
   return { live_status, last_heartbeat_at: last, heartbeat_age_s: age };
 }

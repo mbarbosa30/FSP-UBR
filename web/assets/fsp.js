@@ -44,14 +44,14 @@
   // — a plain link, not a state claim — until the summary answers or if it cannot be reached.
   const pills = document.querySelectorAll('.live-pill');
   if (pills.length) {
-    const paint = (label, cls, title) => pills.forEach(a => { a.classList.remove('live', 'stalled', 'failed', 'finished'); if (cls) a.classList.add(cls); a.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = label; }); a.title = title || ''; });
+    const paint = (label, cls, title) => pills.forEach(a => { a.classList.remove('live', 'stalled', 'failed', 'finished', 'cancelled'); if (cls) a.classList.add(cls); a.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = label; }); a.title = title || ''; });
     fetch('/api/summary').then(r => r.ok ? r.json() : null).then(d => {
       const runs = (d && d.runs) || [];
       const pipe = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
       if (!pipe) return;
       const stalled = pipe.live_status === 'stalled' || (pipe.status === 'running' && ((pipe.heartbeat_age_s != null && pipe.heartbeat_age_s > 300) || (pipe.heartbeat_age_s == null && pipe.last_heartbeat_at == null && Date.parse(pipe.started) && Date.now() - Date.parse(pipe.started) > 300e3)));
-      const ls = pipe.live_status || (pipe.status === 'done' ? 'finished' : pipe.status === 'failed' || pipe.status === 'cancelled' ? 'failed' : stalled ? 'stalled' : 'running');
-      const label = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished' }[ls] || 'Hub';
+      const ls = pipe.live_status || (pipe.status === 'done' ? 'finished' : pipe.status === 'failed' || pipe.status === 'cancelled' ? pipe.status : stalled ? 'stalled' : 'running');
+      const label = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished', cancelled: 'Cancelled' }[ls] || 'Hub';
       paint(label, ls === 'running' ? 'live' : ls, 'Latest run: ' + (pipe.name || pipe.id) + ' — ' + label.toLowerCase());
     }).catch(() => {});
   }

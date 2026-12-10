@@ -27,16 +27,12 @@ function setMode(d) { const b = $('#mode'); if (d.demo) { b.className = 'badge d
 // A page that never calls setRunBadge (Lab, Evidence, Runs, Field) keeps "Connected".
 function setRunBadge(ls, age_s) { const b = $('#mode'); if (!b) return; const stalled = ls === 'stalled', live = ls === 'running', failed = ls === 'failed', finished = ls === 'finished';
   b.className = 'badge' + (stalled ? ' stalled' : live ? ' live' : failed ? ' failed' : finished ? ' finished' : '');
-  b.textContent = stalled ? 'Stalled' : live ? 'Live' : failed ? 'Failed' : finished ? 'Finished' : 'Connected';
-  b.title = stalled ? 'No heartbeat' + (age_s != null ? ' for ' + Math.round(age_s / 60) + ' min' : ' for over 5 min') + ' — the runner has gone quiet' : live ? 'Run is reporting' : failed ? 'The latest run failed — see its run page' : finished ? 'The latest run finished' : 'Connected to the registry database'; }
-// One display status for a run, everywhere: live_status is the single source of truth.
-// The Worker already maps stored 'cancelled' to live_status 'failed', so a run the hub
-// marked cancelled (superseded by a newer run) reads Failed in the pill, the header badge,
-// the run list and the sub-line — never 'cancelled' in one place and 'failed' in another.
-// The cancellation itself is explained once, by runSuperseded(), not by a second status.
-function runDisplayStatus(r) { const ls = r.live_status || (r.status === 'running' ? 'running' : r.status === 'done' ? 'finished' : r.status);
-  const map = { running: ['running', 'Live'], stalled: ['stalled', 'Stalled'], finished: ['finished', 'Finished'], failed: ['failed', 'Failed'] };
-  const [key, label] = map[ls] || ['cancelled', 'Cancelled'];
+  b.textContent = stalled ? 'Stalled' : live ? 'Live' : failed ? 'Failed' : finished ? 'Finished' : ls === 'cancelled' ? 'Cancelled' : 'Connected';
+  b.title = stalled ? 'No heartbeat' + (age_s != null ? ' for ' + Math.round(age_s / 60) + ' min' : ' for over 5 min') + ' — the runner has gone quiet' : live ? 'Run is reporting' : failed ? 'The latest run failed — see its run page' : finished ? 'The latest run finished' : ls === 'cancelled' ? 'The latest run was cancelled' : 'Connected to the registry database'; }
+// Stored cancellations also take precedence during a staggered Worker rollout.
+function runDisplayStatus(r) { const ls = r.status === 'cancelled' ? 'cancelled' : r.live_status || (r.status === 'done' ? 'finished' : r.status);
+  const map = { running: ['running', 'Live'], stalled: ['stalled', 'Stalled'], finished: ['finished', 'Finished'], failed: ['failed', 'Failed'], cancelled: ['cancelled', 'Cancelled'] };
+  const [key, label] = map[ls] || ['unknown', 'Unknown'];
   return { key, label, ls }; }
 function runSuperseded(r) { const by = r.summary?.superseded_by; if (!by) return '';
   return `Cancelled — superseded by <a href="#/run/${esc(by)}" style="color:var(--amb)">${esc(by)}</a>`; }
@@ -146,14 +142,10 @@ function chipsFor(type, x) { const c = x.card || {}, o = []; if (x.visibility ==
   if (type === 'suite') o.push(`<span class="chip">${(c.scenarios || []).length} scenarios</span>`);
   if ((type === 'suite' && x.id === 'fsp/patrol-sim') || (type === 'model' && c.eval?.suite === 'fsp/patrol-sim')) o.push(ASSUMED_TAG.replace('class="lab warn"', 'class="chip lab warn"'));
   return o; }
-// One label per run state, everywhere: stored 'cancelled' reads Failed (the Worker
-// already maps it to live_status 'failed') and stored 'done' reads Finished, in the
-// run pages, the story view and the audio/spec pages alike. The .st class is uppercased
-// by CSS, so the labels read FAILED / FINISHED / STALLED / RUNNING on screen.
-const statusEl = s => { const k = { finished: 'done', cancelled: 'failed' }[s] || s; const label = { done: 'Finished', failed: 'Failed' }[k] || s; return `<span class="st ${esc(k)}">${esc(label)}</span>`; };
+const statusEl = s => { const k = s === 'finished' ? 'done' : s; const label = { done: 'Finished', failed: 'Failed', cancelled: 'Cancelled' }[k] || s; return `<span class="st ${esc(k)}">${esc(label)}</span>`; };
 function runResult(r) {   // the one number that says how a run went, by kind
   const S = r.summary || {};
-  if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), done = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return st.length ? `${done} of ${(r.config?.stages || st).length} stages` : '–'; }
+  if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), done = st.filter(x => x.status === 'done').length; const skipped = st.filter(x => x.status === 'skipped').length; return st.length ? `${done} complete${skipped ? ' · ' + skipped + ' skipped' : ''}` : '–'; }
   if (S.test_map50 != null) return `mAP50 ${m50(S.test_map50)}` + (S.delta_vs_parent_map50 != null ? ` <span style="color:${S.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${S.delta_vs_parent_map50 >= 0 ? '+' : '−'}${Math.abs(S.delta_vs_parent_map50 * 100).toFixed(1)} pts</span>` : '');
   if (S.audio?.pooled?.macro_f1 != null) return `F1 ${S.audio.pooled.macro_f1.toFixed(2)}`;
   if (S.detect_rate != null) return `${pct(S.detect_rate, 0)} found` + (S.baseline_detect_rate != null ? ` <span class="dim">(rule ${pct(S.baseline_detect_rate, 0)})</span>` : '');

@@ -26,13 +26,14 @@ const { runDisplayStatus, runSuperseded, statusEl } = new Function('esc', runDis
 
 // Defect 3: one status, from live_status, everywhere.
 const v6 = { id: 'run-97f98328', status: 'cancelled', live_status: 'failed', summary: { superseded_by: 'run-bd338b19' } };
-ok('cancelled run displays Failed', runDisplayStatus(v6).key === 'failed' && runDisplayStatus(v6).label === 'Failed');
+ok('stored cancellation survives a legacy Worker response', runDisplayStatus(v6).key === 'cancelled' && runDisplayStatus(v6).label === 'Cancelled');
+ok('a genuine failure still displays Failed', runDisplayStatus({ status: 'failed', live_status: 'failed' }).label === 'Failed');
 ok('superseded note links the newer run', runSuperseded(v6).includes('run-bd338b19') && runSuperseded(v6).includes('#/run/run-bd338b19'));
 ok('done run displays Finished', runDisplayStatus({ status: 'done', live_status: 'finished' }).label === 'Finished');
 ok('running run displays Live', runDisplayStatus({ status: 'running', live_status: 'running' }).label === 'Live');
 ok('stalled run displays Stalled', runDisplayStatus({ status: 'running', live_status: 'stalled' }).label === 'Stalled');
 ok('no superseded note without superseded_by', runSuperseded({ status: 'done' }) === '');
-ok('statusEl(cancelled) -> failed/Failed', statusEl('cancelled').includes('class="st failed"') && statusEl('cancelled').includes('>Failed<'));
+ok('statusEl(cancelled) -> cancelled/Cancelled', statusEl('cancelled').includes('class="st cancelled"') && statusEl('cancelled').includes('>Cancelled<'));
 ok('statusEl(done) -> done/Finished', statusEl('done').includes('class="st done"') && statusEl('done').includes('>Finished<'));
 ok('statusEl(stalled) unchanged', statusEl('stalled').includes('class="st stalled"'));
 

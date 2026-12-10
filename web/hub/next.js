@@ -79,7 +79,7 @@ function nxTwin(pat) {
 
 async function nxRun(id) {
   const d = await api('/summary'); setMode(d);
-  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = (id && { id }) || pipes.find(r => r.status === 'running') || pipes[0];
+  const pipes = d.runs.filter(r => r.kind === 'pipeline'), cur = (id && { id }) || pipes.find(r => r.live_status === 'running') || pipes[0];
   if (!cur) return `<section class="v4-hero"><h1>No full run yet</h1><a class="v4-btn" href="#/start">Start a run</a></section>`;
   const r = (await api('/runs/' + cur.id)).run, D = await rpData(r);
   // One source of truth for live/stalled: live_status from the /live endpoint (rpData),
@@ -92,9 +92,7 @@ async function nxRun(id) {
   // A deep link must say which run this is: the hero used to show only the run's name,
   // so #/run/<id> for the current run looked identical to the hub home and the id appeared
   // nowhere. Show the id, start and node under the run line, and put the run in the title.
-  // The status is the same live_status label everywhere (runDisplayStatus): a run the hub
-  // marked cancelled reads Failed here, in the header badge and in the run list, with the
-  // cancellation explained once below instead of a second, conflicting status.
+  // The same execution status appears in the hero, badge and run list.
   if (typeof document !== 'undefined') document.title = `${r.name} · Hub`;
   const sup = typeof runSuperseded === 'function' ? runSuperseded(r) : '';
   const runIdLine = `<p class="nx-id mono">${v4Esc(r.id)} · started ${v4Esc(v4Day(Date.parse(r.started)))} ${v4Esc(v4Clock(Date.parse(r.started)))} · ${v4Esc(r.node || '—')} · ${v4Esc(disp.label)}${sup ? ` · ${sup}` : ''}</p>`;

@@ -3,6 +3,7 @@
 function showWorkspace() {
   const links = [...document.querySelectorAll('[data-view]')];
   const want = location.hash.slice(1), view = document.querySelector(`[data-workspace="${CSS.escape(want)}"]`) ? want : 'overview';
+  window.FSP?.setNav(view === 'analysis' ? 'results' : 'tonight');
   for (const link of links) {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
