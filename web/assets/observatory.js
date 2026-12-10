@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),fmt=(n,d=1)=>n==null||!Number.isFinite(+n)?'—':(+n).toFixed(d),pct=(n,d=1)=>n==null||!Number.isFinite(+n)?'—':(+n*100).toFixed(d)+'%',age=t=>{const ms=Date.parse(t);if(!Number.isFinite(ms))return 'unknown';const s=Math.max(0,(Date.now()-ms)/1000);return s<90?'just now':s<3600?Math.round(s/60)+'m ago':s<86400?Math.round(s/3600)+'h ago':Math.round(s/86400)+'d ago'};
-async function get(path){const r=await fetch('/api'+path,{cache:'no-store'});if(!r.ok)throw new Error('API '+r.status);return r.json()}function setText(id,v){const n=$(id);if(n)n.textContent=v}
+async function get(path){const r=await fetch('/api'+path,{cache:'no-store'});if(!r.ok)throw Object.assign(new Error('API '+r.status),{status:r.status});return r.json()}function setText(id,v){const n=$(id);if(n)n.textContent=v}
 function drawTelemetry(samples) {
   const svg = $('#gpu-chart');
   const end = Date.now(), bin = 30 * 60 * 1000, start = end - 144 * bin;
@@ -137,9 +137,9 @@ async function refreshFieldPulse() {
     note.append(source,' · '+(field.latest_report_at ? 'Last recorded report '+field.latest_report_at+' · ' + age(field.latest_report_at) : 'Report timestamp unavailable') +
       ' · Last package status: ' + (field.shadow_release_status || 'unavailable') + '. Not a current device connection.');
     panel.append(note);
-  } catch {
+  } catch (error) {
     document.dispatchEvent(new CustomEvent('fsp:field-status',{detail:null}));
-    panel.textContent = 'Field receiver status unavailable.';
+    panel.textContent = error.status === 404 ? 'Field status is private.' : 'Field receiver status unavailable.';
   }
   setTimeout(refreshFieldPulse, 30000);
 }

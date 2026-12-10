@@ -31,6 +31,15 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .legend{display:flex;gap:18px;font-size:12.5px;color:var(--mut);flex-wrap:wrap;margin-top:16px}.legend i{display:inline-block;width:18px;height:3px;margin-right:7px;vertical-align:3px}
 @media (max-width:820px){.hero{flex-direction:column;min-height:auto}.hero::before{display:none}.hero #map{position:relative;order:2;height:auto;aspect-ratio:780/620;margin-top:-8px}.hero .in{padding-bottom:8px}}
 .hero{min-height:0}
+.story-case{border-top:0}
+.story-case .body{margin-top:12px}
+.tn > *, .split > *, .three > *, .layers-t > div > *{min-width:0}
+@media (max-width:620px){
+  .tn{grid-template-columns:minmax(0,1fr)}
+  .layers-t>div{grid-template-columns:12px minmax(0,1fr);gap:8px 12px}
+  .layers-t span{grid-column:2}
+  .ff nav{gap:12px;flex-wrap:wrap}
+}
 .hero .disp{font-size:clamp(40px,5vw,64px);font-weight:500;max-width:12ch}
 .hero .lede{font-size:15px}
 .cap{display:flex;flex-direction:column}.cap .lab{margin-bottom:22px}.cap svg.ins{height:200px}.cap .h3{margin-top:28px}.cap .body{margin-top:8px}
@@ -69,7 +78,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .cn{display:block;font-size:clamp(64px,7.5vw,112px);font-weight:720;font-stretch:118%;letter-spacing:-.04em;line-height:1.02;height:auto;overflow:visible;color:var(--ink);border-bottom:1px solid var(--line);margin-bottom:28px;padding-bottom:10px}
 .center .cn{margin-left:auto;margin-right:auto;width:max-content;padding:0 .1em}
 /* isometric layers */
-#iso .pl{transform:translateY(calc(var(--k) * -26px));opacity:.2;transition:transform 1.2s var(--ease),opacity 1s;transition-delay:calc(var(--k) * 90ms)}#iso.on .pl{transform:none;opacity:1}#iso{max-width:560px}
+#iso .pl{transform:translateY(calc(var(--k) * -26px));opacity:.2;transition:transform 1.2s var(--ease),opacity 1s;transition-delay:calc(var(--k) * 90ms)}#iso.on .pl{transform:none;opacity:1}#iso{max-width:560px;overflow:hidden}
 /* the phase timeline */
 .ph{position:relative;margin-top:clamp(40px,6vw,72px);text-align:left}
 .ph .phb{display:grid;grid-template-columns:1fr 1.4fr 1.6fr;gap:8px;height:74px}
@@ -94,6 +103,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 .lad{display:flex;gap:26px;align-items:end;height:100%;padding-top:18px}.lad div{flex:1;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;color:var(--mut);text-align:center}
 .lad i{width:1px;background:var(--line2,var(--faint));height:90px;position:relative}.lad i::after{content:"";position:absolute;left:-6px;width:13px;height:13px;border-radius:50%;background:var(--ink);top:var(--y)}
 .lad .no i::after{background:var(--bg2);border:1.5px solid var(--ink);top:var(--y)}.lad .z i::after{background:var(--sig)}
+@media (max-width:620px){.lad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.lad i{height:74px}.lad .z i::after{top:68px}}
 @media (max-width:920px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.bento>div:nth-child(n){grid-column:auto;grid-row:auto}.bento .w2{grid-column:span 2}}
 </style>
 </head>
@@ -107,13 +117,21 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </div></header>
 
 <main id="main">
+<section class="sec story-case"><div class="in split">
+  <div><p class="lab">FSP × UB Robotics</p><h1 class="disp">Patrols that learn.</h1>
+    <p class="lede">Can the new hearing model reduce false cues without missing more events?</p></div>
+  <div><p class="lab">Held-out simulation</p><h2 class="h2">Fewer false cues. The target still stands.</h2>
+    <p class="body">The candidate roughly halved its false cues while recall stayed near 32%. Its rate remained above the proposed limit.</p>
+    <div class="acts"><a class="btn solid" href="/?case=hearing#comparison">Open the matched tests</a><a class="btn" href="/field/">Field workflow</a></div>
+  </div>
+</div></section>
 
 <section class="hero" data-ch="fence" aria-label="Patrols that learn">
   <svg id="map" class="draw" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration: a site at night seen from above. Contour lines, an irregular fence, rovers driving round it with their sightlines, and intruders that appear outside it."></svg>
   <div class="in">
     <div>
       <p class="lab">FSP × UB Robotics</p>
-      <h1 class="disp">Patrols that learn.</h1>
+      <h2 class="disp">Explore the patrol illustration.</h2>
       <p class="lede">UBR patrols are the first test of the FSP workflow. Record what the robot and operator see, compare a candidate with the software in use, and save the findings for the next release.</p>
       <div class="acts"><a class="btn solid" href="/#comparison">See the evidence</a><a class="btn" href="/system/">How it works</a></div>
     </div>
@@ -170,7 +188,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
       <div><i class="p"></i><b>People</b><span>Decide anything that matters</span></div>
     </div>
   </div>
-  <svg class="ins" id="iso" viewBox="0 0 560 520" role="img" aria-label="Five stacked layers: people on top, then drones, quadrupeds, rovers and fixed cameras at the base"></svg>
+  <svg class="ins" id="iso" viewBox="0 -20 690 560" role="img" aria-label="Five stacked layers: people on top, then drones, quadrupeds, rovers and fixed cameras at the base"></svg>
 </div></section>
 
 <section class="sec" data-ch="steps"><span class="vl">How it grows</span><div class="in center">

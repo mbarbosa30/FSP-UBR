@@ -54,3 +54,11 @@
 .pi-kpi>b{font-size:clamp(22px,2.6vw,36px);font-weight:400}
 .pi-panel,.pi-evidence{background:transparent;border:0;border-top:1px solid var(--pi-line);padding:16px 0}
 .pi-charts article,.pi-stage,.pi-lanes article,.pi-map{background:transparent;border-radius:0}
+
+.pi-readiness { min-width: 0; align-self: stretch; padding: clamp(16px,3vw,32px); background: var(--p2, var(--bg2)); border: 1px solid var(--line) }
+.pi-readiness h2 { margin: 0; font-size: 19px }
+.pi-readiness dl { margin: 12px 0 }
+.pi-readiness dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-block: 9px; border-top: 1px solid var(--line) }
+.pi-readiness dt { color: var(--mut) }
+.pi-readiness dd { margin: 0; font: 500 12px/1.5 var(--fm) }
+.pi-readiness a { text-decoration: underline; text-underline-offset: .2em }

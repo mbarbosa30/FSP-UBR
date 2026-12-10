@@ -47,7 +47,7 @@ scene.add(skyG, robots, actors, fx);
 const cam = new T.PerspectiveCamera(38, 1, .3, 3000);
 const pov = new T.PerspectiveCamera(56, 1, .08, 2500);
 const dcam = new T.PerspectiveCamera(24, 16 / 9, .1, 2500);
-cam.position.set(200, 150, 240);
+cam.position.set(90, 80, 110);
 let active = cam, W = 1, H = 1;
 const controls = new X.OrbitControls(cam, canvas);
 Object.assign(controls, { enableDamping: true, dampingFactor: .07, maxPolarAngle: 1.45, minDistance: 5, maxDistance: 460, autoRotateSpeed: .22 });
@@ -1707,7 +1707,7 @@ SCN.airbase = {
     markings(mk, .035);
     const my = [[300, .3, 0, 48], [.3, 24, -60, 27], [.3, 24, 60, 27]].map(([w, d, x, z]) => new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, .036, z));
     put(X.mergeGeometries(my), mat('markY', { color: 0xd8b440, roughness: .55 }), 0, 0, 0, .2, { cast: false });
-    const num = drawTex(256, 384, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#e8e4d4'; x.font = '600 300px Inter Tight, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('09', w / 2, h / 2 + 10); });
+    const num = drawTex(256, 384, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#e8e4d4'; x.font = '600 300px Archivo, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('09', w / 2, h / 2 + 10); });
     put(new T.PlaneGeometry(12, 18).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), new T.MeshStandardMaterial({ map: num, transparent: true, roughness: .6, depthWrite: false }), -145, .04, 0, .2, { cast: false, nolidar: true });
     const el = []; for (let x = -180; x <= 180; x += 30) for (const z of [-15.6, 15.6]) el.push({ x, y: .25, z });
     inst(new T.SphereGeometry(.18, 10, 8), glow(0xfff1d0, 4), el, .5, { cast: false });
@@ -1756,7 +1756,7 @@ SCN.airbase = {
     for (let i = 0; i < 40; i++) tl.push({ x: R(-300, 300), z: -240 + Math.round(R(-1, 1)) * 80 + R(-2, 2), s: R(.8, 1.3), ry: R(0, 6) });
     makeTrees(tl);
     /* landmark sign */
-    const sg = drawTex(256, 128, (x, w, h) => { x.fillStyle = '#e1b43a'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = '700 96px Inter Tight, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('A2', w / 2, h / 2 + 4); });
+    const sg = drawTex(256, 128, (x, w, h) => { x.fillStyle = '#e1b43a'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = '700 96px Archivo, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('A2', w / 2, h / 2 + 4); });
     put(rbox(2.6, 1.3, .25, .05), new T.MeshStandardMaterial({ map: sg, roughness: .5 }), -45, 1.3, -27, .25);
     for (const dx of [-.9, .9]) put(new T.CylinderGeometry(.05, .05, .9, 8), STEEL(), -45 + dx, .45, -27, .1);
     /* fx */
@@ -2483,7 +2483,7 @@ function mapDraw() {
   /* people, intruders, events */
   const dot = (x, z, col, r) => { c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(X(x), Z(z), r, 0, 7); c.stroke(); c.fill(); };
   const pulse = (x, z, col) => { const u = (simT * .8) % 1; c.strokeStyle = col; c.globalAlpha = 1 - u; c.lineWidth = 2.5; c.beginPath(); c.arc(X(x), Z(z), 6 + u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; };
-  const lab = (t, x, z, col) => { c.font = '600 19px Inter, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
+  const lab = (t, x, z, col) => { c.font = '600 19px Archivo, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
   if (sc.F) { pulse(sc.F.x, sc.F.z, '#ee4b0f'); dot(sc.F.x, sc.F.z, '#ee4b0f', 6); }
   if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ee4b0f'); dot(PER.g.position.x, PER.g.position.z, '#ee4b0f', 6); }
   if (TECH.g.visible) dot(TECH.g.position.x, TECH.g.position.z, '#e8d36a', 6);
@@ -2496,7 +2496,7 @@ function mapDraw() {
   arrow(R1, '#e9b48d', 'UGV-1');
   { const q = D1.g.position; c.fillStyle = '#eef3f4'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eef3f4'); }
   /* scale bar and north */
-  const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eef3f4'; c.fillRect(20, 452, L, 4); c.font = '500 17px Inter, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
+  const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eef3f4'; c.fillRect(20, 452, L, 4); c.font = '500 17px Archivo, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
   c.fillText('N ↑', 436, 32);
 }
 mapC.addEventListener('click', e => {
@@ -4846,7 +4846,7 @@ ${pr ? `<div class="pl-prompt" role="alertdialog" aria-labelledby="pl-q"><p id="
     if (st.mapImg) { c.globalAlpha = .9; c.drawImage(st.mapImg, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(238,243,244,.08)'; c.lineWidth = 1; c.beginPath(); for (let g = 0; g <= W; g += 20) { c.moveTo(X(g), 0); c.lineTo(X(g), cv.height); c.moveTo(0, X(g)); c.lineTo(cv.width, X(g)); } c.stroke();
     const G = Math.ceil(W / FPP.CFG.cell_m), cs = FPP.CFG.cell_m * k; c.fillStyle = 'rgba(255,107,91,.22)'; p.map.blocked.forEach(i => c.fillRect((i % G) * cs, Math.floor(i / G) * cs, cs + .5, cs + .5));
-    const fs = Math.max(13, Math.round(13 * dpr2)); c.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+    const fs = Math.max(13, Math.round(13 * dpr2)); c.font = `600 ${fs}px Archivo, system-ui, sans-serif`;
     const P = st.P, S = P ? P.S : st.rec ? st.rec.site : null;
     /* perimeter: segments coloured by how long since a robot saw them */
     const poly = S ? S.poly : p.perimeter;

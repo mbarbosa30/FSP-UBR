@@ -28,14 +28,14 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 <header class="top"><div class="in">
   <a class="skip" href="#app">Skip to content</a>
   <a class="brand" href="/" title="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="#ee4b0f"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span class="full"><b>FSP</b> <small style="font-weight:400;color:var(--mut);font-size:13px">full self-patrolling</small></span></a>
-  <nav class="tabs" id="tabs" data-fsp-nav data-nav-active="tonight" aria-label="Sections"></nav>
+  <nav class="tabs" id="tabs" data-fsp-nav data-nav-active="runs" aria-label="Sections"></nav>
   <button class="theme" type="button" aria-label="Switch theme"></button>
   <span class="badge" id="mode">…</span>
 </div></header>
 <main id="app"><div class="empty-board" id="boot"><span class="pulse" aria-hidden="true"></span><span>Loading the physical intelligence observatory…</span></div></main>
 <noscript><p style="padding:24px;max-width:60ch">huggingJorge needs JavaScript to draw its dashboards. The same data is available as JSON: <a href="/api/summary">/api/summary</a>, runs at <a href="/api/runs">/api/runs</a>, test scores at <a href="/api/evals">/api/evals</a>. Every score is SIM (simulated) unless marked FIELD.</p></noscript>
-<footer><div class="in"><p>FSP Physical Intelligence Observatory connects robot sensing, simulation, DGX training, evaluation and field qualification. Raw data stays on its owner's machines; only approved cards, fingerprints and metrics are published. Every result is labelled SIM, DGX or FIELD.</p>
-  <nav aria-label="More"><a href="#/">Observatory</a><a href="#/evidence">Results</a><a href="#/runs">Runs</a><a href="#/field">Field</a><a href="#/story">Story</a><a href="#/evaluate/watch">Watch</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/field/">Field pilot</a><a href="#/start">Start a run</a></nav></div></footer>
+<footer><div class="in"><p>The FSP Hub records experiments and the evidence behind them. Published results identify their source. Raw field recordings stay with their owner.</p>
+  <nav aria-label="More"><a href="/">Overview</a><a href="/#analysis">Benchmarks</a><a href="#/runs">Runs</a><a href="#/evidence">Recorded evidence</a><a href="#/lab">Model Lab</a><a href="#/field">Team Field status</a><a href="/field/">Field guide</a><a href="/system/">System</a><a href="#/start">Start a run</a></nav></div></footer>
 <div class="tip" id="tip"></div>
 <script src="/assets/fsp.js"></script>
 <script src="stats.js"></script>

@@ -108,7 +108,7 @@ async function nxEvidence() {
   if (!sc && !nav) return `<section class="v4-hero nx-hero"><h1>No evidence yet</h1><p class="v4-lede">A full run posts its scorecard when it finishes.</p></section>`;
   const when = P ? `${v4Esc(P.name)}, ${new Date(P.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'the latest runs';
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Evidence from <a href="#/run/${v4Esc(P?.id || '')}">${when}</a></p>
-      <h1>What we know, how sure we are, and what it rests on.</h1>
+      <h1>Recorded evidence</h1>
       <p class="v4-lede">Every row is one claim tested against a baseline on the same data. The dot is the value, the whisker its 95% interval, the tall tick the baseline.</p>
       ${stalePipe ? `<p class="hub-note">Evidence from ${when} — the latest full run is <a href="#/run/${v4Esc(latestPipe.id)}">${v4Esc(latestPipe.name)}</a> (${v4Esc(latestPipe.status)}), and it has not posted a scorecard yet, so this page still shows the last scored run.</p>` : ''}
       ${evTally(all, assumed.length)}</section>
@@ -238,7 +238,7 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Every run, by the part of the robot it trains or tests</p><h1>${runs.length} runs. Each one is a test with a result, an interval and a baseline.</h1><p class="v4-lede">The current run is on the <a href="#/">home page</a> — this page is the archive. <a href="#/start">Start a run →</a></p></section>${mapChart}${runsAnalytics}${filters}${list}${compare}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Experiment archive</p><h1>Runs</h1><p class="v4-lede">${runs.length} visible attempts. <a href="#/">Open current pipeline</a>. <a href="#/start">Start a run →</a></p></section>${mapChart}${runsAnalytics}${filters}${list}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
@@ -303,7 +303,15 @@ function fieldRobot(v) { FS_F.robot = v || ''; FS_F.limit = 6; render(false); } 
 function fieldMore() { FS_F.limit += 6; render(false); }
 async function nxFieldStatus() {
   const d = await api('/summary'); setMode(d);
-  const runs = (await api('/runs').catch(() => ({ runs: [] }))).runs || [];
+  const fieldIntro = (title, message) => `<section class="v4-hero nx-hero"><p class="v4-runline">Field</p><h1>${title}</h1>
+    <p class="v4-lede">${message}</p><a class="btn" href="/field/">Field recording guide</a></section>`;
+  if (!d.role || d.role === 'public') {
+    return fieldIntro('Field status is private', 'Rover reports and session counts are available to authorized team members.');
+  }
+  if (d.demo) return fieldIntro('Field status unavailable', 'This registry is showing demonstration data.');
+  const result = await api('/runs').catch(() => null);
+  if (!Array.isArray(result?.runs)) return fieldIntro('Field status unavailable', 'The registry did not return a run list.');
+  const runs = result.runs;
   const rovers = runs.filter(r => r.summary?.kind === 'rover_status').map(r => r.summary).sort((a, b) => (a.robot || '').localeCompare(b.robot || ''));
   const ses = runs.filter(r => r.summary?.kind === 'field_session').map(r => ({ id: r.id, ...r.summary })).sort((a, b) => String(b.started).localeCompare(String(a.started)));
   const faRuns = runs.filter(r => r.summary?.false_alarms_per_hour);   // private field-fa runs: {model: {class: {alerts_per_hour, ci95, false_alarm}}}
@@ -311,8 +319,8 @@ async function nxFieldStatus() {
   const mb = b => b == null ? '–' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB';
   const dot = (ok, t) => `<span class="fs-dot ${ok ? 'ok' : 'no'}">${t}</span>`;
   const head = `<section class="v4-hero nx-hero"><p class="v4-runline">Field pilot · counts only; the data stays on UBR's machines · <a href="/field/">how to run it</a></p>
-    <h1>${rovers.length ? `${rovers.length} rover${rovers.length > 1 ? 's' : ''}, ${ses.length} session${ses.length === 1 ? '' : 's'} on the DGX.` : 'No rover has reported yet.'}</h1>
-    <p class="v4-lede">${rovers.length || ses.length ? 'Each rover reports when it reaches the DGX; each session appears once the DGX has checked it. Updated every 10 minutes.' : 'A rover appears here after its first upload check, about 5 minutes after install, once it can reach the DGX. Members see this page; it is private.'}</p></section>`;
+    <h1>${rovers.length ? `${rovers.length} rover${rovers.length > 1 ? 's' : ''}, ${ses.length} session${ses.length === 1 ? '' : 's'} on the DGX.` : 'No rover reports in this view.'}</h1>
+    <p class="v4-lede">${rovers.length || ses.length ? 'Each rover reports when it reaches the DGX; each session appears once the DGX has checked it. Updated every 10 minutes.' : 'No rover status records appeared in the visible run list. Check the receiver for older sessions and the latest upload state.'}</p></section>`;
   const cards = rovers.map(r => { const g = r.gate || {}, u = r.ubr_sources || {}, stale = Date.now() / 1e3 - (r.t || 0) > 1800;
     return `<div class="fs-card${stale ? ' stale' : ''}"><div class="fs-top"><b>${v4Esc(r.robot || '?')}</b><span>${r.recording ? '<i class="pulse"></i>recording' : 'idle'} · seen ${ago(r.t)}</span></div>
       <div class="fs-kv"><span>upload</span><b>${v4Esc(g.verdict === 'full' ? 'sending' : g.verdict === 'meta' ? 'metadata only' : 'waiting')}</b><small>${v4Esc([g.power, g.net, g.why].filter(Boolean).join(' · '))}</small></div>
@@ -365,7 +373,7 @@ async function nxFieldStatus() {
     const markers = rs.map((r, i) => { const x = 90 + (i * 137) % 440, y = 70 + ((i * 89) % 130), stale = Date.now() / 1e3 - (r.t || 0) > 1800;
       return `<g><circle cx="${x}" cy="${y}" r="11" class="${stale ? 'mk-stale-ring' : 'mk-ring'}"/><circle cx="${x}" cy="${y}" r="4.5" class="${stale ? 'mk-stale' : 'mk'}"/><text x="${x + 16}" y="${y + 4}">${v4Esc(r.robot || '?')}</text></g>`; }).join('');
     return `<svg class="ds-site" viewBox="0 0 ${W} ${H}" role="img" aria-label="Site S01 from above: patrol route and rovers that reported">${contours}${route}${markers}</svg><p class="v4-foot">Orange: reporting now. Amber: not heard from in 30+ minutes. Positions are illustrative — the site is named by code (S01), never by name.</p>` +
-      (rs.length ? '' : `<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover has reported yet.</b> The S01 site diagram above fills in once the first rover reports — about 5 minutes after install, once it can reach the DGX. Pilot starts 9 Dec 2026.</p></div>`);
+      (rs.length ? '' : `<div class="ds-empty"><span class="ds-no">0</span><p><b>No rover reports in this view.</b> The diagram uses status records from the visible run list. Pilot starts 9 Dec 2026.</p></div>`);
   };
   const siteSec = `<section class="v4-sec"><div class="v4-sh"><h2>S01 from above</h2><p>One marker per rover that has reported.</p></div>${fieldSiteMap(rovers)}</section>`;
   // "Tonight at S01": the live strip, same counts as the pilot page's strip —

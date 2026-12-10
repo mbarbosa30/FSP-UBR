@@ -229,24 +229,24 @@ async function vItem(type, id) {
     const ev = c.eval || {}, rc = RECIPES.find(r => r.id === c.recipe) || (c.architecture?.family === 'RF-DETR' ? RECIPES.find(r => r.arch.toLowerCase().endsWith(c.architecture.size || 'x')) : null);
     const run = ev.run_id ? (await api('/runs/' + ev.run_id).catch(() => null))?.run : null;
     const rec = Object.entries(ev.recall || {}).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.replace('_', ' '), v, v >= .9 ? 'var(--ok)' : v >= .6 ? C[0] : 'var(--bad)']);
-    let rpFrame = null; if (c.replay) { try { rpFrame = (await (await fetch('/api/blob/' + c.replay)).json()).frames?.[0]; } catch {} }
+    const rpFrame = (await loadReplayManifest(x))?.frames[0];
     const top = (rc ? panel('s12', 'Architecture', `${esc(c.architecture?.family || rc.arch)} ${esc(c.architecture?.size || '')}${c.architecture?.params_m ? ' · ' + c.architecture.params_m + ' M parameters' : ''}${c.architecture?.input_px ? ' · trained at ' + c.architecture.input_px + ' px' : ''}. Recipe: <a href="#/gym/recipe/${rc.id}" style="color:var(--amb)">${esc(rc.name)}</a>.`, archFlow(rc)) : '') +
       (ev.map50 != null ? panel('s12', 'Indicators', 'Beyond the headline score: is it honest about its confidence, does it hold up in bad conditions, how far does it see, what does each answer cost?', indicatorTiles(ev)) : '') +
       (run ? panel('s6', 'How it trained', 'Validation score per epoch on images it never trained on.', lineChart({ series: [{ name: 'validation score', color: C[2], pts: run.series['val/map50'] || [] }], h: 170, xlab: 'epoch', yfmt: v => v.toFixed(2) }) + `<a class="btn" href="#/run/${run.id}" style="margin-top:8px">Training run →</a>`) : '') +
       (rec.length ? panel('s6', 'What it finds', `Share of objects found in ${ev.images} test images, by class. Synthetic test score (mAP50) ${m50(ev.map50)}; ${ev.ms_per_image} ms per image on the training machine (HOST, not a robot computer).`, barsH(rec, { fmt: v => pct(v, 0) })) : '') +
       (rpFrame ? panel('s6', 'Watch it', 'Test frames with its boxes: green found, red missed, amber false alarm.', `<a class="thumb" href="#/evaluate/watch/${encodeURIComponent(x.id)}"><img src="/api/blob/${esc(rpFrame.key)}" alt="Simulated test frame with the detector's boxes">${overlay(rpFrame)}</a>`) : '') +
       (ev.range_check ? panel('s6', 'How far it sees', 'Found / tried inside the robot\'s claimed ranges (assumed until measured).', ciRows(Object.entries(ev.range_check).map(([k, v]) => ({ label: k, k: v.passes, n: v.trials })))) : '');
-    extra = top + `<div class="panel s7"><div class="hd"><h2>Lineage</h2></div>${lineage(all)}</div><div class="panel s5"><div class="hd"><h2>On the robot</h2></div>${c.jetson ? `<dl class="kv"><dt>board</dt><dd>${esc(c.jetson.board)}</dd><dt>precision</dt><dd>${esc(c.jetson.precision)}</dd><dt>latency</dt><dd>${c.jetson.latency_ms} ms</dd><dt>power</dt><dd>${c.jetson.power_w} W</dd></dl>` : '<div class="empty">No on-robot build measured yet</div>'}</div>` +
+    extra = top + `<div class="panel s7"><div class="hd"><h2>Lineage</h2></div>${lineage(all)}</div><div class="panel s5"><div class="hd"><h2>On the robot</h2></div>${c.jetson ? `<dl class="kv"><dt>board</dt><dd>${esc(c.jetson.board)}</dd><dt>precision</dt><dd>${esc(c.jetson.precision)}</dd><dt>latency</dt><dd>${c.jetson.latency_ms} ms</dd><dt>power</dt><dd>${c.jetson.power_w} W</dd></dl>` : '<div class="empty">No target-device measurement is listed on this card</div>'}</div>` +
       (res.length ? `<div class="panel s12"><div class="hd"><h2>Benchmark evidence</h2><span class="mono">${esc(res[0].suite_id)}</span></div>${evidenceRows(res, x.id)}</div>` : ''); }
   if (type === 'scenario') { const res = (await api('/results')).results.filter(r => r.scenario_id === x.id);
     extra = `<div class="panel s12"><div class="hd"><h2>Results by model</h2><span class="mono">pass rate with 95% interval</span></div>${ciBars(res)}</div>`; }
-  if (type === 'suite') extra = `<div class="panel s12"><div class="hd"><h2>Scenarios</h2></div><div class="cards">${(await api('/items?type=scenario')).items.filter(s => (c.scenarios || []).includes(s.id)).map(s => card('scenario', s)).join('')}</div><div style="margin-top:14px"><a class="btn a" href="#/evaluate/${x.id}">Open leaderboard →</a></div></div>`;
+  if (type === 'suite') extra = `<div class="panel s12"><div class="hd"><h2>Scenarios</h2></div><div class="cards">${(await api('/items?type=scenario')).items.filter(s => (c.scenarios || []).includes(s.id)).map(s => card('scenario', s)).join('')}</div><div style="margin-top:14px"><a class="btn a" href="/#analysis">Explore benchmarks</a></div></div>`;
   if (type === 'twin') extra = `<div class="panel s12"><div class="hd"><h2>Layers</h2><span class="mono">strongest first</span></div><div class="chips">${(c.layers || []).map(l => `<span class="chip">${esc(l)}</span>`).join('') || '<span class="dim">not listed</span>'}</div><div class="note">Confidential twins publish only this card and a fingerprint; their files stay on the owner's hardware, where runners test against them.</div></div>`;
   const pv = c.provenance || {};
   const rows = Object.entries(c).filter(([k, v]) => k !== 'provenance' && (typeof v !== 'object' || v === null)).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${pv[k] ? `<span title="${esc(pv[k])}" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${LV[pv[k]] || '#949c97'};margin-right:8px"></span>` : ''}${esc(v)}${pv[k] ? ` <span class="dim mono" style="font-size:11.5px">${esc(pv[k])}</span>` : ''}</dd>`).join('');
   const pvCount = Object.values(pv).reduce((a, l) => (a[l] = (a[l] || 0) + 1, a), {});
   const pvBar = Object.keys(pvCount).length ? `<div class="legend" style="margin:0 0 14px">${Object.entries(pvCount).map(([l, n]) => `<span><i style="background:${LV[l] || '#949c97'}"></i>${n} ${esc(l)}</span>`).join('')}</div>` : '';
-  return `<a class="back" href="#/explore/${type}">← ${TYPES[type]}</a><div class="eb">${esc(type)}${x.visibility === 'private' ? ' · private' : ''}</div><h1>${esc(x.name)}${type === 'model' && typeof sigTag === 'function' ? ' ' + sigTag(c.eval?.attestation, null, 'test score') : ''}</h1><p class="sub"><span class="mono dim">${esc(x.id)}</span><br>${esc(x.summary || '')}</p>
+  return `<a class="back" href="/#registry">Registry</a><div class="eb">${esc(type)}${x.visibility === 'private' ? ' · private' : ''}</div><h1>${esc(x.name)}${type === 'model' && typeof sigTag === 'function' ? ' ' + sigTag(c.eval?.attestation, null, 'test score') : ''}</h1><p class="sub"><span class="mono dim">${esc(x.id)}</span><br>${esc(x.summary || '')}</p>
   <div class="grid g12"><div class="panel s5"><div class="hd"><h2>Card</h2><span class="mono">updated ${ago(x.updated)}</span></div>${pvBar}<dl class="kv">${rows}</dl></div>
   <div class="panel s7"><div class="hd"><h2>Use it</h2><span class="mono">python · hj client</span></div><pre>from hj import Hub
 hub = Hub("https://${esc(location.host)}")
@@ -261,15 +261,15 @@ function ciBars(res, w = 640) {
   return `<svg class="ch" viewBox="0 0 ${w} ${res.length * rowh + 20}">${g}</svg>`;
 }
 function vDocs() {
-  return `<div class="eb">Start</div><h1>Start training, connect a machine, publish a card</h1><p class="sub">A runner on your own hardware posts cards, run curves, results and machine load. Raw data, confidential twins and weights never leave it.</p>
-  <div class="grid g12">${panel('s12', 'Start training on a GPU machine: one line', 'Run this in a terminal on the machine, inside tmux so it keeps going if you disconnect. It downloads the scripts, renders training images from the simulator, trains a patrol detector, scores it and saves everything in ~/fsp-runs/. With the two export lines, curves and scores appear here live; without them everything stays on the machine.', `<pre>tmux new -s gym
+  return `<div class="eb">Start</div><h1>Start an experiment</h1><p class="sub">A runner on your own hardware posts cards, run curves, results and machine load. Raw data, confidential twins and weights never leave it.</p>
+  <div class="grid g12">${panel('s12', 'Prepare and run the experiment', 'Run this in a terminal on the machine, inside tmux so it keeps going if you disconnect. It downloads the scripts, renders training images from the simulator, trains a patrol detector, scores it and saves everything in ~/fsp-runs/. With the two export lines, curves and scores appear here live; without them everything stays on the machine.', `<pre>tmux new -s gym
 export HJ_URL=https://${esc(location.host)}
 export HJ_RUNNER_TOKEN='…'      # the RUNNER_TOKEN secret set in Cloudflare
 curl -fsSL https://${esc(location.host)}/get/gym.sh | bash             # quick: ~10 min
 curl -fsSL https://${esc(location.host)}/get/gym.sh | FULL=1 bash      # proper: ~1.5 h
 curl -fsSL https://${esc(location.host)}/get/gym.sh | LONG=1 bash      # overnight: ~8–10 h
 curl -fsSL https://${esc(location.host)}/get/gym.sh | FSP_FULL=1 bash  # the full run: detector, scoring, export, patrol policy, scorecard (paste again to resume)</pre>`)}
-  <div class="panel s6"><div class="hd"><h2>1 · Log a training run</h2><span class="mono">runner/hj.py</span></div><pre>from hj import Hub
+  <div class="panel s6"><div class="hd"><h2>Publish run evidence</h2><span class="mono">runner/hj.py</span></div><pre>from hj import Hub
 hub = Hub("https://${esc(location.host)}", token=os.environ["HJ_RUNNER_TOKEN"])
 run = hub.start_run("det-B synth→real", kind="train",
         model_id="hj/patrol-det-b", dataset_id="fsp/patrol-synth-v1",
@@ -278,7 +278,7 @@ for epoch in range(cfg["epochs"]):
     ...
     run.log(epoch, {"train/loss": loss, "val/map50": m})
 run.finish(summary={"best_map50": best})</pre></div>
-  <div class="panel s6"><div class="hd"><h2>2 · Report machine load and take jobs</h2><span class="mono">runner/hj_agent.py</span></div><pre>export HJ_URL=https://${esc(location.host)}
+  <div class="panel s6"><div class="hd"><h2>Connect a compute node</h2><span class="mono">runner/hj_agent.py</span></div><pre>export HJ_URL=https://${esc(location.host)}
 export HJ_RUNNER_TOKEN=…        # from your secret store
 python3 runner/hj_agent.py --node dgx-a \\
         --jobs runner/jobs.json  # only these job types run</pre><div class="note">The agent calls out to the hub; nothing on the machine is exposed. It runs only the commands listed in jobs.json.</div></div>
@@ -286,12 +286,50 @@ python3 runner/hj_agent.py --node dgx-a \\
 }
 
 
+async function loadReplayManifest(model) {
+  const key = model?.card?.replay;
+  if (typeof key !== 'string' || !key) return null;
+  try {
+    const response = await fetch('/api/blob/' + key, { signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return null;
+    const manifest = await response.json();
+    if (!Array.isArray(manifest?.frames) || !manifest.frames.length) return null;
+    const boxes = rows => Array.isArray(rows) && rows.every(box => Array.isArray(box) && typeof box[0] === 'string');
+    return manifest.frames.every(frame => typeof frame?.key === 'string' && frame.key && boxes(frame.gt) && boxes(frame.pred))
+      ? manifest : null;
+  } catch {
+    return null;
+  }
+}
+
+async function defaultReplay(models) {
+  const candidates = models.filter(model => model.card?.replay)
+    .sort((a, b) => (Date.parse(b.updated) || 0) - (Date.parse(a.updated) || 0));
+  for (const model of candidates) {
+    const manifest = await loadReplayManifest(model);
+    if (manifest) return { model, manifest };
+  }
+  return null;
+}
+
 async function vWatch(id) {
-  const all = (await api('/items?type=model')); setMode(all);
+  const all = await api('/items?type=model'); setMode(all);
   const withRp = all.items.filter(m => m.card?.replay);
-  if (!id) id = withRp[0]?.id;
-  if (!id) return `${typeof resultsSubNav === 'function' ? resultsSubNav('watch') : ''}<div class="eb">Watch</div><h1>Watch the model</h1><p class="sub">Sample frames from the robot camera with the model's detections drawn on top. They appear here after a run is scored.</p><div class="empty">No scored model with sample frames yet</div>`;
-  const m = (await api('/items/model/' + id)).item; const man = await (await fetch('/api/blob/' + m.card.replay)).json();
+  let selected = id ? all.items.find(m => m.id === id) : null;
+  if (id && !selected) selected = (await api('/items/model/' + encodeURIComponent(id)).catch(() => null))?.item;
+  const explicitManifest = id ? await loadReplayManifest(selected) : null;
+  const available = explicitManifest ? { model: selected, manifest: explicitManifest }
+    : await defaultReplay(withRp.filter(model => model.id !== id));
+  const options = current => withRp.length > 1 ? `<div class="chips replay-models" aria-label="Model replays">${withRp.map(x => `<a class="chip${x.id === current ? ' on' : ''}" href="#/evaluate/watch/${encodeURIComponent(x.id)}"${x.id === current ? ' aria-current="page"' : ''}>${esc(x.name || x.id)}</a>`).join(' ')}</div>` : '';
+  if (!available || (id && !explicitManifest)) {
+    const cardLink = selected ? `<a class="btn" href="#/item/model/${encodeURIComponent(selected.id)}">Open model card</a>` : '';
+    const alternative = available ? `<a class="btn" href="#/evaluate/watch/${encodeURIComponent(available.model.id)}">View ${esc(available.model.name || available.model.id)} replay</a>` : '';
+    return `${resultsSubNav('watch')}<div class="eb">Detector replay</div><h1>${id ? 'Replay unavailable' : 'Watch the model'}</h1>
+      <p class="sub">${id ? `No usable replay was available for ${esc(selected?.name || id)}.` : 'No published detector replay is available here yet.'}</p>
+      <div class="replay-models">${cardLink} ${alternative} <a class="btn" href="#/evidence">Browse recorded evidence</a></div>${options(id)}`;
+  }
+  const { model: m, manifest: man } = available;
+  id = m.id;
   WATCH.frames = man.frames; WATCH.i = 0; WATCH.filter = 'all'; WATCH.conf = man.conf ?? 0.35; WATCH.cls = 'all';
   const ev = m.card.eval || {};
   const classes = [...new Set(man.frames.flatMap(f => [...(f.gt || []).map(g => g[0]), ...(f.pred || []).map(p => p[0])]))].sort();
@@ -301,7 +339,8 @@ async function vWatch(id) {
     return [`${c.replace('_', ' ')} · ${found}/${gt.length} found`, found, found === gt.length ? '#9fd8b8' : '#ff6a2b']; });
   const clsChart = clsCounts.length ? barsH(clsCounts, { fmt: v => String(v) }) : '';
   return `${typeof resultsSubNav === 'function' ? resultsSubNav('watch') : ''}<div class="eb">Watch · ${esc(m.id)}</div><h1>What the model sees</h1><p class="sub">${man.frames.length} test frames from the robot's camera in the simulator, images the model never trained on. <b style="color:var(--mint)">Mint</b> = found, <b style="color:var(--bad)">red dashed</b> = missed, <b style="color:var(--amb)">amber</b> = false alarm. The slider below re-draws the boxes at a higher confidence; it never re-scores the model.</p>
-  ${withRp.length > 1 ? `<div class="chips" style="margin:-10px 0 16px">${withRp.map(x => `<a class="chip${x.id === id ? ' on' : ''}" href="#/evaluate/watch/${encodeURIComponent(x.id)}">${esc(x.name)}</a>`).join(' ')}</div>` : ''}
+  <div class="replay-models"><a class="btn" href="#/item/model/${encodeURIComponent(m.id)}">Model card</a>${ev.run_id ? ` <a class="btn" href="#/run/${encodeURIComponent(ev.run_id)}">Source run</a>` : ''}</div>
+  ${options(id)}
   <div class="grid g12">${clsChart ? `<div class="panel s12"><div class="hd"><h2>Detections by class</h2><span class="mono">${man.frames.length} test frames</span></div><p class="how">Found of all labelled objects of that class across these test frames. Orange where it still misses some.</p>${clsChart}</div>` : ''}<div class="panel s8"><div class="player" id="pl"></div>
     <div class="pctl"><button class="btn" id="pv" aria-label="Previous frame">◀</button><button class="btn a" id="pp" aria-label="Play or pause">▶ Play</button><button class="btn" id="nx" aria-label="Next frame">▶︎▶︎</button><input type="range" id="sl" min="0" value="0" aria-label="Frame"><span class="mono" id="pn"></span>
     <select id="pf" class="btn" aria-label="Filter frames"><option value="all">all frames</option><option value="err">with mistakes</option><option value="miss">with misses</option><option value="fa">with false alarms</option><option value="person">with people</option><option value="fence_damage">with fence damage</option><option value="night">night or dusk</option></select>
@@ -338,7 +377,7 @@ function watchBind() {
 
 // Results sub-nav: Evidence | Lab | Watch, inside the Results views. All three
 // highlight Results in the top nav; this strip says which sub-view you are in.
-const resultsSubNav = cur => `<nav class="seg" aria-label="Results views">${[['evidence', 'Evidence', '#/evidence'], ['lab', 'Lab', '#/lab'], ['watch', 'Watch', '#/evaluate/watch']].map(([k, l, h]) => `<a href="${h}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
+const resultsSubNav = cur => `<nav class="seg" aria-label="Evidence tools">${[['evidence', 'Evidence', '#/evidence'], ['lab', 'Model Lab', '#/lab'], ['watch', 'Detector replay', '#/evaluate/watch']].map(([k, l, h]) => `<a href="${h}" class="${k === cur ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
 function indicatorTiles(ev) {
   const I = ev.indicators || {}, t = [];
   const tile = (v, name, how, col = 'var(--ink)') => `<div class="ind"><b style="color:${col}">${v}</b><span class="n">${name}</span><span class="h">${how}</span></div>`;
@@ -365,7 +404,7 @@ const RECIPES = [
   { id: 'full', name: 'Proper run', status: 'ready', family: 'detector', arch: 'RF-DETR small', data: '300 scenes · 2,400 images', epochs: 40, time: '~1.5 h', env: 'FULL=1', why: 'The first model worth comparing: enough data for every class and condition.', evals: ['by class × light × weather', 'by distance'] },
   { id: 'long', name: 'Overnight', status: 'ready', family: 'detector', arch: 'RF-DETR small', data: '1,500 scenes · 12,000 images', epochs: 60, time: '~8–10 h', env: 'LONG=1', why: 'The synthetic pre-train that real data will start from.', evals: ['by class × light × weather', 'by distance'] },
   { id: 'unseen', name: 'Unseen site', status: 'ready', family: 'detector', arch: 'RF-DETR small', data: '300 scenes, one site held out', epochs: 40, time: '~1.5 h', env: 'FULL=1 TEST_SITE=lab', why: 'Asks the honest question: does it work at a site it has never seen?', evals: ['unseen site', 'by distance'] },
-  { id: 'real', name: 'Real fine-tune', status: 'needs data', family: 'detector', arch: 'RF-DETR small, from the overnight checkpoint', data: 'labelled frames from the real robot', epochs: 30, time: '~1 h', env: '', why: 'The step that decides deployment: synthetic-then-real against real-only on the same real test set.', evals: ['real test set', 'synthetic vs real-only A/B'] },
+  { id: 'real', name: 'Real fine-tune', status: 'needs data', family: 'detector', arch: 'RF-DETR small, from the overnight checkpoint', data: 'labelled frames from the real robot', epochs: 30, time: '~1 h', env: '', why: 'Compare synthetic-then-real training with real-only training on the same frozen field test.', evals: ['real test set', 'synthetic vs real-only A/B'] },
   { id: 'change', name: 'Change detection', status: 'planned', family: 'change', arch: 'Two-frame Siamese network on before/after views', data: 'before/after pairs from the simulator', epochs: 40, time: '~2 h', env: '', why: 'Finds what is new or missing since the last round: bags, open gates, fence damage.', evals: ['planted changes found', 'false changes per round'] },
   { id: 'thermal', name: 'Thermal anomaly', status: 'planned', family: 'anomaly', arch: 'Per-waypoint "map of normal" plus a small anomaly scorer', data: 'thermal frames per waypoint over days', epochs: 20, time: '~1 h', env: '', why: 'Hot spots and leaks that a person detector would never flag.', evals: ['hot spots found', 'alarms per night'] },
   { id: 'writer', name: 'Event writer', status: 'planned', family: 'vlm', arch: 'Compact vision-language model (~4B) with LoRA', data: 'frames plus sighting events', epochs: 3, time: '~6 h', env: '', why: 'Writes one short, structured report per alert: what, where, how sure.', evals: ['fields correct', 'no invented objects'] },
@@ -379,9 +418,8 @@ function archFlow(r) {   // the model as a pipeline, input to sighting
     anomaly: [['Thermal frame', 'per waypoint'], ['Map of normal', 'learned over days'], ['Score', 'how unusual'], ['Hot spot', 'with temperature'], ['Sighting', 'with evidence']],
     vlm: [['Alert + frames', 'from the detector'], ['Vision encoder', 'image tokens'], ['Language model', '~4B, LoRA-tuned'], ['Structured event', 'what · where · how sure'], ['Operator', 'reads one line']],
     policy: [['Fleet state', 'positions, battery, freshness'], ['Policy', 'trained in simulation'], ['Assignments', 'who goes where'], ['Navigation', 'deterministic, safe'], ['Coverage', 'measured per segment']] }[r.family];
-  const W = 1160, gap = 26, bw = (W - gap * (steps.length - 1)) / steps.length; let g = '';
-  steps.forEach(([a, b], i) => { const x = i * (bw + gap); g += `<rect x="${x}" y="10" width="${bw}" height="62" rx="10" fill="var(--p2)" stroke="${i === 1 || (r.family === 'detector' && i === 2) ? FAM[r.family] : 'var(--line2)'}"/><text x="${x + 12}" y="34" style="fill:var(--ink);font:500 11.5px var(--f)">${esc(a)}</text><text x="${x + 12}" y="54" style="fill:var(--mut);font:400 11.5px var(--f)">${esc(b)}</text>${i < steps.length - 1 ? `<line x1="${x + bw}" x2="${x + bw + gap}" y1="41" y2="41" stroke="${FAM[r.family]}" stroke-width="1.5"/>` : ''}`; });
-  return `<div class="tw"><svg class="ch" viewBox="0 0 ${W} 84" style="min-width:980px">${g}</svg></div>`;
+  return `<ol class="recipe-flow">${steps.map(([name, detail], i) => `<li${i === 1 || (r.family === 'detector' && i === 2) ? ' class="recipe-trained"' : ''}>
+    <strong>${esc(name)}</strong><span>${esc(detail)}</span></li>`).join('')}</ol>`;
 }
 const recStatus = s => `<span class="mono" style="font-size:11.5px;color:${s === 'ready' ? 'var(--ok)' : s === 'planned' ? 'var(--dim)' : 'var(--amb)'}">● ${s}</span>`;
 function recipeCard(r) { return `<a class="card" href="#/gym/recipe/${r.id}" style="border-top:2px solid ${FAM[r.family]}"><div class="t"><b>${esc(r.name)}</b>${recStatus(r.status)}</div><div class="mut" style="font-size:12px;margin:4px 0 8px">${esc(r.arch)}</div><div class="mono" style="font-size:11.5px;color:var(--dim)">${esc(r.data)} · ${esc(r.time)}</div></a>`; }
@@ -390,12 +428,12 @@ function recipeCard(r) { return `<a class="card" href="#/gym/recipe/${r.id}" sty
 async function vRecipe(id) {
   const r = RECIPES.find(x => x.id === id); if (!r) return '<div class="empty">No such recipe</div>';
   const ms = (await api('/items?type=model')).items.filter(m => (m.card?.recipe === r.id) || (r.family === 'detector' && m.card?.architecture?.family === 'RF-DETR' && (m.card?.architecture?.size || '').length && r.arch.toLowerCase().includes(m.card.architecture.size)));
-  return `<a class="back" href="#/gym">← Gym</a><div class="eb">Recipe · ${esc(r.family)}</div><h1>${esc(r.name)}</h1><p class="sub">${esc(r.why)}</p>
+  return `<a class="back" href="#/gym">Runs</a><div class="eb">Recipe · ${esc(r.family)}</div><h1>${esc(r.name)}</h1><p class="sub">${esc(r.why)}</p>
   <div class="kpis"><div class="kpi"><b style="font-size:15px">${esc(r.arch)}</b><span>architecture</span></div><div class="kpi"><b style="font-size:15px">${esc(r.data)}</b><span>data</span></div><div class="kpi"><b>${r.epochs ?? '–'}</b><span>epochs</span></div><div class="kpi"><b style="font-size:15px">${esc(r.time)}</b><span>time</span></div><div class="kpi"><b style="font-size:15px">${recStatus(r.status)}</b><span>status</span></div><div class="kpi"><b>${ms.length}</b><span>models made</span></div></div>
   <div class="grid g12">${panel('s12', 'How the model works', 'From what the robot senses to the event an operator reads. The highlighted boxes are what this recipe trains.', archFlow(r))}
   ${panel('s6', 'Run it', r.status === 'ready' ? 'Paste on the GPU machine inside tmux. With HJ_URL and HJ_RUNNER_TOKEN exported, it reports here live.' : r.status === 'needs data' ? 'Waits for labelled frames from the real robot and the owner\'s approval to use them.' : 'Not built yet. The architecture and tests are set; the training script comes next.',
     r.status === 'ready' ? `<pre id="cmd-${r.id}">${esc(cmdFor(r))}</pre><button class="btn a" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('cmd-${r.id}').textContent);this.textContent='Copied'">Copy command</button>` : '<div class="empty">Not runnable yet</div>')}
-  ${panel('s6', 'Tests it must pass', 'Every model from this recipe is scored the same way, so results line up on the leaderboards.', `<ul class="plain">${r.evals.map(e => `<li>${esc(e)}</li>`).join('')}</ul><a class="btn" href="#/evaluate" style="margin-top:8px">Leaderboards →</a>`)}
+  ${panel('s6', 'Tests it must pass', 'These are the intended evaluations. Match the frozen test and scorer before comparing results.', `<ul class="plain">${r.evals.map(e => `<li>${esc(e)}</li>`).join('')}</ul><a class="btn" href="#/evaluate" style="margin-top:8px">Leaderboards →</a>`)}
   ${ms.length ? panel('s12', 'Models from this recipe', '', `<div class="cards">${ms.map(m => card('model', m)).join('')}</div>`) : ''}</div>`;
 }
 function fitCharts(root) {
@@ -420,14 +458,13 @@ async function render(top = true) {
   const seq = ++RENDER_SEQ;
   const h0 = location.hash;
   if (top) for (const k in cache) delete cache[k];
-  const h = decodeURIComponent(location.hash.slice(2)); const [a, ...rest] = h.split('/'); const app = $('#app');
-  // One distinct tab key per top-level entry (round 14): the old map gave Run and
-  // Story the same key (''), so both lit up on home and on #/story, and Watch
-  // never lit up at all. The router sets exactly one via FSP.setNav, and a run
-  // page refines its key below: Tonight when it is the current run (or one of its
-  // parts), Runs when it is a past run.
-  const TAB = { '': 'tonight', command: 'tonight', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'results', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'tonight', story: 'story', field: 'field', start: 'runs', docs: 'runs' };
-  let tab = TAB[a] ?? '';
+  const [a, ...rest] = location.hash.slice(2).split('/').map(segment => {
+    try { return decodeURIComponent(segment); } catch { return segment; }
+  });
+  const app = $('#app');
+  // Hub pages use the same destinations as the public Observatory.
+  const TAB = { '': 'runs', command: 'runs', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'runs', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'runs', story: 'tonight', field: 'field', start: 'runs', docs: 'runs' };
+  const tab = TAB[a] ?? '';
   if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
   try {
     let html;
@@ -444,19 +481,10 @@ async function render(top = true) {
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
     else if (a === 'field') html = await nxFieldStatus();
-    else if (a === 'story') html = await nxStory();
+    else if (a === 'story') { location.replace('/story/'); return; }
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
     else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : '<div class="empty">Not found</div>';
-    else if (a === 'run') { html = await vRun(rest[0]);
-      // Tonight when this is the current full run or one of its parts (detector,
-      // audio, patrol), Runs when it is a past run — decided from the summary,
-      // not guessed from the URL. The summary fetch is cached by vRun already.
-      const d = await api('/summary').catch(() => null);
-      const pipes = (d?.runs || []).filter(r => r.kind === 'pipeline');
-      const cur = pipes.find(r => r.status === 'running') || pipes[0];
-      const isCur = cur && (cur.id === rest[0] || Object.values(cur.summary?.links || {}).includes(rest[0]));
-      tab = isCur ? 'tonight' : 'runs';
-      if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab); }
+    else if (a === 'run') html = await vRun(rest[0]);
     else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : '<div class="empty">Not found</div>';
     else if (a === 'start') html = vDocs();
     else html = '<div class="empty">Not found</div>';

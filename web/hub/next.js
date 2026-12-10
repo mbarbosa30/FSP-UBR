@@ -3,10 +3,10 @@
 
 const NX = { replay: null, tel: null };
 async function nxReplay(models) {   // the latest detector's held-out frames with its boxes (model card -> replay manifest)
-  const m = models.filter(x => x.card?.replay).sort((a, b) => Date.parse(b.updated || 0) - Date.parse(a.updated || 0))[0]; if (!m) return null;
-  if (NX.replay?.id === m.id) return NX.replay;
-  const man = await fetch('/api/blob/' + m.card.replay).then(r => r.ok ? r.json() : null).catch(() => null); if (!man?.frames?.length) return null;
-  return (NX.replay = { id: m.id, name: m.name || m.id, man, ev: m.card.eval || {} });
+  const available = await defaultReplay(models);
+  if (!available) return null;
+  const { model: m, manifest: man } = available;
+  return { id: m.id, name: m.name || m.id, man, ev: m.card.eval || {} };
 }
 const nxFound = f => f.gt.filter(g => g[6]).length;
 function nxFrame(f, cap, { focus = null, verdict = null } = {}) {   // one frame with its boxes; focus [x0,y0,x1,y1] zooms onto that object

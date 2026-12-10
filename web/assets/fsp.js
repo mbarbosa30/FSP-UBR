@@ -13,8 +13,8 @@
 (() => {
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
-    ['tonight', 'Observatory', '/', '/'],
-    ['results', 'Intelligence', '/#analysis', '/#analysis'],
+    ['tonight', 'Overview', '/', '/'],
+    ['results', 'Benchmarks', '/#analysis', '/#analysis'],
     ['runs', 'Runs', '#/runs', '/hub/#/runs'],
     ['field', 'Field', '/field/', '/field/'],
     ['system', 'System', '/system/', '/system/'],

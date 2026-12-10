@@ -56,10 +56,10 @@ ok('fallback reads the race series, never invents', v4Js.includes("rpSer(det, 'v
 
 // 2 · #/story renders the real story inside the hub: vFullRun was dead code,
 // the router had no story case and the nav left the hub for the main site.
-ok('story route exists and calls the story renderer', hubJs.includes("else if (a === 'story') html = await nxStory();"));
+ok('legacy Hub Story opens the UBR case', hubJs.includes("else if (a === 'story') { location.replace('/story/'); return; }"));
 ok('nxStory picks the current pipeline run and renders its chapters', storyJs.includes('async function nxStory()') && storyJs.includes('return vFullRun(r);'));
 ok('hub carries the shared nav; Runs stays inside the hub', indexHtml.includes('data-fsp-nav') && fspJs.includes("['runs', 'Runs', '#/runs', '/hub/#/runs']"));
-ok('footer Story stays inside the hub', indexHtml.includes('<a href="#/story">Story</a>'));
+ok('footer links to recorded evidence and System', indexHtml.includes('<a href="#/evidence">Recorded evidence</a>') && indexHtml.includes('<a href="/system/">System</a>'));
 
 // 3 · Parent heartbeat forwarding: the pipeline forwards a child beat, the
 // detector forwards every epoch, the patrol forwards every iteration and its

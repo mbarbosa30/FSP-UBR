@@ -9,14 +9,14 @@
 <link rel="stylesheet" href="./replay.css">
 <script src="./model.js" defer></script><script src="./viewer.js" defer></script>
 </head><body>
-<header><div class="shell mast"><b>FSP <span>/</span> Field instruments</b><span>Private workspace</span></div></header>
+<header><div class="shell mast"><b><a href="/field/">FSP <span>/</span> Field</a></b><span>Local replay</span></div></header>
 <main class="shell">
   <p class="kicker">Field evaluation &nbsp;/&nbsp; Paired replay</p>
   <h1>One shift, two models.</h1>
   <p class="lead">Compare baseline and candidate alerts on the same held-out clock. Read the operator’s workload alongside an independently adjudicated event record.</p>
 
   <section class="load panel" aria-labelledby="load-title">
-    <div><h2 id="load-title">Open a local replay</h2><p>Select a paired JSON bundle from the local packer. No upload, tracking or browser storage.</p></div>
+    <div><h2 id="load-title">Open a local replay</h2><p>Select a paired JSON bundle from the local packer. No upload, tracking or browser storage.</p><p><a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/paired-replay.md#open-a-shift-locally">Prepare a replay bundle</a></p></div>
     <div><label for="file">Replay bundle · JSON, up to 8 MiB</label><input id="file" type="file" accept=".json,application/json" autocomplete="off"></div>
     <button id="clear" type="button" disabled>Clear replay</button>
     <p id="status" role="status">No shift loaded. No example measurements are displayed.</p>
