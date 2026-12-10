@@ -207,11 +207,11 @@ else
     say "serving local simulator v3 at $SIM_URL (pid $SIM_PID)"
   fi
   say "detector: render (SIM_GEN=3) + real rehearsal (HF VisDrone + COCO) + train (from ${DET_INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
-  export DATA="${DATA:-$HOME/fsp-data-v4-sim3}" COCO="${COCO:-$COCO_ROOT/fsp-data-v9-realmix}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
+  export DATA="${DATA:-$HOME/fsp-data-v4-sim3}" COCO="${COCO:-$COCO_ROOT/fsp-data-v10-realmix}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
          ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-}" EXTRA_SEEDS="${EXTRA_SEEDS:-}" SIZE="${SIZE:-small}" RES="${RES:-768}" \
-         EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.072}" MAX_MIN="${MAX_MIN:-210}" BATCH="${BATCH:-8}" ACCUM="${ACCUM:-2}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
-         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-768} v9 (sim3 + HF VisDrone + COCO)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
-         GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" WILD="${WILD:-1}" WILD_FRAC="${WILD_FRAC:-0.5}" V6_EXTRAS="${V6_EXTRAS:-1}" SIM_URL="${SIM_URL:-}" REAL_COCO="${REAL_COCO:-}" OUT="$DET"
+         EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.072}" MAX_MIN="${MAX_MIN:-240}" BATCH="${BATCH:-8}" ACCUM="${ACCUM:-2}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
+         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-768} v10 (sim3 + HF VisDrone + COCO + field_sig)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
+         GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" WILD="${WILD:-1}" WILD_FRAC="${WILD_FRAC:-0.5}" FIELD_SIG="${FIELD_SIG:-}" V6_EXTRAS="${V6_EXTRAS:-1}" SIM_URL="${SIM_URL:-}" REAL_COCO="${REAL_COCO:-}" OUT="$DET"
   hb_start   # render + dataset build + train + eval: the parent used to read Stalled through the ~6 min dataset build and between epochs (the detector's own time-based beat covers its child run; this loop covers the parent)
   if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then
     [ -n "$SIM_PID" ] && kill "$SIM_PID" 2>/dev/null || true
@@ -221,9 +221,49 @@ else
   fi
   hb_stop
 fi
-COCO="${COCO:-$COCO_ROOT/fsp-data-v9-realmix}"
+COCO="${COCO:-$COCO_ROOT/fsp-data-v10-realmix}"
 
-# ---- 1b. sim-to-real gap: the training frames' field signature against the real rover clip's (gym/clip_signature.py).
+# ---- 1b. real-photo COCO val2017 benchmark (700 public real photographs mapped to 7 FSP classes)
+REAL_VAL_SRC="${REAL_VAL_SRC:-$HOME/fsp-v6/work/coco-val}"
+if [ -f "$REAL_VAL_SRC/test/_annotations.coco.json" ] && [ -f "$DET/eval.json" ]; then
+  REAL_VAL_7="$HOME/fsp-coco-val-7cls"
+  "$PY" - "$REAL_VAL_SRC" "$REAL_VAL_7" <<'PYEOF'
+import json, os, shutil, sys
+src, dst = sys.argv[1], sys.argv[2]
+FSP = ["person", "vehicle", "robot", "clutter", "animal", "anomaly", "fence_damage"]
+MAP = {"person": 0, "person_lying": 0, "car": 1, "truck": 1, "dog": 4, "backpack": 3, "handbag": 3, "suitcase": 3, "box": 3}
+if not os.path.isfile(os.path.join(dst, "test", "_annotations.coco.json")):
+    os.makedirs(os.path.join(dst, "test"), exist_ok=True)
+    d = json.load(open(os.path.join(src, "test", "_annotations.coco.json")))
+    cid = {c["id"]: c["name"] for c in d["categories"]}
+    anns = []
+    for a in d["annotations"]:
+        n = cid.get(a["category_id"])
+        if n in MAP:
+            anns.append({**a, "category_id": MAP[n]})
+    imgs = []
+    for im in d["images"]:
+        sp = os.path.join(src, "test", im["file_name"])
+        dp = os.path.join(dst, "test", im["file_name"])
+        if os.path.isfile(sp) and not os.path.exists(dp):
+            try: os.link(sp, dp)
+            except OSError: shutil.copy2(sp, dp)
+        if os.path.exists(dp):
+            imgs.append(im)
+    keep = {im["id"] for im in imgs}
+    anns = [a for a in anns if a["image_id"] in keep]
+    out = {"info": {"description": "COCO val2017 mapped to 7 FSP classes"}, "categories": [{"id": i, "name": c} for i, c in enumerate(FSP)], "images": imgs, "annotations": anns}
+    json.dump(out, open(os.path.join(dst, "test", "_annotations.coco.json"), "w"))
+    print(f"[real-coco-val] prepared {len(imgs)} images, {len(anns)} boxes -> {dst}")
+PYEOF
+  if "$PY" "$GYM/eval_detector.py" --data "$REAL_VAL_7" --split test --ckpt "$DET" --size "${SIZE:-small}" --model-id "real-coco-val" --no-publish --replay 0 --out "$DET/real-coco-val" >/dev/null 2>&1 && [ -f "$DET/real-coco-val/eval.json" ]; then
+    say "real-photo COCO val2017 (700 imgs, 7-cls): $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"mAP50={d.get(\"map50\",0):.4f} mAP50-95={d.get(\"map50_95\",0):.4f} person_AP50={(d.get(\"per_class\",{}).get(\"person\") or {}).get(\"ap50\",0):.4f}")' "$DET/real-coco-val/eval.json")"
+  else
+    say "real-photo COCO val2017 scoring failed; continuing"
+  fi
+fi
+
+# ---- 1c. sim-to-real gap: the training frames' field signature against the real rover clip's (gym/clip_signature.py).
 # FIELD_SIG is a field_sig.json made on the machine that holds the clip (only aggregate numbers, no frames); unset = skip.
 if [ -n "${FIELD_SIG:-}" ] && [ -f "$FIELD_SIG" ]; then
   if "$PY" "$GYM/clip_signature.py" frames "$COCO" --out "$FULL_DIR/sim_sig.json" --max "${GAP_FRAMES:-1500}" >/dev/null \

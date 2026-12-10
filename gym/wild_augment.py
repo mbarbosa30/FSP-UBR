@@ -170,13 +170,39 @@ def _repair_provenance(tr, J):
     return added, fixed
 
 
+def _field_op_weights(sig_path):
+    """Calibrate wild augmentation operator weights from a numeric-only field_sig.json."""
+    w = {op: 1.0 for op in OPS}
+    if not sig_path or not os.path.isfile(sig_path):
+        return w, None
+    try:
+        sig = json.load(open(sig_path, encoding="utf-8"))
+        blur = float(((sig.get("sharpness") or {}).get("blur_share") or sig.get("blur_share") or 0.0))
+        shake = float(((sig.get("shake") or {}).get("pitch_rms_deg") or 0.0))
+        dark = float(((sig.get("brightness") or {}).get("dark_share") or 0.0))
+        if blur > 0.15 or shake > 2.0:
+            w["motion_blur"] = round(min(4.0, 1.5 + blur * 4.0 + shake * 0.2), 2)
+            w["defocus"] = round(min(3.0, 1.2 + blur * 3.0), 2)
+        if dark > 0.15:
+            w["low_light"] = round(min(3.5, 1.2 + dark * 3.5), 2)
+            w["exposure"] = round(min(2.5, 1.1 + dark * 2.0), 2)
+        return w, {"blur_share": round(blur, 4), "pitch_rms_deg": round(shake, 3), "dark_share": round(dark, 4)}
+    except Exception:
+        return w, None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("coco"); ap.add_argument("--frac", type=float, default=0.5); ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--field-sig", default="", help="optional numeric-only field_sig.json to calibrate blur/shake/dark weights")
     a = ap.parse_args(argv)
     tr = os.path.join(a.coco, "train"); jf = os.path.join(tr, "_annotations.coco.json"); J = json.load(open(jf))
     if any(str(im.get("file_name", "")).startswith("wild_") for im in J["images"]):
         _repair_provenance(tr, J); return
+    op_weights, sig_used = _field_op_weights(a.field_sig)
+    probs = np.array([op_weights[o] for o in OPS], dtype=np.float64); probs /= probs.sum()
+    if sig_used:
+        print(f"[wild] calibrated op weights from field_sig: {sig_used} -> {op_weights}", flush=True)
     r = np.random.default_rng(a.seed); seen = {}; uniq = []
     for im in J["images"]:   # one copy per distinct file, not per repeat (repeat-factor sampling lists some files several times)
         if im["file_name"] not in seen:
@@ -192,7 +218,7 @@ def main(argv=None):
     conds = json.load(open(cond_path)) if os.path.exists(cond_path) else {}
     nid = max(im["id"] for im in J["images"]) + 1; aid = max((an["id"] for an in J["annotations"]), default=0) + 1; counts = {k: 0 for k in OPS}
     for k_, im in enumerate(pick):
-        ops = list(r.choice(OPS, size=int(r.integers(1, 3)), replace=False)); src = Image.open(os.path.join(tr, im["file_name"])).convert("RGB"); out = src
+        ops = list(r.choice(OPS, size=int(r.integers(1, 3)), replace=False, p=probs)); src = Image.open(os.path.join(tr, im["file_name"])).convert("RGB"); out = src
         for op in ops:
             out = FN[op](out, r); counts[op] += 1
         fn = f"wild_{im['id']}_{os.path.basename(im['file_name'])}"; fn = os.path.splitext(fn)[0] + ".jpg"
@@ -216,7 +242,8 @@ def main(argv=None):
     json.dump(J, open(jf, "w"))
     _write_manifest_and_conds(tr, rows, conds)
     info = {"schema": "fsp.wild-augment/0.1", "label": "SIM", "train_images_before": len(uniq), "wild_copies": len(pick), "frac": a.frac, "seed": a.seed,
-            "ops_applied": counts, "ranges": RANGES, "split_changed": "train only (validation and test stay clean)", "assumed": True,
+            "ops_applied": counts, "op_weights": op_weights, "field_sig_calibrated": bool(sig_used), "field_sig_summary": sig_used,
+            "ranges": RANGES, "split_changed": "train only (validation and test stay clean)", "assumed": not bool(sig_used),
             "manifest_rows_added": len(pick), "conditions_entries_added": len(pick)}
     json.dump(info, open(os.path.join(a.coco, "wild.json"), "w"), indent=1)
     print(f"[wild] {len(pick)} wild copies added to {len(uniq)} train images: {counts}", flush=True)

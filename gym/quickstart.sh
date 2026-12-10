@@ -137,8 +137,8 @@ printf 'FSP generated COCO output; safe for quickstart to replace.\\n' > "$COCO_
 "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO_REAL" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
   ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"} ${RFS_T:+--rfs-t "$RFS_T" --rfs-max "${RFS_MAX:-3}"}
 if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: degraded copies of a share of the train images (val and test stay clean)
-  say "wild training frames: blur, shake, compression, low light, low resolution, lens weather on ${WILD_FRAC:-0.5} of the train images"
-  "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" || echo "[quickstart] wild augmentation failed; training on clean frames"
+  say "wild training frames: blur, shake, compression, low light, low resolution, lens weather on ${WILD_FRAC:-0.5} of the train images${FIELD_SIG:+ (calibrated by field_sig)}"
+  "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"} || echo "[quickstart] wild augmentation failed; training on clean frames"
 fi
 
 if [ -n "${REAL_COCO:-}" ] && [ -f "$REAL_COCO/train/_annotations.coco.json" ]; then   # real public photos (HF VisDrone + COCO 2017 rehearsal), merged into train/valid; test stays frozen synthetic
