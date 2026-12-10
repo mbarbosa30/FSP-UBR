@@ -23,6 +23,8 @@ def audio(tmp_path):
           "test_set_sha256": "a"*64}
     dump(run / "eval.json", ev)
     (run / "best.pt").write_bytes(b"fixture")
+    dump(run / "fsp-manifest-audio-eval.json", {"schema": "fsp.manifest/0.1", "step": "audio-eval", "label": "SIM",
+                                                "products": [{"path": f, "sha256": g.digest(run/f)} for f in ("best.pt", "eval.json")]})
     wav = bank / "musan/noise/noise.wav"
     wav.parent.mkdir(parents=True)
     wav.write_bytes(b"wav fixture (scorer stub only)")
@@ -55,6 +57,7 @@ def test_model_corpus_evaluation_and_report_bound(audio):
     assert g.summary(run)["outcome"] == "fail" and not g.reusable(run, bank, 2)
     (run/"best.pt").write_bytes(b"next candidate")
     assert g.summary(run)["outcome"] == "not_measured"
+    assert g.score(run, bank, 2, scorer=scorer()) == 2  # cannot reuse previous checkpoint's eval as the new threshold
 
 
 def test_interrupt_error_skipped_missing_and_short_exposure(audio):
@@ -106,11 +109,13 @@ def test_launcher_resumes_audio_and_distinguishes_check_outcomes(audio, tmp_path
 
 
 def test_projection_and_field_isolation(tmp_path):
+    import real_photo_benchmark as benchmark
     det, priv = tmp_path / "det", tmp_path / "private"
     covered = ["person", "vehicle", "clutter", "animal"]
     m = {"status": "done", "images": 10, "checkpoint_sha256": "b"*64, "map50": .5, "map50_95": .3,
          "ap50": dict.fromkeys(covered, .5)}
-    protocol = {"with-private-junk": "PRIVATE_DETAILS"}
+    protocol = {"classes": list(benchmark.CLASSES), "source_to_fsp": benchmark.MAP, "mode": "eager", "input_px": 768,
+                "scorer_version": 3, "scorer_sha256": "e"*64, "with-private-junk": "PRIVATE_DETAILS"}
     evidence = {"schema": "fsp.real-photo-benchmark/1", "label": "REAL-PUBLIC", "source": "public-real",
                 "status": "done", "covered_classes": covered, "unsupported_classes": ["robot", "fence_damage", "anomaly"],
                 "protocol": protocol, "protocol_sha256": hashlib.sha256(json.dumps(protocol, separators=(",", ":"), sort_keys=True).encode()).hexdigest(),

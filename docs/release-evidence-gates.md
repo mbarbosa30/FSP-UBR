@@ -55,6 +55,8 @@ The capability manifest is an onboarding declaration, not hardware certification
 
 Actual device qualification still requires fresh evidence bound to robot identity and software/runtime versions, including camera/sensor connectivity, runtime provider, sustained latency/FPS, memory/thermal limits, disconnect recovery, kill-switch behaviour and operator approval.
 
+The [private shadow evidence procedure](shadow-qualification.md) collects candidate-bound timing, frame, thermal, disconnect/stop and paired operator-shift evidence. Its verifier does not upload data or authorize active deployment. Public-photo and MUSAN stress results remain separate benchmarks.
+
 FSP remains read-only and shadow-only. This gate does not authorize ROS commands, robot motion or OTA activation. OTA remains disabled until a trusted dock/idle interlock and owner-controlled activation path are available.
 
 

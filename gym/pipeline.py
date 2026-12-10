@@ -364,8 +364,10 @@ def real_photo_layer(out, ev):
     if not out:
         return layer
     report = load(os.path.join(out, "real-coco-val", "evidence.json"))
+    cfg = load(os.path.join(out, "config.json"), {}) or {}
     if (not isinstance(report, dict) or not isinstance(ev, dict) or ev.get("confidential") or
-            field.confidential(out) or field.is_field_card(ev) or field.label_of(out) == "FIELD"):
+            field.confidential(out) or field.is_field_card(ev) or field.label_of(out) == "FIELD" or cfg.get("confidential")
+            or field.is_field_card(cfg) or (cfg.get("data") and (field.confidential(cfg["data"]) or field.label_of(cfg["data"]) == "FIELD"))):
         return layer
     def need(condition):
         if not condition:
@@ -375,7 +377,8 @@ def real_photo_layer(out, ev):
     def metric(v):
         need(type(v) in (float, int) and math.isfinite(v) and 0 <= v <= 1)
         return v
-    classes = ("person", "vehicle", "clutter", "animal")
+    import real_photo_benchmark as benchmark
+    classes = benchmark.COVERED
     try:
         need(report["schema"] == "fsp.real-photo-benchmark/1" and report["label"] == "REAL-PUBLIC" and report["source"] == "public-real")
         status = report["status"]; need(status in ("running", "skipped", "failed", "done"))
@@ -389,7 +392,11 @@ def real_photo_layer(out, ev):
                  for s in ("train", "valid") for k in ("id_overlap", "sha256_overlap")))
         need(all(type(report["support"][c]) == int and report["support"][c] > 0 for c in classes))
         need(type(report["images"]) == int and report["images"] > 0 and digest(report["test_set_sha256"]))
-        protocol = json.dumps(report["protocol"], allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+        settings = report["protocol"]
+        need(settings["classes"] == list(benchmark.CLASSES) and settings["source_to_fsp"] == benchmark.MAP
+             and settings["mode"] == "eager" and type(settings["input_px"]) == int and settings["input_px"] > 0
+             and type(settings["scorer_version"]) == int and settings["scorer_version"] > 0 and digest(settings["scorer_sha256"]))
+        protocol = json.dumps(settings, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
         need(hashlib.sha256(protocol).hexdigest() == report["protocol_sha256"])
         models = [report["candidate"]]
         if status == "done":
