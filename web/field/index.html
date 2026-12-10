@@ -1,11 +1,22 @@
 <!doctype html>
-<html lang="pt-PT" data-theme="dark"><head>
+<html lang="pt-PT" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>site S01 · FSP Field</title><link rel="icon" href="/img/favicon.svg">
-<link rel="stylesheet" href="/assets/observatory.css"><link rel="stylesheet" href="/field/field.css">
-</head><body><header class="mast"><a class="brand" href="/" aria-label="FSP Observatory">FSP<span>.</span></a><nav aria-label="FSP"><a href="/">Observatory</a> / Field</nav><div class="actions"><a href="?lang=pt" lang="pt" hreflang="pt">PT</a><a href="?lang=en" lang="en" hreflang="en">EN</a></div></header>
-<main><section class="field-intro"><div><span class="eyebrow">UBR / S01</span><h1>Site<br>S01<span>.</span></h1><p>
-<span data-en="Rover capture, DGX verification and offline video labelling.">Recolha no rover, verificação no DGX e anotação posterior em vídeo.</span>
+<title>Site S01 · FSP Field</title><link rel="icon" href="/img/favicon.svg">
+<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
+<link rel="stylesheet" href="/assets/fsp.css">
+<link rel="stylesheet" href="/assets/observatory.css">
+<link rel="stylesheet" href="/field/field.css">
+</head><body>
+<a class="skip" href="#main">Skip to field guide</a>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="field"></nav>
+  <div class="lang-switch" role="group" aria-label="Language"><a href="?lang=pt" lang="pt" hreflang="pt">PT</a><a href="?lang=en" lang="en" hreflang="en">EN</a></div>
+  <button class="theme" type="button" aria-label="Switch theme"></button>
+</div></header>
+<main id="main"><section class="field-intro"><div><span class="eyebrow"><i></i> UBR / S01 · Read-only capture</span><h1>Site<br>S01<span>.</span></h1><p>
+<span data-en="Rover capture, DGX verification and offline video labelling. Nothing leaves owner hardware except aggregate counts.">Recolha no rover, verificação no DGX e anotação posterior em vídeo. Apenas contagens agregadas saem da infraestrutura local.</span>
 </p></div><div class="readout"><div class="readout-head"><b>
 <span data-en="Fleet status">Estado da frota</span>
 </b><span id="field-sync" role="status">…</span></div>
@@ -50,4 +61,4 @@
 <span data-en="Specification">Especificação</span>
 </a><a href="/#evidence">
 <span data-en="Assurance">Validação</span>
-</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></footer><script src="/field/field.js"></script></body></html>
+</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></footer><script defer src="/assets/fsp.js"></script><script defer src="/field/field.js"></script></body></html>
