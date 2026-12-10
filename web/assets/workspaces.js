@@ -14,8 +14,11 @@ function showWorkspace() {
 }
 showWorkspace();
 window.addEventListener('hashchange', () => {
+  const want = location.hash.slice(1);
+  const isWorkspace = !!document.querySelector(`[data-workspace="${CSS.escape(want)}"]`);
   showWorkspace();
-  if (location.hash !== '#main') window.scrollTo(0, 0);
+  if (isWorkspace) window.scrollTo(0, 0);
+  else if (want && want !== 'main') document.getElementById(want)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
 const hardwarePhotos = {

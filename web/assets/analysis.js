@@ -305,6 +305,7 @@ async function loadBenchmarks() {
     const response = await fetch('/api/runs?limit=100', { cache: 'no-store' });
     if (!response.ok) throw new Error('API ' + response.status);
     registry = (await response.json()).runs;
+    document.dispatchEvent(new CustomEvent('fsp:registry', { detail: registry }));
     renderBenchmarks();
     renderPipelineEvidence();
     const jobs = registry.filter(r => r.kind === 'pipeline' || r.summary?.kind === 'pipeline').slice(0, 3);
@@ -355,12 +356,28 @@ function compute(dets) {
   const lo = Math.max(0, Math.floor((Math.min(...vals) - .05) * 10) / 10);
   const x = v => L + v * (W - L - R) / xm, y = v => T + (1 - v) * (H - T - B) / (1 - lo);
   let svg = '';
-  for (let v = lo; v <= 1 + 1e-9; v += .1) svg += `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}</text>`;
-  for (let h = 0; h <= xm + 1e-9; h += .5) svg += `<text x="${x(h)}" y="${H - B + 18}" text-anchor="middle" class="tick">${h}</text>`;
-  svg += `<text x="${W - R}" y="${H - 4}" text-anchor="end" class="tick">GPU hours per run</text>`;
+  for (let v = lo; v <= 1 + 1e-9; v += .1) svg += `<path d="M${L} ${y(v)}H${W - R}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  for (let h = 0; h <= xm + 1e-9; h += .5) svg += `<text x="${x(h)}" y="${H - B + 18}" text-anchor="middle" class="tick">${h}h</text>`;
+  svg += `<text x="${W - R}" y="${H - 4}" text-anchor="end" class="tick">DGX GPU hours per run · ◆ 768 px · ● 640 px</text>`;
+  // Pareto efficiency frontier: runs not beaten on both lower GPU hours and higher mAP50
+  const byCost = pts.slice().sort((a, b) => a.gpu_hours - b.gpu_hours || b.test_map50 - a.test_map50);
+  const pareto = [];
+  for (const d of byCost) if (!pareto.length || d.test_map50 > pareto.at(-1).test_map50) pareto.push(d);
+  if (pareto.length >= 2) {
+    svg += `<polyline points="${pareto.map(d => x(d.gpu_hours).toFixed(1) + ',' + y(d.test_map50).toFixed(1)).join(' ')}" fill="none" stroke="var(--plot)" stroke-width="1.6" stroke-dasharray="5 4" opacity=".75"/>`;
+  }
   const latest = dets.at(-1)?.id;
-  for (const d of pts) svg += `<circle tabindex="0" cx="${x(d.gpu_hours)}" cy="${y(d.test_map50)}" r="${d.id === latest ? 6 : 4}" fill="${d.id === latest ? 'var(--accent)' : 'var(--plot)'}" stroke="var(--paper)" stroke-width="2"><title>${esc(d.name || d.id)} · ${d.gpu_hours} GPU h · test mAP50 ${pc(d.test_map50, 1)} · ${d.resolution || '?'} px</title></circle>`;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Held-out test mAP50 against GPU hours per run">${svg}</svg>`;
+  for (const d of pts) {
+    const cx = x(d.gpu_hours), cy = y(d.test_map50), isLast = d.id === latest, fill = isLast ? 'var(--accent)' : 'var(--plot)';
+    const tip = `${esc(d.name || d.id)} · ${d.gpu_hours} GPU h · test mAP50 ${pc(d.test_map50, 1)} · ${d.resolution || '?'} px`;
+    if (Number(d.resolution) >= 700) {
+      const r = isLast ? 7 : 5.5;
+      svg += `<polygon tabindex="0" points="${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}" fill="${fill}" stroke="var(--paper)" stroke-width="1.8"><title>${tip}</title></polygon>`;
+    } else {
+      svg += `<circle tabindex="0" cx="${cx}" cy="${cy}" r="${isLast ? 6 : 4.5}" fill="${fill}" stroke="var(--paper)" stroke-width="1.8"><title>${tip}</title></circle>`;
+    }
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Held-out test mAP50 against GPU hours per run with Pareto efficiency frontier">${svg}</svg>`;
 }
 
 function heatmap(cells, mode) {
@@ -427,7 +444,7 @@ function findings(d) {
   const cells = d.cells?.[last?.id];
   if (cells) {
     const all = [...(cells.conditions || [])].filter(([, n]) => n >= 5).map(([s, n, k]) => ({ s, n, k, ub: wilson(k, n)[1] })).sort((a, b) => a.ub - b.ub).slice(0, 2);
-    for (const c of all) { const [cl, cond] = c.s.split('@'); const [a, b] = wilson(c.k, c.n); out.push(`Weakest condition: <b>${esc(label(cl))} in ${esc(cond)}</b>, ${c.k} of ${c.n} found (${pc(c.k / c.n)}, 95% CI ${pc(a)}–${pc(b)}).`); }
+    all.forEach((c, idx) => { const [cl, cond] = c.s.split('@'); const [a, b] = wilson(c.k, c.n); const prefix = idx === 0 ? 'Weakest condition' : 'Second weakest'; out.push(`${prefix}: <b>${esc(label(cl))} in ${esc(cond)}</b>, ${c.k} of ${c.n} found (${pc(c.k / c.n)}, 95% CI ${pc(a)}–${pc(b)}).`); });
     const thin = [...(cells.conditions || [])].filter(([, n]) => n < 5).length, tot = (cells.conditions || []).length;
     if (thin) out.push(`${thin} of ${tot} class-and-condition cells have fewer than 5 test images. Those cells are shown but not judged; the test set needs more of them.`);
   }

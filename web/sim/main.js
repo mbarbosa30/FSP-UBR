@@ -5252,7 +5252,11 @@ $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx 
 const rl = (t, r, sc, notIn) => { const L = label(t, r.g, sc, 'small', r === D1 ? 1.4 : r === HUM ? 1.7 : 2.7); L.notPov = r === R1; L.notIn = notIn; L.robot = true; return L; };
 rl('UGV-1', R1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*'], ['port-4', 'airbase-4', 'lab-1']); rl('UGV-2', R2, ['airbase*', 'lab-5'], ['airbase-4']); rl('G1', HUM, ['lab-5']); rl('UAV-1', D1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*']);
 renderStatic(); layout();
-go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
+// Yield one paint frame before heavy 3D scene construction so the shell and
+// loading indicator render immediately without freezing the main thread.
+requestAnimationFrame(() => setTimeout(() => {
+  go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
+}, 0));
 /* ---------- batch API: lets a script (gym/make_dataset.py) capture labelled data without clicking ---------- */
 window.fspBatch = {
   version: 2,

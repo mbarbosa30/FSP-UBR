@@ -175,32 +175,48 @@ const RUNS_F = { status: '', part: '', q: '', page: 0, a: '', b: '', cmp: '' }; 
 const RUNS_PAGE = 10;   // the archive is one flat list, ten runs a page — no per-part groups, no endless scroll
 async function nxRuns() {
   const d = await api('/summary'); setMode(d);
-  const runs = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).filter(r => r.status !== 'cancelled' || r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const allRuns = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const hiddenCancelled = allRuns.filter(r => r.status === 'cancelled' && r.kind !== 'pipeline').length;
+  const runs = allRuns.filter(r => r.status !== 'cancelled' || r.kind === 'pipeline');
+  const effStatus = r => r.status === 'cancelled' ? 'cancelled' : (r.live_status === 'stalled' ? 'stalled' : r.live_status === 'finished' ? 'done' : (r.live_status || r.status || 'unknown'));
   const parts = ['full', 'eyes', 'ears', 'ground', 'patrol', 'specs'];
   const dur = r => { const ms = (r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started); return ms < 60e3 ? '–' : ms < 3600e3 ? Math.round(ms / 60e3) + ' min' : (ms / 3600e3).toFixed(1) + ' h'; };
-  const row = r => `<a class="rn-row" href="#/run/${v4Esc(r.id)}"><span class="rn-name">${v4Esc(r.name)}<small>${v4Esc(r.id)}</small></span><span class="rn-st ${v4Esc(r.status)}">${v4Esc(r.status)}</span><span class="rn-res">${rnResult(r)}</span><span class="rn-when">${new Date(r.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="rn-dur">${dur(r)}</span></a>`;
+  const row = r => { const st = effStatus(r); return `<a class="rn-row" href="#/run/${v4Esc(r.id)}"><span class="rn-name">${v4Esc(r.name)}<small>${v4Esc(r.id)}</small></span><span class="rn-st ${v4Esc(st)}">${v4Esc(st)}</span><span class="rn-res">${rnResult(r)}</span><span class="rn-when">${new Date(r.started).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span><span class="rn-dur">${dur(r)}</span></a>`; };
   const opt = (v, cur) => `<option value="${v4Esc(v)}"${v === cur ? ' selected' : ''}>${v4Esc(v)}</option>`;
-  const statuses = [...new Set(runs.map(r => r.status))].sort();
+  const statuses = [...new Set(runs.map(effStatus))].sort();
   const q = (RUNS_F.q || '').trim().toLowerCase();
-  const fr = runs.filter(r => (!RUNS_F.status || r.status === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!q || (r.name || '').toLowerCase().includes(q) || (r.id || '').toLowerCase().includes(q)));
+  const fr = runs.filter(r => (!RUNS_F.status || effStatus(r) === RUNS_F.status) && (!RUNS_F.part || rnPart(r)[1] === RUNS_F.part) && (!q || (r.name || '').toLowerCase().includes(q) || (r.id || '').toLowerCase().includes(q)));
   const scored = runs.filter(r => r.summary?.test_map50 != null);
-  // one combined chart for the whole list: reported test mAP50 of every scored detector run, oldest
-  // first so the line never zigzags. The test sets changed between runs, so this is the history of
-  // reported scores, not a like-for-like trend — each dot links to its run for its test set.
+  // Group scored detector runs by frozen test_set_sha256 fingerprint so lines ONLY join
+  // comparable runs on identical test frames (never drawing a misleading line across test sets).
   const scoredAsc = scored.slice().sort((a, b) => Date.parse(a.started) - Date.parse(b.started));
-  // round 13: the archive as analytics, not just a list — status mix and duration,
-  // from the same runs the list below shows. No run is invented: still-running runs
-  // sit in their own bucket, runs with no end time are left out of the duration bars.
+  const setGroups = new Map();
+  scoredAsc.forEach(r => {
+    const key = String(r.summary?.test_set_sha256 || 'unhashed').slice(0, 8);
+    if (!setGroups.has(key)) setGroups.set(key, []);
+    setGroups.get(key).push(r);
+  });
+  const setPalette = ['#9fd8b8', '#ff6a2b', '#70b0d8', '#f2b04d', '#b89fd8', '#e77b70'];
+  const setSeries = [...setGroups.entries()].map(([sha, list], idx) => ({
+    name: `Set ${String.fromCharCode(65 + idx)} (${sha})`,
+    color: setPalette[idx % setPalette.length],
+    pts: list.map(r => [Date.parse(r.started), r.summary.test_map50])
+  }));
   const statusCounts = {};
-  runs.forEach(r => { statusCounts[r.status] = (statusCounts[r.status] || 0) + 1; });
-  const statusBars = typeof barsH === 'function' ? barsH(Object.entries(statusCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, k === 'done' ? '#9fd8b8' : k === 'failed' ? '#ff8a7a' : k === 'running' ? '#ff6a2b' : '#949c97']), { fmt: v => String(v) }) : '';
-  const buckets = [['under 1 h', 0], ['1–4 h', 0], ['4–12 h', 0], ['over 12 h', 0], ['still running', 0]];
-  runs.forEach(r => { if (r.status === 'running') { buckets[4][1]++; return; } if (!r.ended) return;
+  runs.forEach(r => { const st = effStatus(r); statusCounts[st] = (statusCounts[st] || 0) + 1; });
+  const statusBars = typeof barsH === 'function' ? barsH(Object.entries(statusCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, k === 'done' ? '#9fd8b8' : k === 'failed' ? '#ff8a7a' : k === 'stalled' ? '#f2b04d' : k === 'running' ? '#ff6a2b' : '#949c97']), { fmt: v => String(v) }) : '';
+  const buckets = [['under 1 h', 0], ['1–4 h', 0], ['4–12 h', 0], ['over 12 h', 0], ['active now', 0], ['stalled', 0]];
+  runs.forEach(r => {
+    const st = effStatus(r);
+    if (st === 'running') { buckets[4][1]++; return; }
+    if (st === 'stalled') { buckets[5][1]++; return; }
+    if (!r.ended) return;
     const h = (Date.parse(r.ended) - Date.parse(r.started)) / 3600e3;
-    if (h < 1) buckets[0][1]++; else if (h < 4) buckets[1][1]++; else if (h < 12) buckets[2][1]++; else buckets[3][1]++; });
-  const durBars = typeof barsH === 'function' ? barsH(buckets.filter(([, v]) => v).map(([k, v]) => [k, v, '#ff6a2b']), { fmt: v => String(v) }) : '';
-  const runsAnalytics = `<section class="v4-sec"><div class="v4-sh"><h2>The archive, at a glance</h2><p>${runs.length} runs, by how they ended and how long they took.</p></div><div class="grid g12">${panel('s6', 'Runs by status', 'How each run ended.', statusBars || '<div class="empty">No runs yet</div>')}${panel('s6', 'Runs by duration', 'Wall-clock time from start to end; still-running runs sit in their own bucket.', durBars || '<div class="empty">No finished runs yet</div>')}</div></section>`;
-  const mapChart = scoredAsc.length >= 2 && typeof lineChart === 'function' ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>Detector scores over time</h2><p>Test mAP50 of every scored detector run, by start date. The test sets changed between runs, so read this as the history of reported scores, not a like-for-like trend.</p></div>${lineChart({ series: [{ name: 'test mAP50', color: C[2], pts: scoredAsc.map(r => [Date.parse(r.started), r.summary.test_map50]) }], h: 220, w: 1160, ylo: 0, yhi: 1, yfmt: v => Math.round(v * 100) + '%', xfmt: v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })}</section>` : '';
+    if (h < 1) buckets[0][1]++; else if (h < 4) buckets[1][1]++; else if (h < 12) buckets[2][1]++; else buckets[3][1]++;
+  });
+  const durBars = typeof barsH === 'function' ? barsH(buckets.filter(([, v]) => v).map(([k, v]) => [k, v, k === 'stalled' ? '#f2b04d' : k === 'active now' ? '#9fd8b8' : '#ff6a2b']), { fmt: v => String(v) }) : '';
+  const runsAnalytics = `<section class="v4-sec"><div class="v4-sh"><h2>The archive, at a glance</h2><p>${runs.length} runs shown (${allRuns.length} total in registry${hiddenCancelled ? `, ${hiddenCancelled} cancelled sub-runs folded` : ''}), using live heartbeat status so stalled jobs never masquerade as active.</p></div><div class="grid g12">${panel('s6', 'Runs by status', 'Uses live heartbeat status — stalled means no heartbeat for >5 min while still open.', statusBars || '<div class="empty">No runs yet</div>')}${panel('s6', 'Runs by duration', 'Wall-clock time from start to end; active and stalled runs are separated.', durBars || '<div class="empty">No finished runs yet</div>')}</div></section>`;
+  const mapChart = scoredAsc.length >= 2 && typeof lineChart === 'function' ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>Detector scores by frozen test set</h2><p>Test mAP50 grouped by test-set SHA-256 fingerprint (${setSeries.length} test sets). Lines join runs ONLY when scored on identical images—never compare across sets.</p></div>${lineChart({ series: setSeries, h: 220, w: 1160, ylo: 0.65, yhi: 1, yfmt: v => Math.round(v * 100) + '%', xfmt: v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })}</section>` : '';
   // One flat archive, ten to a page. The old per-part groups each capped at 6–8, with one
   // "Show more" lifting every cap at once, showed up to ~44 rows and still felt endless;
   // the current run lives on the home page, this page is the archive. The node filter is
