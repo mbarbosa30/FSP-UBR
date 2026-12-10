@@ -198,7 +198,7 @@ function publicPipeline(row, ids) {
   if (/^[0-9a-f]{64}$/.test(s.bundle_sha256 || '')) summary.bundle_sha256=s.bundle_sha256;
   const sc = s.scorecard || {}, allowed = {perception:'detector_run',edge:'detector_run','public real photos':'detector_run',hearing:'audio_run',navigation:'nav_run',
     patrol:'patrol_run',scenarios:'patrol_run',listening:'patrol_run',trust:'patrol_run','MUSAN noise stress':'audio_run'};
-  if (Array.isArray(sc.layers)) summary.scorecard = { made:sc.made, field_qualified:false, layers:sc.layers.filter(l=>links[allowed[l?.layer]]).map(l=>{
+  if (Array.isArray(sc.layers)) summary.scorecard = { made:sc.made, ...(sc.partial === true ? {partial:true} : {}), field_qualified:false, layers:sc.layers.filter(l=>links[allowed[l?.layer]]).map(l=>{
     const layer={layer:l.layer,rows:(Array.isArray(l.rows)?l.rows:[]).filter(v=>['SIM','DGX','PUBLIC AUDIO','REAL-PUBLIC','ASSUMED'].includes(v?.label)).map(v=>
       Object.fromEntries(['name','value','label','before','ci95','n','threshold','p95','fps'].filter(k=>v[k]!=null).map(k=>[k,v[k]])))};
     for (const k of ['images','clips','hours','false_alarms_per_h']) if (Number.isFinite(l[k])) layer[k]=l[k];

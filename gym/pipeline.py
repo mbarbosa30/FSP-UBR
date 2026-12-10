@@ -53,6 +53,33 @@ def hub():
         return None
 
 
+def interim_layers(st):
+    """Publish completed public checks while other stages are still running."""
+    stages = st.get("stages") or {}
+    paths = st.get("paths") or {}
+
+    def current(check, dependencies, statuses):
+        entry = stages.get(check) or {}
+        return entry.get("status") in statuses and all(
+            stages.get(key, {}).get("status") != "running"
+            and (not stages.get(key, {}).get("started")
+                 or (entry.get("started") or "") >= stages[key]["started"])
+            for key in dependencies
+        )
+
+    layers = []
+    out = paths.get("detector_out")
+    if out and current("real_photo", ("train", "eval"), {"done"}):
+        photos = real_photo_layer(out, load(os.path.join(out, "eval.json")))
+        if photos["status"] == "done" and photos["rows"]:
+            layers.append(photos)
+    if current("musan", ("audio",), {"done", "failed"}):
+        noise = stress_layer(st)
+        if noise["outcome"] in {"pass", "fail"} and noise.get("false_alarms_per_h") is not None:
+            layers.append(noise)
+    return layers
+
+
 def public_summary(st):
     """What the hub run carries: stage times and statuses, linked run ids, the scorecard and learnings. No paths."""
     saved = st.get("scorecard") or {}
@@ -79,6 +106,10 @@ def public_summary(st):
                 sc["layers"][i] = stress_layer(st)
             elif layer.get("layer") == "target hardware shadow":
                 sc["layers"][i] = target_layer()
+    else:
+        layers = interim_layers(st)
+        if layers:
+            sc = {"partial": True, "field_qualified": False, "layers": layers}
     stages = {k: {f: v[f] for f in ("status", "started", "ended") if f in v}
               for k, v in (st.get("stages") or {}).items() if isinstance(v, dict)}
     return {"label": "SIM", "kind": "pipeline", "stages": stages, "links": {k: v for k, v in st.get("links", {}).items() if k.endswith("_run")},

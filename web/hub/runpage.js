@@ -477,10 +477,14 @@ function rpStrategies(D) {
 
 function rpScorecard(D) {
   const L = D.S.scorecard?.layers || [], learn = D.S.learnings || [];
-  if (!L.length) return rpSection('score', 'Scorecard', 'Every number this run produced, against the best before it.', `<div class="rp-card rp-empty">Written when the run posts its results.</div>`);
+  if (!L.length) return rpSection('score', 'Scorecard', 'Published results for this pipeline.', `<div class="rp-card rp-empty">Awaiting published results for this pipeline.</div>`);
   const names = { perception: 'Seeing', hearing: 'Hearing', patrol: 'Patrolling', edge: 'On the edge', scenarios: 'Scenarios', listening: 'Listening', trust: 'Trust', 'field false alarms': 'Field false alarms', provenance: 'Provenance' };
   const blocks = L.filter(l => l.rows?.length && l.layer !== 'provenance').map(l => `<div class="rp-card" style="margin-bottom:14px"><div class="rp-ch"><h3>${rpEsc(names[l.layer] || l.layer)}</h3></div>${typeof scoreRowsVisual === 'function' ? scoreRowsVisual(l.rows) : ''}</div>`).join('');
-  return rpSection('score', 'Scorecard', 'Every number this run produced, against the best earlier result on the same test. Dot: tonight. Whisker: its 95% interval. Tall tick: before.',
+  const guide = 'Dots show this run. Whiskers show a 95% interval when reported. Ticks show the recorded baseline when available.';
+  if (D.S.scorecard.partial === true) {
+    return rpSection('score', 'Results so far', 'Completed checks published during the run. ' + guide, blocks);
+  }
+  return rpSection('score', 'Scorecard', guide,
     `<div class="rp-g2 wide-left"><div>${blocks}</div>
      <div class="rp-card"><div class="rp-ch"><h3>What changed</h3></div><ul class="rp-learn">${learn.map(x => `<li>${rpEsc(x)}</li>`).join('') || '<li class="mut">Nothing yet.</li>'}</ul></div></div>`);
 }
@@ -539,5 +543,5 @@ async function vRunPage(r) {
   return `<div class="rp">${rpHeader(D)}
     <nav class="rp-nav" aria-label="Sections">${nav.map(([k, t]) => `<a href="javascript:void 0" onclick="document.getElementById('rp-${k}').scrollIntoView({behavior:'smooth'})">${t}</a>`).join('')}</nav>
     ${rpLive(D)}${rpInstruments(D)}${tl}${rpLearning(D)}${rpField(D)}${rpEvidence(D)}${rpSpecs(D)}${rpStrategies(D)}${rpScorecard(D)}${machine}
-    <p class="rp-colophon">Every number is simulated unless tagged field. Raw robot data never leaves its owner's machines; only metrics are posted here.</p></div>`;
+    <p class="rp-colophon">Each result names its evidence source. Local robot recordings stay with their owner.</p></div>`;
 }

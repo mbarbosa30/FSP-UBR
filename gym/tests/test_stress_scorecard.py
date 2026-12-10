@@ -108,6 +108,22 @@ def test_launcher_resumes_audio_and_distinguishes_check_outcomes(audio, tmp_path
     assert invoke(bank, NO_AUDIO="1") == ("skipped", "skipped", "audio_args=0")
 
 
+def test_interim_audio_requires_a_current_terminal_check(audio):
+    run, bank, _, scorer = audio
+    assert g.score(run, bank, 2, scorer=scorer()) == 0
+    stages = {"audio": {"status": "done", "started": "2026-12-10T12:00:00Z"},
+              "musan": {"status": "running", "started": "2026-12-10T12:30:00Z"}}
+    st = {"stages": stages, "paths": {"audio_out": str(run)}}
+    assert "scorecard" not in p.public_summary(st)
+    stages["musan"]["status"] = "done"
+    score = p.public_summary(st)["scorecard"]
+    assert score["partial"] is True
+    assert score["layers"][0]["false_alarms_per_h"] == .5
+    assert "PRIVATE FILE" not in json.dumps(score)
+    stages["audio"]["started"] = "2026-12-10T13:00:00Z"
+    assert "scorecard" not in p.public_summary(st)
+
+
 def test_projection_and_field_isolation(tmp_path):
     import real_photo_benchmark as benchmark
     det, priv = tmp_path / "det", tmp_path / "private"
@@ -128,6 +144,12 @@ def test_projection_and_field_isolation(tmp_path):
     dump(det/"eval.json", ev)
     dump(priv/"field_fa.json", {"models": [{"name": "PRIVATE_DETAILS", "classes": {}}], "tag": "PRIVATE_DETAILS"})
     st = {"stages": {"posted": {"status": "done"}}, "paths": {"detector_out": str(det), "field_fa_out": str(priv), "shadow_out": str(priv)}}
+    interim = {**st, "stages": {"real_photo": {"status": "done"}}}
+    projected = p.public_summary(interim)["scorecard"]
+    assert projected["partial"] is True
+    assert projected["layers"][0]["rows"][0]["before"] == .4
+    assert "PRIVATE_DETAILS" not in json.dumps(projected)
+    assert "scorecard" not in p.public_summary({**interim, "stages": {"real_photo": {"status": "running"}}})
     sc = p.build_scorecard(st, str(tmp_path))
     public = p.public_summary({**st, "scorecard": sc})
     assert public["field_qualified"] is sc["field_qualified"] is False
