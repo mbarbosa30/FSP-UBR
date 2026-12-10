@@ -39,6 +39,9 @@
 #   ingest report, review clips, and one self-contained replay HTML per boot (path in the odom frame, scrubber, FIELD vs SIM table).
 #   Needs no hub token, posts nothing, and the only network call is the bundle download. Prints how to view the pages from a laptop.
 #   curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | NATIVE=2026-12-10 bash
+# V6=1: the v6 candidate, one detector-only run (RF-DETR small, 640, 10 classes, synthetic + COCO rehearsal; no patrol, no audio). Opt-in; nothing else changes.
+#   Private by default: no hub, nothing posted. Detaches itself; follow it with tail -f ~/fsp-v6/run.log. See docs/v6-candidate.md.
+#   curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | V6=1 bash
 # VERBOSE=1 keeps torch/rfdetr/transformers warnings (hidden by default; our [eval]/[fix]/[post] lines always print).
 # POST_RUN=~/fsp-runs/<folder> posts a run that was trained without the token (curves, scores, baseline, dataset counts),
 #   e.g.  curl -fsSL .../get/gym.sh | SRC=~/fsp-gym-post CAMS=1 POST_RUN=~/fsp-runs/<folder> bash   (with HJ_URL and HJ_RUNNER_TOKEN exported)
@@ -52,12 +55,12 @@ _fsp_envval() {   # _fsp_envval FILE VAR
   case "$v" in \"*\") v="${v#\"}"; v="${v%\"}";; \'*\') v="${v#\'}"; v="${v%\'}";; esac
   printf '%s' "$v"
 }
-if [ -f "$HOME/.fsp/hub.env" ] && [ -z "${NATIVE:-}" ]; then
+if [ -f "$HOME/.fsp/hub.env" ] && [ -z "${NATIVE:-}" ] && [ -z "${V6:-}" ]; then
   [ -n "${HJ_URL:-}" ] || HJ_URL="$(_fsp_envval "$HOME/.fsp/hub.env" HJ_URL)"
   [ -n "${HJ_RUNNER_TOKEN:-}" ] || HJ_RUNNER_TOKEN="$(_fsp_envval "$HOME/.fsp/hub.env" HJ_RUNNER_TOKEN)"
   export HJ_URL HJ_RUNNER_TOKEN
 fi
-if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ] && [ -z "${NATIVE:-}" ]; then
+if { [ -z "${HJ_URL:-}" ] || [ -z "${HJ_RUNNER_TOKEN:-}" ]; } && [ -z "${NO_HUB:-}" ] && [ -z "${FETCH_ONLY:-}" ] && [ -z "${FIELD_WATCH:-}" ] && [ -z "${NATIVE:-}" ] && [ -z "${V6:-}" ]; then
   printf '\n\033[1;97;41m !!! HJ_URL and/or HJ_RUNNER_TOKEN is NOT set in this shell (a new tmux window starts without them). !!! \033[0m\n'
   printf '\033[1m This run will NOT show on the hub: no live curves, no scores, no comparison.\033[0m\n'
   printf ' Stop now with Ctrl-c and paste the command again with both set in front of it:\n   HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=<your token> ...\n'
@@ -90,7 +93,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="8ea2f1493b56846bba3951715447ea7d526e92bfaf371f43607a7bb196de195e"
+GYM_SHA256="3826334cac5c5025cfe96f889facc1a215b90527a5505d0993faad089a1c5ca5"
 export GYM_SHA256   # the data card names the exact bundle a run used
 BUNDLE_URL="${BUNDLE_URL:-https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/main/web/get/fsp-gym.tar.gz}"
 TMP="$(mktemp)"; curl -fsSL --connect-timeout 20 --max-time "${CURL_MAX_TIME:-300}" "$BUNDLE_URL" -o "$TMP"
@@ -190,6 +193,9 @@ if [ -z "${TORCH_ENV:-}" ] && [ ! -x "$HOME/fsp-gym/bin/python" ]; then
   echo "[gym] using PyTorch from $TORCH_ENV"
 fi
 export TORCH_ENV
+if [ -n "${V6:-}" ]; then   # v6 candidate: its own detector-only script (opt-in; see gym/v6_run.sh)
+  exec bash "$SRC/gym/v6_run.sh"
+fi
 if [ -n "${AUDIO:-}" ] && [ -z "${FSP_FULL:-}${RUN_ALL:-}" ]; then   # simulated hearing for the 4-mic array (fsp_audio/): open clips, scenes, CRNN, SIM evals, posted (resumable)
   exec bash "$SRC/fsp_audio/audio.sh"
 fi
