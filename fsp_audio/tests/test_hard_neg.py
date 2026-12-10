@@ -77,6 +77,35 @@ def test_hard_negative_renders_without_label():
     assert man_on["events"] == man_off["events"] and man_on["hard_negatives"] != man_off["hard_negatives"]
 
 
+def test_vehicle_negative_passes_by_not_approaches():
+    """Regression test for the vehicle-class regression in run-532e3b7b (F1 0.239 -> 0.17, recall 0.180 -> 0.15):
+    the old vehicle negative was a STATIC far vehicle, but a vehicle_lights_off event spans 20-150 m approaching
+    with the same 90 dB SPL at 1 m cap, so at 80-150 m the event and the negative had the same bank clip, the same
+    propagation and the same capped SNR (measured on the render path over 240 clips: far vehicle events median
+    SNR -14.2 dB, vehicle negatives -13.1 dB) — the model was taught to suppress the events the eval counts.
+    The vehicle negative is now a vehicle PASSING BY at distance: its bearing drifts while its range never
+    shrinks, where an approaching event holds its bearing and closes range. Motion is the separator, so pin it:
+    every rendered vehicle negative passes by, with a drift the array can measure (theory floor ~7.6 deg for
+    speed >= 10 m/s over >= 2 s at <= 150 m; 40 procedural seeds gave min 10.3 deg, median 20.7 deg)."""
+    assert SC.HARD_NEGATIVES["vehicle"]["motion"] == "pass"
+    seen = 0
+    for seed in range(20, 60):
+        _, man, lab = Z.make_clip(seed, 5.0, "event", engine="freefield",
+                                  hard_neg_share=1.0, hard_neg_kinds=["vehicle"])
+        for neg in man["hard_negatives"]:
+            seen += 1
+            assert neg["kind"] == "vehicle" and neg["motion"] == "pass"
+            assert neg["range_m"] >= 80 and neg["range_end_m"] >= neg["range_m"] - 0.01
+            drift = abs((neg["azimuth_end_deg"] - neg["azimuth_deg"] + 180) % 360 - 180)
+            assert drift >= 5.0, f"seed {seed}: bearing drift {drift:.1f} deg is too small to separate from an approach"
+            assert 10.0 <= neg["speed_mps"] <= 15.0 and neg["offset_s"] - neg["onset_s"] >= 2.0
+            # still a quiet far sound, and still invisible in the labels (covered per-clip by
+            # test_hard_negative_renders_without_label; the manifest-rounded helper is not exact at
+            # frame boundaries, so the equality check lives there on one seed, not in this loop)
+            assert -20.0 <= neg["snr_db"] <= 0.0
+    assert seen >= 10, f"only {seen} vehicle negatives rendered in 40 clips; the test would be vacuous"
+
+
 def test_hard_neg_off_by_default_and_never_in_background():
     _, man, _ = Z.make_clip(11, 5.0, "event", engine="freefield")
     assert man["hard_negatives"] == []
