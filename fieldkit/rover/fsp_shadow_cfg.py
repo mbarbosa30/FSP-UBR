@@ -10,9 +10,11 @@ c = yaml.safe_load(open(ex)); card = json.load(open(os.path.join(pkg, "card.json
 c["robot_id"] = E("FSP_ROBOT", "rover"); c["label"] = "FIELD"
 c["source"].update(kind="mjpeg", url=E("FSP_MJPEG_URL", "http://127.0.0.1:8090/clean"), realtime=False)
 c["camera"]["profile"] = E("FSP_CAMERA_PROFILE", "zed2i-19cm") or None
+# CPU unless a coordinated bench trial sets FSP_SHADOW_PROVIDERS. The robot's own stack keeps the GPU.
+providers = [p.strip() for p in E("FSP_SHADOW_PROVIDERS", "CPUExecutionProvider").split(",") if p.strip()]
 c["detector"].update(kind="onnx", model=os.path.join(pkg, "model.onnx"), decoder=card.get("decoder", "rfdetr"), labels=card["labels"],
-                     input_size=int(card.get("input_size", 512)), providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
-                     intra_op_threads=int(E("FSP_SHADOW_THREADS", "2")), gpu_mem_limit_mb=int(E("FSP_SHADOW_GPU_MB", "768")))
+                     input_size=int(card.get("input_size", 512)), providers=providers,
+                     intra_op_threads=int(E("FSP_SHADOW_THREADS", "2")), gpu_mem_limit_mb=int(E("FSP_SHADOW_GPU_MB", "0" if providers == ["CPUExecutionProvider"] else "768")))
 c["reference"] = {"kind": "none"}
 sd = os.path.join(session, "shadow")
 c["shadow"].update(max_fps=float(E("FSP_SHADOW_FPS", "2")), gpu_duty=float(E("FSP_SHADOW_DUTY", "0.25")), nice=19,

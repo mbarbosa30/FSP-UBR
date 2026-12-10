@@ -149,19 +149,36 @@ async function listItems(env, demo, r, type) {
   const out = await listItemsRaw(env, demo, r, type);
   return canSeePrivate(r) ? out : out.map(camAlias);
 }
+function evidenceLabel(card) {
+  if (!card || typeof card !== 'object') return null;
+  if (card.label) return card.label;
+  const e = card.eval || {};
+  if (e.label) return e.label;
+  const src = String(card.source || e.source || '').toLowerCase();
+  if (src === 'field') return null;
+  if (src === 'synthetic' || e.suite === 'fsp/patrol-sim' || e.suite === 'fsp/audio-sim') return 'SIM';
+  return null;
+}
+function tagEvidence(x) {
+  if (!x || x.type !== 'model' || !x.card) return x;
+  const label = evidenceLabel(x.card);
+  if (!label || x.card.label) return x;
+  const evalCard = x.card.eval ? { ...x.card.eval, label: x.card.eval.label || label } : x.card.eval;
+  return { ...x, card: { ...x.card, label, eval: evalCard } };
+}
 async function listItemsRaw(env, demo, r, type) {
-  if (demo) return vis(type ? DEMO.ITEMS[type] || [] : TYPES.flatMap(t => DEMO.ITEMS[t].map(x => ({ type: t, ...x }))), r).map(x => ({ type: x.type || type, ...x }));
+  if (demo) return vis(type ? DEMO.ITEMS[type] || [] : TYPES.flatMap(t => DEMO.ITEMS[t].map(x => ({ type: t, ...x }))), r).map(x => tagEvidence({ type: x.type || type, ...x }));
   const q = type ? env.DB.prepare('SELECT * FROM items WHERE type = ? ORDER BY updated DESC').bind(type) : env.DB.prepare('SELECT * FROM items ORDER BY updated DESC');
-  const { results } = await q.all(); return vis(results.map(x => ({ ...x, card: parse(x.card) })), r);
+  const { results } = await q.all(); return vis(results.map(x => ({ ...x, card: parse(x.card) })), r).map(tagEvidence);
 }
 async function getItem(env, demo, r, type, id) {
   const x = await getItemRaw(env, demo, r, type, id);
   return canSeePrivate(r) ? x : camAlias(x);
 }
 async function getItemRaw(env, demo, r, type, id) {
-  if (demo) { const x = (DEMO.ITEMS[type] || []).find(i => i.id === id); return x && vis([x], r)[0] ? { type, ...x } : null; }
+  if (demo) { const x = (DEMO.ITEMS[type] || []).find(i => i.id === id); return x && vis([x], r)[0] ? tagEvidence({ type, ...x }) : null; }
   const x = await env.DB.prepare('SELECT * FROM items WHERE type = ? AND id = ?').bind(type, id).first();
-  return x && vis([x], r)[0] ? { ...x, card: parse(x.card) } : null;
+  return x && vis([x], r)[0] ? tagEvidence({ ...x, card: parse(x.card) }) : null;
 }
 const pipelineChildren = s => Object.entries(s?.links || {}).filter(([k,v]) =>
   ['detector_run','audio_run','nav_run','patrol_run','field_fa_run','real_photo_run'].includes(k) && typeof v === 'string');
@@ -655,8 +672,20 @@ async function ingest(env, body) {
   }
   if (k === 'item') {
     const it = body.item || {}; if (!TYPES.includes(it.type) || !it.id || !it.name) return err(400, 'item needs type, id, name');
+    const card = it.card && typeof it.card === 'object' ? { ...it.card } : {};
+    if (it.type === 'model') {
+      const prev = await db.prepare('SELECT card FROM items WHERE type = ? AND id = ?').bind('model', it.id).first();
+      const oldEval = parse(prev?.card, {}).eval || {};
+      const newEval = card.eval && typeof card.eval === 'object' ? { ...card.eval } : null;
+      if (oldEval.map50 != null && newEval && newEval.map50 != null) {
+        const oldSha = String(oldEval.test_set_sha256 || ''), newSha = String(newEval.test_set_sha256 || '');
+        if (oldSha && newSha && oldSha !== newSha) return err(409, 'refusing to replace a model card scored on a different test set');
+        if (oldEval.map50 !== newEval.map50 && !newEval.previous) newEval.previous = { map50: oldEval.map50, scorer_version: oldEval.scorer_version ?? null, test_set_sha256: oldSha || null, superseded: true };
+        card.eval = newEval;
+      } else if (oldEval.map50 != null && !newEval) card.eval = oldEval;
+    }
     await db.prepare('INSERT INTO items (type, id, name, visibility, summary, card, updated) VALUES (?,?,?,?,?,?,?) ON CONFLICT(type, id) DO UPDATE SET name=excluded.name, visibility=excluded.visibility, summary=excluded.summary, card=excluded.card, updated=excluded.updated')
-      .bind(it.type, it.id, it.name, isField(it.card) ? 'private' : (it.visibility || 'public'), it.summary || '', JSON.stringify(it.card || {}), t).run();
+      .bind(it.type, it.id, it.name, isField(card) ? 'private' : (it.visibility || 'public'), it.summary || '', JSON.stringify(card), t).run();
     return json({ ok: true });
   }
   if (k === 'run_start') {
@@ -991,7 +1020,7 @@ async function route(req, env, url) {
     const last = x ? { name: x.name, status: x.status, kind: x.kind, started: x.started, summary: { label: summary.label || null } } : null;
     return json({ demo, counts, runs: stats?.n || 0, running: stats?.running || 0, last });
   }
-  if (p === '/api/field/status') return json({ ...meta, ...(await getFieldStatus(env, demo)) });
+  if (p === '/api/field/status') { if (!canSeePrivate(r)) return err(404, 'not found'); return json({ ...meta, ...(await getFieldStatus(env, demo)) }); }
   if (p === '/api/jobs') return json({ ...meta, jobs: await getJobs(env, demo, r) });
   mt = p.match(/^\/api\/blob\/([a-z0-9][a-z0-9/_.-]{1,200})$/);
   if (mt && env.DB) {
@@ -1016,6 +1045,13 @@ async function route(req, env, url) {
 }
 
 const API_CACHE = new Map();   // anonymous GET /api/* responses, per isolate, 15-60 s
+// Unit ids never leave in an anonymous response. Members, the runner and admin still see the stored text.
+function scrubUnitIds(text) { return String(text).replace(/\b(?:ubr-)?ugv-?\d[\w.-]*/gi, 'rover').replace(/\bubr-\d[\w.-]*/gi, 'rover'); }
+async function forPublic(res) {
+  if (!(res.headers.get('content-type') || '').includes('json')) return res;
+  const body = scrubUnitIds(await res.text());
+  return new Response(body, { status: res.status, headers: res.headers });
+}
 
 // Minimal gated landing page for /ubr/ when the visitor is not a verified member or admin.
 // Deliberately plain: it says the area is private and points home, and reveals nothing about
@@ -1059,6 +1095,7 @@ export default {
         const k = url.pathname + url.search, hit = API_CACHE.get(k), now = Date.now();
         if (hit && hit.exp > now) return new Response(hit.body, { status: 200, headers: hit.headers });
         let res; try { res = await route(req, env, url); } catch (e) { return err(500, 'internal error'); }
+        res = await forPublic(res);
         if (res.status === 200 && (res.headers.get('content-type') || '').includes('json')) {
           const body = await res.text(), headers = Object.fromEntries(res.headers);
           if (API_CACHE.size > 400) API_CACHE.clear();
@@ -1067,7 +1104,11 @@ export default {
         }
         return res;
       }
-      try { return await route(req, env, url); } catch (e) { return err(500, 'internal error'); }
+      try {
+        const res = await route(req, env, url);
+        let who = 'public'; try { who = await role(req, env); } catch { /* stay public */ }
+        return who === 'public' ? forPublic(res) : res;
+      } catch (e) { return err(500, 'internal error'); }
     }
     return env.ASSETS.fetch(req);
   },

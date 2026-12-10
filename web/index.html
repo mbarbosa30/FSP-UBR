@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="/assets/observatory.css">
 </head><body>
+<noscript><p>This observatory reads the public run registry. With scripts disabled, the figures stay empty; the same records are at /api/observatory and /api/analysis.</p></noscript>
 <a class="skip" href="#main">Skip to workspace</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
@@ -148,7 +149,7 @@
 <article><h3>What did each point cost?</h3><p class="note">Test mAP50 against DGX GPU hours spent training that run. Orange is the latest.</p><div id="an-compute"></div></article></div>
 <article class="an-wide"><div class="an-bar"><h3>Where does it still miss?</h3><div class="an-controls"><div role="group" aria-label="Breakdown"><button type="button" data-an-view="conditions">Light and weather</button><button type="button" data-an-view="range">Distance</button></div><label>Run <select id="an-run"></select></label></div></div>
 <p class="note">Share of test objects found, by class. Stronger orange means more misses. Pale dashed cells have fewer than 5 images and are not judged. Hover a cell for counts and the 95% interval.</p><div id="an-heat"></div></article>
-<article class="an-wide"><h3>Does the learned patrol beat the rules?</h3><div id="an-patrol"></div><p class="note" id="an-patrol-note"></p></article>
+<article class="an-wide"><h3>Learned patrol against the rule</h3><div id="an-patrol"></div><p class="note" id="an-patrol-note"></p></article>
 </section>
 <section data-workspace="evidence" hidden>
 <section class="study" aria-labelledby="candidate-checks-title"><div class="study-title"><div><span class="eyebrow">Current pipeline · evidence by test</span><h2 id="candidate-checks-title">What has this candidate proved?</h2></div></div>
@@ -166,12 +167,7 @@
 <p class="note">FIELD qualification requires a labelled evaluation on target hardware.</p></section>
 <section data-workspace="fleet" hidden>
 <header class="heading"><span>Hardware / Historical photographs, not a connected device</span><div><h2>Rover anatomy</h2></div></header>
-<figure class="hardware"><div class="photo-frame"><img id="rover-photo" src="/img/ubr-exterior.webp" width="1000" height="1333" loading="lazy" alt="Black four-wheeled UBR rover on rocky ground">
-<span class="photo-tag" id="photo-tag">UBR / Exterior</span>
-<div class="photo-switch" aria-label="Hardware photograph"><button type="button" data-photo="exterior" aria-pressed="true">Exterior</button><button type="button" data-photo="chassis" aria-pressed="false">Open chassis</button></div></div>
-<figcaption><span>Hardware study</span><span id="photo-caption">Four-wheel platform · exterior view</span></figcaption></figure><div class="anatomy"><img loading="lazy" src="/img/ubr-chassis.webp" width="1000" height="1333" alt="Open UBR rover chassis viewed from above, showing four wheels, wiring and circuit boards">
-<div><span class="eyebrow">Open chassis</span><h3>Inside the platform</h3>
-<dl><dt>Drive</dt><dd>Four wheels flank the chassis.</dd><dt>Electronics</dt><dd>Board assemblies share the central bay.</dd><dt>Wiring</dt><dd>Harnesses run between the boards and along both sides.</dd></dl></div></div>
+<p class="note">Hardware photographs are not published here. The cards below are catalogue entries, not a connected robot.</p>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="#registry">Registry</a><a href="#perception">Perception</a><a href="#evidence">Assurance</a><a href="/hub/#/lab">Model lab</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
 <script defer src="/assets/fsp.js"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>

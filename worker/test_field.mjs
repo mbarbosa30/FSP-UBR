@@ -74,12 +74,14 @@ raw.prepare("INSERT INTO runs (id, name, kind, visibility, config, summary, star
 [, pub] = await call('/api/runs'); ok(!pub.runs.some(r => r.id === 'run-old'), 'a FIELD row stored public before this change is still hidden');
 ok((await call('/api/runs/run-old'))[0] === 404, '... also by id');
 
-// Aggregate-only field status is public while its underlying FIELD runs remain private.
+// Field status is members, runner and admin only. Its underlying FIELD runs stay private.
 await post({ kind: 'run_start', run: { id: 'run-rover-status', name: 'rover private identity', kind: 'rover_status', visibility: 'private', config: { label: 'FIELD', source: 'field' } } });
 await post({ kind: 'run_end', run_id: 'run-rover-status', status: 'running', summary: { kind: 'rover_status', label: 'FIELD', robot: 'private-rover-id', site: 'S01', t: Date.now()/1000, recording: 'private-session-name', pending: 2, pending_bytes: 4096, shadow_package: 'deadbeef' } });
 await post({ kind: 'run_start', run: { id: 'run-field-session', name: 'private session identity', kind: 'field_session', visibility: 'private', config: { label: 'FIELD', source: 'field' } } });
 await post({ kind: 'run_end', run_id: 'run-field-session', status: 'done', summary: { kind: 'field_session', label: 'FIELD', robot: 'private-rover-id', site: 'S01', hours: 1.5, km: 2.25, walk_ins: 3, clips: { kept: 7 }, manifest_ok: true } });
-let [, pulse] = await call('/api/field/status');
+let [pulseSt] = await call('/api/field/status');
+ok(pulseSt === 404, 'anonymous field status is not available');
+let [, pulse] = await call('/api/field/status', null, 'runner-t');
 ok(pulse.rovers_seen === 1 && pulse.rovers_reporting === 1 && pulse.shadow_ready === 1 && pulse.recording_now === 1, 'public field pulse aggregates live rover readiness');
 ok(pulse.sessions_checked === 1 && pulse.verified_sessions === 1 && pulse.hours === 1.5 && pulse.km === 2.25 && pulse.walk_ins === 3 && pulse.clips === 7, 'public field pulse aggregates verified session outcomes');
 ok(pulse.pending_uploads === 2 && pulse.pending_bytes === 4096, 'public field pulse aggregates upload backlog');
@@ -253,6 +255,24 @@ ok(!observatory.pipeline.summary.links.private_run, 'observatory omits private l
 ok(!observatory.metrics['run-fld2'], 'observatory never leaks metrics for a private FIELD run');
 ok(JSON.stringify(observatory).length < 30000, 'observatory linked-run analytics payload remains compact');
 
-
+await post({ kind: 'run_start', run: { id: 'run-named', name: 'full run ugv001 and UGV-001-3', visibility: 'public', config: { source: 'synthetic' } } });
+let [, named] = await call('/api/runs?fresh=unit-name');
+const namedRow = named.runs.find(r => r.id === 'run-named');
+ok(namedRow && !/ugv-?\d/i.test(JSON.stringify(namedRow)) && namedRow.name.includes('rover'), 'public run names do not carry a rover unit id');
+let [, namedRunner] = await call('/api/runs?fresh=unit-name', null, 'runner-t');
+ok(/ugv001/i.test(namedRunner.runs.find(r => r.id === 'run-named').name), 'runner still sees the recorded run name');
+await post({ kind: 'item', item: { type: 'model', id: 'm/patrol-sim', name: 'learned patrol', visibility: 'public', card: { family: 'patrol', source: 'synthetic', eval: { detect_rate: 0.33, suite: 'fsp/patrol-sim' } } } });
+let [, labelled] = await call('/api/items?type=model&fresh=sim-label');
+ok(labelled.items.find(x => x.id === 'm/patrol-sim').card.label === 'SIM', 'a synthetic patrol card is labelled SIM on read');
+const shaA = 'ab'.repeat(32), shaB = 'cd'.repeat(32);
+await post({ kind: 'item', item: { type: 'model', id: 'm/guard', name: 'guard', visibility: 'public', card: { eval: { map50: 0.9, test_set_sha256: shaA, scorer_version: 3 } } } });
+let [guardSt] = await post({ kind: 'item', item: { type: 'model', id: 'm/guard', name: 'guard', visibility: 'public', card: { eval: { map50: 0.4, test_set_sha256: shaB } } } });
+ok(guardSt === 409, 'a model card scored on another test set is refused');
+await post({ kind: 'item', item: { type: 'model', id: 'm/guard', name: 'guard', visibility: 'public', card: { label: 'SIM', eval: { map50: 0.91, test_set_sha256: shaA } } } });
+const kept = JSON.parse(raw.prepare("SELECT card FROM items WHERE type='model' AND id='m/guard'").get().card);
+ok(kept.eval.map50 === 0.91 && kept.eval.previous.map50 === 0.9, 'same-split update keeps the previous score');
+await post({ kind: 'item', item: { type: 'model', id: 'm/guard', name: 'guard renamed', visibility: 'public', card: { label: 'SIM' } } });
+const still = JSON.parse(raw.prepare("SELECT card FROM items WHERE type='model' AND id='m/guard'").get().card);
+ok(still.eval.map50 === 0.91, 'an update without a score does not wipe the recorded score');
 
 process.exit(bad ? 1 : 0);
