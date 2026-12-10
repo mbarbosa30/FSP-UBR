@@ -113,7 +113,8 @@ but labelled as background, so the model learns the boundary instead of firing o
 | animal | an animal that is not a dog (cat, livestock, wild animal) | FSD50K `neg:animal`, CC0/CC-BY only |
 | machinery | an engine or fan that is not cutting or a vehicle | FSD50K `neg:machinery`, CC0/CC-BY only |
 | rain, wind | a bed clip rendered as a point source near the rover, not a diffuse bed | FSD50K `bed:rain` / `bed:wind`, or procedural |
-| footsteps, vehicle | the target class rendered far away and quiet — the same sound, below the alerting condition | FSD50K event clip, or procedural |
+| footsteps | the target class rendered far away and quiet — the same sound, below the alerting condition | FSD50K event clip, or procedural |
+| vehicle | the target class rendered far away and quiet, but PASSING BY (tangential, bearing drifts, range never shrinks) — a static far vehicle is not below the alerting condition, it is a `vehicle_lights_off` event at the same range and capped SNR, and the static version taught the model to suppress vehicle events (recall 0.180 → 0.15 in run-532e3b7b) | FSD50K event clip, or procedural |
 | drone | a procedural drone hum (no FSD50K class) | procedural |
 
 Rules, enforced in code, not by convention: hard negatives exist **only in the training split** — `render_split`

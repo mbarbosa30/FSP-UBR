@@ -52,17 +52,28 @@ GROUND = {"grass": 0.5, "gravel": 0.3, "asphalt": 0.2}
 # Hard negatives (training only, never val/test): a confusable sound rendered as a localised source in an event clip
 # but labelled as background, so the model learns the boundary instead of firing on it. "bank" is the fsd50k bank
 # key the sound comes from (None = procedural only); "range"/"height" place it, "snr" is its signal-to-background
-# ratio in dB. Near-miss by design: footsteps/vehicle are the target classes rendered far away and quiet (the same
-# sound, below the alerting condition), rain/wind are bed clips rendered as point sources (a burst near the rover,
+# ratio in dB. Near-miss by design: footsteps are the target class rendered far away and quiet (the same sound,
+# below the alerting condition), rain/wind are bed clips rendered as point sources (a burst near the rover,
 # not a diffuse bed), animal/machinery are FSD50K clips that are not any target class, and drone is procedural
 # (no FSD50K class). The cap keeps a negative from ever being louder than the class could physically be at 1 m.
+# Vehicle is the exception to the near-miss pattern, on purpose: a static far vehicle is NOT below the alerting
+# condition, it IS one — the vehicle_lights_off event spans 20-150 m approaching, its level is capped by the same
+# 90 dB SPL at 1 m, and at 80-150 m the cap puts it at the same low SNR as the negative (measured on the render
+# path: far vehicle events median SNR -14.2 dB, vehicle negatives -13.1 dB, same bank clip, same propagation), so a
+# static far "negative" teaches the model to suppress the very events the eval counts as positives — vehicle
+# recall fell 0.180 -> 0.15 when the negatives were added. The vehicle negative is therefore a vehicle PASSING BY
+# at distance (tangential motion, "pass", 10-15 m/s, 2-4 s): same far quiet sound, but its bearing drifts
+# ( >= ~7 deg over the clip) while its range never shrinks, where an approaching event holds its bearing and
+# closes range. Motion is the only thing that separates them, and it is a cue the array can measure (GCC-PHAT
+# bearing per frame). "dur" overrides the default 1-4 s negative length so the drift is always measurable.
 HARD_NEGATIVES = {
     "animal":    {"bank": "neg:animal", "range": (5, 60),   "height": (0.3, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 100},
     "machinery": {"bank": "neg:machinery", "range": (5, 60), "height": (0.3, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 105},
     "rain":      {"bank": "bed:rain",   "range": (3, 30),   "height": (0.5, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 100},
     "wind":      {"bank": "bed:wind",   "range": (3, 30),   "height": (0.5, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 100},
     "footsteps": {"bank": "footsteps",  "range": (12, 18),  "height": (0.0, 0.1), "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 72},
-    "vehicle":   {"bank": "vehicle",    "range": (80, 150), "height": (0.4, 1.0), "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 90},
+    "vehicle":   {"bank": "vehicle",    "range": (80, 150), "height": (0.4, 1.0), "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 90,
+                  "motion": "pass", "speed": (10.0, 15.0), "dur": (2.0, 4.0)},
     "drone":     {"bank": None,         "range": (10, 60),  "height": (15, 60),  "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 82},
 }
 

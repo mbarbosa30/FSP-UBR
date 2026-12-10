@@ -325,13 +325,27 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
     if kind == "event" and hard_neg_share and rng.random() < hard_neg_share:
         kinds = list(hard_neg_kinds) if hard_neg_kinds is not None else sorted(SC.HARD_NEGATIVES)
         kind_n = str(rng.choice(kinds)); spec_n = SC.HARD_NEGATIVES[kind_n]
-        dur_n = min(rng.uniform(1.0, 4.0), duration_s - 0.3); on_n = rng.uniform(0, duration_s - dur_n)
+        dur_n = min(rng.uniform(*spec_n.get("dur", (1.0, 4.0))), duration_s - 0.3); on_n = rng.uniform(0, duration_s - dur_n)
         sig_n, src_n = _neg_signal(rng, kind_n, int(dur_n * fs), fs, bank, p_real)
         if sig_n is not None:
             dur_n = len(sig_n) / fs
             r_n = rng.uniform(*spec_n["range"]); h_n = rng.uniform(*spec_n["height"]); az_n = rng.uniform(0, 360)
             p_n = np.array([r_n * math.cos(math.radians(az_n)), r_n * math.sin(math.radians(az_n)), h_n])
-            y_n = render_point(sig_n, fs, p_n, mics, gR, wall)
+            motion_n = spec_n.get("motion", "static")
+            if motion_n == "pass":
+                # distant traffic passing by, not approaching: tangential motion, so the bearing drifts while the
+                # range never shrinks. A static far vehicle would be indistinguishable from an approaching vehicle
+                # event at the same range and SNR (see scenarios.HARD_NEGATIVES); the pass is what separates them.
+                u_n = p_n.copy(); u_n[2] = 0; u_n /= np.linalg.norm(u_n) + 1e-9
+                tang_n = np.array([-u_n[1], u_n[0], 0.0]); v_n = rng.uniform(*spec_n["speed"]) * tang_n
+                t_n = np.arange(len(sig_n)) / fs; P_n = p_n[None, :] + t_n[:, None] * v_n[None, :]
+                y_n = render_point(sig_n, fs, P_n, mics, gR, wall)
+                az_end_n, _, r_end_n = _az_el(P_n[-1], centre)
+            elif motion_n == "static":
+                v_n = np.zeros(3); az_end_n, r_end_n = az_n, r_n
+                y_n = render_point(sig_n, fs, p_n, mics, gR, wall)
+            else:
+                raise ValueError(f"unknown hard-negative motion: {motion_n!r}")
             i0_n = int(on_n * fs); m_n = min(len(y_n), n - i0_n); seg_n = np.zeros((n, 4)); seg_n[i0_n:i0_n + m_n] = y_n[:m_n]
             a_n, b_n = i0_n, min(n, i0_n + len(sig_n))
             p_ev_n = np.mean(seg_n[a_n:b_n] ** 2); p_bg_n = np.mean(noise_only[a_n:b_n] ** 2)
@@ -344,7 +358,9 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
                 seg_n *= g_n; ev_sum += seg_n
                 man["hard_negatives"].append({"kind": kind_n, "onset_s": round(on_n, 3), "offset_s": round(on_n + dur_n, 3),
                                               "snr_db": round(snr_n, 2), "snr_capped_by_source_level": bool(capped_n),
-                                              "range_m": round(r_n, 2), "azimuth_deg": round(az_n, 2), **src_n})
+                                              "range_m": round(r_n, 2), "range_end_m": round(float(r_end_n), 2),
+                                              "azimuth_deg": round(az_n, 2), "azimuth_end_deg": round(float(az_end_n), 2),
+                                              "motion": motion_n, "speed_mps": round(float(np.linalg.norm(v_n)), 2), **src_n})
     x = ch.apply(bed + ev_sum, fs, rover, wind, np.random.default_rng(seed + 11)).astype(np.float32)
     lab = {"active": active, "azimuth_deg": azim}
     man["labels_sha256"] = hashlib.sha256(active.tobytes() + np.round(azim, 1).tobytes()).hexdigest()
