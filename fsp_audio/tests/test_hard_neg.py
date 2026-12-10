@@ -129,6 +129,63 @@ def test_render_split_train_only(tmp_path):
     assert va["manifest_sha256"] == va0["manifest_sha256"]
 
 
+def test_hard_neg_recipe_hash_catches_recipe_change():
+    """The 2026-12-10 cache bug: PR #85 changed the vehicle hard negative from a static far vehicle to a
+    passing-by one without bumping GENERATOR_VERSION, so render_split()'s config was identical and the validation
+    run logged "already rendered, skipping" and trained on run-532e3b7b's exact clips. The recipe hash in
+    done.json must change for that edit — and for any edit to any kind — so the cache invalidates on its own."""
+    h = D.hard_neg_recipe_sha256()
+    assert h == D.hard_neg_recipe_sha256() and len(h) == 64  # stable, and a full sha256
+    # the pre-#85 vehicle recipe: same bank/range/height/snr/cap, but static — no motion, speed or dur keys.
+    # That is exactly the edit that slipped through the old cache, so it must hash differently.
+    old = {k: dict(v) for k, v in SC.HARD_NEGATIVES.items()}
+    old["vehicle"] = {"bank": "vehicle", "range": (80, 150), "height": (0.4, 1.0),
+                      "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 90}
+    assert D.hard_neg_recipe_sha256(old) != h
+    # any single-field edit to any kind also changes it: a range, an SNR bound, a cap, a dropped kind
+    for tweak in ({"vehicle": {**SC.HARD_NEGATIVES["vehicle"], "motion": "static"}},
+                  {"vehicle": {**SC.HARD_NEGATIVES["vehicle"], "range": (80, 140)}},
+                  {"animal": {**SC.HARD_NEGATIVES["animal"], "snr": (-9.0, 5.0)}},
+                  {"drone": {**SC.HARD_NEGATIVES["drone"], "cap_db_spl_at_1m": 83}}):
+        changed = {k: dict(v) for k, v in SC.HARD_NEGATIVES.items()}
+        changed.update(tweak)
+        assert D.hard_neg_recipe_sha256(changed) != h
+    dropped = {k: v for k, v in SC.HARD_NEGATIVES.items() if k != "drone"}
+    assert D.hard_neg_recipe_sha256(dropped) != h
+    # key order does not matter: the hash is canonical, so the same recipe in another order is the same hash
+    assert D.hard_neg_recipe_sha256(dict(reversed(list(SC.HARD_NEGATIVES.items())))) == h
+
+
+def test_render_split_rerenders_when_recipe_changes(tmp_path, monkeypatch):
+    """End to end through the skip decision: an unchanged recipe resume-skips, a changed recipe re-renders."""
+    root = str(tmp_path / "data")
+    logs = []
+    first = D.render_split(root, "train", 8, 5.0, 0.0, bank_dir=None, engine="freefield", workers=1,
+                           log=logs.append, hard_neg=1.0)
+    assert first["config"]["hard_neg_recipe_sha256"] == D.hard_neg_recipe_sha256()
+    logs.clear()
+    again = D.render_split(root, "train", 8, 5.0, 0.0, bank_dir=None, engine="freefield", workers=1,
+                           log=logs.append, hard_neg=1.0)
+    assert any("skipping" in l for l in logs) and again == first  # nothing changed: resume-skip
+    # the PR #85 edit, replayed: vehicle negative back to standing still far away. The recipe is narrowed to
+    # that one kind so the re-rendered clips deterministically differ (every negative is a static vehicle,
+    # where the first render mixed all seven kinds) — the unit test above pins the exact PR #85 recipe hash.
+    patched = {"vehicle": {"bank": "vehicle", "range": (80, 150), "height": (0.4, 1.0),
+                          "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 90}}
+    monkeypatch.setattr(SC, "HARD_NEGATIVES", patched)
+    logs.clear()
+    rerendered = D.render_split(root, "train", 8, 5.0, 0.0, bank_dir=None, engine="freefield", workers=1,
+                                log=logs.append, hard_neg=1.0)
+    assert not any("skipping" in l for l in logs)
+    assert rerendered["config"]["hard_neg_recipe_sha256"] != first["config"]["hard_neg_recipe_sha256"]
+    assert rerendered["manifest_sha256"] != first["manifest_sha256"]  # the clips themselves changed too
+    # and the new recipe now resume-skips, so the cache still works once the render has happened
+    logs.clear()
+    D.render_split(root, "train", 8, 5.0, 0.0, bank_dir=None, engine="freefield", workers=1,
+                   log=logs.append, hard_neg=1.0)
+    assert any("skipping" in l for l in logs)
+
+
 def test_share_validator(monkeypatch):
     assert _share("0") == 0.0 and _share("1") == 1.0 and _share("0.5") == 0.5
     for bad in ("1.5", "-0.1", "nope"):
