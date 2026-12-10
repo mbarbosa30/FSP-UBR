@@ -360,9 +360,10 @@ async function getObservatory(env, demo, r = 'public') {
       FROM runs WHERE kind = 'pipeline' AND ${runFilter} ORDER BY started DESC LIMIT 12`).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM metrics m JOIN runs mr ON mr.id = m.run_id WHERE ${metricFilter}`).first()
   ]);
-  const p = (pipelineRows?.results || []).find(x => x.status === 'running') || (pipelineRows?.results || [])[0];
+  const candidates = (pipelineRows?.results || []).filter(x => !fieldRow({ config: parse(x.config), summary: parse(x.summary) }));
+  const p = candidates.find(x => x.status === 'running' && liveSummary(x).live_status === 'running') || candidates[0];
   let pipeline = null;
-  if (p && !fieldRow({ config: parse(p.config), summary: parse(p.summary) })) {
+  if (p) {
     const summary = parse(p.summary, {}), live = liveSummary(p);
     pipeline = {
       id: p.id, name: p.name, kind: p.kind, status: p.status, started: p.started, ended:p.ended,

@@ -66,8 +66,7 @@ document.addEventListener('fsp:evidence',({detail:sum})=>{
 });
 
 document.addEventListener('fsp:evidence',({detail:sum})=>{
- const host=document.querySelector('[data-workspace="evidence"]');if(!host)return;
- let el=document.querySelector('#registry-flow');if(!el){el=document.createElement('section');el.id='registry-flow';el.className='section';host.prepend(el)}
+ const el=document.querySelector('#registry-flow');if(!el)return;
  const types=['robot','twin','scenario','dataset','model','suite'],labels=['Robot archetypes','Digital twins','Scenarios','Datasets','Models','Evaluation suites'],counts=types.map(t=>sum.counts?.[t]),max=Math.max(1,...counts.filter(Number.isFinite));
  if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0)){el.textContent='Complete registry counts unavailable.';return}
  el.innerHTML='<svg viewBox="0 0 640 340" style="width:100%;max-height:350px" role="img" aria-label="Public registry counts by evidence type">'+counts.map((n,i)=>'<text x="12" y="'+(35+i*55)+'" fill="currentColor" font-size="13">'+labels[i]+'</text><rect x="160" y="'+(16+i*55)+'" width="420" height="28" fill="currentColor" opacity=".06"/><rect x="160" y="'+(16+i*55)+'" width="'+(420*n/max)+'" height="28" fill="'+(i===4?'var(--accent)':'var(--plot)')+'" opacity=".8"/><text x="620" y="'+(35+i*55)+'" text-anchor="end" fill="currentColor" font-size="16">'+n+'</text>').join('')+'</svg><p class="mono">Inventory counts, not verified lineage links. <a href="/api/observatory">Registry source ↗</a></p>';

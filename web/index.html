@@ -188,7 +188,7 @@
 <div id="release-gate" class="gate"><span class="gate-mark">·</span><div><b>Release</b><p>After training finishes.</p></div></div></article></div></details></section>
 <section data-workspace="registry" hidden><header class="heading"><div><h2>Registry</h2></div></header>
 <div class="registry-controls"><label>Resource type <select id="resource-type"><option value="">All resources</option><option value="model">Models</option><option value="dataset">Datasets</option><option value="robot">Robots</option><option value="twin">Twins</option><option value="suite">Evaluation suites</option><option value="scenario">Scenarios</option></select></label><label>Search <input id="resource-query" type="search" placeholder="Name, ID or description"></label></div>
-<p class="note" id="resource-count" role="status">Loading resources…</p><div id="resource-list"></div></section>
+<p class="note" id="resource-count" role="status">Loading resources…</p><div id="resource-list"></div><details><summary>Registry inventory</summary><div id="registry-flow"></div></details></section>
 <section data-workspace="perception" hidden=""><header class="heading"><div><h2>Sensors</h2></div></header><p class="workspace-lede">Inspect observations and the tests used to evaluate them.</p><details name="sensor-evidence" class="sensor-evidence" open><summary>Vision</summary><figure class="scene"><img id="scene-image" src="/img/sub-rgb.jpg" width="640" height="360" loading="lazy" alt="Simulated substation seen from above in visible light">
 <div><span class="eyebrow">Digital twin / Substation</span><h3>Sensor views</h3><p id="scene-note">Visible-light render of the substation twin.</p>
 <div class="metric-selector" aria-label="Simulation sensor view"><button data-sensor="rgb" aria-pressed="true">RGB</button><button data-sensor="thermal" aria-pressed="false">Thermal</button><button data-sensor="lidar" aria-pressed="false">LiDAR</button></div></div></figure>
@@ -254,8 +254,6 @@
 <section data-workspace="evidence" hidden>
 <section class="study" aria-labelledby="candidate-checks-title"><div class="study-title"><div><span class="eyebrow">Current pipeline · evidence by test</span><h2 id="candidate-checks-title">Readiness</h2></div></div>
 <div id="candidate-checks" aria-live="polite">Checking the run registry…</div></section>
-<header class="heading"><span>Public registry / Evidence</span><div><h2>Evidence inventory</h2></div></header>
-<div id="registry-flow"></div>
 <header class="heading"><span>Sim-to-real / Validation</span><div><h2>What still needs testing?</h2></div></header>
 <div class="test-agenda">
 <article><h3>Repeat the comparison</h3><p>Pair predictions by image on the frozen split. Estimate the interval for the candidate–baseline difference and repeat across seeds.</p><a href="#learning">Matched evaluations →</a></article>
