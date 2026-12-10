@@ -236,7 +236,7 @@ def test_legacy_v10_uses_only_checkpoint_bound_external_class_offsets(ex):
     assert bench(ex, calls)["status"] == "skipped" and not calls
 
 
-@pytest.mark.parametrize("failure_mode", ["unmapped_id", "input_size_mismatch", "class_order_mismatch", "malformed_predictions", "non_finite_scores"])
+@pytest.mark.parametrize("failure_mode", ["unmapped_id", "input_size_mismatch", "class_order_mismatch", "stock_head", "malformed_predictions", "non_finite_scores"])
 def test_invalid_inference_contract_does_not_report_metrics(ex, failure_mode):
     def invalid(path, **kw):
         def predict(image, threshold):
@@ -244,6 +244,7 @@ def test_invalid_inference_contract_does_not_report_metrics(ex, failure_mode):
                                    xyxy=[] if failure_mode == "malformed_predictions" else [[0, 0, 7, 7]],
                                    confidence=[float("nan") if failure_mode == "non_finite_scores" else .85])
         cfg = SimpleNamespace(resolution=512 if failure_mode == "input_size_mismatch" else kw["resolution"],
+                              num_classes=90 if failure_mode == "stock_head" else 7,
                               class_names=list(reversed(rb.CLASSES)) if failure_mode == "class_order_mismatch" else rb.CLASSES)
         return predict, {"resolution": kw["resolution"], "mode": "eager", "model": SimpleNamespace(model_config=cfg)}
     r = bench(ex, load=invalid)
@@ -314,3 +315,28 @@ def test_public_photos_never_post_replay_or_synthetic_scores_even_with_hub_crede
     proc = subprocess.run(args, text=True, capture_output=True, env=env_for(data, url))
     assert proc.returncode == 0 and not got
     eval_detector.publish_hub(None, rb.read(out / "eval.json"), "backfill", "run-x")
+
+
+def test_mixed_replay_requires_individual_synthetic_provenance(tmp_path):
+    root = tmp_path / "mix"
+    split = root / "valid"
+    split.mkdir(parents=True)
+    dump(root / "dataset_card.json", {"source": "mixed", "label": "SIM"})
+    assert field.replayable_files(split) == set()
+    rows = [{"file": "sim.jpg", "source": "synthetic"}, {"file": "real.jpg", "source": "coco2017"}]
+    man = split / "_manifest.jsonl"
+    man.write_text("\n".join(map(json.dumps, rows)))
+    assert field.replayable_files(split) == {"sim.jpg"}
+    Image.new("RGB", (4, 4), "red").save(split / "sim.jpg")
+    # real.jpg intentionally doesn't exist: this must not even open it, let alone upload it.
+    frames = [{"file": name, "cond": {}, "gt": [], "misses": 0, "false_alarms": 0} for name in ("real.jpg", "sim.jpg")]
+    blobs = []
+    hub = SimpleNamespace(blob=lambda *args: blobs.append(args))
+    args = SimpleNamespace(replay=5, model_id="test", run_id="run-x", conf=.35, iou=.5)
+    eval_detector.publish_replay(hub, args, split, frames, {0: "person"})
+    assert len(blobs) == 2 and len(json.loads(blobs[-1][1])["frames"]) == 1
+    man.write_text(man.read_text() + "\n" + json.dumps({"file": "real.jpg", "source": "synthetic"}))
+    assert field.replayable_files(split) == set()
+    man.write_text("\n".join(map(json.dumps, rows)))
+    dump(root / "dataset_card.json", {"source": "mixed", "merge_provenance": {"privacy_inherited": True}})
+    assert field.confidential(root) and field.replayable_files(split) == set()

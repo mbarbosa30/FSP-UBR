@@ -68,7 +68,10 @@ def publish_replay(hub, a, d, frames, names):
     """Publish a sample of test frames with true and predicted boxes, for the hub's 'Watch the model' player.
     Only synthetic, non-confidential frames may be published."""
     import field
-    if field.label_of(d) != "SIM" or field.confidential(d) or getattr(hub, "field", False):
+    eligible = field.replayable_files(d)
+    if eligible is not None:
+        frames = [f for f in frames if f.get("file") in eligible]
+    if not frames or getattr(hub, "field", False):
         return None
     import io, re as _re
     from PIL import Image

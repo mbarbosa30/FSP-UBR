@@ -162,12 +162,9 @@ def heldout(root):
 
 
 def private(d, cfg=None):
-    card, card_path = field.find_card(d)
-    if card_path and not isinstance(card, dict):
-        return True
-    return (field.confidential(d) or field.label_of(d) == "FIELD" or
-            any(field.is_field_card(c) or c.get("confidential") or c.get("visibility") == "private" or
-                (c.get("merge_provenance") or {}).get("privacy_inherited") for c in (cfg or {}, card or {})))
+    cfg = cfg or {}
+    return (field.confidential(d) or field.label_of(d) == "FIELD" or field.is_field_card(cfg)
+            or cfg.get("confidential") or cfg.get("visibility") == "private")
 
 
 def audit_overlap(cfg, samples):
@@ -278,8 +275,14 @@ def score(path, digest, samples, size, resolution, offset, load):
     mc = getattr(info.get("model"), "model_config", None)
     require(info["resolution"] == resolution and getattr(mc, "resolution", None) == resolution and info["mode"] == "eager",
             "could not verify shared resolution and eager inference mode")
-    if getattr(mc, "class_names", None):
-        require(tuple(mc.class_names) == CLASSES, "checkpoint declares a different class order")
+    names = getattr(mc, "class_names", None)
+    if names:
+        if isinstance(names, dict):
+            names = [names.get(i + offset, names.get(str(i + offset))) for i in range(len(CLASSES))]
+        require(tuple(names) == CLASSES, "checkpoint declares a different class order")
+    if getattr(mc, "num_classes", None) is not None:
+        # Some RF-DETR versions include a reserved channel. Never reinterpret a stock COCO head as FSP-7.
+        require(mc.num_classes in (len(CLASSES), len(CLASSES) + 1), "checkpoint class head is not FSP-7")
     rows = [defaultdict(list) for _ in IOUS]
     counts, hits, predicted = Counter(), Counter(), Counter()
     for sample in samples:
@@ -411,7 +414,7 @@ def run_benchmark(run, source, offset=None, load=None):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         report = {"schema": "fsp.real-photo-benchmark/1", "label": "REAL-PUBLIC", "source": "public-real",
-                  "scope": "Class-balanced, crowd-free COCO val2017 slice, not FIELD. Only the listed person, vehicle, dog and bag categories are annotated; other true FSP objects can appear as false positives. Overlap scope: candidate train/valid, not historical pretraining.",
+                  "scope": "Class-selected, crowd-free COCO val2017 slice, not FIELD. Only the listed person, vehicle, dog and bag categories are annotated; other true FSP objects can appear as false positives. Overlap scope: candidate train/valid, not historical pretraining.",
                   "covered_classes": COVERED, "unsupported_classes": [c for c in CLASSES if c not in COVERED],
                   "status": "running", "candidate": None, "parent": None, "delta": None}
         atomic(path, report)   # an interrupted retry is not yesterday's success
