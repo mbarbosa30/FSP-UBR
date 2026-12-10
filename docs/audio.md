@@ -101,6 +101,39 @@ draws 6 W with its camera looking a quarter of the time. Only hearing recall, fa
 from the SIM audio model, and the run's parameter sources say which. With listening off, every episode is exactly the
 original one (tested).
 
+## 3c. Hard negatives (training only)
+
+The posted eval (run-e23e959b) fires **6.125 false cues per hour at the 1/hour operating point** while the
+validation background gave 0.333/h — the threshold does not transfer, because the model has never had to reject the
+sounds that tempt it. A hard negative is a confusable sound rendered as a localised source in a training event clip
+but labelled as background, so the model learns the boundary instead of firing on it:
+
+| kind | what it is | where it comes from |
+|---|---|---|
+| animal | an animal that is not a dog (cat, livestock, wild animal) | FSD50K `neg:animal`, CC0/CC-BY only |
+| machinery | an engine or fan that is not cutting or a vehicle | FSD50K `neg:machinery`, CC0/CC-BY only |
+| rain, wind | a bed clip rendered as a point source near the rover, not a diffuse bed | FSD50K `bed:rain` / `bed:wind`, or procedural |
+| footsteps, vehicle | the target class rendered far away and quiet — the same sound, below the alerting condition | FSD50K event clip, or procedural |
+| drone | a procedural drone hum (no FSD50K class) | procedural |
+
+Rules, enforced in code, not by convention: hard negatives exist **only in the training split** — `render_split`
+forces the share to 0 for val, test, val_bg and test_bg, and `make_clip` only renders one in an event clip — so
+the eval that judges the experiment is exactly the eval that judged the baseline (same test set, same fingerprint).
+A negative never touches the active or azimuth labels. The FSD50K fetch keeps the licence filter (CC0/CC-BY only;
+CC-BY-NC and Sampling+ skipped and counted), the per-clip provenance in `bank.json`, and the clip-level split rule
+(a clip's split is fixed by its id hash, so a negative clip can never appear in the eval). No MUSAN is used anywhere
+here — it stays the held-out noise stress test. The model, the preset and the operating-point logic are unchanged.
+
+Knob: `--hard-neg <share 0..1>` on `fsp_audio.train` (env `AUDIO_HARD_NEG`; `AUDIO=1` on the DGX stage passes it
+through, and fetches the confusable clips with `--per-neg`, default 40 per class, only when it is set). Default 0,
+off: a run without the knob renders byte-identical data to the old recipe. The share, the rendered count and the
+per-kind counts are recorded in the training split's `done.json`, the dataset card, `eval.json`
+(`hard_neg_share`) and the hub run config, so a later reader can tell whether a model trained with hard negatives.
+
+**Gate:** on the same eval, false cues per hour at the 1/hour operating point fall from 6.125/h toward **≤ 2/h**
+with intrusion-cue recall at that budget not below **0.32**. If the mix cannot move that number, the run's own
+numbers say so — the gate is the eval, not the claim.
+
 ## 4. What SIM can and cannot tell us
 
 Can: whether the pipeline learns at all, which classes and traps are hard, how bearing error grows as SNR drops and
@@ -160,6 +193,16 @@ existed, pasting the same `FSP_FULL=1` line again with the new bundle adds the a
 (into `patrol-listen/`, keeping the earlier patrol for comparison) on the same run page; detector and export are reused. `NEW=1` starts over (the old run is kept).
 `FSP_FULL=1` includes the audio stage after the detector; `NO_AUDIO=1` skips it. Locally:
 `python -m fsp_audio.train --preset tiny --out /tmp/a/run --data /tmp/a/data --no-post`.
+
+The hard-negative run is the same line with the knob on (after this bundle is deployed):
+
+```
+curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | HJ_URL=https://fsp-ubr.marco-149.workers.dev HJ_RUNNER_TOKEN=... NEW=1 AUDIO=1 AUDIO_HARD_NEG=1 bash
+```
+
+`NEW=1` matters: without it the stage sees the finished run in `~/fsp-audio/current` and exits. The run is judged by
+the gate in section 3c (false cues per hour at the 1/hour budget toward ≤ 2/h, recall not below 0.32), on the same
+test set as the baseline — if it does not move that number, the eval says so.
 
 ## 10. Open questions (unknowns, not guesses)
 

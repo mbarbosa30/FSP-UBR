@@ -27,6 +27,14 @@ EVENT_MAP = {
 BED_MAP = {"rain": ["Rain", "Raindrop"], "wind": ["Wind"], "birds": ["Bird_vocalization_and_bird_call_and_bird_song", "Chirp_and_tweet", "Gull_and_seagull"],
            "insects": ["Insect", "Cricket"], "traffic": ["Traffic_noise_and_roadway_noise"], "sea": ["Ocean", "Waves_and_surf"],
            "aircraft": ["Fixed-wing_aircraft_and_airplane"], "frogs": ["Frog"]}
+# Confusable sounds that must NOT alert: fetched only as hard negatives (key "neg:<name>"), never as events or beds.
+# Labels are AudioSet ontology names as FSD50K spells them (spaces -> "_", ", " -> "_and_"). A clip is a negative only
+# when it matches exactly one of these keys and no event or bed key (see select()): an animal clip that is also a
+# dog bark stays a dog_bark event, and a rain clip stays a rain bed. Animal/machinery have no procedural fallback,
+# so a run without these clips simply renders fewer negatives; rain/wind/footsteps/vehicle/drone reuse the bank
+# keys (or the procedural synth) and need no new fetch.
+NEG_MAP = {"animal": ["Animal", "Cat", "Domestic_animals_and_pets", "Livestock_and_farm_animals_and_working_animals", "Wild_animals"],
+           "machinery": ["Engine", "Light_engine_(high_frequency)", "Medium_engine_(mid_frequency)", "Heavy_engine_(low_frequency)", "Mechanical_fan"]}
 EXCLUDE = {"Music", "Musical_instrument", "Rattle_(instrument)", "Gunshot_and_gunfire", "Explosion", "Fireworks", "Singing", "Siren", "Alarm", "Speech_synthesizer"}
 LICENSES = {"cc0": "publicdomain/zero", "cc-by": "licenses/by/", "cc-by-nc": "licenses/by-nc/", "sampling+": "licenses/sampling+"}
 
@@ -128,8 +136,13 @@ def wav_to_16k(data):
     return y.astype(np.float32)
 
 
-def select(gt_rows, info, per_class, per_bed, licenses, seed=0):
+def select(gt_rows, info, per_class, per_bed, licenses, seed=0, per_neg=0):
+    """per_neg: clips per confusable class fetched as hard negatives (0 = none, the old behaviour). Precedence is
+    event > bed > negative: a clip that matches an event class is an event even when it also carries a negative
+    label, and a clip that matches a bed is a bed. Only clips that would otherwise be skipped (no event class,
+    not exactly one bed) can become negatives, so the event and bed picks are identical with per_neg on or off."""
     ours = {lab: k for k, labs in EVENT_MAP.items() for lab in labs}
+    neg_ours = {lab: k for k, labs in NEG_MAP.items() for lab in labs}
     picks, skipped = {}, {}
     rng = np.random.default_rng(seed)
     rows = list(gt_rows); rng.shuffle(rows)
@@ -143,9 +156,14 @@ def select(gt_rows, info, per_class, per_bed, licenses, seed=0):
             key, cap = ev.pop(), per_class
         elif not ev:
             beds = [b for b, labs in BED_MAP.items() if L & set(labs)]
-            if len(beds) != 1:
-                continue
-            key, cap = "bed:" + beds[0], per_bed
+            if len(beds) == 1:
+                key, cap = "bed:" + beds[0], per_bed
+            else:
+                neg = {neg_ours[l] for l in L if l in neg_ours}
+                if per_neg and len(neg) == 1:
+                    key, cap = "neg:" + neg.pop(), per_neg
+                else:
+                    continue
         else:
             continue
         if lk not in licenses:
@@ -161,7 +179,7 @@ def split_of(fname):
     return "train" if h < 7 else "val" if h < 8 else "test"
 
 
-def build(out, per_class=60, per_bed=30, licenses=("cc0", "cc-by"), log=print):
+def build(out, per_class=60, per_bed=30, licenses=("cc0", "cc-by"), log=print, per_neg=0):
     os.makedirs(out, exist_ok=True)
     def small(name):
         p = os.path.join(out, name)
@@ -171,7 +189,7 @@ def build(out, per_class=60, per_bed=30, licenses=("cc0", "cc-by"), log=print):
     gt = small("FSD50K.ground_truth.zip"); md = small("FSD50K.metadata.zip")
     rows = [(r["fname"], r["labels"]) for r in csv.DictReader(io.StringIO(gt.read("FSD50K.ground_truth/eval.csv").decode()))]
     info = json.loads(md.read("FSD50K.metadata/eval_clips_info_FSD50K.json"))
-    picks, skipped = select(rows, info, per_class, per_bed, set(licenses))
+    picks, skipped = select(rows, info, per_class, per_bed, set(licenses), per_neg=per_neg)
     log(f"[fsd50k] chosen: " + ", ".join(f"{k} {len(v)}" for k, v in sorted(picks.items())) + f"; skipped by licence: {skipped}")
     bank_path = os.path.join(out, "bank.json"); bank = json.load(open(bank_path)) if os.path.exists(bank_path) else {"clips": []}
     have = {c["id"] for c in bank["clips"]}
@@ -219,9 +237,10 @@ def load_bank(d, split):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True); ap.add_argument("--per-class", type=int, default=60); ap.add_argument("--per-bed", type=int, default=30)
+    ap.add_argument("--per-neg", type=int, default=0, help="clips per confusable class fetched as hard negatives (0 = none, the old behaviour)")
     ap.add_argument("--licenses", default="cc0,cc-by")
     a = ap.parse_args()
-    b = build(os.path.expanduser(a.out), a.per_class, a.per_bed, tuple(a.licenses.split(",")))
+    b = build(os.path.expanduser(a.out), a.per_class, a.per_bed, tuple(a.licenses.split(",")), per_neg=a.per_neg)
     print(json.dumps({"clips": len(b["clips"]), "skipped_by_license": b.get("skipped_by_license")}))
 
 

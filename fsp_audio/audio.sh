@@ -10,6 +10,8 @@
 #               per hour, the energy + SRP-PHAT baseline, size, MACs and DGX latency; signed attestation; posted
 # Knobs: AUDIO_OUT=~/fsp-audio/current  AUDIO_DATA=~/fsp-data-audio-v1  AUDIO_BANK=~/fsp-data-audio-bank
 #        NO_OPEN_CLIPS=1 (procedural sounds only)  AUDIO_PRESET=full|tiny|smoke  AUDIO_EPOCHS  AUDIO_ENGINE=auto|pra|freefield  AUDIO_GEOMETRY=xvf3800|xvf3800-44mm|v2-circle|square-35mm|<file.json>
+#        AUDIO_HARD_NEG=0..1 (share of training event clips that also get one hard-negative source; default 0, off)
+#        PER_NEG=40 (FSD50K clips per confusable class, fetched only when AUDIO_HARD_NEG is set)
 set -uo pipefail
 AUD="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$AUD/.." && pwd)"
 say() { printf '\n\033[1m[audio] %s\033[0m\n' "$*"; }
@@ -29,10 +31,10 @@ fi
 mkdir -p "$OUT"
 if [ -z "${NO_OPEN_CLIPS:-}" ]; then
   say "open clips (FSD50K, CC0 and CC-BY only) -> $BANK"
-  (cd "$SRC" && "$PY" -m fsp_audio.fsd50k --out "$BANK" --per-class "${PER_CLASS:-60}" --per-bed "${PER_BED:-30}") || { say "open clips failed: this run uses procedural sounds only"; BANK=""; }
+  (cd "$SRC" && "$PY" -m fsp_audio.fsd50k --out "$BANK" --per-class "${PER_CLASS:-60}" --per-bed "${PER_BED:-30}" ${AUDIO_HARD_NEG:+--per-neg "${PER_NEG:-40}"}) || { say "open clips failed: this run uses procedural sounds only"; BANK=""; }
 else
   BANK=""
 fi
 say "render, train, score -> $OUT"
 cd "$SRC" && OMP_NUM_THREADS=1 "$PY" -m fsp_audio.train --out "$OUT" --data "$DATA" ${BANK:+--bank "$BANK"} ${AUDIO_PRESET:+--preset "$AUDIO_PRESET"} ${AUDIO_EPOCHS:+--epochs "$AUDIO_EPOCHS"} \
-  ${AUDIO_ENGINE:+--engine "$AUDIO_ENGINE"} ${AUDIO_GEOMETRY:+--geometry "$AUDIO_GEOMETRY"} ${AUDIO_NAME:+--name "$AUDIO_NAME"}
+  ${AUDIO_ENGINE:+--engine "$AUDIO_ENGINE"} ${AUDIO_GEOMETRY:+--geometry "$AUDIO_GEOMETRY"} ${AUDIO_NAME:+--name "$AUDIO_NAME"} ${AUDIO_HARD_NEG:+--hard-neg "$AUDIO_HARD_NEG"}
