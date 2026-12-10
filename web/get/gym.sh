@@ -93,7 +93,7 @@ fi
 SRC="${SRC:-$HOME/fsp-gym-src}"
 mkdir -p "$SRC"
 # the bundle's SHA-256 is written into this script whenever the bundle is rebuilt (tools/pack_gym.sh); a mismatch stops here
-GYM_SHA256="472f9018442aba359b8effa397ef0d1a56f7c932c9d6279151c590ad5cf566ef"
+GYM_SHA256="74ad1c7911e5c505a8775396ab1546ec6d719f8ebc64d538293c98f28d641079"
 export GYM_SHA256   # the data card names the exact bundle a run used
 BUNDLE_URL="${BUNDLE_URL:-https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/main/web/get/fsp-gym.tar.gz}"
 TMP="$(mktemp)"; curl -fsSL --connect-timeout 20 --max-time "${CURL_MAX_TIME:-300}" "$BUNDLE_URL" -o "$TMP"
