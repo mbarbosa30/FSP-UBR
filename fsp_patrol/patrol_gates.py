@@ -26,6 +26,38 @@ def gained(score, last_gain_score, min_gain):
     return score >= last_gain_score + min_gain
 
 
+def validation_schedule(iters, *, val_every=None, min_iters=None, patience=None):
+    """Bounded runs get evidence early enough to save time. Explicit overrides still apply."""
+    short = iters <= 100
+    interval = val_every if val_every is not None else (max(1, iters // 6) if short else 25)
+    minimum = min_iters if min_iters is not None else (max(1, iters // 2) if short else 100)
+    checks = patience if patience is not None else (2 if short else 4)
+    if min(iters, interval, minimum, checks) < 1:
+        raise ValueError("iterations, validation interval, minimum iterations and patience must be positive")
+    return {"val_every": interval, "min_iters": minimum, "patience": checks}
+
+
+def audio_budget_report(requested, selected, point):
+    """The validation target is fixed before scoring the held-out background."""
+    raw_test = point.get("test_false_alarms_per_h")
+    if raw_test is None or point.get("resolvable") is False:
+        status = "unverified"
+    elif raw_test > requested:
+        status = "over_budget"
+    else:
+        status = "within_budget"
+    return {
+        "evidence_class": "SIM",
+        "requested_raw_cues_per_h": requested,
+        "selected_validation_budget_per_h": selected,
+        "validation_resolvable": point.get("resolvable"),
+        "validation_raw_cues_per_h": point.get("val_false_alarms_per_h"),
+        "heldout_raw_cues_per_h": raw_test,
+        "heldout_raw_cues_per_h_ci95": point.get("test_false_alarms_per_h_ci95"),
+        "status": status,
+    }
+
+
 def should_stop_early(it, last_gain_iter, iters, min_iters=100, patience=4, val_every=25):
     """True when PPO should stop at iteration `it`: past the minimum iterations, and no validation
     has gained for `patience` validations in a row (patience * val_every iterations since the last

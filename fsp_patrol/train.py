@@ -66,8 +66,9 @@ def act(net, greedy=False, seed=None):
 KIT = None   # set from --sensors
 # training time goes where it still buys something: PPO stops once validation has not improved by MIN_GAIN (detection
 # share) for PATIENCE validations in a row, after at least MIN_ITERS; the time saved goes to the stages after it
-PATIENCE, MIN_GAIN, MIN_ITERS = int(os.environ.get("PATIENCE", "4")), float(os.environ.get("MIN_GAIN", "0.005")), int(os.environ.get("MIN_ITERS", "100"))
-VAL_SITES, VAL_EVERY = range(200, 200 + int(os.environ.get("VAL_SITES", "16"))), 25   # validation sites (layout v2) for keeping the best policy; test sites 100-139, zoo 300+
+MIN_GAIN = float(os.environ.get("MIN_GAIN", "0.005"))
+VAL_SITES = range(200, 200 + int(os.environ.get("VAL_SITES", "16")))  # validation sites; test sites 100-139, zoo 300+
+
 # The teacher and the reference: UBR's own loop (the reference round: rovers drive one loop inside the fence, evenly phased). Until
 # 7 Dec the learner cloned policy_target and was scored against it; on held-out sites the loop finds 71 % of intruders to its 29 %,
 # so every earlier "learned vs rule" race was against the weaker plan. TEACHER=target restores the old behaviour.
@@ -121,6 +122,7 @@ def mics_from_audio(eval_path, budget="1.0"):
     Same value for day and night: the simulated soundscapes have no day/night difference. Range stays assumed.
     -> {param: source}; changes E.CFG in place."""
     ev = json.load(open(eval_path))
+    requested = float(budget)
     ops = (ev.get("operating_points") or {}).get("intrusion_cues") or {}
     op = ops.get(str(budget)) or {}
     if op.get("recall") is None:   # the model cannot stay under this budget: take the tightest budget it can meet, with its real false alarms
@@ -129,7 +131,7 @@ def mics_from_audio(eval_path, budget="1.0"):
                 print(f"[patrol] the hearing model has no operating point at {budget} false alarms per hour; using its {b_} per hour point", flush=True)
                 budget, op = str(b_), ops[str(b_)]; break
     if op.get("recall") is None:
-        return {"mics.p": f"assumed (audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))} has no operating point at {budget} false alarms per hour)"}   # a folder name, never a path: summaries are public
+        return {"mics.p": f"assumed (audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))} has no operating point at {budget} false alarms per hour)", "_audio_budget": PG.audio_budget_report(requested, None, {})}   # a folder name, never a path: summaries are public
     old = dict(E.CFG["sensors"]["mics"])
     E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
     if op.get("test_false_alarms_per_h") is not None:
@@ -145,7 +147,7 @@ def mics_from_audio(eval_path, budget="1.0"):
         A["doa_sigma_deg"] = round(float(med) / 0.6745, 2); E.SOURCES_AUDIO["doa_sigma_deg"] = f"SIM audio: median direction error {med} deg / 0.6745"
     return {"mics.p_day": tag, "mics.p_night": tag + " (same as day: simulated scenes have no day/night difference)",
             "mics.fa_h": f"SIM audio: false alarms per hour on background-only test audio at that threshold ({op.get('test_false_alarms_per_h')})",
-            "mics.range": "assumed", "_values_mics": {"p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
+            "mics.range": "assumed", "_audio_budget": PG.audio_budget_report(requested, float(budget), op), "_values_mics": {"p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
 
 
 def episode(net, seed, rovers, mics, policy=None, scen=None):
@@ -295,13 +297,25 @@ def main():
     ap.add_argument("--audio-eval", default=os.environ.get("AUDIO_EVAL"), help="eval.json of an fsp_audio run: mic detection rate and false alarms per hour from its SIM operating point")
     ap.add_argument("--listen", type=int, default=None, help="1: rovers listen (audio cues, camera field of view, slewing, investigating, listening sentinels, listening families and the audio on/off ablation); default on with --audio-eval")
     ap.add_argument("--listen-eps", type=int, default=int(os.environ.get("LISTEN_EPS", "8")), help="episodes per listening family per arm in the ablation")
+    ap.add_argument("--val-every", type=int, default=os.environ.get("VAL_EVERY"))
+    ap.add_argument("--min-iters", type=int, default=os.environ.get("MIN_ITERS"))
+    ap.add_argument("--patience", type=int, default=os.environ.get("PATIENCE"))
     a = ap.parse_args()
+    try:
+        schedule = PG.validation_schedule(a.iters, val_every=a.val_every, min_iters=a.min_iters, patience=a.patience)
+    except ValueError as e:
+        ap.error(str(e))
+    val_every, min_iters, patience = (schedule[k] for k in ("val_every", "min_iters", "patience"))
+    print(f"[patrol] validation every {val_every} iterations; early stop after {min_iters} or more and {patience} checks without gain", flush=True)
     global KIT, PARAM_SOURCES, RULE
     PARAM_SOURCES = camera_from_detector(a.detector_eval, a.budget) if a.detector_eval else {"all sensor values": "assumed (fsp_patrol/env.py CFG)"}
     if a.audio_eval:
         PARAM_SOURCES = dict(PARAM_SOURCES, **mics_from_audio(a.audio_eval))
         if "radar, lidar, mics, speeds, energy, stuck risk" in PARAM_SOURCES:
             PARAM_SOURCES["radar, lidar, speeds, energy, stuck risk"] = PARAM_SOURCES.pop("radar, lidar, mics, speeds, energy, stuck risk")
+    audio_budget = PARAM_SOURCES.get("_audio_budget")
+    if audio_budget:
+        print("[patrol] raw audio cue budget (SIM): " + json.dumps(audio_budget), flush=True)
     print("[patrol] parameter sources: " + json.dumps(PARAM_SOURCES), flush=True)
     if a.sensors:
         KIT = a.sensors.split(","); a.mics = "mics" in KIT
@@ -323,7 +337,7 @@ def main():
         try:
             rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="private" if (FIELD_MIX or TWIN) else "public", model_id=model_id, suite_id="fsp/patrol-sim",
                                 config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
-                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None, "teacher": TEACHER_NAME, "twin": bool(TWIN), "nav_prior": bool(NAV_MODEL)}, **({"parent_id": a.parent_run} if a.parent_run else {}))
+                                        "kit": a.kit, "param_sources": PARAM_SOURCES, "validation_schedule": schedule, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None, "teacher": TEACHER_NAME, "twin": bool(TWIN), "nav_prior": bool(NAV_MODEL)}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
             if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
                 try:
@@ -452,23 +466,26 @@ def main():
     print(f"[patrol] rule on the validation sites: detect {vr['detect_rate']}", flush=True)
     post_val(0, v0)
     best = (SC_(v0), -1, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = mode0
-    torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
     print(f"[patrol] validation of the clone (before PPO): detect {v0['detect_rate']} stranded {v0['stranded_per_6h']}", flush=True)
     last_post = 0.0
     import scenarios as SC
     cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
     # resume: a patrol stage that was stopped (closed terminal, shared machine) continues from its last checkpoint
     ckpt = os.path.join(a.out, "resume.pt"); start = 0
+    previous_gain = None
+    stopped = None
     if os.path.exists(ckpt) and not os.environ.get("NO_RESUME"):
         try:
             C = torch.load(ckpt, weights_only=False); net.load_state_dict(C["net"]); opt.load_state_dict(C["opt"]); v_scale = C["v_scale"]
             best = (C["best_score"], C["best_it"], C["best_sd"]); hist = C["hist"]; start = C["it"] + 1; best_mode = C.get("best_mode", "sampled")
+            previous_gain = C.get("last_significant_gain")
+            stopped = C.get("stopped_early") if C.get("validation_schedule") == schedule else None
             print(f"[patrol] resuming at iteration {start} from {os.path.basename(ckpt)} (best so far: iteration {best[1]})", flush=True)
         except Exception as e:
             print(f"[patrol] could not resume ({e}); starting PPO from the clone", flush=True)
-    sig = (best[0], max(best[1], start - 1)) if best else (float("-inf"), start - 1)   # last clear gain: (score, iteration)
-    stopped = None
-    for it in range(start, a.iters):
+    torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
+    sig = tuple(previous_gain) if previous_gain is not None else (best[0], max(best[1], start - 1))
+    for it in range(a.iters if stopped else start, a.iters):
         batch = []; S = []; EP_R = []; outcomes = []
         draws = [cur.draw() for _ in range(a.eps)] if cur else []
         jobs = [(sd, (f, sd, g)) for f, sd, g, _ in draws] if cur else [(a.seed * 100000 + 10000 + it * a.eps + k, None) for k in range(a.eps)]
@@ -541,7 +558,8 @@ def main():
                         log_tail=json.dumps(h), iters=it, iters_total=a.iters)
         if (it + 1) % 25 == 0:
             torch.save(net.state_dict(), os.path.join(a.out, "policy.pt")); json.dump(hist, open(os.path.join(a.out, "history.json"), "w"))
-        if (it + 1) % VAL_EVERY == 0 or it == a.iters - 1:   # keep the best policy on validation sites (never the test sites)
+        checked = (it + 1) % val_every == 0 or it == a.iters - 1
+        if checked:   # keep the best policy on validation sites (never the test sites)
             v, vmode, vother = val_both(); score = SC_(v)
             v["_greedy"] = (v if vmode == "greedy" else vother)["detect_rate"]
             h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
@@ -562,13 +580,14 @@ def main():
                             iters=it, iters_total=a.iters)
             if PG.gained(score, sig[0], MIN_GAIN):
                 sig = (score, it)
-            elif PG.should_stop_early(it, sig[1], a.iters, MIN_ITERS, PATIENCE, VAL_EVERY):
-                stopped = {"at_iter": it, "last_gain_iter": sig[1], "patience_validations": PATIENCE, "min_gain": MIN_GAIN,
+            elif PG.should_stop_early(it, sig[1], a.iters, min_iters, patience, val_every):
+                stopped = {"at_iter": it, "last_gain_iter": sig[1], "patience_validations": patience, "min_gain": MIN_GAIN,
                            "saved_iters": a.iters - 1 - it}
                 print(f"[patrol] no gain of {MIN_GAIN:.3f} on validation since iteration {sig[1]}: stopping at {it}, "
                       f"{stopped['saved_iters']} iterations left for the stages after", flush=True)
-        if (it + 1) % 5 == 0 or it == a.iters - 1:   # a checkpoint to resume from, written atomically
-            torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "best_mode": best_mode, "hist": hist}, ckpt + ".tmp")
+        if checked or (it + 1) % 5 == 0:   # a checkpoint to resume from, written atomically
+            torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "best_mode": best_mode, "hist": hist, "last_significant_gain": sig,
+                        "validation_schedule": schedule, "stopped_early": stopped}, ckpt + ".tmp")
             os.replace(ckpt + ".tmp", ckpt)
         if stopped:
             break
@@ -585,7 +604,7 @@ def main():
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
           "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
+          "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "validation_schedule": schedule, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
@@ -605,7 +624,7 @@ def main():
     print(f"[patrol] ships: {ev['ships']} ({ev['ships_why']})", flush=True)
     decision = {
         "label": "SIM", "ships": ev["ships"], "ships_why": ev["ships_why"],
-        "paired": ev["paired"], "best_validation_iter": ev["best_validation_iter"],
+        "paired": ev["paired"], "best_validation_iter": ev["best_validation_iter"], "validation_schedule": schedule,
         "evaluated_weights": {"path": "policy.pt", "sha256": evaluated_sha, "mode": best_mode},
     }
     zoo_job.atomic_json(Path(a.out) / "decision.json", decision)
@@ -683,6 +702,8 @@ def main():
             import listening as LI
             ev["listening"] = LI.unlocks(act(net, greedy=best_mode == "greedy", seed=17), a.rovers, a.kit, episodes=a.listen_eps, rule=RULE,
                                          fleet_sites=range(100, 100 + int(os.environ.get("LISTEN_FLEET_SITES", "6"))))
+            if audio_budget:
+                ev["listening"]["raw_audio_cue_budget"] = audio_budget
             print("[patrol] listening (SIM, audio on vs off, same seeds): " + json.dumps({b["key"]: b["headline"] for b in ev["listening"]["benefits"]}), flush=True)
             _hb("patrol-listening", "listening ablation done", force=True)
         except Exception as e:

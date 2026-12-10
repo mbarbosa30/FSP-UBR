@@ -124,3 +124,21 @@ recordings. Each neural model learns a correction to the last-speed forecast
 and selects its checkpoint on validation. The three historical laps are an
 import/calibration check, and do not provide independent train, validation and
 test routes. Raw UBR data and camera indexes stay on the owner machine.
+
+## Bounded patrol validation and hearing
+
+A 72-iteration patrol run now checks the same validation sites every 12
+iterations. Once 36 iterations have completed, it can stop after two
+validation checks without a meaningful gain. The checkpoint retains the
+last significant gain and the early-stop decision. Longer runs keep the
+25-iteration validation schedule. PPO rollout metrics remain separate from
+the held-out paired policy verdict.
+
+The audio report records the requested raw cue budget, the selected
+validation threshold's budget and the observed held-out background cue rate.
+The paired microphones-on/off replay reports detection change, raw false cues
+per rover-hour, false investigations per fleet-hour and false confirmed
+alerts per fleet-hour on the same scenario seeds. These are isolated simulator
+measurements. The earlier audio point measured 6.125 raw cues/h against a
+1/h validation target. A field cue budget still needs a quiet and noisy
+background recording from the rover.
