@@ -23,17 +23,31 @@ const dataset={type:'dataset',id:'fixture/corpus',visibility:'public',name:'Fixt
   card:{splits:{source:'mixed',images:{train:14,valid:0,test:null}}}};
 
 test('overview separates the schematic, simulation outcomes and source records across refreshes', {timeout:30000}, async t=>{
-  let state='recorded';
+  let state='recorded', role='public';
+  const unavailable = { type:'model', id:'fixture/missing', name:'Missing replay model', updated:'2025-03-02', card:{replay:'missing.json'} };
+  const playable = { ...model, card:{ ...model.card, replay:'available.json' } };
+  const frame = { key:'sample.jpg', gt:[['person',0,0,.2,.3,null,true]], pred:[], false_alarms:0 };
+
   const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(path.startsWith('/api/')){
       res.setHeader('content-type','application/json');
       if(state==='failed'){res.writeHead(503);res.end('{}');return;}
       const demo=state==='demo', empty=state==='empty';
+      if (path === '/api/blob/missing.json' || (path === '/api/field/status' && state === 'routes' && role === 'public')) {
+        res.writeHead(404); res.end('{}'); return;
+      }
+      if (path === '/api/runs' && state === 'routes-unavailable') {
+        res.writeHead(503); res.end('{}'); return;
+      }
+
       const payload={
-        '/api/items':{items:empty?[]:[model,dataset]},
+        '/api/items':{items:empty?[]:state.startsWith('routes')?[unavailable,playable]:[model,dataset]},
+        '/api/items/model/fixture/missing':{item:unavailable},
+        '/api/blob/available.json':{frames:[frame]},
+        '/api/summary':{items:[],runs:[],role},
         '/api/evals':{evals:empty?[]:[{posted,run_id:recorded.run_id,eval:recorded}]},
-        '/api/runs':{runs:empty?[]:[{id:'fixture-pipeline',kind:'pipeline',name:'Test pipeline',status:'done',started:posted}]},
+        '/api/runs':{runs:empty||state==='routes'?[]:[{id:'fixture-pipeline',kind:'pipeline',name:'Test pipeline',status:'done',started:posted}]},
         '/api/analysis':{detectors:[],cells:{},patrol:null},
         '/api/field/status':empty?{}:{sessions_checked:3,verified_sessions:2,latest_report_at:posted},
         '/api/observatory':empty?{}:{items:[model],pipeline:{id:'fixture-pipeline',name:'Test pipeline',status:'done',started:posted,summary:{stages:{train:{status:'done'}}}},
@@ -42,7 +56,7 @@ test('overview separates the schematic, simulation outcomes and source records a
       res.end(JSON.stringify({...payload,demo}));return;
     }
     try {
-      const filename=resolve(root,'.'+(path==='/'?'/index.html':path));
+      const filename=resolve(root,'.'+(path.endsWith('/')?path+'index.html':path));
       if(!filename.startsWith(resolve(root)+sep))throw Error();
       const type={html:'text/html',js:'application/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',woff2:'font/woff2'}[filename.split('.').pop()];
       let body=await readFile(filename);
@@ -146,5 +160,31 @@ test('overview separates the schematic, simulation outcomes and source records a
     assert.equal(await evaluate(`document.querySelector('#resource-list').textContent.includes('Test detector')`),has);
     assert.equal(await evaluate(`document.querySelector('#dataset-splits').textContent.includes('14 images')`),has);
   }
+  state='routes';
+  const url = `http://127.0.0.1:${server.address().port}`;
+  await cdp('Page.navigate',{url:url+'/hub/#/evaluate/watch'});
+  await until(`document.querySelector('#pn')?.textContent === '1 / 1'`);
+  assert.ok(await evaluate(`document.querySelector('#app a[href*="hj%2Fpatrol-det-b-full"]').textContent.includes('Model card')`));
+  await evaluate(`location.hash='#/evaluate/watch/fixture%2Fmissing'`);
+  await until(`document.querySelector('#app h1')?.textContent === 'Replay unavailable'`);
+  assert.ok(await evaluate(`document.querySelector('#app').textContent.includes('Missing replay model') &&
+    document.querySelector('#app a[href$="watch/hj%2Fpatrol-det-b-full"]') && !document.querySelector('#pl')`));
+  await evaluate(`location.hash='#/field'`);
+  await until(`document.querySelector('#app h1')?.textContent === 'Field status is private'`);
+  assert.ok(await evaluate(`!document.querySelector('#app').textContent.includes('No rover reports')`));
+  role='member';
+  await evaluate(`window.location.reload()`);
+  await until(`document.querySelector('#app h1')?.textContent === 'No rover reports in this view.'`);
+  state='routes-unavailable';
+  await evaluate(`window.location.reload()`);
+  await until(`document.querySelector('#app h1')?.textContent === 'Field status unavailable'`);
+  state='routes'; role='public';
+  await cdp('Page.navigate',{url:url+'/field/?lang=pt'});
+  await until(`document.querySelector('#field-sync')?.textContent === 'Estado reservado à equipa'`);
+  await cdp('Page.navigate',{url:url+'/hub/#/story'});
+  await until(`location.pathname === '/story/' && document.querySelector('h1')?.textContent === 'Patrols that learn.'`);
+  await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:850,deviceScaleFactor:1,mobile:true});
+  assert.ok(await evaluate(`document.documentElement.scrollWidth <= 390`),'story fits mobile');
   assert.deepEqual(errors,[]);
+
 });

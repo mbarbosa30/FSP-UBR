@@ -127,15 +127,15 @@ function rpHeader(D) {
   const [t0, t1] = rpSpan(r);
   const st = S.stages || {}, order = r.config?.stages || Object.keys(RP_STAGES);
   const cur = order.find(k => st[k]?.status === 'running'), done = order.filter(k => ['done', 'skipped'].includes(st[k]?.status)).length;
-  const stateTxt = live === 'running' ? 'Training now' : live === 'stalled' ? `Stalled — no heartbeat for ${rpAge(r.heartbeat_age_s)}` : live === 'finished' ? 'Finished' : live === 'failed' ? 'Failed' : rpEsc(r.status);
+  const stateTxt = live === 'running' ? 'Running' : live === 'stalled' ? `Stalled — no heartbeat for ${rpAge(r.heartbeat_age_s)}` : live === 'finished' ? 'Finished' : live === 'failed' ? 'Failed' : rpEsc(r.status);
   // Use the same execution status as the header badge, with any replacement
   // explained once instead of a second, conflicting status.
   const sup = typeof runSuperseded === 'function' ? runSuperseded(r) : '';
   return `<header class="rp-head">
     <div class="rp-id"><a href="#/runs" class="rp-back">Runs</a><h1>${rpEsc(r.name)}</h1>
-      <div class="rp-meta"><span class="rp-state ${live === 'running' ? 'live' : live === 'finished' ? 'done' : live === 'failed' ? 'failed' : live === 'stalled' ? 'stalled' : r.status}">${stateTxt}</span>${sup ? `<span>${sup}</span>` : ''}
-      <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}${r.heartbeat_age_s != null && live === 'running' ? `<span>heartbeat ${rpAge(r.heartbeat_age_s)} ago</span>` : ''}</div></div>
-    <p class="rp-lede">One night on the DGX: render worlds, teach the robot to see and hear, train its patrol, then check every result against the run before and against what the real robot does.</p>
+      <div class="rp-meta"><span class="mono">${rpEsc(r.id)}</span><span class="rp-state ${live === 'running' ? 'live' : live === 'finished' ? 'done' : live === 'failed' ? 'failed' : live === 'stalled' ? 'stalled' : r.status}">${stateTxt}</span>${sup ? `<span>${sup}</span>` : ''}
+      <span>Started ${rpDay(t0)} at ${rpTime(t0)} UTC</span><span class="mono">${rpDur(t1 - t0)}</span><span>${done} of ${order.length} stages${cur ? ` · now: ${rpEsc((RP_STAGES[cur] || cur).toLowerCase())}` : ''}</span>${D.eta ? `<span>done around ${rpTime(D.eta)} UTC</span>` : ''}${r.node ? `<span class="mono">${rpEsc(r.node)}</span>` : ''}${r.last_heartbeat_at ? `<span>Last heartbeat <time datetime="${rpEsc(r.last_heartbeat_at)}">${rpEsc(new Date(r.last_heartbeat_at).toLocaleString())}</time></span>` : ''}</div></div>
+    <p class="rp-lede">Pipeline stages, linked results and the evidence recorded for this attempt.</p>
   </header>`;
 }
 

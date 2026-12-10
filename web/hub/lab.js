@@ -228,7 +228,7 @@ async function nxLab() {
   return `
     ${typeof resultsSubNav === 'function' ? resultsSubNav('lab') : ''}
     <section class="ml-hero">
-      <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Choose models by evidence,<br>not by architecture hype.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
+      <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Compare model candidates.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
       <div class="ml-hero-art"><svg viewBox="0 0 430 280" role="img" aria-label="FSP model and robot evidence architecture">
         <defs><linearGradient id="mlg" x1="0" x2="1"><stop offset="0" stop-color="#ff6a2b"/><stop offset="1" stop-color="#d9430b"/></linearGradient></defs>
         <path d="M25 218H400" stroke="#949c97" stroke-opacity=".35" stroke-width="1"/><path d="M50 205L118 154L190 185L255 107L326 139L386 56" fill="none" stroke="url(#mlg)" stroke-width="2.4" stroke-linecap="round"/>
@@ -255,8 +255,8 @@ async function nxLab() {
     <section class="ml-grid-two ml-evidence">
       <article class="ml-panel ml-wide-chart">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${frontier.length} frontier / ${plotModels.length} comparable</span></div>
-        ${scatter}
-        <p class="ml-footnote">Only models with matching test SHA, label+pixel fingerprint, scorer, class set, input size, hardware, backend, precision and batch size are plotted. ${groupNote} ${notPlottedNote} Latency is HOST ${plotModels[0]?.latencyMetric || 'n/a'} latency, not robot latency. Upper-left is better: higher accuracy with lower latency.</p>
+        ${scatter ? `<div class="lab-plot" tabindex="0" role="region" aria-label="Model accuracy and latency chart">${scatter}</div>` : ''}
+        <p class="ml-footnote">Only models with matching test SHA, label+pixel fingerprint, scorer, class set, input size, hardware, backend, precision and batch size are plotted. ${groupNote} ${notPlottedNote} Latency is HOST ${plotModels[0]?.latencyMetric || 'n/a'} latency, not robot latency. The upper left shows higher accuracy at lower latency.</p>
       </article>
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>

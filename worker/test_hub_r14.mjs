@@ -25,11 +25,11 @@ const ok = (name, cond) => { if (cond) { pass++; console.log('ok   ' + name); } 
 
 // 1 · One nav table in fsp.js: five entries, this order, no duplicates.
 const navRows = [...fspJs.matchAll(/\['(tonight|results|runs|field|system)',\s*'([^']+)'/g)].map(m => [m[1], m[2]]);
-ok('one nav table: Observatory / Intelligence / Runs / Field / System',
-  JSON.stringify(navRows.map(r => r[1])) === JSON.stringify(['Observatory', 'Intelligence', 'Runs', 'Field', 'System']));
+ok('one nav table: Overview / Benchmarks / Runs / Field / System',
+  JSON.stringify(navRows.map(r => r[1])) === JSON.stringify(['Overview', 'Benchmarks', 'Runs', 'Field', 'System']));
 ok('fsp.js exposes setNav for the router', fspJs.includes('const setNav = tab =>') && fspJs.includes('setNav, nav: FSP_NAV'));
 const home = read('web/index.html');
-ok('observatory header carries the same five destinations', ['>Observatory<', '>Intelligence<', 'href="/hub/#/runs"', 'href="/field/"', 'href="/system/"'].every(x => home.includes(x)));
+ok('observatory header carries the same five destinations', ['>Overview<', '>Benchmarks<', 'href="/hub/#/runs"', 'href="/field/"', 'href="/system/"'].every(x => home.includes(x)));
 ok('old /intelligence/ page only redirects to the observatory', read('web/intelligence/index.html').includes("location.replace('/#analysis')"));
 
 // 2 · Pages built on the shared system carry the shared nav element and load fsp.js.
@@ -44,13 +44,9 @@ ok('hub nav has no data-r attributes left', !hubHtml.includes('data-r='));
 // 3 · One distinct tab key per top-level entry; run pages highlight Tonight
 // when current, Runs when past, decided from the summary.
 const tabMap = hubJs.match(/const TAB = \{([^}]*)\}/)?.[1] || '';
-ok('tab map gives each top entry a distinct key', tabMap.includes("'': 'tonight'") && tabMap.includes("evidence: 'results'")
-  && tabMap.includes("lab: 'results'") && tabMap.includes("runs: 'runs'") && tabMap.includes("field: 'field'")
-  && tabMap.includes("story: 'story'") && tabMap.includes("start: 'runs'") && tabMap.includes("watch: 'results'")
-  && tabMap.includes("run: 'tonight'") && new Set(['tonight', 'results', 'runs', 'field', 'story']).size === 5);
+ok('run pages, the pipeline and Model Lab highlight Runs', tabMap.includes("'': 'runs'") && tabMap.includes("run: 'runs'") && tabMap.includes("lab: 'runs'"));
+ok('evidence and Field views use their shared tabs', tabMap.includes("evidence: 'results'") && tabMap.includes("watch: 'results'") && tabMap.includes("field: 'field'"));
 ok('router calls the one setNav helper', hubJs.includes('window.FSP.setNav(tab)'));
-ok('run pages highlight Tonight when current, Runs when past, from the summary',
-  hubJs.includes("Object.values(cur.summary?.links || {}).includes(rest[0])") && hubJs.includes("tab = isCur ? 'tonight' : 'runs'"));
 
 // 4 · Every canonical route resolves; no menu-linked route lands on bare "Not found".
 ok('#/watch redirects to #/evaluate/watch', hubJs.includes("watch: '#/evaluate/watch'"));
@@ -62,7 +58,7 @@ ok('gym/train recipe routes still render (not a bare Not found)', hubJs.includes
 // 5 · Results sub-nav: Evidence | Lab | Watch inside the Results views.
 ok('hub.js defines the Results sub-nav', hubJs.includes('const resultsSubNav = cur =>'));
 for (const [f, s] of [['hub.js', hubJs], ['lab.js', labJs], ['evidence.js', evJs]]) ok(`${f} renders the Results sub-nav`, s.includes("resultsSubNav('"));
-ok('sub-nav lists Evidence, Lab and Watch', hubJs.includes("['evidence', 'Evidence', '#/evidence']") && hubJs.includes("['lab', 'Lab', '#/lab']") && hubJs.includes("['watch', 'Watch', '#/evaluate/watch']"));
+ok('sub-nav lists Evidence, Lab and Watch', hubJs.includes("['evidence', 'Evidence', '#/evidence']") && hubJs.includes("['lab', 'Model Lab', '#/lab']") && hubJs.includes("['watch', 'Detector replay', '#/evaluate/watch']"));
 
 // 6 · Home eyebrow numbers 01–04: 01 used once (the hero), races carry no number.
 const homeSrc = nextJs + '\n' + v4Js;

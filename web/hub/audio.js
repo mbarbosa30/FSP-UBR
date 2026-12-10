@@ -48,7 +48,9 @@ async function vAudioRun(r) {
       ${panel('s12', 'Size and speed', `${fmtN(m.params)} parameters, ${m.macs_per_s_audio != null ? (m.macs_per_s_audio / 1e6).toFixed(0) + ' M' : '–'} multiply-accumulates per second of audio. Latency per second of 4-channel audio at batch 1: p50 ${m.model_p50_ms_per_s_audio ?? '–'} ms, p95 ${m.model_p95_ms_per_s_audio ?? '–'} ms on ${esc(m.device || '–')} ${m.latency_label === 'DGX' ? DGXB : `<span class="lab warn">${esc(m.latency_label || 'HOST')}</span>`}. ${esc(m.note || '')}`, '')}
     </div>`;
   } else body = '<div class="empty">Scores appear when the run finishes (eval stage).</div>';
-  return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">audio run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>
+  const hearingCase = ['run-e23e959b', 'run-72d94799'].includes(r.id)
+    ? '<a class="btn" href="/?case=hearing#comparison">Open matched hearing case</a>' : '';
+  return `<a class="back" href="#/runs">&larr; Runs</a><div class="eb">audio run · ${esc(r.id)}</div><h1>${esc(r.name)} ${SIMB} ${sig}</h1>${hearingCase}
   <p class="sub">${statusEl(typeof runDisplayStatus === 'function' ? runDisplayStatus(r).key : r.status)} · on <span class="mono">${esc(r.node || '–')}</span> · started ${ago(r.started)} · ${r.ended ? 'took' : 'running for'} ${dur(r.started, r.ended)}${LIVE ? ' · <span class="dim">refreshes every 20 s</span>' : ''}</p>
   <p class="hub-note">${esc(AUD_NOTE)}</p>
   ${curves ? `<div class="grid g12">${curves}</div>` : ''}

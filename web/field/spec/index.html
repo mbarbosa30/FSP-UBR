@@ -12,7 +12,7 @@ reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.2: it
 <ul>
 <li><strong>Read-only on the robot.</strong> The recorder subscribes to ROS 2 topics and reads the MJPEG stream <code>/clean</code> (port 8090). It
   never publishes, never opens <code>/dev/video0</code>, never sends a command. Our detector (shadow mode) logs only.</li>
-<li><strong>Data stays on UBR machines.</strong> Sessions go to the DGX over Tailscale. Raw sessions and video stay on UBR machines. The hub receives private FIELD summaries and exposes aggregate counts. Record the site code (<code>S01</code>) in session metadata.</li>
+<li><strong>Data stays on UBR machines.</strong> Sessions go to the DGX over Tailscale. Raw sessions and video stay on UBR machines. The Hub can receive private FIELD summaries. Receiver status and session counts require team access. Record the site code (<code>S01</code>) in session metadata.</li>
 <li><strong>Retention.</strong> A session is deleted from the rover 7 days after a verified upload, and never kept more than 30 days.</li>
 </ul>
 <h2>2. What the rover already records, and what we add</h2>
@@ -133,7 +133,7 @@ where ffmpeg exists, the MJPEG stream in a RAM ring.</p>
 <tr>
 <td>Train (next)</td>
 <td>DGX</td>
-<td>not yet: the full run does not read field sessions today. Next: ground costs from <code>nav_obs</code>, labelled frames for the detector, measured false-alarm rates and simulator parameters</td>
+<td>Closed sessions can feed local replay and calibration. Training use requires explicitly approved inputs, labels where needed, and a separately recorded evaluation split.</td>
 <td>hub runs (FIELD rows)</td>
 </tr>
 <tr>

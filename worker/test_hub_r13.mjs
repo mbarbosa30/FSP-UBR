@@ -69,16 +69,16 @@ ok('Lab has a Jetson panel with the honest not-measured state', labJs.includes('
 // 7 · Every main page is a dashboard on real data.
 ok('Runs page adds archive analytics (status mix + duration)', evJs.includes('The archive, at a glance') && evJs.includes('Runs by status') && evJs.includes('Runs by duration'));
 ok('Watch page adds a per-class detections chart', hubJs.includes('Detections by class'));
-ok('Field page adds the S01 site diagram with an honest empty state', evJs.includes('S01 from above') && evJs.includes('No rover has reported yet'));
+ok('Field page adds the S01 site diagram with an honest empty state', evJs.includes('S01 from above') && evJs.includes('Field status is private') && evJs.includes('No rover reports in this view.'));
 ok('System page adds a live health dashboard from /api/summary', read('web/system/index.html').includes('Health tonight') && read('web/system/index.html').includes("fetch('/api/summary')"));
-ok('Sim planner options and families are charts, not tables', simJs.includes('optCards') && simJs.includes('famRows') && !simJs.includes('<table'));
+ok('Sim planner option and scenario tables have captions and column headings', ['Fleet options', 'Indicators by scenario family'].every(caption => simJs.includes('<caption class="sr">' + caption + '</caption>')) && simJs.includes('<th scope="col">'));
 ok('Sim toolbar wraps instead of running off the edge', simHtml.includes('#view{position:fixed;right:20px;bottom:20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap'));
 
 // 8 · What PR #14–#18 proved live stays proved: current-run-first home,
 // in-hub #/story, child navigation without a hard refresh.
 const nextJs = read('web/hub/next.js');
 ok('home still numbers 01 Tonight / 02 / 03 / 04 in order', ['01 · Tonight', '02 · What happened', '03 · What we learned', '04 · Models'].every(x => nextJs.includes(x)));
-ok('#/story still renders in-hub', hubJs.includes("else if (a === 'story') html = await nxStory();"));
+ok('legacy Hub Story resolves to the UBR case', hubJs.includes("else if (a === 'story') { location.replace('/story/'); return; }"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

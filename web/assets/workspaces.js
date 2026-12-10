@@ -20,6 +20,18 @@ function showWorkspace() {
   }
 }
 showWorkspace();
+const caseGroup = document.querySelector('.brief-cases');
+if (caseGroup) {
+  const url = new URL(location.href);
+  const choice = [...caseGroup.querySelectorAll('input[name=evidence-case]')].find(input => input.value === url.searchParams.get('case'));
+  if (choice) choice.checked = true;
+  caseGroup.addEventListener('change', event => {
+    if (event.target.name !== 'evidence-case') return;
+    const updated = new URL(location.href);
+    updated.searchParams.set('case', event.target.value);
+    history.replaceState(null, '', updated);
+  });
+}
 document.querySelector('#workspace-picker').addEventListener('change',e=>{location.hash=e.target.value;});
 window.addEventListener('hashchange', () => {
   const want = location.hash.slice(1);

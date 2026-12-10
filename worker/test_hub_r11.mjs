@@ -45,7 +45,7 @@ ok('fallback still reads the live race series, never invents', v4Js.includes('fu
 // RP_STAGES — the same one the run page already uses.
 ok('no STAGE_NAMES reference remains anywhere in the hub', readdirSync('web/hub').filter(f => f.endsWith('.js')).every(f => !readFileSync('web/hub/' + f, 'utf8').includes('STAGE_NAMES')));
 ok('story chapter order falls back to RP_STAGES', storyJs.includes('r.config?.stages || Object.keys(RP_STAGES)'));
-ok('story route still registered and nav stays in-hub', hubJs.includes("else if (a === 'story') html = await nxStory();") && storyJs.includes('async function nxStory()') && storyJs.includes('return vFullRun(r);'));
+ok('legacy Hub Story points to the canonical UBR case', hubJs.includes("else if (a === 'story') { location.replace('/story/'); return; }"));
 const extractConst = (src, marker) => { const a = src.indexOf(marker); if (a < 0) throw new Error('not found: ' + marker);
   let i = src.indexOf('{', a), depth = 0; for (; i < src.length; i++) { const c = src[i]; if (c === '{') depth++; else if (c === '}') { depth--; if (depth === 0) return src.slice(a, i + 1); } } throw new Error('unbalanced: ' + marker); };
 const RP_STAGES = new Function(extractConst(rpJs, 'const RP_STAGES') + '\nreturn RP_STAGES;')();

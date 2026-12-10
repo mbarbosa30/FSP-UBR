@@ -197,3 +197,9 @@
   .workspace-nav select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 6px 4px; grid-column: 2; grid-row: 1 }
   .workspace-nav .ws-ext { margin-left: 0; font-size: 11px; grid-column: 3; grid-row: 1 }
 }
+
+.workspace-lede { color: var(--muted); max-width: 62ch; margin: 0 0 18px }
+.sensor-evidence { border-top: 1px solid var(--line); padding-block: 12px }
+.sensor-evidence > summary { color: var(--ink); font-size: 19px; font-weight: 530; padding-bottom: 8px }
+#candidate-checks > p:first-child { grid-column: 1 / -1; color: var(--muted) }
+#candidate-checks > p:first-child a { color: var(--ink); text-decoration: underline; text-underline-offset: .18em }

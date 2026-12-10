@@ -18,6 +18,12 @@
   async function refresh() {
     try {
       const response = await fetch('/api/field/status',{cache:'no-store'});
+      if (response.status === 404) {
+        clear();
+        id('shadow-release').textContent = say('reservado', 'private');
+        id('field-sync').textContent = say('Estado reservado à equipa', 'Field status is private');
+        return;
+      }
       if (!response.ok) throw Error(response.status);
       const data = await response.json();
       for (const node of document.querySelectorAll('[data-field]')) {
@@ -32,15 +38,16 @@
         id('field-receipt').value = verified;
       }
       id('receipt-value').textContent = measured ? verified+' / '+checked : checked===0 ? say('Sem sessões verificadas pelo DGX','No sessions checked') : '—';
-      id('field-sync').textContent = (data.demo ? 'DEMO' : say('Agregado','Aggregate'))+' · '+new Date().toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit'});
+      id('field-sync').textContent = data.demo ? say('Demonstração', 'Demo') : say('Área da equipa', 'Team view');
       const time = Date.parse(data.latest_report_at);
       id('field-time').textContent = Number.isFinite(time) ? say('Último relatório: ','Latest report: ')+new Date(time).toISOString() : say('Ainda sem relatório de rover.','Awaiting first rover report.');
       const names = {ready:say('pronto','ready'),blocked:say('bloqueado','blocked'),pending:say('pendente','pending')};
       id('shadow-release').textContent = names[data.shadow_release_status] || say('desconhecido','unknown');
     } catch {
       clear(); id('field-sync').textContent = say('Estado indisponível','Status unavailable');
+    } finally {
+      setTimeout(refresh,60000);
     }
-    setTimeout(refresh,60000);
   }
   refresh();
 })();

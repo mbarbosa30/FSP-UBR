@@ -57,7 +57,7 @@ ok('archive pager is wired in runsBind', evJs.includes("q('#rf-prev')") && evJs.
 ok('archive has no per-part groups or Show-more cap', !evJs.includes('perGroup') && !evJs.includes('Show more runs') && !evJs.includes('RUNS_F.more'));
 ok('archive node filter is gone', !evJs.includes('rf-node') && !evJs.includes('RUNS_F.node'));
 ok('archive filters reset to page 1', evJs.includes('RUNS_F.page = 0'));
-ok('archive says the current run is on the home page', evJs.includes('The current run is on the') && evJs.includes('href="#/"'));
+ok('archive links to pipeline status', evJs.includes('href="#/">Open current pipeline</a>'));
 ok('compare tool kept (it draws charts, not a list)', evJs.includes('Compare two detector runs') && evJs.includes('runsCompare'));
 
 // Lab: scored candidates are bars now, not text rows; Run Activity is 5 lines.

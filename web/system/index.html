@@ -60,7 +60,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
     <p class="lede">Start with what the rover recorded. Replay it, test a candidate on held-out evidence, and check its behavior on the target device. The Hub keeps the model, test and decision traceable. The field team controls what advances.</p>
     <div class="read" id="counts"><div><b id="c-runs">–</b><span>runs</span></div><div><b id="c-models">–</b><span>models</span></div><div><b id="c-data">–</b><span>datasets</span></div></div>
   </div>
-  <svg class="ins loop" id="loop" viewBox="0 0 560 560" role="img" aria-label="The loop as a ring of six stations: intake, site twin, train, score, robot, fleet, and back to intake"></svg>
+  <svg class="ins loop" id="loop" viewBox="0 0 560 560" role="img" aria-label="The loop as a ring of six stations: Field, Simulation, Runs, Benchmarks, Readiness and Replay"></svg>
 </div></section>
 
 <section class="sec"><span class="vl">Health</span><div class="in">
@@ -106,7 +106,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
   <div class="why6">
     <div><h3>One loop, not five tools</h3><p>Data, twins, training, scores, export and fleet share one card format. A number links back to the frames it came from.</p></div>
     <div><h3>Raw data stays home</h3><p>Footage, logs and site twins never leave their owner's machines. The hub sees cards, fingerprints and scores.</p></div>
-    <div><h3>Rare events on demand</h3><p>A cut fence at night, smoke, a jammed GPS. The twin makes them every night, with exact labels.</p></div>
+    <div><h3>Rare events on demand</h3><p>A cut fence at night, smoke, a jammed GPS. The twin can generate those scenes with known labels.</p></div>
     <div><h3>Every number says where it came from</h3><p>Simulated, measured on the training machine, or field. A simulated score is never shown as a field result.</p></div>
     <div><h3>Small enough to run anywhere</h3><p>One GPU machine and one Cloudflare Worker. No cluster, no lock-in.</p></div>
     <div><h3>Same models for people and robots</h3><p>The detector that helps an operator watch fixed cameras is the one a robot carries on patrol.</p></div>
@@ -151,7 +151,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </main>
 
 <footer class="ff"><div class="in">
-  <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Every score is simulated unless it says field.</p>
+  <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Results identify their source and evaluation scope.</p>
   <nav aria-label="More"><a href="/hub/">Tonight</a><a href="/hub/#/evidence">Results</a><a href="/hub/#/runs">Runs</a><a href="/hub/#/field">Field</a><a href="/">Story</a><a href="/hub/#/evaluate/watch">Watch</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/field/">Field pilot</a><a href="/hub/#/start">Start a run</a></nav>
 </div></footer>
 
@@ -160,16 +160,16 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 const SIG = 'var(--sig)', INK = 'var(--fence)';
 // the loop: six stations on one ring, an arc of signal travelling round it, the hub at the centre
 (() => { const s = document.getElementById('loop'), c = 280, R = 210;
-  const st = [['Intake', 'robot logs become datasets', 'built'], ['Site twin', 'rehearse rare events, exact labels', 'live'], ['Train', 'detector, hearing, patrol', 'live'],
-              ['Score', 'held-out tests, hash on the card', 'live'], ['Robot', 'export, speed measured', 'training GPU only'], ['Fleet', 'patrols and decisions return as labels', 'simulated']];
+  const st = [['Field', 'record and verify the shift', 'built'], ['Simulation', 'render labelled scenarios', 'live'], ['Runs', 'train the candidate', 'live'],
+              ['Benchmarks', 'held-out tests', 'live'], ['Readiness', 'verify runtime and device', 'training GPU only'], ['Replay', 'review events from a shift', 'simulated']];
   let g = `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-dasharray="1 6" stroke-linecap="round" stroke-width="1.6"/>`;
   g += `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${SIG}" stroke-width="2.2" stroke-dasharray="90 ${2 * Math.PI * R - 90}" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 ${c} ${c}" to="360 ${c} ${c}" dur="14s" repeatCount="indefinite"/></circle>`;
   st.forEach(([n, d, k], i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / st.length, x = c + R * Math.cos(a), y = c + R * Math.sin(a), out = Math.cos(a) > .2 ? 'start' : Math.cos(a) < -.2 ? 'end' : 'middle';
     const tx = c + (R + 22) * Math.cos(a) + (out === 'middle' ? 0 : 0), ty = c + (R + 22) * Math.sin(a) + (Math.sin(a) < -.5 ? -22 : Math.sin(a) > .5 ? 14 : -6);
     g += `<circle cx="${x}" cy="${y}" r="9" fill="${k === 'live' ? INK : 'var(--bg)'}" stroke="${INK}" stroke-width="1.6"/>`;
     g += `<text x="${tx}" y="${ty}" text-anchor="${out}" class="t" style="font-size:15px">${n}</text><text x="${tx}" y="${ty + 17}" text-anchor="${out}" style="font-size:12.5px">${d}</text>`; });
-  g += `<text x="${c}" y="${c - 8}" text-anchor="middle" class="t" style="font-size:20px">huggingJorge</text><text x="${c}" y="${c + 16}" text-anchor="middle" style="font-size:13px">card, hash and score for every step</text>`;
-  g += `<g transform="translate(${c - 112},${c + 54})"><circle cx="5" cy="5" r="5" fill="${INK}"/><text x="16" y="9" style="font-size:12px">live</text><circle cx="66" cy="5" r="5" fill="var(--bg)" stroke="${INK}" stroke-width="1.4"/><text x="77" y="9" style="font-size:12px">partly built</text></g>`;
+  g += `<text x="${c}" y="${c - 8}" text-anchor="middle" class="t" style="font-size:20px">FSP Hub</text><text x="${c}" y="${c + 16}" text-anchor="middle" style="font-size:13px">card, hash and score for every step</text>`;
+  g += `<g transform="translate(${c - 112},${c + 54})"><circle cx="5" cy="5" r="5" fill="${INK}"/><text x="16" y="9" style="font-size:12px">published tools</text><circle cx="119" cy="5" r="5" fill="var(--bg)" stroke="${INK}" stroke-width="1.4"/><text x="130" y="9" style="font-size:12px">field workflow</text></g>`;
   s.innerHTML = g; })();
 // evidence: events needed with no failure, for a claimed rate (rule of three, 95 %): n = ln(0.05) / ln(rate)
 (() => { const s = document.getElementById('evid'), W = 520, H = 300, m = { l: 46, r: 16, t: 14, b: 40 }, X = v => m.l + (W - m.l - m.r) * (v - .9) / .095, Y = v => H - m.b - (H - m.t - m.b) * Math.log10(v) / Math.log10(1000);
