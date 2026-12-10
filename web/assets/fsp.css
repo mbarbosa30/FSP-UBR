@@ -179,3 +179,6 @@ svg.ds-ch .gd{stroke:var(--line);stroke-width:1}
 .ds-site .mk-ring{fill:none;stroke:var(--sig);stroke-opacity:.45}
 .ds-site .mk-stale{fill:var(--amb)}
 .ds-site .mk-stale-ring{fill:none;stroke:var(--amb);stroke-opacity:.45}
+.mark small{display:none}
+.sec .vl{display:none}
+.h1{font-size:clamp(36px,4.2vw,56px);font-weight:500;font-stretch:100%;letter-spacing:-.045em}

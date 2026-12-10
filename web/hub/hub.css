@@ -1547,3 +1547,21 @@ nav.tabs a.on{box-shadow:inset 0 -2px 0 var(--sig)}
 /* run-page chart tokens, night-first (the day values come from the tokens above) */
 .rp{--rp-canvas:#0d1110;--rp-card:#141a18;--rp-well:#18201d;--rp-hair:rgba(236,238,233,.14);--rp-hair2:rgba(236,238,233,.28);--rp-ink:#eceee9;--rp-ink2:#c8cec9;--rp-ink3:#949c97;--rp-cob:#ff6a2b;--rp-em:#9fd8b8;--rp-amb:#f2b04d;--rp-sig:#ff8a7a}
 [data-theme=day] .rp{--rp-canvas:#ecebe6;--rp-card:#ffffff;--rp-well:#eef0f3;--rp-ink:#14171f;--rp-ink2:#2b303a;--rp-ink3:#454b57;--rp-cob:#d9430b;--rp-em:#2e7d4f;--rp-amb:#b7791f;--rp-sig:#b91c1c}
+
+/* Same instrument as the observatory: hairlines, readings, no cards. */
+.brand small{display:none}
+footer .in>p{display:none}
+footer .in{padding-block:18px}
+nav.tabs a{border-radius:0;background:transparent;padding:6px 10px}
+nav.tabs a.on,nav.tabs a:hover{background:transparent;color:var(--ink);box-shadow:inset 0 -1px 0 var(--sig)}
+h1{font-size:clamp(28px,3vw,40px);font-weight:500;letter-spacing:-.04em}
+.sub{font-size:13px;max-width:52ch}
+.panel,.card,.kpis,.kpi,.seg a,.seg button,input.q,pre{border-radius:0}
+.panel,.card{background:transparent;border:0;border-top:1px solid var(--line);box-shadow:none}
+.card{min-height:0;padding:14px 0}
+.card:hover{transform:none;border-color:var(--line)}
+.kpis{background:transparent;border:0;border-top:1px solid var(--line);gap:0;margin-bottom:8px}
+.kpi{background:transparent;border-right:1px solid var(--line);padding:14px 12px}
+.kpi:last-child{border-right:0}
+.kpi b{font-size:clamp(26px,2.8vw,40px);font-weight:400;letter-spacing:-.045em}
+.eb{letter-spacing:.08em;color:var(--mut)}

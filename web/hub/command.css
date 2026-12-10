@@ -42,3 +42,15 @@
 .pi-sensor.assumed{border-color:#ff8a7a66}.pi-sensor.assumed small{color:#ff9b8c}
 .pi-sensor.unknown small{color:var(--pi-muted)}
 @media(max-width:980px){.pi-provenance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pi-sensor-evidence{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Command dashboard, same instrument: the readings sit on the field. */
+.pi-hero{min-height:0;padding:4px 0 18px;border:0;border-radius:0;background:none;overflow:visible}
+.pi-hero:after{display:none}
+.pi-hero h1{margin:8px 0 10px;font-weight:500}
+.pi-hero p{font-size:14px;max-width:42ch}
+.pi-kpis,.pi-panel,.pi-evidence,.pi-charts article,.pi-stage,.pi-kpi,.pi-provenance-grid,.pi-sensor{border-radius:0}
+.pi-kpis{background:transparent;border:0;border-top:1px solid var(--pi-line);gap:0}
+.pi-kpi{background:transparent;border-right:1px solid var(--pi-line)}
+.pi-kpi>b{font-size:clamp(22px,2.6vw,36px);font-weight:400}
+.pi-panel,.pi-evidence{background:transparent;border:0;border-top:1px solid var(--pi-line);padding:16px 0}
+.pi-charts article,.pi-stage,.pi-lanes article,.pi-map{background:transparent;border-radius:0}
