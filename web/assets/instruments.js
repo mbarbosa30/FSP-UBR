@@ -159,7 +159,7 @@
       host.innerHTML = `<div class="pe-head">
           <div>
             <span class="eyebrow"><i></i> SIM / ${num(payload.completed_episodes)} recorded episodes</span>
-            <h2>How does lap time relate to detection?</h2>
+            <h2>Lap time</h2>
             <p class="pe-lede">Each point is a recorded simulator configuration. Inspect a point for the site, sensor kit, terrain and sample count. <a href="/assets/patrol-crossed-v2.json">Source: crossed SIM report v2 ↗</a> · Report timestamp: ${esc(payload.generated_at || 'unavailable')}.</p>
           </div>
           <div class="pe-summary">
