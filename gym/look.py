@@ -82,8 +82,24 @@ def apply(png, look, key, size=None):
     mask = None
     if look.get("occluder"):
         mask = occluder_mask(look["occluder"], w, h, look.get("size", size or f"{w}x{h}"))
-        shade = 0.02 + 0.03 * r.random()
-        a[mask] = shade + (r.random(int(mask.sum()))[:, None] * 0.02).astype(np.float32)
+        # Render realistic textured rubber own-tyre & fender shading (not a flat solid polygon) so the detector
+        # learns to ignore the rover's own tyre in the lower FOV (fixes the 66.8% field own-tyre FP storm).
+        ys, xs = np.nonzero(mask)
+        if len(ys):
+            yn = (ys - ys.min()) / max(1.0, float(ys.max() - ys.min()))
+            xn = (xs - xs.min()) / max(1.0, float(xs.max() - xs.min()))
+            # Curved cylindrical rubber shading + angled tread lugs + subtle dust/mud grit
+            cyl = np.clip(1.0 - 0.55 * (xn - 0.35) ** 2 - 0.35 * (yn - 0.45) ** 2, 0.25, 1.0)
+            phase = r.uniform(0.0, 2.0 * np.pi)
+            freq = r.uniform(14.0, 26.0)
+            tread = 0.5 + 0.5 * np.sin((yn * freq + xn * 5.0) * 2.0 * np.pi + phase)
+            tread = (tread > 0.45).astype(np.float32) * 0.055
+            base = (0.045 + 0.065 * r.random()) * cyl + tread * cyl
+            if day:
+                base = base * 1.65 + 0.03
+            dust = r.uniform(0.0, 0.035) * np.array([1.15, 1.05, 0.85], dtype=np.float32)
+            grit = r.normal(0.0, 0.014, (len(ys), 3)).astype(np.float32)
+            a[ys, xs] = np.clip(base[:, None] + dust[None, :] + grit, 0.01, 0.45)
     buf = io.BytesIO()
     Image.fromarray((a * 255 + 0.5).astype(np.uint8)).save(buf, format="PNG")
     return buf.getvalue(), mask

@@ -2910,9 +2910,9 @@ function drPlace(sc, r, minD = 4, maxD = 40, sep = 1.6) {
   return null;
 }
 function drPerson(r, pose) {   /* a person of random build and clothing, posed; class 6 like the scripted actors */
-  const g = drGroup(6, .93), P = { parent: g }, H = (.88 + r() * .2) * (pose === 'crouch' ? .62 : 1), W = .9 + r() * .25;
-  const pick = a => a[Math.floor(r() * a.length)], jacket = pick([0x353b42, 0x1f2a44, 0x5a2e2a, 0x2f4a2f, 0xc9c43a, 0xd2d6da, 0x111214, 0x6b4f2a, 0xe07a1f]);
-  const trous = pick([0x2a2f36, 0x1b1f28, 0x3d3a33, 0x4a5560]), skin = pick([0xe0b8a0, 0xc69476, 0x8a6a58, 0x5c3e2e]);
+  const g = drGroup(6, .93), P = { parent: g }, H = (.88 + r() * .2) * (pose === 'crouch' ? .62 : pose === 'seated' ? .76 : 1), W = .9 + r() * .25;
+  const pick = a => a[Math.floor(r() * a.length)], jacket = pick([0x353b42, 0x1f2a44, 0x5a2e2a, 0x2f4a2f, 0xc9c43a, 0xd2d6da, 0x111214, 0x6b4f2a, 0xe07a1f, 0x24282e, 0x3b352d]);
+  const trous = pick([0x2a2f36, 0x1b1f28, 0x3d3a33, 0x4a5560, 0x181a1e]), skin = pick([0xe0b8a0, 0xc69476, 0x8a6a58, 0x5c3e2e]);
   const jk = drMat('pj' + jacket, { color: jacket, roughness: .85 }), cl = drMat('pt' + trous, { color: trous, roughness: .9 }), sk = drMat('ps' + skin, { color: skin, roughness: .7 });
   const s = (r() - .5) * (pose === 'walk' ? 1.1 : .15), limb = (rad, l, m, x, y, rx) => { const q = new T.Group(); q.position.set(x, y, 0); q.rotation.x = rx; g.add(q); put(new T.CapsuleGeometry(rad, l, 6, 10).translate(0, -l / 2 - rad * .5, 0), m, 0, 0, 0, .9, { parent: q }); return q; };
   if (pose === 'crouch') {
@@ -2920,6 +2920,17 @@ function drPerson(r, pose) {   /* a person of random build and clothing, posed; 
     put(new T.CapsuleGeometry(.2 * W, .4, 8, 14), jk, 0, .82, .12, .93, P).rotation.x = .55;
     for (const x of [-.27, .27]) limb(.065, .48, jk, x * W, 1.02, -1.0);
     put(new T.SphereGeometry(.12, 16, 12), sk, 0, 1.12, .34, .99, P);
+  } else if (pose === 'seated') {
+    /* seated posture (bench, kerb, low crate): targets real-field far seated person recall gap */
+    if (r() < .65) put(rbox(.56, .44, .44, .03), drMat('seat' + (r() < .5 ? 'w' : 'c'), { color: r() < .5 ? 0x6b5842 : 0x565a5e, roughness: .92 }), 0, .22, -.04, .12, P);
+    for (const x of [-.11, .11]) {
+      limb(.088, .42, cl, x * W, .50, -1.52);   /* thighs forward */
+      const sh = limb(.078, .44, cl, x * W, .46, .08); sh.position.z = .42;   /* shins down */
+    }
+    const torso = put(new T.CapsuleGeometry(.2 * W, .42, 8, 14), jk, 0, .82, -.02, .93, P); torso.scale.set(1, 1, .68); torso.rotation.x = .12 + (r() - .5) * .16;
+    for (const x of [-.27, .27]) limb(.065, .46, jk, x * W, 1.04, -.65 + (r() - .5) * .25);
+    put(new T.SphereGeometry(.12, 16, 12), sk, 0, 1.24, .05, .99, P);
+    if (r() < .4) put(new T.SphereGeometry(.125, 14, 8, 0, 6.283, 0, 1.6), drMat('hood', { color: jacket, roughness: .9 }), 0, 1.26, .05, .9, P);
   } else {
     limb(.085, .68, cl, -.11 * W, .9, s); limb(.085, .68, cl, .11 * W, .9, -s);
     put(new T.CapsuleGeometry(.2 * W, .42, 8, 14), jk, 0, 1.25, 0, .93, P).scale.set(1, 1, .65);
@@ -2962,9 +2973,10 @@ function drSpawn(P, sc) {
   const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) { const k = pk[Math.floor(r() * pk.length)], g = add(PROPS[k](r), p); g.userData.kind = k; } }
   if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const ak = ['dog', 'fox', 'boar'][Math.floor(r() * 3)], a = add(animal(ak, r), p); a.userData.kind = ak; a.userData.walk.home = p.clone(); DR.animals.push(a); }
   const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
-  for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, crouched at the fence, a few near the robot and many far */
-    const crouch = r() < .3, fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 4, 45, 1.2); if (!p) continue;
-    const pose = crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand', g = add(drPerson(r, pose), p); g.userData.kind = 'person_' + pose; if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
+  for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, seated (near and far up to 55 m), crouched at the fence */
+    const roll = r(), crouch = roll < .22, seated = !crouch && roll < .48;
+    const fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, seated ? 6 : 4, seated ? 55 : 48, 1.2); if (!p) continue;
+    const pose = crouch ? 'crouch' : seated ? 'seated' : r() < .55 ? 'walk' : 'stand', g = add(drPerson(r, pose), p); g.userData.kind = 'person_' + pose; if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
     DR.people = (DR.people || 0) + 1;
   }
   if (DR.extras) drExtras(P, sc);   /* v6 extras: a separate seeded stream (P.place ^ constant), so the scene above is identical with extras off */

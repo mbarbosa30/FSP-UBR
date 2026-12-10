@@ -47,10 +47,7 @@ scene.add(skyG, robots, actors, fx);
 const cam = new T.PerspectiveCamera(38, 1, .3, 3000);
 const pov = new T.PerspectiveCamera(56, 1, .08, 2500);
 const dcam = new T.PerspectiveCamera(24, 16 / 9, .1, 2500);
-// Round 14: the opening camera sits as close as the beat cameras (30–175 m),
-// not 350 m out, so the site fills the first viewport instead of reading as a
-// small model in a large empty dark area while the first beat's fly runs.
-cam.position.set(90, 80, 110);
+cam.position.set(200, 150, 240);
 let active = cam, W = 1, H = 1;
 const controls = new X.OrbitControls(cam, canvas);
 Object.assign(controls, { enableDamping: true, dampingFactor: .07, maxPolarAngle: 1.45, minDistance: 5, maxDistance: 460, autoRotateSpeed: .22 });
@@ -322,7 +319,7 @@ function lamp(x, z, dir = 1, h = 8, y0 = 0) {
   const hs = new T.Sprite(haloMat()); hs.position.set(hx, y0 + h - .3, z); hs.scale.setScalar(5.5); hs.userData.keep = true; G.add(hs);
   return pl;
 }
-const linkTex = () => tex('link', () => drawTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#eceee9'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke(); }, false));
+const linkTex = () => tex('link', () => drawTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke(); }, false));
 /* cut holes in chain-link: planted fence damage registers an irregular ellipse here, and every chain-link fragment inside it is dropped */
 const FENCE_HOLES = [], HOLE_U = { uHoleA: { value: [0, 1, 2, 3].map(() => new T.Vector4()) }, uHoleB: { value: [0, 1, 2, 3].map(() => new T.Vector4()) } }, _hv = new T.Vector3();
 function holesSync() {
@@ -782,14 +779,14 @@ function makePerson(jacket = 0x353b42) {
 }
 function walk(p, t, amp) { const s = Math.sin(t * 6.5) * amp; p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * .8; p.armR.rotation.x = s * .8; }
 function car(color, t = .2, parent) {
-  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5;
+  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5; g.userData.kind = 'car';
   put(rbox(1.82, .62, 4.4, .22, 4), new T.MeshStandardMaterial({ color, metalness: .6, roughness: .28 }), 0, .58, 0, t, P);
   put(rbox(1.6, .56, 2.3, .2, 4), new T.MeshStandardMaterial({ color: 0x0c1215, metalness: .85, roughness: .08 }), 0, 1.14, .2, t * .8, P);
   for (const x of [-.86, .86]) for (const z of [-1.38, 1.38]) put(new T.CylinderGeometry(.34, .34, .24, 20).rotateZ(Math.PI / 2), TYRE(), x, .34, z, t, P);
   (parent || G).add(g); return g;
 }
 function van(color, t = .3, parent) {
-  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5;
+  const g = new T.Group(), P = { parent: g }; g.userData.cls = 5; g.userData.kind = 'van';
   put(rbox(2, 2.1, 5.2, .22, 4), new T.MeshStandardMaterial({ color, metalness: .45, roughness: .35 }), 0, 1.35, 0, t, P);
   put(new T.PlaneGeometry(1.7, .8).rotateY(Math.PI), GLASS(), 0, 1.9, -2.61, t, { parent: g, cast: false });
   for (const x of [-.95, .95]) for (const z of [-1.7, 1.7]) put(new T.CylinderGeometry(.38, .38, .26, 20).rotateZ(Math.PI / 2), TYRE(), x, .38, z, t, P);
@@ -1174,7 +1171,7 @@ SCN.port = {
     pads([[-31, 10], [-31, 15]]);
     S.lamps = [[-6.5, -17, -1], [-6.5, 14, -1], [-36, 4, 1], [14, 17, 1], [30, -16, -1]].map(([x, z, d]) => lamp(x, z, d));
     /* truck, cars, bag */
-    const trk = new T.Group(); trk.userData.cls = 5; trk.position.set(-17, 0, -25); G.add(trk); const P = { parent: trk };
+    const trk = new T.Group(); trk.userData.cls = 5; trk.userData.kind = 'truck'; trk.position.set(-17, 0, -25); G.add(trk); const P = { parent: trk };
     put(rbox(2.5, 2.9, 2.5, .25), mat('cab', { color: 0x2d4a63, metalness: .5, roughness: .35 }), 0, 1.85, -6.2, .8, P);
     put(new T.PlaneGeometry(2.1, 1).rotateY(Math.PI), GLASS(), 0, 2.5, -7.46, .5, { parent: trk, cast: false });
     put(boxUV(rbox(2.5, 3.1, 9.4, .12), 2.5, 3.1, 9.4, 1 / 4.88), corrM('trl', 0xc4c8ca), 0, 2.15, -.2, .2, P);
@@ -1241,7 +1238,7 @@ SCN.port = {
     label({ en: 'North gate', pt: 'Portão norte' }, new T.Vector3(-11.5, 3.6, -38), 'port-1');
     S.perL = label({ en: 'person?', pt: 'pessoa?' }, PER.g, 'port-3', 'alert', 2.3);
     /* small craft for the water beat */
-    S.boat = new T.Group(); S.boat.userData.cls = 5; S.boat.visible = false; G.add(S.boat);
+    S.boat = new T.Group(); S.boat.userData.cls = 5; S.boat.userData.kind = 'boat'; S.boat.visible = false; G.add(S.boat);
     { const P = { parent: S.boat }, bm = mat('rib', { color: 0x2b3135, roughness: .55, metalness: .2 }), tb = mat('ribT', { color: 0x3a4249, roughness: .6 });
       put(rbox(5.4, .6, 2, .25), bm, 0, .25, 0, .2, P);
       for (const z of [-1.02, 1.02]) put(new T.CapsuleGeometry(.32, 4.8, 6, 16).rotateZ(Math.PI / 2), tb, .1, .55, z, .16, P);
@@ -1285,7 +1282,7 @@ SCN.port = {
       cam: [[8, 150, 92], [0, 0, -6]],
       controls() { const S = SCN.port; return [
         { k: 'seg', items: [{ v: 'fixed', l: { en: 'Fixed round', pt: 'Ronda fixa' } }, { v: 'rand', l: { en: 'Unpredictable', pt: 'Imprevisível' } }], get: () => S.mode, set: v => { S.mode = v; S.gateInts = []; S.gateLast = -1; if (v === 'fixed') { S.mover.reset(1, 6); S.fixed.reset(); } } },
-        { k: 'legend', items: [{ c: '#9fd8b8', l: { en: 'just seen', pt: 'acabou de ver' } }, { c: '#ff8a7a', l: { en: 'unvisited for long', pt: 'muito tempo sem visita' } }] }]; },
+        { k: 'legend', items: [{ c: '#8fe3cf', l: { en: 'just seen', pt: 'acabou de ver' } }, { c: '#ff6b5b', l: { en: 'unvisited for long', pt: 'muito tempo sem visita' } }] }]; },
       enter() { SCN.port.heat.visible = true; },
       exit() { SCN.port.heat.visible = false; },
       update() {
@@ -1710,7 +1707,7 @@ SCN.airbase = {
     markings(mk, .035);
     const my = [[300, .3, 0, 48], [.3, 24, -60, 27], [.3, 24, 60, 27]].map(([w, d, x, z]) => new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, .036, z));
     put(X.mergeGeometries(my), mat('markY', { color: 0xd8b440, roughness: .55 }), 0, 0, 0, .2, { cast: false });
-    const num = drawTex(256, 384, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#e8e4d4'; x.font = '600 300px Archivo, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('09', w / 2, h / 2 + 10); });
+    const num = drawTex(256, 384, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = '#e8e4d4'; x.font = '600 300px Inter Tight, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('09', w / 2, h / 2 + 10); });
     put(new T.PlaneGeometry(12, 18).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), new T.MeshStandardMaterial({ map: num, transparent: true, roughness: .6, depthWrite: false }), -145, .04, 0, .2, { cast: false, nolidar: true });
     const el = []; for (let x = -180; x <= 180; x += 30) for (const z of [-15.6, 15.6]) el.push({ x, y: .25, z });
     inst(new T.SphereGeometry(.18, 10, 8), glow(0xfff1d0, 4), el, .5, { cast: false });
@@ -1739,7 +1736,7 @@ SCN.airbase = {
     for (const x of [120, 135, 150]) put(new T.CylinderGeometry(5, 5, 8, 40), mat('tankW', { color: 0xdfe2df, roughness: .45, metalness: .25 }), x, 4, 135, .22);
     aircraft(-25, 90); aircraft(25, 92);
     /* an aircraft that lands, taxis, parks, taxis out and takes off, on a loop */
-    S.plane = aircraft(-1100, 0); S.plane.userData.cls = 5; S.plane.rotation.order = 'YXZ';
+    S.plane = aircraft(-1100, 0); S.plane.userData.cls = 5; S.plane.userData.kind = 'aircraft'; S.plane.rotation.order = 'YXZ';
     const nl = (c, x, y, z, k = 5, r = .16) => put(new T.SphereGeometry(r, 10, 8), glow(c, k), x, y, z, .7, { parent: S.plane, cast: false, nolidar: true });
     nl(0xff2a1a, -15, 4.4, -1.5); nl(0x2aff6a, 15, 4.4, -1.5);
     S.strobes = [nl(0xffffff, -15.1, 4.55, -1.1, 10), nl(0xffffff, 15.1, 4.55, -1.1, 10), nl(0xffffff, 0, 9.1, 10.9, 10)];
@@ -1759,7 +1756,7 @@ SCN.airbase = {
     for (let i = 0; i < 40; i++) tl.push({ x: R(-300, 300), z: -240 + Math.round(R(-1, 1)) * 80 + R(-2, 2), s: R(.8, 1.3), ry: R(0, 6) });
     makeTrees(tl);
     /* landmark sign */
-    const sg = drawTex(256, 128, (x, w, h) => { x.fillStyle = '#e1b43a'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = '700 96px Archivo, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('A2', w / 2, h / 2 + 4); });
+    const sg = drawTex(256, 128, (x, w, h) => { x.fillStyle = '#e1b43a'; x.fillRect(0, 0, w, h); x.fillStyle = '#111'; x.font = '700 96px Inter Tight, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('A2', w / 2, h / 2 + 4); });
     put(rbox(2.6, 1.3, .25, .05), new T.MeshStandardMaterial({ map: sg, roughness: .5 }), -45, 1.3, -27, .25);
     for (const dx of [-.9, .9]) put(new T.CylinderGeometry(.05, .05, .9, 8), STEEL(), -45 + dx, .45, -27, .1);
     /* fx */
@@ -1844,7 +1841,7 @@ SCN.airbase = {
       title: { en: 'Jammed or spoofed, still on patrol', pt: 'Bloqueado ou enganado, continua' },
       text: { en: 'Jamming silences GPS and radio inside the red zone: UGV-1 navigates on cameras, LiDAR and IMU, and alerts wait on board until the link returns. Spoofing is subtler: a fake GPS signal drags the position away, until UGV-1 notices GPS disagreeing with what it sees and stops trusting it.', pt: 'A interferência cala o GPS e o rádio na zona vermelha: o UGV-1 navega com câmaras, LiDAR e IMU, e os alertas esperam no robô até a ligação voltar. A falsificação é mais subtil: um sinal GPS falso arrasta a posição, até o UGV-1 notar que o GPS não bate com o que vê e deixar de confiar nele.' },
       cam: [[12, 88, 18], [-45, 0, -47]], ctrl: true,
-      controls() { const S = SCN.airbase, J = S.jam; const leg = [{ c: '#eceee9', l: { en: 'real path', pt: 'caminho real' } }, { c: '#9fd8b8', l: { en: 'where UGV-1 thinks it is', pt: 'onde o UGV-1 acha que está' } }]; if (J.mode === 'spoof') leg.push({ c: '#ff8a7a', l: { en: 'what the fake GPS says', pt: 'o que diz o GPS falso' } });
+      controls() { const S = SCN.airbase, J = S.jam; const leg = [{ c: '#e6eef0', l: { en: 'real path', pt: 'caminho real' } }, { c: '#8fe3cf', l: { en: 'where UGV-1 thinks it is', pt: 'onde o UGV-1 acha que está' } }]; if (J.mode === 'spoof') leg.push({ c: '#ff6b5b', l: { en: 'what the fake GPS says', pt: 'o que diz o GPS falso' } });
         return [{ k: 'seg', items: [{ v: 'off', l: { en: 'Normal', pt: 'Normal' } }, { v: 'jam', l: { en: 'Jamming', pt: 'Interferência' } }, { v: 'spoof', l: { en: 'Spoofing', pt: 'Falsificação' } }], get: () => J.mode, set: v => { J.mode = v; J.spoof.set(0, 0, 0); J.rejected = false; S.trG.reset(); S.dome.visible = v !== 'off'; S.domeL.show = v !== 'off'; setLabel(S.domeL, v === 'spoof' ? { en: 'Fake GPS signal', pt: 'Sinal GPS falso' } : { en: 'No GPS, no radio', pt: 'Sem GPS nem rádio' }, 'alert'); S.trG.p.visible = v === 'spoof'; } },
           { k: 'legend', items: leg }]; },
       enter() { const S = SCN.airbase, J = S.jam; S.mJ.reset(0, 1); S.jc.reset(); J.err.set(.05, 0, .05); J.q = 0; J.spoof.set(0, 0, 0); J.rejected = false; [S.trT, S.trE, S.trG].forEach(t => t.reset()); S.trT.p.visible = S.trE.p.visible = true; S.trG.p.visible = J.mode === 'spoof'; S.dome.visible = J.mode !== 'off'; S.domeL.show = J.mode !== 'off'; this.tt = 0; },
@@ -1895,7 +1892,7 @@ SCN.airbase = {
       title: { en: 'Battery low: UGV-2 takes over', pt: 'Bateria fraca: o UGV-2 assume' },
       text: { en: 'At 15% UGV-1 heads back to its dock. Before it leaves, the Station stretches UGV-2\'s round over both sectors, so no stretch of fence goes unwatched. UAV-1 stays charged as a reserve.', pt: 'Aos 15% o UGV-1 regressa à doca. Antes de sair, a Station estica a ronda do UGV-2 aos dois setores, para nenhum troço da vedação ficar sem vigia. O UAV-1 fica carregado de reserva.' },
       cam: [[-30, 150, 46], [-20, 0, -58]], ctrl: true, ctrl2: true,
-      controls() { return [{ k: 'legend', items: [{ c: '#9fd8b8', l: { en: 'covered by UGV-1', pt: 'coberto pelo UGV-1' } }, { c: '#9fd8b8', l: { en: 'covered by UGV-2', pt: 'coberto pelo UGV-2' } }] }, { k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
+      controls() { return [{ k: 'legend', items: [{ c: '#8fe3cf', l: { en: 'covered by UGV-1', pt: 'coberto pelo UGV-1' } }, { c: '#86aef0', l: { en: 'covered by UGV-2', pt: 'coberto pelo UGV-2' } }] }, { k: 'log' }, { k: 'btn', l: { en: 'Replay', pt: 'Repetir' }, on: () => restartBeat() }]; },
       enter() {
         const S = SCN.airbase; this.F = {}; this.b1 = 17; this.b2 = 71; this.dock = false;
         this.p1 = new PathF([[-90, -64], [-140, -64], [-140, -56]], 4.5); placeRover(R1, -90, -64, Math.PI);
@@ -2482,24 +2479,24 @@ function mapDraw() {
   /* what the current view is looking at */
   active.getWorldDirection(tv); const hl = Math.hypot(tv.x, tv.z), p = active.position;
   if (hl > .15) { const a = Math.atan2(tv.z, tv.x), hf = Math.atan(Math.tan(active.fov * Math.PI / 360) * active.aspect); c.fillStyle = 'rgba(238,243,244,.1)'; c.beginPath(); c.moveTo(X(p.x), Z(p.z)); c.arc(X(p.x), Z(p.z), 80 * k + 30, a - hf, a + hf); c.closePath(); c.fill(); }
-  c.fillStyle = '#eceee9'; c.beginPath(); c.arc(X(p.x), Z(p.z), 4, 0, 7); c.fill();
+  c.fillStyle = '#eef3f4'; c.beginPath(); c.arc(X(p.x), Z(p.z), 4, 0, 7); c.fill();
   /* people, intruders, events */
   const dot = (x, z, col, r) => { c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 2; c.beginPath(); c.arc(X(x), Z(z), r, 0, 7); c.stroke(); c.fill(); };
   const pulse = (x, z, col) => { const u = (simT * .8) % 1; c.strokeStyle = col; c.globalAlpha = 1 - u; c.lineWidth = 2.5; c.beginPath(); c.arc(X(x), Z(z), 6 + u * 22, 0, 7); c.stroke(); c.globalAlpha = 1; };
-  const lab = (t, x, z, col) => { c.font = '600 19px Archivo, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
-  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ff6a2b'); dot(sc.F.x, sc.F.z, '#ff6a2b', 6); }
-  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ff6a2b'); dot(PER.g.position.x, PER.g.position.z, '#ff6a2b', 6); }
+  const lab = (t, x, z, col) => { c.font = '600 19px Inter, system-ui, sans-serif'; c.fillStyle = 'rgba(0,0,0,.6)'; const w = c.measureText(t).width; c.fillRect(X(x) + 10, Z(z) - 30, w + 12, 24); c.fillStyle = col; c.fillText(t, X(x) + 16, Z(z) - 12); };
+  if (sc.F) { pulse(sc.F.x, sc.F.z, '#ee4b0f'); dot(sc.F.x, sc.F.z, '#ee4b0f', 6); }
+  if (PER.g.visible) { pulse(PER.g.position.x, PER.g.position.z, '#ee4b0f'); dot(PER.g.position.x, PER.g.position.z, '#ee4b0f', 6); }
   if (TECH.g.visible) dot(TECH.g.position.x, TECH.g.position.z, '#e8d36a', 6);
-  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ff6a2b'); dot(sc.boat.position.x, sc.boat.position.z, '#ff6a2b', 7); }
+  if (sc.boat && sc.boat.visible) { pulse(sc.boat.position.x, sc.boat.position.z, '#ee4b0f'); dot(sc.boat.position.x, sc.boat.position.z, '#ee4b0f', 7); }
   if (sc.plane) { const q = sc.plane.position; if (Math.abs(q.x - cx) < s && Math.abs(q.z - cz) < s) dot(q.x, q.z, '#b9c3c8', 5); }
-  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ff6a2b'); c.fillStyle = '#ff6a2b'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
+  if (HOST.g.visible) { const q = HOST.g.position; pulse(q.x, q.z, '#ee4b0f'); c.fillStyle = '#ee4b0f'; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.fill(); }
   /* robots */
   const arrow = (o, col, t) => { const q = o.g.position, y = o.g.rotation.y; c.save(); c.translate(X(q.x), Z(q.z)); c.rotate(Math.atan2(-Math.sin(y), Math.cos(y))); c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(13, 0); c.lineTo(-8, 8); c.lineTo(-3, 0); c.lineTo(-8, -8); c.closePath(); c.stroke(); c.fill(); c.restore(); lab(t, q.x, q.z, col); };
-  if (R2.g.visible) arrow(R2, '#9fd8b8', 'UGV-2');
-  arrow(R1, '#f2b04d', 'UGV-1');
-  { const q = D1.g.position; c.fillStyle = '#eceee9'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eceee9'); }
+  if (R2.g.visible) arrow(R2, '#86aef0', 'UGV-2');
+  arrow(R1, '#e9b48d', 'UGV-1');
+  { const q = D1.g.position; c.fillStyle = '#eef3f4'; c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(q.x), Z(q.z) - 8); c.lineTo(X(q.x) + 8, Z(q.z)); c.lineTo(X(q.x), Z(q.z) + 8); c.lineTo(X(q.x) - 8, Z(q.z)); c.closePath(); c.stroke(); c.fill(); lab(D1.flying ? `UAV-1 · ${Math.round(q.y - groundAt(q.x, q.z))} m` : 'UAV-1', q.x, q.z, '#eef3f4'); }
   /* scale bar and north */
-  const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eceee9'; c.fillRect(20, 452, L, 4); c.font = '500 17px Archivo, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
+  const L = (s > 300 ? 100 : 50) * k; c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(12, 440, L + 70, 28); c.fillStyle = '#eef3f4'; c.fillRect(20, 452, L, 4); c.font = '500 17px Inter, system-ui, sans-serif'; c.fillText(`${s > 300 ? 100 : 50} m`, L + 28, 461);
   c.fillText('N ↑', 436, 32);
 }
 mapC.addEventListener('click', e => {
@@ -2913,9 +2910,9 @@ function drPlace(sc, r, minD = 4, maxD = 40, sep = 1.6) {
   return null;
 }
 function drPerson(r, pose) {   /* a person of random build and clothing, posed; class 6 like the scripted actors */
-  const g = drGroup(6, .93), P = { parent: g }, H = (.88 + r() * .2) * (pose === 'crouch' ? .62 : 1), W = .9 + r() * .25;
-  const pick = a => a[Math.floor(r() * a.length)], jacket = pick([0x353b42, 0x1f2a44, 0x5a2e2a, 0x2f4a2f, 0xc9c43a, 0xd2d6da, 0x111214, 0x6b4f2a, 0xe07a1f]);
-  const trous = pick([0x2a2f36, 0x1b1f28, 0x3d3a33, 0x4a5560]), skin = pick([0xe0b8a0, 0xc69476, 0x8a6a58, 0x5c3e2e]);
+  const g = drGroup(6, .93), P = { parent: g }, H = (.88 + r() * .2) * (pose === 'crouch' ? .62 : pose === 'seated' ? .76 : 1), W = .9 + r() * .25;
+  const pick = a => a[Math.floor(r() * a.length)], jacket = pick([0x353b42, 0x1f2a44, 0x5a2e2a, 0x2f4a2f, 0xc9c43a, 0xd2d6da, 0x111214, 0x6b4f2a, 0xe07a1f, 0x24282e, 0x3b352d]);
+  const trous = pick([0x2a2f36, 0x1b1f28, 0x3d3a33, 0x4a5560, 0x181a1e]), skin = pick([0xe0b8a0, 0xc69476, 0x8a6a58, 0x5c3e2e]);
   const jk = drMat('pj' + jacket, { color: jacket, roughness: .85 }), cl = drMat('pt' + trous, { color: trous, roughness: .9 }), sk = drMat('ps' + skin, { color: skin, roughness: .7 });
   const s = (r() - .5) * (pose === 'walk' ? 1.1 : .15), limb = (rad, l, m, x, y, rx) => { const q = new T.Group(); q.position.set(x, y, 0); q.rotation.x = rx; g.add(q); put(new T.CapsuleGeometry(rad, l, 6, 10).translate(0, -l / 2 - rad * .5, 0), m, 0, 0, 0, .9, { parent: q }); return q; };
   if (pose === 'crouch') {
@@ -2923,6 +2920,17 @@ function drPerson(r, pose) {   /* a person of random build and clothing, posed; 
     put(new T.CapsuleGeometry(.2 * W, .4, 8, 14), jk, 0, .82, .12, .93, P).rotation.x = .55;
     for (const x of [-.27, .27]) limb(.065, .48, jk, x * W, 1.02, -1.0);
     put(new T.SphereGeometry(.12, 16, 12), sk, 0, 1.12, .34, .99, P);
+  } else if (pose === 'seated') {
+    /* seated posture (bench, kerb, low crate): targets real-field far seated person recall gap */
+    if (r() < .65) put(rbox(.56, .44, .44, .03), drMat('seat' + (r() < .5 ? 'w' : 'c'), { color: r() < .5 ? 0x6b5842 : 0x565a5e, roughness: .92 }), 0, .22, -.04, .12, P);
+    for (const x of [-.11, .11]) {
+      limb(.088, .42, cl, x * W, .50, -1.52);   /* thighs forward */
+      const sh = limb(.078, .44, cl, x * W, .46, .08); sh.position.z = .42;   /* shins down */
+    }
+    const torso = put(new T.CapsuleGeometry(.2 * W, .42, 8, 14), jk, 0, .82, -.02, .93, P); torso.scale.set(1, 1, .68); torso.rotation.x = .12 + (r() - .5) * .16;
+    for (const x of [-.27, .27]) limb(.065, .46, jk, x * W, 1.04, -.65 + (r() - .5) * .25);
+    put(new T.SphereGeometry(.12, 16, 12), sk, 0, 1.24, .05, .99, P);
+    if (r() < .4) put(new T.SphereGeometry(.125, 14, 8, 0, 6.283, 0, 1.6), drMat('hood', { color: jacket, roughness: .9 }), 0, 1.26, .05, .9, P);
   } else {
     limb(.085, .68, cl, -.11 * W, .9, s); limb(.085, .68, cl, .11 * W, .9, -s);
     put(new T.CapsuleGeometry(.2 * W, .42, 8, 14), jk, 0, 1.25, 0, .93, P).scale.set(1, 1, .65);
@@ -2931,6 +2939,21 @@ function drPerson(r, pose) {   /* a person of random build and clothing, posed; 
     if (r() < .35) put(new T.SphereGeometry(.125, 14, 8, 0, 6.283, 0, 1.6), drMat('hood', { color: jacket, roughness: .9 }), 0, 1.76, 0, .9, P);
   }
   g.scale.setScalar(H); return g;
+}
+/* left luggage and a person lying down: the classes the base generator could not make (kept in their own stream, opt-in) */
+function drLying(r) {   /* a person lying on the ground: a standing build rotated flat, inside an outer group that carries the class */
+  const inner = drPerson(r, 'stand'); delete inner.userData.cls;
+  const g = drGroup(6, .93); inner.rotation.x = -Math.PI / 2; inner.position.y = .13 * inner.scale.y; g.add(inner); return g;
+}
+const LEFT = {
+  suitcase(r) { const g = drGroup(14, .25), P = { parent: g }, c = [0x23272c, 0x7a1f1f, 0x1f3a5a, 0x5b5f63][Math.floor(r() * 4)], w = .38 + r() * .12, h = .6 + r() * .18; put(rbox(w, h, .24, .04), drMat('case' + c, { color: c, roughness: .55, metalness: .1 }), 0, h / 2 + .05, 0, .25, P); put(rbox(.2, .22, .03, .01), drMat('caseH', { color: 0x15181b, roughness: .5 }), 0, h + .14, 0, .25, P); for (const x of [-.14, .14]) put(new T.CylinderGeometry(.03, .03, .03, 10).rotateZ(Math.PI / 2), drMat('caseW', { color: 0x111315 }), x, .03, .07, .25, P); return g; },
+  handbag(r) { const g = drGroup(14, .15), P = { parent: g }, c = [0x5a2f1d, 0x1b1d20, 0x8a2f3c, 0xb59a6b][Math.floor(r() * 4)]; put(rbox(.32, .22, .12, .05), drMat('hb' + c, { color: c, roughness: .6 }), 0, .11, 0, .15, P); put(new T.TorusGeometry(.1, .012, 6, 18, Math.PI), drMat('hbS', { color: 0x1a1a1a, roughness: .7 }), 0, .22, 0, .15, P); return g; }
+};
+function drExtras(P, sc) {
+  const r = mulberry((P.place ^ 0x5bd1e995) >>> 0), add = (g, p, kind) => { g.position.copy(p); g.rotation.y = r() * 6.283; g.userData.kind = kind; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
+  if (r() < .6) { const p = drPlace(sc, r, 4, 30, 1.6); if (p) { add(drLying(r), p, 'person_lying'); DR.people = (DR.people || 0) + 1; } }
+  const n = r() < .25 ? 0 : 1 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) { const k = r() < .5 ? 'suitcase' : 'handbag', p = drPlace(sc, r, 4, 30, 1.2); if (p) add(LEFT[k](r), p, k); }
 }
 function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-35 m from the robot, panel set just inside the line */
   const o = R1.g.position, segs = FENCE_SEGS.filter(f => f.g === sc.group);
@@ -2947,14 +2970,16 @@ function fencePlace(sc, r) {   /* a point on one of this site's fence lines, 6-3
 }
 function drSpawn(P, sc) {
   const r = mulberry(P.place), add = (g, p) => { g.position.copy(p); g.rotation.y = r() * 6.283; sc.group.add(drFinish(g)); DR.dyn.push(g); return g; };
-  const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) add(PROPS[pk[Math.floor(r() * pk.length)]](r), p); }
-  if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const a = add(animal(['dog', 'fox', 'boar'][Math.floor(r() * 3)], r), p); a.userData.walk.home = p.clone(); DR.animals.push(a); }
+  const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) { const k = pk[Math.floor(r() * pk.length)], g = add(PROPS[k](r), p); g.userData.kind = k; } }
+  if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const ak = ['dog', 'fox', 'boar'][Math.floor(r() * 3)], a = add(animal(ak, r), p); a.userData.kind = ak; a.userData.walk.home = p.clone(); DR.animals.push(a); }
   const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
-  for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, crouched at the fence, a few near the robot and many far */
-    const crouch = r() < .3, fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 4, 45, 1.2); if (!p) continue;
-    const g = add(drPerson(r, crouch ? 'crouch' : r() < .55 ? 'walk' : 'stand'), p); if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
+  for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, seated (near and far up to 55 m), crouched at the fence */
+    const roll = r(), crouch = roll < .22, seated = !crouch && roll < .48;
+    const fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, seated ? 6 : 4, seated ? 55 : 48, 1.2); if (!p) continue;
+    const pose = crouch ? 'crouch' : seated ? 'seated' : r() < .55 ? 'walk' : 'stand', g = add(drPerson(r, pose), p); g.userData.kind = 'person_' + pose; if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;
     DR.people = (DR.people || 0) + 1;
   }
+  if (DR.extras) drExtras(P, sc);   /* v6 extras: a separate seeded stream (P.place ^ constant), so the scene above is identical with extras off */
   if (sensor === 'thermal') swapThermal(sc.group, true);
   DR.sc = sc; sc.bvhDirty = true;
 }
@@ -3173,7 +3198,7 @@ async function captureFrame(idx, pairs, add) {
     if (e.n >= 40 && solo++ < 12) { const hw = w >> 1, hh = h >> 1, S = gtRender(C, hw, hh, info.root); let q = 0; for (let i = 0; i < S.inst.length; i++) if (S.inst[i] === id) q++; full = Math.max(e.n, q * (w * h) / (hw * hh)); }
     const dist = ob ? +ob.center.clone().applyMatrix4(camInv).length().toFixed(2) : null, chg = DR.changes.find(c => c.root === info.root);
     boxes.push({ instance_id: id, class_id: e.cls, class: CLASSES[e.cls].name, box2d: [e.x0, e.y0, e.x1 + 1, e.y1 + 1], box2d_amodal: amodal, truncated: amodal ? amodal[0] < 0 || amodal[1] < 0 || amodal[2] > w || amodal[3] > h : null, visible_px: e.n, visibility: full ? +(e.n / full).toFixed(3) : null,
-      box3d: ob ? { frame: 'fsp_site', center: toSite(ob.center), size_lwh: ob.size, yaw: ob.yaw } : null, distance_m: dist, changed: !!chg, change: chg ? chg.kind : null });
+      box3d: ob ? { frame: 'fsp_site', center: toSite(ob.center), size_lwh: ob.size, yaw: ob.yaw } : null, distance_m: dist, changed: !!chg, change: chg ? chg.kind : null, kind: info.root.userData.kind || null });
   }
   /* the change mask: where the before and after views differ because of a planted change */
   let mask = null;
@@ -3743,13 +3768,13 @@ function linkLive() {
   const v = LINK.view; if (!v || !v.kp.isConnected) { LINK.view = null; return; }
   const rows = Object.entries(LINK.st).map(([id, L]) => `<div><b>${id === 'ugv1' ? 'UGV-1' : 'UGV-2'}</b><span>${L.rssi.toFixed(0)} dBm · ${L.sinr.toFixed(0)} dB SINR · ${L.mbps} Mbps${L.path === 'relay' ? ' · via ' + RNAME[L.via] : ''}${L.jammed ? ' · jammed' : ''}</span><span>${esc(tr(POLICY[L.tier]))}${L.queue_kb > 1 ? ' · queue ' + L.queue_kb.toFixed(0) + ' kB' : ''}</span></div>`).join('');
   const html = rows || `<div><span>${esc(tr({ en: 'No rover on patrol in this view.', pt: 'Nenhum rover em patrulha nesta vista.' }))}</span></div>`; if (v.kp.innerHTML !== html) v.kp.innerHTML = html;
-  const x = v.cv.getContext('2d'), W2 = v.cv.width; x.fillStyle = '#0d1110'; x.fillRect(0, 0, W2, W2);
+  const x = v.cv.getContext('2d'), W2 = v.cv.width; x.fillStyle = '#0b1114'; x.fillRect(0, 0, W2, W2);
   const C = LINK.cov && LINK.covSc === (cur && cur.sc) ? LINK.cov : null;
   if (C) { const s = W2 / C.N; for (let j = 0; j < C.N; j++) for (let i = 0; i < C.N; i++) { const q = C.v[j * C.N + i]; x.fillStyle = q >= 18 ? 'rgba(51,255,140,.75)' : q >= 8 ? 'rgba(255,199,51,.75)' : q >= 2 ? 'rgba(255,115,51,.75)' : 'rgba(255,51,64,.7)'; x.fillRect(i * s, j * s, s + .5, s + .5); }
     const m = (px, pz) => [(px - C.cx + C.R) / (2 * C.R) * W2, (pz - C.cz + C.R) / (2 * C.R) * W2];
-    if (LINK.base) { const [bx, bz] = m(LINK.base.x, LINK.base.z); x.fillStyle = '#eceee9'; x.beginPath(); x.arc(bx, bz, 5, 0, 6.283); x.fill(); x.font = '600 11px system-ui'; x.fillText('base', bx + 8, bz + 4); }
-    for (const [id, L] of Object.entries(LINK.st)) { const [px, pz] = m(L.pos.x, L.pos.z); x.strokeStyle = '#0d1110'; x.lineWidth = 3; x.fillStyle = '#f2b04d'; x.beginPath(); x.arc(px, pz, 5, 0, 6.283); x.stroke(); x.fill(); x.fillStyle = '#eceee9'; x.fillText(id === 'ugv1' ? 'UGV-1' : 'UGV-2', px + 8, pz + 4); }
-    if (C.jam) { const [jx, jz] = m(-45, -47); x.strokeStyle = 'rgba(255,80,80,.9)'; x.setLineDash([4, 3]); x.beginPath(); x.arc(jx, jz, 30 / (2 * C.R) * W2, 0, 6.283); x.stroke(); x.setLineDash([]); x.fillStyle = '#eceee9'; x.fillText(tr({ en: 'jammer', pt: 'interferidor' }), jx + 30 / (2 * C.R) * W2 + 4, jz + 4); }
+    if (LINK.base) { const [bx, bz] = m(LINK.base.x, LINK.base.z); x.fillStyle = '#fff'; x.beginPath(); x.arc(bx, bz, 5, 0, 6.283); x.fill(); x.font = '600 11px system-ui'; x.fillText('base', bx + 8, bz + 4); }
+    for (const [id, L] of Object.entries(LINK.st)) { const [px, pz] = m(L.pos.x, L.pos.z); x.strokeStyle = '#0b1114'; x.lineWidth = 3; x.fillStyle = '#ffb000'; x.beginPath(); x.arc(px, pz, 5, 0, 6.283); x.stroke(); x.fill(); x.fillStyle = '#fff'; x.fillText(id === 'ugv1' ? 'UGV-1' : 'UGV-2', px + 8, pz + 4); }
+    if (C.jam) { const [jx, jz] = m(-45, -47); x.strokeStyle = 'rgba(255,80,80,.9)'; x.setLineDash([4, 3]); x.beginPath(); x.arc(jx, jz, 30 / (2 * C.R) * W2, 0, 6.283); x.stroke(); x.setLineDash([]); x.fillStyle = '#fff'; x.fillText(tr({ en: 'jammer', pt: 'interferidor' }), jx + 30 / (2 * C.R) * W2 + 4, jz + 4); }
   } else { x.fillStyle = 'rgba(255,255,255,.6)'; x.font = '12px system-ui'; x.textAlign = 'center'; x.fillText(tr({ en: 'Map coverage to trace the site', pt: 'Mapear cobertura para traçar o local' }), W2 / 2, W2 / 2); x.textAlign = 'start'; }
 }
 /* ---------- On-demand planner core: a browser port of fsp_patrol/env.py plus planning ----------
@@ -4426,9 +4451,9 @@ const FPP = (() => {
 const PLN = (() => {
   const Lx = (en, pt) => ({ en, pt });
   const SITES = ['port', 'energy', 'forest', 'airbase', 'lab'];
-  const PCOL = { protect: '#ff8a7a', watch: '#f2b04d', prevent: '#9fd8b8', care: '#eceee9' };   // round 13: preset colours from the shared system
+  const PCOL = { protect: '#ff8f7f', watch: '#e9b48d', prevent: '#86aef0', care: '#ecebe7' };
   const PT = { protect: 'Proteger', watch: 'Vigiar', prevent: 'Prevenir', care: 'Cuidar' };
-  const RCOL = ['#ff6a2b', '#9fd8b8', '#eceee9', '#f2b04d', '#ff8a7a', '#949c97', '#5e6762', '#c8cec9'];   // round 13: route colours from the shared system
+  const RCOL = ['#ecebe7', '#e9b48d', '#86aef0', '#e59cf0', '#ffb36b', '#b8e986', '#7fd6ff', '#ff8f7f'];
   const FAM_PT = { unseen_layout: 'O teu traçado', weather: 'Degradação por tempo', sensor_fault: 'Falha de sensor', comms_loss: 'Perda de comunicações', distraction: 'Distração', low_battery: 'Troca com bateria baixa' };
   const st = {
     open: false, base: 'grid', mode: 'quick', tool: 'perimeter', preset: 'protect', importance: 4, closed: false,
@@ -4533,27 +4558,16 @@ ${st.tool === 'perimeter' ? `<div class="pl-row">${btn('pclose', t_(Lx('Close pe
   function results() {
     if (!st.rec && !st.mine) return '';
     const O = options(), C = chosen(), tg = FPP.TARGETS;
-    // round 13: fleet options as cards with bars, not a table. The bar is the
-    // share; the whisker (family rows below) is its 95% interval where stored.
-    const shareBar = (label, v, ci) => { const pc = Math.round((v || 0) * 100);
-      const w = ci ? `<em style="left:${(ci[0] * 100).toFixed(1)}%;width:${Math.max(0, (ci[1] - ci[0]) * 100).toFixed(1)}%"></em>` : '';
-      return `<div class="ds-bar"><span>${label}</span><div class="tr"><i style="width:${pc}%"></i>${w}</div><b>${pc}%${ci ? ` <small>[${pct(ci[0])}–${pct(ci[1])}]</small>` : ''}</b></div>`; };
-    const optCards = O.map(o => { const ov = o.overall;
-      return `<article class="pl-opt${o === C ? ' on' : ''}"><div class="pl-opt-h">${btn('opt-' + o.tag, esc(o.tag), { act: 'choose', v: o.tag, pressed: o === C })}<b>${esc(o.label)}</b><span class="pl-big">${pct(ov.detect_rate)} <small>detected</small></span></div>
-      ${shareBar(t_(Lx(`Fence seen ≤${st.recent} min`, `Vedação vista ≤${st.recent} min`)), ov.perimeter_recent_share)}
-      ${shareBar(t_(Lx('Key spots over target', 'Pontos-chave acima do alvo')), ov.key_over_share)}
-      ${shareBar(t_(Lx('Detected', 'Detetados')), ov.detect_rate)}
-      <div class="pl-nums"><span>Wh/h <b>${fmt(ov.wh_per_h)}</b></span><span>FA/h <b>${fmt(ov.false_alerts_per_h, 1)}</b></span>${o === C ? `<span>${t_(Lx('chosen', 'escolhida'))}</span>` : ''}</div></article>`; }).join('');
-    const famRows = C ? FPP.FAMILY_NAMES.map(f => { const v = C.families[f]; if (!v) return '';
-      const extra = f === 'distraction' && v.key_caught_share != null ? `<br><small>${t_(Lx('key-spot approach caught', 'aproximação ao ponto apanhada'))} ${pct(v.key_caught_share)}</small>` : '';
-      return `<div class="pl-fam">${shareBar(esc(famT(f)), v.detect_rate, v.detect_ci95)}<small>${t_(Lx('Time to detect', 'Tempo até detetar'))} ${v.ttd_median_s == null ? '–' : fmt(v.ttd_median_s / 60, 1) + ' min'} · ${t_(Lx('Fence seen', 'Vedação vista'))} ${pct(v.perimeter_recent_share)} · ${t_(Lx('Key gaps', 'Falhas nos pontos'))} ${pct(v.key_over_share)} (max ${fmt(v.key_gap_max_s / 60)} min) · ${fmt(v.wh_per_h)} Wh/h · ${fmt(v.false_alerts_per_h, 1)} FA/h · ${t_(Lx('Stranded', 'Sem bateria'))} ${v.stranded}${extra}</small></div>`; }).join('') : '';
+    const rows = O.map(o => `<tr${o === C ? ' class="on"' : ''}><th scope="row">${btn('opt-' + o.tag, esc(o.tag), { act: 'choose', v: o.tag, pressed: o === C })}</th><td>${esc(o.label)}</td><td>${pct(o.overall.perimeter_recent_share)}</td><td>${pct(o.overall.key_over_share)}</td><td>${pct(o.overall.detect_rate)}</td><td>${fmt(o.overall.wh_per_h)}</td><td>${fmt(o.overall.false_alerts_per_h, 1)}</td></tr>`).join('');
+    const fam = C ? FPP.FAMILY_NAMES.map(f => { const v = C.families[f]; if (!v) return ''; const ci = v.detect_ci95 ? ` <small>[${pct(v.detect_ci95[0])}–${pct(v.detect_ci95[1])}]</small>` : ''; const extra = f === 'distraction' && v.key_caught_share != null ? `<br><small>${t_(Lx('key-spot approach caught', 'aproximação ao ponto apanhada'))} ${pct(v.key_caught_share)}</small>` : '';
+      return `<tr><th scope="row" title="${esc(FPP.FAMILIES[f].what)}">${esc(famT(f))}</th><td>${pct(v.detect_rate)}${ci}${extra}</td><td>${v.ttd_median_s == null ? '–' : fmt(v.ttd_median_s / 60, 1) + ' min'}</td><td>${pct(v.perimeter_recent_share)}</td><td>${pct(v.key_over_share)}<br><small>max ${fmt(v.key_gap_max_s / 60)} min</small></td><td>${fmt(v.wh_per_h)}</td><td>${fmt(v.false_alerts_per_h, 1)}</td><td>${v.stranded}</td></tr>`; }).join('') : '';
     const rt = st.rec && C && C.tag === st.rec.recommended.tag ? Object.keys(st.rec.routes).map(id => `<li><i style="background:${RCOL[(+id.split('-')[1] - 1) % RCOL.length]}"></i>${esc(id)}: ${st.rec.routes[id].length} ${t_(Lx('waypoints', 'pontos'))} ${btn('ra-' + id, t_(Lx('Approve', 'Aprovar')), { act: 'route', v: id + '|1', pressed: st.routesOk[id] === true })}${btn('rr-' + id, t_(Lx('Reject', 'Rejeitar')), { act: 'route', v: id + '|0', pressed: st.routesOk[id] === false })}</li>`).join('') : '';
     return `<section class="pl-sec"><h2>3 · ${t_(Lx('Recommendation', 'Recomendação'))} <span class="tag sim">SIM</span></h2>
 ${st.rec ? `<p class="note">${t_(Lx(`Screened ${st.rec.screened.length} fleets on your layout, then rehearsed the best three across all six scenario families (${st.rec.options[0].families.unseen_layout.episodes} runs each, ${st.horizon} min, night from 90 min in where the rehearsal runs that long) in ${(st.rec.ms / 1000).toFixed(1)} s.${st.rec.docks_placed ? ' Docks were placed by the planner.' : ''}`, `Testou ${st.rec.screened.length} frotas no teu traçado e ensaiou as três melhores nas seis famílias de cenários (${st.rec.options[0].families.unseen_layout.episodes} corridas cada, ${st.horizon} min, noite a partir dos 90 min quando o ensaio chega lá) em ${(st.rec.ms / 1000).toFixed(1)} s.${st.rec.docks_placed ? ' As bases foram colocadas pelo planeador.' : ''}`))}</p>` : ''}
 ${chart(O, C)}
-<div class="pl-opts">${optCards}</div>
+<div class="pl-tw"><table class="pl-t"><caption class="sr">Fleet options</caption><thead><tr><th scope="col">${t_(Lx('Option', 'Opção'))}</th><th scope="col">${t_(Lx('Fleet', 'Frota'))}</th><th scope="col">${t_(Lx(`Fence seen ≤${st.recent} min`, `Vedação vista ≤${st.recent} min`))}</th><th scope="col">${t_(Lx('Key spots over target', 'Pontos-chave acima do alvo'))}</th><th scope="col">${t_(Lx('Detected', 'Detetados'))}</th><th scope="col">Wh/h</th><th scope="col" title="false alerts per hour">FA/h</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="note">${t_(Lx(`Targets (assumed, not claims): fence seen ≥${pct(tg.perimeter_recent_share)}, key spots over their revisit target ≤${pct(tg.key_over_share)} of the time, ≥${pct(tg.detect_rate)} of intruders detected, nobody stranded.`, `Alvos (assumidos, não afirmações): vedação vista ≥${pct(tg.perimeter_recent_share)}, pontos-chave acima do alvo ≤${pct(tg.key_over_share)} do tempo, ≥${pct(tg.detect_rate)} dos intrusos detetados, nenhum robô parado sem bateria.`))}</p>
-${C ? `<h3>${esc(C.label)}: ${t_(Lx('by scenario family', 'por família de cenário'))} <span class="tag sim">SIM</span></h3><div>${famRows}</div>` : ''}
+${C ? `<h3>${esc(C.label)}: ${t_(Lx('by scenario family', 'por família de cenário'))} <span class="tag sim">SIM</span></h3><div class="pl-tw"><table class="pl-t"><caption class="sr">Indicators by scenario family</caption><thead><tr><th scope="col">${t_(Lx('Family', 'Família'))}</th><th scope="col">${t_(Lx('Detected [95%]', 'Detetados [95%]'))}</th><th scope="col">${t_(Lx('Time to detect', 'Tempo até detetar'))}</th><th scope="col">${t_(Lx('Fence seen', 'Vedação vista'))}</th><th scope="col">${t_(Lx('Key gaps', 'Falhas nos pontos'))}</th><th scope="col">Wh/h</th><th scope="col">FA/h</th><th scope="col">${t_(Lx('Stranded', 'Sem bateria'))}</th></tr></thead><tbody>${fam}</tbody></table></div>` : ''}
 ${rt ? `<h3>${t_(Lx('Suggested patrol loops', 'Rotas de patrulha sugeridas'))}</h3><p class="note">${t_(Lx('Approve a loop and that rover follows it in the rehearsal; rejected or undecided rovers keep the adaptive patrol. Each choice is logged.', 'Aprova uma rota e esse rover segue-a no ensaio; os rejeitados ou por decidir mantêm a patrulha adaptativa. Cada escolha fica registada.'))}</p><ul class="pl-keys">${rt}</ul>` : ''}</section>`;
   }
   /* efficiency vs coverage: energy per hour (x) against fence seen recently (y); every screened fleet faint, the options labelled */
@@ -4828,45 +4842,45 @@ ${pr ? `<div class="pl-prompt" role="alertdialog" aria-labelledby="pl-q"><p id="
     const box = cv.parentElement.getBoundingClientRect(), side = Math.max(200, Math.floor(Math.min(box.width - 8, box.height - 44))), dpr2 = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(side * dpr2)) { cv.width = cv.height = Math.round(side * dpr2); cv.style.width = cv.style.height = side + 'px'; }
     const c = cx, W = st.plan.map.width_m, k = cv.width / W, X = x => x * k, p = st.plan;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0d1110'; c.fillRect(0, 0, cv.width, cv.height);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0c1418'; c.fillRect(0, 0, cv.width, cv.height);
     if (st.mapImg) { c.globalAlpha = .9; c.drawImage(st.mapImg, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
     c.strokeStyle = 'rgba(238,243,244,.08)'; c.lineWidth = 1; c.beginPath(); for (let g = 0; g <= W; g += 20) { c.moveTo(X(g), 0); c.lineTo(X(g), cv.height); c.moveTo(0, X(g)); c.lineTo(cv.width, X(g)); } c.stroke();
     const G = Math.ceil(W / FPP.CFG.cell_m), cs = FPP.CFG.cell_m * k; c.fillStyle = 'rgba(255,107,91,.22)'; p.map.blocked.forEach(i => c.fillRect((i % G) * cs, Math.floor(i / G) * cs, cs + .5, cs + .5));
-    const fs = Math.max(13, Math.round(13 * dpr2)); c.font = `600 ${fs}px Archivo, system-ui, sans-serif`;
+    const fs = Math.max(13, Math.round(13 * dpr2)); c.font = `600 ${fs}px Inter, system-ui, sans-serif`;
     const P = st.P, S = P ? P.S : st.rec ? st.rec.site : null;
     /* perimeter: segments coloured by how long since a robot saw them */
     const poly = S ? S.poly : p.perimeter;
     if (poly.length) {
       c.lineWidth = 3 * dpr2; c.strokeStyle = 'rgba(143,227,207,.85)'; c.setLineDash(st.closed || S ? [] : [8 * dpr2, 6 * dpr2]); c.beginPath(); poly.forEach(([x, y], i) => i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y))); if (st.closed || S) c.closePath(); c.stroke(); c.setLineDash([]);
-      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eceee9' : '#f2b04d'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
+      if (!S) poly.forEach(([x, y], i) => { c.fillStyle = i ? '#eef3f4' : '#e9b48d'; c.beginPath(); c.arc(X(x), X(y), 4.5 * dpr2, 0, 7); c.fill(); });
     }
-    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#eceee9' : a < 1 ? '#f2b04d' : '#ff6a2b'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
+    if (P) S.segs.forEach(([x, y], g) => { const a = (P.t - P.last_seen[g]) / FPP.CFG.max_stale_s; c.fillStyle = a < .5 ? '#ecebe7' : a < 1 ? '#e9b48d' : '#ee4b0f'; c.beginPath(); c.arc(X(x), X(y), 4 * dpr2, 0, 7); c.fill(); });
     if (S && !P) { c.fillStyle = 'rgba(238,243,244,.25)'; S.nodeM.forEach(([x, y]) => { c.fillRect(X(x) - 1, X(y) - 1, 2, 2); }); }
     /* suggested routes */
     if (st.rec && (!P || chosen() === st.rec.recommended)) Object.entries(st.rec.routes).forEach(([id, wps]) => { const ci = (+id.split('-')[1] - 1) % RCOL.length; c.strokeStyle = RCOL[ci]; c.globalAlpha = st.routesOk[id] === false ? .2 : .65; c.lineWidth = 2 * dpr2; c.setLineDash([6 * dpr2, 6 * dpr2]); c.beginPath(); FPP.routePath(st.rec.site, wps).forEach((u, i) => { const [x, y] = st.rec.site.nodeM[u]; i ? c.lineTo(X(x), X(y)) : c.moveTo(X(x), X(y)); }); c.closePath(); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; });
     /* docks and key spots */
     const docks = S ? S.docks.map(d => S.nodeM[d]) : p.docks.map(d => [d.x_m, d.y_m]);
-    docks.forEach(([x, y]) => { c.fillStyle = '#0d1110'; c.strokeStyle = '#f2b04d'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#f2b04d'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
+    docks.forEach(([x, y]) => { c.fillStyle = '#0c1418'; c.strokeStyle = '#e9b48d'; c.lineWidth = 2 * dpr2; c.fillRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.strokeRect(X(x) - 9 * dpr2, X(y) - 9 * dpr2, 18 * dpr2, 18 * dpr2); c.fillStyle = '#e9b48d'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('⚡', X(x), X(y) + 1); });
     const keys = S ? S.keys.map(q => ({ ...q, x_m: q.x, y_m: q.y })) : p.key_spots;
     keys.forEach((q, j) => { const col = PCOL[q.preset], x = X(q.x_m), y = X(q.y_m), r = (7 + q.importance * 2) * dpr2;
-      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ff6a2b' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
+      if (P) { const late = (P.t - P.key_seen[j]) / q.revisit_s; c.strokeStyle = late > 1 ? '#ee4b0f' : 'rgba(238,243,244,.5)'; c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(x, y, r + 5 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, late)); c.stroke(); }
       c.fillStyle = col; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fill();
-      c.fillStyle = '#0d1110'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(q.importance), x, y + 1);
-      c.fillStyle = '#eceee9'; c.textAlign = 'left'; c.fillText(`${q.id} · ${presetT(q.preset)}`, x + r + 4 * dpr2, y - r); });
+      c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(q.importance), x, y + 1);
+      c.fillStyle = '#eef3f4'; c.textAlign = 'left'; c.fillText(`${q.id} · ${presetT(q.preset)}`, x + r + 4 * dpr2, y - r); });
     /* alerts and robots */
     if (P) {
-      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ff6a2b'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
-      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ff6a2b'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
+      P.intr.forEach(it => { if (!it.found || it.confirmed) return; const [x, y] = S.segs[it.seg]; const pulse = reduceMotion ? 1 : 1 + .25 * Math.sin(performance.now() / 180); c.strokeStyle = '#ee4b0f'; c.lineWidth = 2.5 * dpr2; c.beginPath(); c.arc(X(x), X(y), 14 * dpr2 * pulse, 0, 7); c.stroke(); });
+      if (st.prompt) { const a = st.prompt.rec.alert; c.strokeStyle = '#ee4b0f'; c.setLineDash([4 * dpr2, 4 * dpr2]); c.lineWidth = 2 * dpr2; c.beginPath(); c.arc(X(a.x_m), X(a.y_m), 22 * dpr2, 0, 7); c.stroke(); c.setLineDash([]); }
       P.robots.forEach((R, i) => { const [x, y] = robotXY(R), col = RCOL[i % RCOL.length], rr = 9 * dpr2;
         if (R.type !== 'drone') { const rg = (R.T.kit.includes('camera') ? FPP.CFG.sensors.camera.range : 15) * k; c.fillStyle = col + '14'; c.beginPath(); c.arc(x * k, y * k, rg, 0, 7); c.fill(); }
-        c.fillStyle = R.stranded ? '#5e6762' : col; c.strokeStyle = i === st.sel ? '#ffffff' : '#0d1110'; c.lineWidth = (i === st.sel ? 3 : 2) * dpr2; c.beginPath();
+        c.fillStyle = R.stranded ? '#5d6562' : col; c.strokeStyle = i === st.sel ? '#ffffff' : '#0a1014'; c.lineWidth = (i === st.sel ? 3 : 2) * dpr2; c.beginPath();
         if (R.type === 'drone') { c.moveTo(x * k, y * k - rr * 1.2); c.lineTo(x * k + rr, y * k + rr * .8); c.lineTo(x * k - rr, y * k + rr * .8); c.closePath(); } else if (R.type === 'overwatch') c.rect(x * k - rr, y * k - rr, rr * 2, rr * 2); else c.arc(x * k, y * k, rr, 0, 7);
-        c.fill(); c.stroke(); c.fillStyle = '#0d1110'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x * k, y * k + 1);
-        c.strokeStyle = R.bat / R.cap < .3 ? '#ff6a2b' : '#eceee9'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
+        c.fill(); c.stroke(); c.fillStyle = '#0a1014'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x * k, y * k + 1);
+        c.strokeStyle = R.bat / R.cap < .3 ? '#ee4b0f' : '#ecebe7'; c.lineWidth = 3 * dpr2; c.beginPath(); c.arc(x * k, y * k, rr + 4 * dpr2, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.max(0, R.bat / R.cap)); c.stroke();
         if (st.takeover && st.takeover.i === i) { c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.fillText(tr(Lx('operator', 'operador')), x * k + rr + 8 * dpr2, y * k); const g = P.override[R.id]; if (g && g.goal != null) { const [gx, gy] = S.nodeM[g.goal]; c.strokeStyle = '#ffffff'; c.setLineDash([3 * dpr2, 4 * dpr2]); c.beginPath(); c.moveTo(x * k, y * k); c.lineTo(X(gx), X(gy)); c.stroke(); c.setLineDash([]); } }
       });
       const active = P.events.filter(e => P.on(e.kind, e.rover)).map(e => e.kind).filter((v, i, a) => a.indexOf(v) === i);
-      c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = 'rgba(8,14,18,.78)'; c.fillRect(8 * dpr2, 8 * dpr2, Math.min(cv.width - 16 * dpr2, 420 * dpr2), 30 * dpr2); c.fillStyle = '#eceee9';
+      c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = 'rgba(8,14,18,.78)'; c.fillRect(8 * dpr2, 8 * dpr2, Math.min(cv.width - 16 * dpr2, 420 * dpr2), 30 * dpr2); c.fillStyle = '#eef3f4';
       c.fillText(`SIM · ${fmt(P.t / 60)} / ${fmt(P.horizon / 60)} min · ${famT(st.family)}${active.length ? ' · ' + active.join(', ') : ''}`, 16 * dpr2, 15 * dpr2);
     }
     /* keyboard cross */
@@ -5032,7 +5046,7 @@ function anDraw() {
   const mx = Math.max(1, ...ev, ...al), X = i => 2 * dpr + i / Math.max(1, ev.length - 1) * (W - 4 * dpr), Y = v => H - 4 * dpr - v / mx * (H - 10 * dpr);
   c.strokeStyle = 'rgba(238,243,244,.14)'; c.lineWidth = dpr; c.beginPath(); c.moveTo(0, H - 4 * dpr); c.lineTo(W, H - 4 * dpr); c.stroke();
   const line = (arr, col) => { c.strokeStyle = col; c.lineWidth = 1.6 * dpr; c.beginPath(); arr.forEach((v, i) => i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v))); c.stroke(); };
-  line(ev, '#9fd8b8'); line(al, '#ff6a2b');
+  line(ev, '#8fe3cf'); line(al, '#ee4b0f');
 }
 function renderAnalytics(rows) {
   if (!anEl) return;
@@ -5252,11 +5266,7 @@ $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx 
 const rl = (t, r, sc, notIn) => { const L = label(t, r.g, sc, 'small', r === D1 ? 1.4 : r === HUM ? 1.7 : 2.7); L.notPov = r === R1; L.notIn = notIn; L.robot = true; return L; };
 rl('UGV-1', R1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*'], ['port-4', 'airbase-4', 'lab-1']); rl('UGV-2', R2, ['airbase*', 'lab-5'], ['airbase-4']); rl('G1', HUM, ['lab-5']); rl('UAV-1', D1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*']);
 renderStatic(); layout();
-// Yield one paint frame before heavy 3D scene construction so the shell and
-// loading indicator render immediately without freezing the main thread.
-requestAnimationFrame(() => setTimeout(() => {
-  go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
-}, 0));
+go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
 /* ---------- batch API: lets a script (gym/make_dataset.py) capture labelled data without clicking ---------- */
 window.fspBatch = {
   version: 2,
@@ -5268,12 +5278,12 @@ window.fspBatch = {
           'low-025-rgbd': { fwd: .86, h: .25, lookH: .2, hfov: 79.2 },
           'tall-060': { fwd: .78, h: .6, lookH: .9, hfov: 90 } },
   profile(cam) { const c = this.cams[cam]; if (!c) throw new Error('unknown camera profile "' + cam + '"; use one of ' + Object.keys(this.cams).join(', ')); return c; },
-  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp' } = {}) {
+  async capture({ beat, seed = 1, frames = 4, pairs = true, robot = true, faults = true, cam = 'fsp', extras = false } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.5); }
     while (busy || GT.busy) await frameWait();
     Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout();
     if (robot) { setPOV(true); povUpdate(); }
-    DR.faults = !!faults; drApply(seed >>> 0); await simWait(1.0);
+    DR.faults = !!faults; DR.extras = !!extras; drApply(seed >>> 0); await simWait(1.0);
     GT.frames = Math.max(1, Math.min(24, frames | 0)); GT.pairs = !!pairs;
     await gtCapture();
     if (!GT.blob) throw new Error('capture failed');
@@ -5281,13 +5291,14 @@ window.fspBatch = {
     return { name: GT.name, b64, frames: GT.frames, seed: DR.seed, site: cur.sc.id, cam };
   },
   /* which planted changes each seed puts in front of the robot camera (cheap: no rendering), for tuning the generator */
-  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd' } = {}) {
+  async probe({ beat, seeds = [1, 2, 3], cam = 'low-025-rgbd', extras = false } = {}) {
     if (beat && (!cur || cur.id !== beat)) { await go(beat); await simWait(1.2); }
     Object.assign(POVCFG, { jit: 0, roll: 0 }, this.profile(cam)); layout(); setPOV(true); povUpdate();
     const out = [];
     for (const s of seeds) {
-      DR.faults = true; drApply(s >>> 0); pov.updateMatrixWorld();
+      DR.faults = true; DR.extras = !!extras; drApply(s >>> 0); pov.updateMatrixWorld();
       const fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(pov.projectionMatrix, pov.matrixWorldInverse));
+      for (const g of DR.dyn) { const k = g.userData.kind; if (!k) continue; const p = g.position.clone(); p.y += .3; out.push({ seed: s, thing: k, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
       for (const c of DR.changes) { const p = c.root.position.clone(); p.y += .6; out.push({ seed: s, kind: c.kind, inView: fr.containsPoint(p), dist: +p.distanceTo(pov.position).toFixed(1) }); }
     }
     return out;
