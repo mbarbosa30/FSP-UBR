@@ -260,7 +260,7 @@ function renderPipelineEvidence() {
   const chosen = pipelineSelect.value;
   const current = pipelines.find(r => r.id === chosen) || pipelines[0];
   const states = ['done', 'running', 'stalled', 'failed', 'cancelled'];
-  const stateNames = { done:'finished', running:'live', stalled:'stalled', failed:'failed', cancelled:'cancelled' };
+  const stateNames = { done:'finished', running:'reported running', stalled:'stalled', failed:'failed', cancelled:'cancelled' };
   const countLine = runs => states.map(state => [runs.filter(r => executionState(r) === state).length, stateNames[state]])
     .filter(([count]) => count).map(([count, name]) => `${count} ${name}`).join(' · ');
   q('#an-registry-status').textContent = `${registry.length} visible records: ${countLine(registry) || 'none'}.
@@ -300,11 +300,16 @@ function renderPipelineEvidence() {
   q('#an-pipeline-matrix').innerHTML = `<table class="patrol-table an-evidence"><thead><tr><th scope="col">Pipeline</th>${columns}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+let registryRequest=0;
 async function loadBenchmarks() {
+  const request=++registryRequest;
   try {
     const response = await fetch('/api/runs?limit=100', { cache: 'no-store' });
     if (!response.ok) throw new Error('API ' + response.status);
-    registry = (await response.json()).runs;
+    const body=await response.json();
+    if (request!==registryRequest) return;
+    if (body.demo || !Array.isArray(body.runs)) throw Error('Recorded registry unavailable');
+    registry = body.runs;
     document.dispatchEvent(new CustomEvent('fsp:registry', { detail: registry }));
     renderBenchmarks();
     renderPipelineEvidence();
@@ -315,6 +320,9 @@ async function loadBenchmarks() {
       return `<a href="${esc(runUrl(r.id))}">${esc(r.name || r.id)}</a> · ${esc(state + stage)}`;
     }).join('<br>') || 'No public pipeline runs.';
   } catch (error) {
+    if (request!==registryRequest) return;
+    registry=[]; renderBenchmarks(); renderPipelineEvidence();
+    document.dispatchEvent(new CustomEvent('fsp:registry',{detail:null}));
     q('#an-benchmark-status').textContent = 'The run registry is unavailable. Use the source run links below.';
     q('#an-job-list').textContent = 'Pipeline status unavailable.';
     q('#an-registry-status').textContent = 'Run inventory unavailable.';
@@ -468,7 +476,12 @@ function runOptions() {
 function render() {
   if (!data) return;
   const dets = data.detectors;
-  if (!dets.length) { q('#an-findings').innerHTML = '<li>No scored detector runs yet.</li>'; return; }
+  if (!dets.length) {
+    for (const id of ['an-trajectory','an-sets','an-compute','an-run','an-heat']) q('#'+id).replaceChildren();
+    q('#an-patrol').innerHTML=patrol(data.patrol);
+    q('#an-patrol-note').textContent='';
+    q('#an-findings').innerHTML = '<li>No scored detector runs available.</li>'; return;
+  }
   q('#an-findings').innerHTML = findings(data);
   q('#an-trajectory').innerHTML = trajectory(dets);
   q('#an-sets').textContent = [...groups(dets)].map(([sha, l]) => l + ' = test set ' + sha).join(' · ');
@@ -480,13 +493,20 @@ function render() {
   q('#an-patrol-note').textContent = data.patrol ? `Simulated perimeter · ${day(data.patrol.started)} · bar = share of intruders detected · line = 95% Wilson interval` : '';
 }
 
+let analysisRequest=0;
 async function load() {
+  const request=++analysisRequest;
   try {
     const r = await fetch('/api/analysis', { cache: 'no-store' });
     if (!r.ok) throw new Error('API ' + r.status);
-    data = await r.json();
+    const result = await r.json();
+    if (request!==analysisRequest) return;
+    if (result.demo || !Array.isArray(result.detectors) || !result.cells) throw Error('Recorded analysis unavailable');
+    data=result;
     render();
   } catch (e) {
+    if (request!==analysisRequest) return;
+    data={detectors:[],cells:{},patrol:null}; render();
     q('#an-findings').innerHTML = '<li>Analysis unavailable: the evidence API did not answer.</li>';
     console.error(e);
   }
