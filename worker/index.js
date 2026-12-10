@@ -70,7 +70,9 @@ function parseTs(v) {   // ISO string, or epoch seconds (< 1e12) / milliseconds;
 }
 function liveOf(row, nowMs = Date.now()) {
   const lastMs = row.last_heartbeat_at ? Date.parse(row.last_heartbeat_at) : NaN;
-  const last = Number.isFinite(lastMs) ? new Date(lastMs).toISOString() : null;
+  const endedMs = row.ended ? Date.parse(row.ended) : NaN;
+  const afterEnd = row.status !== 'running' && Number.isFinite(endedMs) && lastMs > endedMs;
+  const last = Number.isFinite(lastMs) && !afterEnd ? new Date(lastMs).toISOString() : null;
   const age = last ? Math.max(0, Math.floor((nowMs - lastMs) / 1000)) : null;
   const startedMs = row.started ? Date.parse(row.started) : NaN;
   const silentFor = last ? age : (Number.isFinite(startedMs) ? Math.max(0, Math.floor((nowMs - startedMs) / 1000)) : null);
@@ -290,7 +292,7 @@ async function getObservatory(env, demo, r = 'public') {
     AND LOWER(COALESCE(json_extract(mr.summary, '$.source'), '')) != 'field'`;
   const [stats, pipelineRows, metricStats] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM runs WHERE ${runFilter}`).first(),
-    env.DB.prepare(`SELECT id, name, kind, status, started, last_heartbeat_at, live_stage, live_iter, live_progress, live_metrics, config, summary
+    env.DB.prepare(`SELECT id, name, kind, status, started, ended, last_heartbeat_at, live_stage, live_iter, live_progress, live_metrics, config, summary
       FROM runs WHERE kind = 'pipeline' AND ${runFilter} ORDER BY started DESC LIMIT 12`).all(),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM metrics m JOIN runs mr ON mr.id = m.run_id WHERE ${metricFilter}`).first()
   ]);
@@ -315,7 +317,7 @@ async function getObservatory(env, demo, r = 'public') {
     let childRows = [];
     if (candidateIds.length) {
       const marks = candidateIds.map(() => '?').join(',');
-      const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
+      const childResult = await env.DB.prepare('SELECT id, name, kind, status, visibility, started, ended, last_heartbeat_at, live_stage, live_progress, live_metrics, summary, config FROM runs WHERE id IN (' + marks + ')').bind(...candidateIds).all();
       membersOnly = canSeePrivate(r) ? 0 : (childResult.results || []).filter(x => !projectVisible(x)).length;
       childRows = (childResult.results || []).filter(x => canSeePrivate(r) || projectVisible(x));
     }
@@ -708,8 +710,12 @@ async function heartbeat(env, id, body) {
     if (body.log_tail.length > LOG_TAIL_MAX) return err(413, 'log_tail too large (2 KB max)');
     logTail = noPaths(body.log_tail);   // a home-folder path (and the username in it) never reaches the database
   }
-  const run = await db.prepare('SELECT id, status, live_series FROM runs WHERE id = ?').bind(id).first();
+  const heartbeatRow = () => db.prepare('SELECT id, status, ended, last_heartbeat_at, live_series FROM runs WHERE id = ?').bind(id).first();
+  const run = await heartbeatRow();
   if (!run) return err(404, 'no such run');
+  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private', summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), '{\"label\":\"FIELD\",\"source\":\"field\"}') WHERE id = ?").bind(id).run();
+  const ignored = row => json({ ok: true, run_id: id, ignored: true, ...liveOf(row) });
+  if (run.status !== 'running') return ignored(run);
   const stage = body.stage === undefined ? null : body.stage;
   const iter = body.iter ?? null, itersTotal = body.iters_total ?? null, epoch = body.epoch ?? null;
   const progress = body.progress == null ? null : Math.min(1, Math.max(0, body.progress));
@@ -717,9 +723,9 @@ async function heartbeat(env, id, body) {
   if (stage) point.stage = stage;
   const series = asArr(run.live_series); series.push(point);
   const at = new Date(atMs).toISOString();
-  await db.prepare('UPDATE runs SET last_heartbeat_at = ?, live_stage = COALESCE(?, live_stage), live_iter = COALESCE(?, live_iter), live_iters_total = COALESCE(?, live_iters_total), live_epoch = COALESCE(?, live_epoch), live_progress = COALESCE(?, live_progress), live_metrics = COALESCE(?, live_metrics), live_log_tail = COALESCE(?, live_log_tail), live_series = ? WHERE id = ?')
+  const update = await db.prepare(`UPDATE runs SET last_heartbeat_at = ?, live_stage = COALESCE(?, live_stage), live_iter = COALESCE(?, live_iter), live_iters_total = COALESCE(?, live_iters_total), live_epoch = COALESCE(?, live_epoch), live_progress = COALESCE(?, live_progress), live_metrics = COALESCE(?, live_metrics), live_log_tail = COALESCE(?, live_log_tail), live_series = ? WHERE id = ? AND status = 'running'`)
     .bind(at, stage, iter, itersTotal, epoch, progress, metrics == null ? null : JSON.stringify(metrics), logTail, JSON.stringify(series.slice(-LIVE_SERIES_MAX)), id).run();
-  if (isField(body)) await db.prepare("UPDATE runs SET visibility = 'private', summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), '{\"label\":\"FIELD\",\"source\":\"field\"}') WHERE id = ?").bind(id).run();
+  if (!update.meta.changes) return ignored(await heartbeatRow() || run);
   return json({ ok: true, run_id: id, ...liveOf({ status: run.status, last_heartbeat_at: at }) });
 }
 

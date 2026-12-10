@@ -162,6 +162,15 @@ ok(live2.live_status === 'stalled' && live2.heartbeat_age_s >= 300, 'no heartbea
 await post({ kind: 'run_end', run_id: 'run-live2', status: 'done', summary: { best_map50: 0.7 } });
 [, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
 ok(live2.live_status === 'finished', 'a finished run is never re-labelled stalled by an old heartbeat');
+const lastLive2 = live2.last_heartbeat_at;
+const [, lateBeat] = await hb('run-live2', {stage: 'waiting', iter: 11});
+ok(lateBeat.ignored && lateBeat.live_status === 'finished', 'terminal heartbeat is acknowledged and ignored');
+[, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
+ok(live2.last_heartbeat_at === lastLive2 && live2.live_stage === 'patrol' && live2.live_iter === 10, 'late heartbeat cannot rewrite terminal telemetry');
+raw.prepare("UPDATE runs SET last_heartbeat_at = ? WHERE id = 'run-live2'").run('2100-01-01T00:00:00.000Z');
+[, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
+ok(live2.last_heartbeat_at === null && live2.heartbeat_age_s === null, 'legacy heartbeat after terminal end is not presented as liveness');
+
 raw.prepare("UPDATE runs SET status = ? WHERE id = 'run-live2'").run('cancelled');
 [, live2] = await call('/api/runs/run-live2/live', null, 'runner-t');
 ok(live2.status === 'cancelled' && live2.live_status === 'cancelled', 'a cancelled run stays cancelled even with an old heartbeat');
