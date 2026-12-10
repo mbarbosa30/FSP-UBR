@@ -258,6 +258,16 @@ ok(!observatory.pipeline.summary.links.private_run, 'observatory omits private l
 ok(!observatory.metrics['run-fld2'], 'observatory never leaks metrics for a private FIELD run');
 ok(JSON.stringify(observatory).length < 30000, 'observatory linked-run analytics payload remains compact');
 
+const partial = {partial:true, layers:[{layer:'MUSAN noise stress', outcome:'pass', hours:2, false_alarms_per_h:0,
+  rows:[{name:'False alarms per hour', value:0, label:'PUBLIC AUDIO'}], private_path:'/private/noise.wav'}]};
+raw.prepare("UPDATE runs SET summary = json_set(summary, '$.scorecard', json(?), '$.links.audio_run', ?) WHERE id = ?")
+  .run(JSON.stringify(partial), 'run-ob-child', 'run-observatory-pipeline');
+const [, partialObs] = await call('/api/observatory?fresh=interim-evidence');
+const [, partialRun] = await call('/api/runs/run-observatory-pipeline');
+ok(partialRun.run?.summary?.scorecard?.partial === true && partialObs.pipeline?.checks?.noise?.false_alarms_per_h === 0,
+  'interim evidence appears in both public views and retains measured zero');
+ok(!JSON.stringify([partialRun, partialObs]).includes('/private/noise.wav'), 'interim evidence uses the public field allowlist');
+
 await post({ kind: 'run_start', run: { id: 'run-named', name: 'full run ugv001 and UGV-001-3', visibility: 'public', config: { source: 'synthetic' } } });
 let [, named] = await call('/api/runs?fresh=unit-name');
 const namedRow = named.runs.find(r => r.id === 'run-named');
