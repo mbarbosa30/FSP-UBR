@@ -15,20 +15,27 @@
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
-  <a href="#overview" data-view="overview">Overview</a><a href="#learning" data-view="learning">Experiments</a><a href="#perception" data-view="perception">Perception</a><a href="#fleet" data-view="fleet">Fleet</a><a href="#registry" data-view="registry">Registry</a><a href="#evidence" data-view="evidence">Evidence</a>
+  <a href="#overview" data-view="overview">Overview</a><a href="#analysis" data-view="analysis">Intelligence</a><a href="#learning" data-view="learning">Experiments</a><a href="#perception" data-view="perception">Perception</a><a href="#fleet" data-view="fleet">Fleet</a><a href="#registry" data-view="registry">Registry</a><a href="#evidence" data-view="evidence">Evidence</a><a class="ws-ext" href="/sim/">3D Twin ↗</a>
 </nav>
 <main id="main"><section data-workspace="overview">
 <div class="world-stage">
 <div class="world-intro"><span class="eyebrow"><i></i> FSP Observatory</span><h1>Physical<br>intelligence<span>.</span></h1>
-<p>A shared lab for robotics models, datasets and reproducible experiments. UBR is building the first rover implementation.</p>
-<a class="cta" href="#registry">Explore the registry →</a></div>
+<p>A shared lab for robotics models, datasets and reproducible experiments. Every number is stamped with its evidence lane, confidence interval and hardware boundary.</p>
+<div class="hero-cta-row"><a class="cta" href="#analysis">Explore intelligence →</a><a class="cta-ghost" href="/sim/">Open 3D twin ↗</a></div></div>
 <figure class="world-plate"><img id="world-image" src="/img/sub-rgb.jpg" alt="Overhead visible-light render of the substation digital twin">
 <figcaption><div><span class="eyebrow">SIM / Digital twin</span><h2>Substation</h2></div>
 <div class="channels" role="group" aria-label="World sensor layer"><button data-channel="rgb" aria-pressed="true">RGB</button><button data-channel="thermal" aria-pressed="false">Thermal</button><button data-channel="lidar" aria-pressed="false">LiDAR</button></div></figcaption></figure></div>
+<section id="intel-thesis" class="ir-sec" aria-label="Executive intelligence thesis and decisions"></section>
+<section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
+<section id="intel-field-autopsy" class="ir-sec" aria-label="Real UBR hardware and field autopsy"></section>
+<section id="intel-workbench" class="ir-sec" aria-label="Interactive fleet and sensor trade-off workbench"></section>
+<section id="intel-models-sim" class="ir-sec" aria-label="Model architectures, DGX pipeline and simulation realism"></section>
+<section id="intel-infra" class="ir-sec" aria-label="Datasets, Hugging Face lineage and Cloudflare architecture"></section>
 <section class="study"><div class="study-title"><div><span class="eyebrow">Published detector / held-out SIM test</span><h2>Where does recall change?</h2></div><a id="study-source" href="#perception">Model evidence →</a></div>
 <div class="study-body"><div><strong id="study-score">—</strong><p>mAP50 on the test set</p><p class="note" id="study-ci"></p><a id="study-run" href="#learning">Training record →</a></div>
 <div><div class="study-controls"><b id="slice-title">Recall by camera height</b><label>Group by <select id="slice"><option value="hbin">Height</option><option value="profile">Camera profile</option></select></label></div>
 <div id="slice-plot" role="group" aria-labelledby="slice-title">Loading measurements…</div><p class="note">Dot = recall · line = 95% interval · n = images</p></div></div></section>
+<section id="physics-envelope" class="pe-sec" aria-label="Hardware versus software physics envelope"></section>
 <div class="registry-band">
 <a href="#learning"><div class="measure"><span>Training runs</span><strong id="run-count">—</strong></div><span aria-hidden="true">→</span></a>
 <a href="#learning"><div class="measure"><span>Metric records</span><strong id="metric-count">—</strong></div><span aria-hidden="true">→</span></a>
@@ -64,6 +71,7 @@
 </details></section>
 <section data-workspace="analysis" hidden>
 <header class="heading"><span>Experiment results</span><div><h2>Robotics benchmarks</h2></div></header>
+<article id="an-physics-envelope" class="an-wide pe-sec" aria-label="Hardware versus software physics envelope"></article>
 <article id="an-crossed" class="an-wide" aria-labelledby="an-crossed-title">
 <h3 id="an-crossed-title">Matched patrol benchmark</h3>
 <p class="note" role="status">Loading matched simulation results…</p>
@@ -77,6 +85,7 @@
 <p id="an-registry-status" class="note" role="status">Reading the public run registry…</p>
 <nav class="an-evidence-links" aria-label="Specialized analytics"><a href="#learning">Training and compute</a><a href="/hub/#/lab">Model Lab</a><a href="/hub/#/runs">Run registry</a><a href="#evidence">Field evidence and qualification</a></nav>
 <div id="an-pipeline-map"></div>
+<div id="pipeline-funnel" class="pf-card"></div>
 <details id="an-pipeline-history" hidden><summary>Compare stage status across pipeline runs</summary><div id="an-pipeline-matrix" class="heat-wrap"></div></details>
 </article>
 <article class="an-wide" aria-labelledby="an-evidence-title">
@@ -129,5 +138,5 @@
 <dl><dt>Drive</dt><dd>Four wheels flank the chassis.</dd><dt>Electronics</dt><dd>Board assemblies share the central bay.</dd><dt>Wiring</dt><dd>Harnesses run between the boards and along both sides.</dd></dl></div></div>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="#registry">Registry</a><a href="#perception">Perception</a><a href="#evidence">Assurance</a><a href="/hub/#/lab">Model lab</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/intelligence-report.js"></script>
 </body></html>
