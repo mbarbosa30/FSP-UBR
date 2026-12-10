@@ -134,6 +134,16 @@ per-kind counts are recorded in the training split's `done.json`, the dataset ca
 with intrusion-cue recall at that budget not below **0.32**. If the mix cannot move that number, the run's own
 numbers say so — the gate is the eval, not the claim.
 
+## 3d. Held-out noise stress test (MUSAN, test only)
+
+Validation background underestimates test false alarms 2–3x at every threshold, because both are drawn from the
+same simulated beds. `fsp_audio/musan.py` scores a trained run on MUSAN noise and music (OpenSLR SLR17,
+CC BY 4.0) — genuinely unseen sound, rendered as a point source through the same SIM renderer. Every clip is
+background, so every predicted event is a false alarm, reported per threshold next to the SIM test-background
+rate at the same threshold. MUSAN is **never trained on**: no training-path module imports it (a test scans
+for it), and `docs/musan-fence-2026-12.md` has the design and the DGX commands. Speech is a separate probe
+only (voice should fire on read speech); it is never counted as false alarms.
+
 ## 4. What SIM can and cannot tell us
 
 Can: whether the pipeline learns at all, which classes and traps are hard, how bearing error grows as SNR drops and
