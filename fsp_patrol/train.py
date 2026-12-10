@@ -231,12 +231,23 @@ def _w_eval(args):
     return out
 
 
+def shutdown_pool():
+    global _POOL
+    if _POOL is not None:
+        try:
+            _POOL.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
+        _POOL = None
+
+
 def pool():
     global _POOL
     if _POOL is None and ROLL_WORKERS > 1:
-        import multiprocessing as mp
+        import atexit, multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
         _POOL = ProcessPoolExecutor(ROLL_WORKERS, mp_context=mp.get_context("fork"), initializer=_w_init)
+        atexit.register(shutdown_pool)
     return _POOL
 
 
@@ -246,7 +257,8 @@ def rollouts(net, jobs, rovers, mics, policy=None):
     args = [(sd, seed, rovers, mics, scen, "rule" if policy is RULE else None) for seed, scen in jobs]
     if P is None:
         return [_w_episode(x) for x in args]
-    return list(P.map(_w_episode, args))
+    timeout_s = int(os.environ.get("ROLL_TIMEOUT_S", "600"))
+    return list(P.map(_w_episode, args, timeout=timeout_s if timeout_s > 0 else None))
 
 
 def wilson(k, n):
@@ -338,6 +350,7 @@ def main():
         try:
             rid = hub.start_run(f"patrol policy {setup}", kind="train", visibility="private" if (FIELD_MIX or TWIN) else "public", model_id=model_id, suite_id="fsp/patrol-sim",
                                 config={"recipe": "policy", "rovers": a.rovers, "mics": a.mics, "iters": a.iters, "eps": a.eps, "source": "synthetic",
+                                        "members_only": bool(FIELD_MIX or TWIN),
                                         "kit": a.kit, "param_sources": PARAM_SOURCES, "validation_schedule": schedule, "assumed_parameters": True, "listen": a.listen, "field_mix": FIELD_MIX_P if FIELD_MIX else None, "teacher": TEACHER_NAME, "twin": bool(TWIN), "nav_prior": bool(NAV_MODEL)}, **({"parent_id": a.parent_run} if a.parent_run else {}))
             run = hj.Run(hub, rid) if not hasattr(rid, "log") else rid
             if os.environ.get("FSP_PIPELINE"):   # full run: link this run to the scorecard as soon as it starts
@@ -351,6 +364,19 @@ def main():
     hb = hj.Heartbeat(hub, run.id) if hub and run else None   # live liveness: the hub derives running/stalled from this, not from stage ends
     _PIPE = {"mod": None, "dir": os.environ.get("FSP_PIPELINE")}
     _HB_STATE = {"stage": "patrol", "metrics": {}, "log_tail": "patrol process active"}
+
+    def _on_term(signum, _frame):
+        shutdown_pool()
+        if hub and run:
+            try:
+                hub.ingest({"kind": "run_end", "run_id": run.id, "status": "cancelled",
+                            "summary": {"label": "SIM", "terminated_by_signal": signum, "last_stage": _HB_STATE.get("stage")}})
+            except Exception:
+                pass
+        raise SystemExit(128 + signum)
+
+    import signal as _sig
+    _sig.signal(_sig.SIGTERM, _on_term)
 
     def _forward_parent(stage, frac=None, metrics=None, log_tail=None, iters=None, iters_total=None, force=False):
         # Same gap as the detector: the parent pipeline run gets no heartbeat
@@ -637,6 +663,9 @@ def main():
         except Exception as exc:
             print(f"[patrol] decision publication failed: {exc}", flush=True)
 
+    # Release forked rollout workers before spawning the isolated zoo subprocess
+    # to avoid fork-after-multithreading deadlocks on Linux/PyTorch.
+    shutdown_pool()
     evaluation = {"status": "skipped"}
     if os.environ.get("ZOO") == "1":
         try:

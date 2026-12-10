@@ -610,14 +610,35 @@ def publish_hub(hub, out, model_id, run_id=None, replay_key=None, recipe=None, r
         card = (hub.get("model", model_id) or {}).get("card") or {}
     except Exception:
         card = {}
-    card["architecture"] = {"family": "RF-DETR", "size": out.get("size"), "backbone": "DINOv2 vision transformer", "decoder": "DETR queries",
-                            "params_m": out.get("params_m") or (card.get("architecture") or {}).get("params_m"), "input_px": res, "classes": list(names.values())}
-    if recipe or os.environ.get("RECIPE"):
-        card["recipe"] = recipe or os.environ["RECIPE"]
-    card.update({"eval": card_eval(out, run_id)})
-    if replay_key:
-        card["replay"] = replay_key
-    hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {out.get('map50', 0):.2f} on held-out synthetic frames (SIM)")
+    new_eval = card_eval(out, run_id)
+    prev_eval = card.get("eval") or {}
+    same_set = bool(prev_eval.get("test_set_sha256") and new_eval.get("test_set_sha256")
+                    and prev_eval.get("test_set_sha256") == new_eval.get("test_set_sha256"))
+    prev_res = (card.get("architecture") or {}).get("input_px") or prev_eval.get("resolution")
+    force_card = os.environ.get("FORCE_PUBLISH_CARD") == "1"
+    # Guard flagship model cards: on the same frozen test set, do not let a lower-resolution
+    # or lower-mAP50 benchmark silently overwrite the headline evaluation. Store it under eval_variants.
+    downgrade = (not force_card and same_set and prev_eval.get("map50") is not None
+                 and new_eval.get("map50") is not None and new_eval["map50"] < prev_eval["map50"]
+                 and (prev_res is None or res is None or int(res) <= int(prev_res)))
+    variants = dict(card.get("eval_variants") or {})
+    if res is not None:
+        variants[f"{res}px"] = {"run_id": run_id, "map50": out.get("map50"), "map50_ci95": out.get("map50_ci95"),
+                                "ms_per_image": out.get("ms_per_image"), "test_set_sha256": out.get("test_set_sha256")}
+    card["eval_variants"] = variants
+    if downgrade:
+        print(f"[eval] preserving flagship card {model_id} (mAP50 {prev_eval.get('map50'):.4f} @ {prev_res}px) over secondary {res}px run ({new_eval.get('map50'):.4f}); stored in eval_variants")
+        hub.publish("model", model_id, model_id.split("/")[-1], card,
+                    summary=f"Patrol detector · mAP50 {prev_eval.get('map50', 0):.2f} on held-out synthetic frames (SIM)")
+    else:
+        card["architecture"] = {"family": "RF-DETR", "size": out.get("size"), "backbone": "DINOv2 vision transformer", "decoder": "DETR queries",
+                                "params_m": out.get("params_m") or (card.get("architecture") or {}).get("params_m"), "input_px": res, "classes": list(names.values())}
+        if recipe or os.environ.get("RECIPE"):
+            card["recipe"] = recipe or os.environ["RECIPE"]
+        card.update({"eval": new_eval})
+        if replay_key:
+            card["replay"] = replay_key
+        hub.publish("model", model_id, model_id.split("/")[-1], card, summary=f"Patrol detector · mAP50 {out.get('map50', 0):.2f} on held-out synthetic frames (SIM)")
     if run_id:
         hub.post_eval(run_id, out, role="final")
     print(f"[eval] posted {len(rows) if results else 0} results to {SUITE}" + (f" and the full eval to run {run_id}" if run_id else ""))

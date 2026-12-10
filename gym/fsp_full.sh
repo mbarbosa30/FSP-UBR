@@ -325,14 +325,26 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   TW="${FSP_SITE:-}"; if [ -z "$TW" ] && [ -z "${NO_TWIN:-}" ]; then for d in /data/shared/twins/*/ "$HOME"/work/*twin*/; do [ -f "$d/config.json" ] && [ -f "$d/patrol/out/c1_plan.json" ] && TW="${d%/}" && break; done; fi   # the first twin with a patrol plan
   [ -n "${NO_TWIN:-}" ] && TW=""
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
-  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop})"
-  if FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
-       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"} > >(tee -a "$POUT/stage.log") 2>&1; then
+  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-7200}s)"
+  PATROL_CMD=(env FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
+  [ -n "$DRUN" ] && PATROL_CMD+=(--parent-run "$DRUN")
+  [ ${#AEV[@]} -gt 0 ] && PATROL_CMD+=("${AEV[@]}")
+  if command -v timeout >/dev/null 2>&1 && [ "${PATROL_TIMEOUT_S:-7200}" -gt 0 ] 2>/dev/null; then
+    PATROL_RUN=(timeout --signal=TERM --kill-after=60 "${PATROL_TIMEOUT_S:-7200}" "${PATROL_CMD[@]}")
+  else
+    PATROL_RUN=("${PATROL_CMD[@]}")
+  fi
+  if "${PATROL_RUN[@]}" > >(tee -a "$POUT/stage.log") 2>&1; then
     P stage "$FULL_DIR" patrol done
   else
     PATROL_EXIT=$?
-    say "patrol exited $PATROL_EXIT; inspect $POUT/stage.log. Completed stages will be preserved."
-    P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."
+    if [ "$PATROL_EXIT" = "124" ]; then
+      say "patrol timed out after ${PATROL_TIMEOUT_S:-7200}s; inspect $POUT/stage.log. Completed stages will be preserved."
+      P stage "$FULL_DIR" patrol failed --note "Patrol trainer hit ${PATROL_TIMEOUT_S:-7200}s wall-clock timeout; completed stage results were preserved."
+    else
+      say "patrol exited $PATROL_EXIT; inspect $POUT/stage.log. Completed stages will be preserved."
+      P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."
+    fi
   fi
 fi
 

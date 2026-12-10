@@ -160,9 +160,9 @@ def main():
     if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         try:
             run = hj.Hub().start_run("sim against the field", kind="train", visibility="private", suite_id="fsp/patrol-sim", track=False,
-                                     config={"recipe": "field-check", "source": "synthetic", "pipeline_run_ref": a.pipeline, "sites": a.sites})
+                                     config={"recipe": "field-check", "source": "synthetic", "members_only": True, "pipeline_run_ref": a.pipeline, "sites": a.sites})
             pub = {k: v for k, v in out.items() if k not in ("source", "measured")}   # which robot and how it was measured stay local
-            run.finish("done", {"label": "SIM", "source": "synthetic", "kind": "field_check", "field_check": pub})
+            run.finish("done", {"label": "SIM", "source": "synthetic", "members_only": True, "kind": "field_check", "field_check": pub})
             print(f"[field] posted {run.id} (members-only)", flush=True)
         except Exception as e:
             print("[field] posting failed:", e)
