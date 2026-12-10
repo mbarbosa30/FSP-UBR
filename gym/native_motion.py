@@ -52,7 +52,7 @@ def examples(odom):
     xy = np.column_stack((odom["x"], odom["y"])).astype(float)
     if len(t) != len(xy) or not np.isfinite(t).all() or not np.isfinite(xy).all() or np.any(np.diff(t) <= 0):
         raise ValueError("native odometry must be finite and strictly ordered within one boot")
-    features, targets = [], []
+    features, targets, feature_times = [], [], []
     gaps = np.flatnonzero(np.diff(t) > MAX_GAP_SECONDS) + 1
     for segment in np.split(np.arange(len(t)), gaps):
         if len(segment) < 2:
@@ -75,7 +75,9 @@ def examples(odom):
             )
             features.append(np.column_stack((speed[start:i], turn, (ticks - stamps[inds])[start + 1:i + 1])))
             targets.append(float(speed[i:i + HORIZON_SECONDS].sum()))
-    return {"features": np.asarray(features, dtype=np.float32), "target": np.asarray(targets, dtype=np.float32)}
+            feature_times.append(ticks[start + 1:i + 1])
+    return {"features": np.asarray(features, dtype=np.float32), "target": np.asarray(targets, dtype=np.float32),
+            "feature_times": np.asarray(feature_times, dtype=np.float64)}
 
 
 def fit(partitions, out, *, epochs, seed):

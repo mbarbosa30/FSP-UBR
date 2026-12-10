@@ -84,3 +84,43 @@ audio, lidar, control commands or fleet memory. An independently reviewed
 camera/odometry time map is the next dependency for training a fused model.
 The replay produces estimates only. UBR's controller retains all motion and
 stopping authority.
+
+## Public TartanDrive to private UBR motion experiment
+
+Use the CPU in a separate Python environment. Install NumPy, PyArrow,
+Pillow and CPU PyTorch in that environment, and make FFmpeg available.
+The public smoke only downloads the selected shards (about 426 MB for the
+three recordings below), verifies them at the pinned Hugging Face revision
+and writes a new scorecard with file and checkpoint hashes.
+
+```bash
+python gym/motion_transfer.py --tartan ~/fsp-public/tartandrive \
+  --fetch-public --public-train 34 --public-valid 36 --public-test 5 \
+  --epochs 12 --out ~/fsp-full/tartan-smoke-001
+```
+
+This runs entirely offline once the public files are cached. Remove
+`--fetch-public` for offline use. The scores on these three recordings are a
+pipeline smoke test. They do not measure transfer to UBR or qualify a controller.
+The first CPU run yielded 52 training, 29 validation and 52 test windows.
+Three-second distance MAE on the single test recording was 1.557 m for last
+speed, 1.575 m for odometry GRU and 1.576 m for camera plus odometry. This
+small run gives no evidence to promote the camera model.
+
+For a real transfer comparison, add `--ubr-split` with a private JSON manifest
+using schema `fsp.native-camera-motion-split/1`. Its `recordings` entries
+carry `split`, `site`, `route`, `boot`, the relative `series` path and its
+`sha256`, plus `camera: {"index": "...", "sha256": "..."}`. Keep actual routes
+on one side of the split and review the clock alignment. Each camera index has
+schema `fsp.native-aligned-camera/1`, the matching `boot`, an
+`alignment_review` evidence reference, and ordered `frames` entries with
+`mono_s`, a relative `file` path and `sha256`. The time must already be on the
+same monotonic clock as the native odometry. Missing or stale camera history
+drops the affected windows for **every** arm.
+
+The private comparison scores last speed, an odometry GRU, a camera-plus-odometry
+model from scratch and the same model pretrained on the TartanDrive training
+recordings. Each neural model learns a correction to the last-speed forecast
+and selects its checkpoint on validation. The three historical laps are an
+import/calibration check, and do not provide independent train, validation and
+test routes. Raw UBR data and camera indexes stay on the owner machine.
