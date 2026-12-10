@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FSP · a fence that watches itself</title>
-<meta name="description" content="FSP: full self-patrolling for critical sites. Robots that see, hear and patrol; people who decide; one loop from data to fleet.">
+<title>Patrols that learn · FSP</title>
+<meta name="description" content="How FSP and UBR use patrol observations to test robot software and decide what to improve.">
 <script>(function(){var t=null;try{t=localStorage.getItem('fsp-theme')}catch(e){}
 var d=new Date(),N=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5),g=2*Math.PI/365*(N-1),
 eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(2*g)-4.0849e-2*Math.sin(2*g)),
@@ -108,14 +108,14 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 
 <main id="main">
 
-<section class="hero" data-ch="fence" aria-label="A fence that watches itself">
+<section class="hero" data-ch="fence" aria-label="Patrols that learn">
   <svg id="map" class="draw" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration: a site at night seen from above. Contour lines, an irregular fence, rovers driving round it with their sightlines, and intruders that appear outside it."></svg>
   <div class="in">
     <div>
-      <p class="lab">For ports, energy sites, airbases and forest edges</p>
-      <h1 class="disp">A fence that watches itself.</h1>
-      <p class="lede">Robots see, hear and patrol a perimeter through the night, and hand anything uncertain to a person.</p>
-      <div class="acts"><a class="btn solid" href="/hub/"><span class="dot"></span>Tonight's training run</a><a class="btn" href="/system/">How it works</a></div>
+      <p class="lab">FSP × UB Robotics</p>
+      <h1 class="disp">Patrols that learn.</h1>
+      <p class="lede">UBR patrols are the first test of the FSP workflow. Record what the robot and operator see, compare a candidate with the software in use, and save the findings for the next release.</p>
+      <div class="acts"><a class="btn solid" href="/#comparison">See the evidence</a><a class="btn" href="/system/">How it works</a></div>
     </div>
     <div>
       <div class="hud">
@@ -138,12 +138,12 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
     </div>
     <svg class="ins" id="tn-arc" viewBox="0 0 560 260" role="img" aria-label="Tonight in Lisbon from sunset to sunrise, with the run's start, now and its expected end"></svg>
   </div>
-  <p class="foot" style="margin-top:18px">Field pilot · S01 · starts 9 Dec 2026. <a href="/field/">How the rovers join</a></p>
+  <p class="foot" style="margin-top:18px"><a href="/field/">Field recording and replay guide</a></p>
   <svg class="ins" id="tn-curve" viewBox="0 0 1160 260" role="img" aria-label="Tonight's detector score on held-out images, epoch by epoch, against last run"></svg>
   <p class="foot" id="tn-f">Detector score on validation images it never trained on. Solid: tonight. Hatched band: last run.</p>
 </div></section>
 <section class="sec" data-ch="skills"><span class="vl">Three skills</span><div class="in">
-  <span class="cn" aria-hidden="true">02</span><div class="sh"><h2 class="h2">What a patrol robot has to learn.</h2><p class="lede">Each skill trains every night and is scored on data it never saw.</p></div>
+  <span class="cn" aria-hidden="true">02</span><div class="sh"><h2 class="h2">What a patrol robot has to learn.</h2><p class="lede">Each skill has its own held-out evaluation. The results here describe simulation.</p></div>
   <div class="three">
     <div class="cap"><span class="lab">See</span><svg class="ins draw" id="fan" viewBox="0 0 340 200" role="img" aria-label="How far the detector finds a person, by light and distance"></svg>
       <h3 class="h3">Find a person at the fence</h3><p class="body" id="see-t">By day and at night, from a camera at knee height.</p><p class="foot" id="see-f">Simulated test images</p></div>

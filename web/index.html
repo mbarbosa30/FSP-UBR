@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FSP</title>
-<meta name="description" content="A learned patrol, scored on the same shift as the policy already in use.">
+<title>FSP · Release testing for industrial robots</title>
+<meta name="description" content="Compare robot software against the incumbent, replay field observations, and check readiness before the next shift. First implementation with UB Robotics.">
 <link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
 <link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="/assets/observatory.css">
+<link rel="stylesheet" href="/assets/observatory-brief.css">
 </head><body>
 <noscript><p>This observatory reads the public run registry. With scripts disabled, the figures stay empty; the same records are at /api/observatory and /api/analysis.</p></noscript>
 <a class="skip" href="#main">Skip to workspace</a>
@@ -16,28 +17,121 @@
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
-  <a href="#overview" data-view="overview">Shift</a>
+  <a href="#overview" data-view="overview">Overview</a>
   <a href="#learning" data-view="learning">Training</a>
-  <a href="#analysis" data-view="analysis">Scores</a>
+  <a href="#analysis" data-view="analysis">Benchmarks</a>
   <a href="#perception" data-view="perception">Sensors</a>
   <a href="#fleet" data-view="fleet">Hardware</a>
-  <a href="#registry" data-view="registry">Library</a>
-  <a href="#evidence" data-view="evidence">Checks</a>
+  <a href="#registry" data-view="registry">Registry</a>
+  <a href="#evidence" data-view="evidence">Readiness</a>
   <a class="ws-ext" href="/paired-replay/">Replay · local-only</a>
-  <label for="workspace-picker">Look at</label><select id="workspace-picker">
-    <option value="overview">This shift</option><option value="learning">Training</option><option value="analysis">Scores</option>
-    <option value="perception">Sensors</option><option value="fleet">Hardware</option><option value="registry">Library</option><option value="evidence">Checks</option>
+  <label for="workspace-picker">Workspace</label><select id="workspace-picker">
+    <option value="overview">Overview</option><option value="learning">Training</option><option value="analysis">Benchmarks</option>
+    <option value="perception">Sensors</option><option value="fleet">Hardware</option><option value="registry">Registry</option><option value="evidence">Readiness</option>
   </select>
 </nav>
 <main id="main"><section data-workspace="overview">
+<div class="brief-hero">
+  <div class="brief-intro">
+    <p class="brief-kicker">Release testing for industrial robots</p>
+    <h1>Know what<br>changed before<br>the next shift<span>.</span></h1>
+    <p class="brief-lede">FSP helps robotics teams compare software versions, investigate failures, and decide what to test before a robot goes back into service.</p>
+    <div class="brief-actions">
+      <a class="brief-action" href="#comparison">Explore the evidence <span aria-hidden="true">↓</span></a>
+      <a class="brief-text-link" href="/system/">How FSP works</a>
+    </div>
+    <p class="brief-partner">First implementation with <strong>UB Robotics</strong> · Patrol rovers</p>
+  </div>
+  <figure class="brief-scene">
+    <img src="/img/sub-rgb.jpg" width="1200" height="675" alt="A simulated rover in a fenced substation beside a solar array" fetchpriority="high">
+    <figcaption>
+      <div><span class="brief-scene-label">Simulation</span><strong>Substation twin</strong></div>
+      <a href="/sim/">Open simulator</a>
+    </figcaption>
+  </figure>
+</div>
+
+<section id="comparison" class="brief-evidence" aria-labelledby="brief-evidence-title">
+  <div class="brief-evidence-heading">
+    <div>
+      <p class="brief-kicker">Patrols that learn</p>
+      <h2 id="brief-evidence-title">What did the tests tell us?</h2>
+    </div>
+    <p>Three examples of how FSP turns a measurement into a decision.</p>
+  </div>
+  <fieldset class="brief-cases">
+    <legend class="brief-sr">Choose an evidence case</legend>
+    <div class="brief-options">
+      <label><input type="radio" name="evidence-case" value="hearing" checked><span>Hearing</span></label>
+      <label><input type="radio" name="evidence-case" value="timing"><span>Rover timing</span></label>
+      <label><input type="radio" name="evidence-case" value="fleet"><span>Fleet size</span></label>
+    </div>
+    <article class="brief-case brief-case-hearing" aria-labelledby="brief-hearing-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Held-out simulation</p>
+        <h3 id="brief-hearing-title">Fewer false cues. More testing needed.</h3>
+        <p>The hearing candidate cut raw false cues by <strong>55%</strong> on the same simulated test. Intrusion-cue recall was roughly flat at 32%. The candidate still exceeded the proposed limit of two false cues per hour.</p>
+        <div class="brief-case-links"><a href="/hub/#/run/run-e23e959b">Baseline run</a><a href="/hub/#/run/run-72d94799">Candidate run</a></div>
+      </div>
+      <figure class="brief-chart" aria-labelledby="brief-hearing-chart">
+        <figcaption id="brief-hearing-chart">Raw false cues per hour</figcaption>
+        <div class="brief-bars" style="--reference:32.65%">
+          <div class="brief-bar-row"><span>Baseline</span><span class="brief-track" aria-hidden="true"><i style="--value:100%"></i></span><strong>6.125</strong></div>
+          <div class="brief-bar-row"><span>Candidate</span><span class="brief-track brief-track-active" aria-hidden="true"><i style="--value:44.90%"></i></span><strong>2.75</strong></div>
+        </div>
+        <p class="brief-chart-note"><span class="brief-dash" aria-hidden="true"></span> Proposed limit · 2 per hour</p>
+      </figure>
+      <div class="brief-decision"><span>Next decision</span><p>Keep the current configuration while testing background noise and field audio.</p></div>
+    </article>
+    <article class="brief-case brief-case-timing" aria-labelledby="brief-timing-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Recorded rover motion</p>
+        <h3 id="brief-timing-title">A lap time can hide a timing error.</h3>
+        <p>A simulated lap can finish on time while getting individual stops and stretches wrong. FSP matches checkpoint arrivals from repeated UBR rover laps to the same intervals in simulation.</p>
+        <div class="brief-case-links"><a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/lab-lap-benchmark.md">Benchmark method</a><a href="/paired-replay/">Open private shift replay</a></div>
+      </div>
+      <dl class="brief-counts" aria-label="Rover timing benchmark sample">
+        <div><dt>Recorded lab laps</dt><dd>3</dd></div>
+        <div><dt>Matched intervals</dt><dd>24</dd></div>
+      </dl>
+      <div class="brief-decision"><span>Next decision</span><p>Freeze the timing prediction before a fresh shift, then check which assumptions transfer.</p></div>
+    </article>
+    <article class="brief-case brief-case-fleet" aria-labelledby="brief-fleet-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Matched simulation</p>
+        <h3 id="brief-fleet-title">When one rover can’t keep up.</h3>
+        <p>On a simulated 240 m site with original ground, zero single-rover configurations met the perimeter coverage rule. Twelve configurations with three rovers did. The comparison uses the same site assumptions.</p>
+        <div class="brief-case-links"><a href="/?grid=48&amp;terrain=0&amp;rovers=3#analysis">Explore the benchmark</a><a href="/assets/patrol-crossed-v2.json">Get the results</a></div>
+      </div>
+      <figure class="brief-chart" aria-labelledby="brief-fleet-chart">
+        <figcaption id="brief-fleet-chart">Configurations meeting the coverage rule</figcaption>
+        <div class="brief-bars">
+          <div class="brief-bar-row"><span>One rover</span><span class="brief-track" aria-hidden="true"><i style="--value:0%"></i></span><strong>0 / 18</strong></div>
+          <div class="brief-bar-row"><span>Three rovers</span><span class="brief-track brief-track-active" aria-hidden="true"><i style="--value:66.67%"></i></span><strong>12 / 18</strong></div>
+        </div>
+        <p class="brief-chart-note">Coverage feasibility in simulation</p>
+      </figure>
+      <div class="brief-decision"><span>Next decision</span><p>Measure real lap and turnaround times before recommending a fleet size.</p></div>
+    </article>
+  </fieldset>
+</section>
+
+<section class="brief-loop" aria-labelledby="brief-loop-title">
+  <div><p class="brief-kicker">The workflow</p><h2 id="brief-loop-title">Turn a shift into a test.</h2></div>
+  <div class="brief-steps">
+    <article><h3>Record the shift</h3><p>Capture rover observations and operator actions. Raw footage stays with its owner.</p><a href="/field/">Field workflow</a></article>
+    <article><h3>Compare the versions</h3><p>Review alerts from the incumbent and candidate on the same recorded inputs.</p><a href="/paired-replay/">Open paired replay</a></article>
+    <article><h3>Check the next release</h3><p>Keep the failure as a regression test. Review held-out results and hardware evidence before advancing.</p><a href="#evidence">Review readiness</a></article>
+  </div>
+</section>
+
+<details class="brief-instruments"><summary>Engineering instruments <span>Simulation, training and telemetry</span></summary>
 <div class="world-stage">
 <div class="world-intro">
-  <span class="eyebrow"><i></i> FSP × UBR · Physical AI Learning Loop</span>
-  <h1>Patrols that<br>learn<span>.</span></h1>
-  <p class="hero-uvp">A learned patrol, scored on the same shift as the policy already in use.</p>
-  <div class="hero-cta-row">
-    <a class="cta" id="hero-live-cta" href="/hub/#/runs">Open the run →</a>
-  </div>
+  <p class="brief-kicker">Simulator and live runs</p>
+  <h2>Explore the sensors.</h2>
+  <p>Select a view of the simulated substation or open the linked training record.</p>
+  <a class="brief-text-link" id="hero-live-cta" href="/hub/#/runs">Browse runs →</a>
 </div>
 <figure class="world-plate" id="hero-visual">
   <div id="hero-tactical-map" class="tactical-map-host"></div>
@@ -60,7 +154,7 @@
 <article><span>Notice</span><strong id="board-ttd">—</strong><small id="board-ttd-note">median seconds</small></article>
 </section>
 <section id="intel-thesis" class="ir-sec ir-orion" aria-label="Latest pipeline record"></section>
-<p class="hold">Hold <b>6.125 → 2.75</b> false cues/h · recall <b>32.15% → 32.72%</b> · limit 2 · same simulated set · <a href="/hub/#/run/run-e23e959b">baseline</a> <a href="/hub/#/run/run-72d94799">candidate</a></p>
+
 <section id="intel-workbench" class="ir-sec" aria-label="Recorded simulation workbench"></section>
 <section id="intel-field-autopsy" class="ir-sec" aria-label="Recorded detector slices"></section>
 <section id="intel-models-sim" class="ir-sec" hidden aria-label="Simulation and field evidence"></section>
@@ -91,7 +185,7 @@
 <h3 id="pipeline-name">Loading run…</h3><div class="progress-label"><span id="progress-stage"></span><strong id="progress-value"></strong></div>
 <div class="progress"><i id="progress-bar"></i></div><div id="pipeline-stages" class="pipeline"></div>
 <div class="run-meta"><span id="run-id"></span><span id="run-started"></span><span id="run-heartbeat"></span></div>
-<div id="release-gate" class="gate"><span class="gate-mark">·</span><div><b>Release</b><p>After training finishes.</p></div></div></article></div></section>
+<div id="release-gate" class="gate"><span class="gate-mark">·</span><div><b>Release</b><p>After training finishes.</p></div></div></article></div></details></section>
 <section data-workspace="registry" hidden><header class="heading"><span>Library</span><div><h2>Library</h2></div></header>
 <div class="registry-controls"><label>Resource type <select id="resource-type"><option value="">All resources</option><option value="model">Models</option><option value="dataset">Datasets</option><option value="robot">Robots</option><option value="twin">Twins</option><option value="suite">Evaluation suites</option><option value="scenario">Scenarios</option></select></label><label>Search <input id="resource-query" type="search" placeholder="Name, ID or description"></label></div>
 <p class="note" id="resource-count" role="status">Loading resources…</p><div id="resource-list"></div></section>

@@ -5,6 +5,10 @@ function showWorkspace() {
   const want = location.hash.slice(1), panel = document.querySelector(`[data-workspace="${CSS.escape(want)}"]`) ||
     document.getElementById(want)?.closest('[data-workspace]');
   const view = panel?.dataset.workspace || 'overview';
+  const target = document.getElementById(want);
+  for (let disclosure = target?.closest('details'); disclosure; disclosure = disclosure.parentElement.closest('details')) {
+    disclosure.open = true;
+  }
   document.querySelector('#workspace-picker').value = view;
   window.FSP?.setNav(view === 'analysis' ? 'results' : 'tonight');
   for (const link of links) {

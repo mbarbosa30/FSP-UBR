@@ -88,6 +88,12 @@ test('overview separates the schematic, simulation outcomes and source records a
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});
   await cdp('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/#intel-workbench`});
   await until(`document.querySelector('#regime-readout')?.textContent.includes('2 / 5 objects') && document.querySelector('#wb-fleet-n') && window.refreshers.size>=5`);
+  assert.ok(await evaluate(`document.querySelector('.brief-instruments').open`),'instrument deep link opens its disclosure');
+  assert.match(await evaluate(`document.querySelector('.brief-case-hearing').innerText`),/6.125/);
+  await evaluate(`document.querySelector('input[value="hearing"]').focus()`);
+  await key('ArrowRight','ArrowRight',39);
+  assert.ok(await evaluate(`document.querySelector('.brief-case-timing').getClientRects().length > 0 &&
+    document.querySelector('.brief-case-hearing').getClientRects().length === 0`),'keyboard switches to the timing case');
   assert.ok(await evaluate(`document.documentElement.scrollWidth<=375`),'mobile overview fits viewport');
   assert.ok(await evaluate(`document.querySelector('#regime-source').innerText.includes('2025-03-01') && document.querySelector('#regime-source a').href.endsWith('fixture-detector')`));
   assert.match(await evaluate(`document.querySelector('#telemetry-fresh').innerText`),/Stale/);
