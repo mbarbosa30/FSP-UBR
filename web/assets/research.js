@@ -6,8 +6,10 @@
   for (const button of document.querySelectorAll('[data-channel]')) {
     button.addEventListener('click', () => {
       const key = button.dataset.channel;
-      byId('world-image').src = '/img/sub-' + key + '.jpg';
-      byId('world-image').alt = channelNames[key] + ' render of the simulated substation';
+      if (channelNames[key]) {
+        byId('world-image').src = '/img/sub-' + key + '.jpg';
+        byId('world-image').alt = channelNames[key] + ' render of the simulated substation';
+      }
       for (const other of document.querySelectorAll('[data-channel]')) {
         other.setAttribute('aria-pressed', String(other === button));
       }

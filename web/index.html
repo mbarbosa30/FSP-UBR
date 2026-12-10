@@ -15,22 +15,45 @@
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
-  <a href="#overview" data-view="overview">Overview</a><a href="#analysis" data-view="analysis">Intelligence</a><a href="#learning" data-view="learning">Experiments</a><a href="#perception" data-view="perception">Perception</a><a href="#fleet" data-view="fleet">Fleet</a><a href="#registry" data-view="registry">Registry</a><a href="#evidence" data-view="evidence">Evidence</a><a class="ws-ext" href="/sim/">3D Twin ↗</a>
+  <a href="#overview" data-view="overview">Overview</a><a href="#learning" data-view="learning">Experiments</a><a href="#perception" data-view="perception">Perception</a><a href="#fleet" data-view="fleet">Fleet</a><a href="#registry" data-view="registry">Registry</a><a href="#evidence" data-view="evidence">Assurance</a><a class="ws-ext" href="/sim/">3D Twin ↗</a>
 </nav>
 <main id="main"><section data-workspace="overview">
 <div class="world-stage">
-<div class="world-intro"><span class="eyebrow"><i></i> FSP Observatory</span><h1>Physical<br>intelligence<span>.</span></h1>
-<p>A shared lab for robotics models, datasets and reproducible experiments. Every number is stamped with its evidence lane, confidence interval and hardware boundary.</p>
-<div class="hero-cta-row"><a class="cta" href="#analysis">Explore intelligence →</a><a class="cta-ghost" href="/sim/">Open 3D twin ↗</a></div></div>
-<figure class="world-plate"><img id="world-image" src="/img/sub-rgb.jpg" alt="Overhead visible-light render of the substation digital twin">
-<figcaption><div><span class="eyebrow">SIM / Digital twin</span><h2>Substation</h2></div>
-<div class="channels" role="group" aria-label="World sensor layer"><button data-channel="rgb" aria-pressed="true">RGB</button><button data-channel="thermal" aria-pressed="false">Thermal</button><button data-channel="lidar" aria-pressed="false">LiDAR</button></div></figcaption></figure></div>
-<section id="intel-thesis" class="ir-sec" aria-label="Executive intelligence thesis and decisions"></section>
-<section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
-<section id="intel-field-autopsy" class="ir-sec" aria-label="Real UBR hardware and field autopsy"></section>
+<div class="world-intro">
+  <span class="eyebrow"><i></i> FSP × UBR · Physical AI Learning Loop</span>
+  <h1>Patrols that<br>learn<span>.</span></h1>
+  <p class="hero-uvp">The shortest verified loop from a real security patrol to a smarter fleet — training on synthetic worlds &amp; open real data, proving safety on hardware, and keeping every raw frame private on-site.</p>
+  <div class="vision-rail" aria-label="Three-stage product vision">
+    <div><span>01</span><b>Assisted today</b><small>Rovers patrol &amp; flag · L0 safety fixed</small></div>
+    <div><span>02</span><b>Nightly DGX loop</b><small>Sim + real vision &amp; audio upgrades</small></div>
+    <div><span>03</span><b>Fleet memory</b><small>Shared site engrams · zero raw uploads</small></div>
+  </div>
+  <div class="hero-cta-row">
+    <a class="cta" id="hero-live-cta" href="/hub/#/runs">Watch live run →</a>
+    <a class="cta-ghost" href="/sim/">Open 3D twin ↗</a>
+    <a class="cta-link" href="#intel-workbench">Trade-off deck ↓</a>
+  </div>
+</div>
+<figure class="world-plate" id="hero-visual">
+  <div id="hero-tactical-map" class="tactical-map-host" aria-label="Interactive tactical perimeter patrol trajectory"></div>
+  <img id="world-image" src="/img/sub-rgb.jpg" alt="Overhead visible-light render of the substation digital twin" hidden>
+  <figcaption>
+    <div><span class="eyebrow" id="hero-plate-kicker">LIVE TACTICAL PERIMETER · 3 ROVERS</span><h2 id="hero-plate-title">Site S01 · Autonomous Loop</h2></div>
+    <div class="channels" role="group" aria-label="World sensor layer">
+      <button data-channel="tactical" aria-pressed="true">Map</button>
+      <button data-channel="rgb" aria-pressed="false">RGB</button>
+      <button data-channel="thermal" aria-pressed="false">Thermal</button>
+      <button data-channel="lidar" aria-pressed="false">LiDAR</button>
+    </div>
+  </figcaption>
+</figure>
+</div>
+<section id="intel-thesis" class="ir-sec ir-orion" aria-label="Live mission telemetry and benchmarks"></section>
+<section id="intel-field-autopsy" class="ir-sec" aria-label="Real UBR hardware and field visual analytics"></section>
+<section id="intel-models-sim" class="ir-sec" aria-label="Closed learning loop, datasets and architecture"></section>
 <section id="intel-workbench" class="ir-sec" aria-label="Interactive fleet and sensor trade-off workbench"></section>
-<section id="intel-models-sim" class="ir-sec" aria-label="Model architectures, DGX pipeline and simulation realism"></section>
-<section id="intel-infra" class="ir-sec" aria-label="Datasets, Hugging Face lineage and Cloudflare architecture"></section>
+<section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
+<section id="intel-infra" class="ir-sec" hidden aria-label="Infrastructure details"></section>
 <section class="study"><div class="study-title"><div><span class="eyebrow">Published detector / held-out SIM test</span><h2>Where does recall change?</h2></div><a id="study-source" href="#perception">Model evidence →</a></div>
 <div class="study-body"><div><strong id="study-score">—</strong><p>mAP50 on the test set</p><p class="note" id="study-ci"></p><a id="study-run" href="#learning">Training record →</a></div>
 <div><div class="study-controls"><b id="slice-title">Recall by camera height</b><label>Group by <select id="slice"><option value="hbin">Height</option><option value="profile">Camera profile</option></select></label></div>
