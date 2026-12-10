@@ -755,4 +755,71 @@ footer b { font-weight:520; letter-spacing:-.03em }
   .decision { grid-template-columns:1fr }
   .decision h2 { font-size:clamp(36px,10vw,52px) }
   .decision-figs strong { font-size:clamp(26px,8vw,36px) }
+  .world-plate, .tactical-map-host, .map-drawing, .world-plate img { min-height:220px }
+  .board strong { font-size:clamp(28px,9vw,40px) }
+  .hold b { font-size:18px }
+}
+
+/* One route, one row of readings, one judgment. The data is the type. */
+.mark small { display:none }
+.chap, #intel-thesis, [data-workspace="overview"] .registry-band { display:none }
+.fh .in { min-height:52px; padding-block:8px }
+.workspace-nav { padding:12px 0 0 }
+.world-stage { min-height:0; padding:4px 0 0; align-items:end; gap:clamp(12px,3vw,36px) }
+.world-intro { padding-bottom:0 }
+.world-intro h1 { font-size:clamp(40px,4.4vw,64px); line-height:.9; margin:0 0 10px; font-weight:500 }
+.world-intro .hero-uvp { font-size:15px; font-weight:400; line-height:1.35; letter-spacing:0; color:var(--muted); max-width:28ch }
+.hero-cta-row { margin-top:12px }
+.hero-cta-row .cta { background:transparent; border:0; padding:0; border-radius:0; font-size:13px; font-weight:500; color:var(--ink) }
+.world-plate { min-height:0; border:0; border-radius:0; background:transparent }
+.tactical-map-host, .map-drawing { min-height:300px; background:transparent }
+.world-plate img { min-height:260px; border-radius:0 }
+.world-plate figcaption { background:none; padding:8px 0 0; position:static }
+.world-plate figcaption h2, #hero-plate-kicker { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip:rect(0 0 0 0) }
+.channels { background:transparent }
+.channels button { border:0; background:transparent; color:var(--muted); padding:4px 10px 4px 0 }
+.channels button[aria-pressed=true] { background:transparent; color:var(--ink); box-shadow:inset 0 -1px 0 var(--sig) }
+.board { gap:0; margin:22px 0 0; border-top:1px solid var(--line) }
+.board article { background:transparent; color:inherit; border:0; border-radius:0; border-right:1px solid var(--line); min-height:0; padding:14px 12px 4px }
+.board article:last-child { border-right:0 }
+.board span, .board small { color:var(--muted) }
+.board strong { color:var(--ink); font-size:clamp(32px,4vw,56px); font-weight:400; margin:8px 0 4px }
+.hold { margin:0 0 8px; padding:12px 0; border-bottom:1px solid var(--line); color:var(--muted); font:12.5px/1.45 var(--mono) }
+.hold b { color:var(--ink); font:500 clamp(16px,1.8vw,20px)/1 Archivo,sans-serif; letter-spacing:-.03em }
+.hold a { margin-left:10px; text-decoration:underline; text-underline-offset:3px }
+#intel-workbench { padding:8px 0 4px }
+#intel-workbench .ir-sec-head, #intel-workbench .or-mint-eyebrow, #intel-workbench .wb-out > p { display:none }
+#intel-workbench .wb-grid { grid-template-columns:minmax(0,1fr) auto; gap:8px 24px; align-items:end }
+#intel-workbench .wb-deck { background:transparent; color:inherit; border:0; padding:0 }
+#intel-workbench .wb-out { background:transparent; color:inherit; border-radius:0; min-height:0; padding:0; text-align:right }
+#intel-workbench .wb-out h3 { color:var(--ink); font-size:clamp(28px,3vw,40px); margin:0 }
+#workbench-result p { margin:0; color:var(--muted); font-size:12px }
+#intel-field-autopsy, #intel-infra { padding:6px 0 }
+#dataset-splits { font:12px var(--mono); color:var(--muted) }
+.eh-sec { padding:8px 0; border-top:1px solid var(--line) }
+.eh-grid { display:flex; flex-wrap:wrap; gap:4px 16px }
+.eh-card { background:transparent; border:0; border-radius:0; padding:0; flex-direction:row; gap:8px; align-items:baseline }
+.eh-card strong { font-size:12px; font-weight:400; letter-spacing:0; color:var(--muted) }
+[data-workspace="overview"] .ops-grid { grid-template-columns:1fr; gap:0; padding:0 0 8px }
+[data-workspace="overview"] .ops-grid article { background:transparent; border:0; border-radius:0; border-top:1px solid var(--line); padding:12px 0 0 }
+[data-workspace="overview"] .ops-grid h2 { font-size:13px; font-weight:500; letter-spacing:0 }
+[data-workspace="overview"] #pipeline-name { display:none }
+[data-workspace="overview"] #gpu-chart { max-height:88px }
+[data-workspace] > header.heading { margin:4px 0 12px }
+[data-workspace] > header.heading h2 { font-size:clamp(26px,2.6vw,34px); font-weight:500; letter-spacing:-.04em; line-height:1 }
+[data-workspace="perception"] .scene { background:transparent; border-radius:0; gap:12px; margin:8px 0 16px }
+[data-workspace="perception"] .scene h3 { font-size:18px }
+[data-workspace="analysis"] .an-wide { padding:16px 0 }
+[data-workspace="analysis"] h3 { font-size:clamp(18px,2vw,24px); letter-spacing:-.03em }
+@media (max-width:720px) {
+  .world-stage { grid-template-columns:1fr }
+  .world-intro h1 { font-size:clamp(36px,11vw,48px) }
+  .tactical-map-host, .map-drawing, .world-plate img { min-height:200px }
+  .board { grid-template-columns:1fr 1fr }
+  .board article { border-right:0; border-bottom:1px solid var(--line); padding:12px 0 }
+  .board strong { font-size:clamp(28px,9vw,36px) }
+  #intel-workbench .wb-grid { grid-template-columns:1fr }
+  #intel-workbench .wb-out { text-align:left }
+  #intel-workbench .wb-out h3 { font-size:32px }
+  [data-workspace="overview"] .ops-grid, .eh-grid { grid-template-columns:1fr }
 }
