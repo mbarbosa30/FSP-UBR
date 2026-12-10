@@ -106,8 +106,8 @@ test('overview separates the schematic, simulation outcomes and source records a
   assert.match(await evaluate(`document.querySelector('.brief-case-hearing').innerText`),/6.125/);
   await evaluate(`document.querySelector('input[value="hearing"]').focus()`);
   await key('ArrowRight','ArrowRight',39);
-  assert.ok(await evaluate(`document.querySelector('.brief-case-timing').getClientRects().length > 0 &&
-    document.querySelector('.brief-case-hearing').getClientRects().length === 0`),'keyboard switches to the timing case');
+  assert.ok(await evaluate(`document.querySelector('.brief-case-detection').getClientRects().length > 0 &&
+    document.querySelector('.brief-case-hearing').getClientRects().length === 0`),'keyboard switches to the detection case');
   assert.ok(await evaluate(`document.documentElement.scrollWidth<=375`),'mobile overview fits viewport');
   assert.ok(await evaluate(`document.querySelector('#regime-source').innerText.includes('2025-03-01') && document.querySelector('#regime-source a').href.endsWith('fixture-detector')`));
   assert.match(await evaluate(`document.querySelector('#telemetry-fresh').innerText`),/Stale/);

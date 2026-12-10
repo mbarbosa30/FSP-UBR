@@ -87,7 +87,14 @@
 .brief-evidence-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap }
 .brief-evidence .brief-kicker, .brief-type { color: var(--brief-accent) }
 .brief-evidence h2, .brief-loop h2 { font-size: clamp(28px, 3.3vw, 46px); line-height: 1.05; letter-spacing: -.045em; font-weight: 530; margin-top: 7px }
-.brief-evidence-heading > p { color: var(--brief-soft); max-width: 30ch; font-size: 14px }
+.brief-evidence-heading > p { color: var(--brief-soft); max-width: 46ch; font-size: 14px }
+.run-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 12px; list-style: none; margin: 22px 0 0; padding: 0 }
+.run-stages li { min-width: 0; border-top: 1px solid var(--brief-line); padding-top: 8px; color: var(--brief-soft); font-size: 12px; line-height: 1.35 }
+.run-stages b { display: block; margin-top: 4px; color: var(--brief-ink); font-size: 14px; font-weight: 550 }
+.run-stages li[data-state="failed"] b { color: var(--brief-accent) }
+.run-gaps, .brief-other { color: var(--brief-soft); font-size: 14px; max-width: 68ch }
+.run-gaps { margin-top: 14px }
+.brief-other { margin-top: 18px }
 .brief-cases { min-width: 0; border: 0; padding: 0; margin: 24px 0 0 }
 .brief-sr, .brief-options input {
   position: absolute;
@@ -109,8 +116,8 @@
   padding-top: 23px;
 }
 .brief-cases:has(input[value="hearing"]:checked) .brief-case-hearing,
-.brief-cases:has(input[value="timing"]:checked) .brief-case-timing,
-.brief-cases:has(input[value="fleet"]:checked) .brief-case-fleet { display: grid }
+.brief-cases:has(input[value="detection"]:checked) .brief-case-detection,
+.brief-cases:has(input[value="patrol"]:checked) .brief-case-patrol { display: grid }
 .brief-case h3 { font-size: clamp(21px, 2.45vw, 32px); line-height: 1.1; letter-spacing: -.035em; font-weight: 560; margin: 7px 0 10px }
 .brief-case-story > p:not(.brief-type) { color: var(--brief-soft); max-width: 47ch }
 .brief-case-links { display: flex; gap: 6px 16px; flex-wrap: wrap; margin-top: 13px }
@@ -154,6 +161,8 @@
 }
 .brief-decision > span { color: var(--brief-accent) }
 .brief-decision p { font-size: 14px }
+.brief-aside { grid-column: 1 / -1; border-top: 1px solid var(--brief-line); padding-top: 12px }
+.brief-aside p:not(.brief-type) { color: var(--brief-soft); max-width: 62ch; font-size: 14px }
 .brief-loop { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: 22px; padding-block: clamp(37px, 6vw, 76px) }
 .brief-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px }
 .brief-steps article { padding-top: 10px; border-top: 1px solid var(--brief-line) }
@@ -173,6 +182,7 @@
 }
 @media (max-width: 590px) {
   .brief-case, .brief-steps, .brief-decision { grid-template-columns: 1fr }
+  .run-stages { grid-template-columns: repeat(3, minmax(0, 1fr)) }
   .brief-steps { gap: 12px }
   .brief-actions { gap: 10px 16px }
   .brief-case h3 { max-width: 23ch }

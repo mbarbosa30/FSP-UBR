@@ -57,14 +57,23 @@
       <p class="brief-kicker">Patrols that learn</p>
       <h2 id="brief-evidence-title">What did the tests tell us?</h2>
     </div>
-    <p>Three examples of how FSP turns a measurement into a decision.</p>
+    <p id="run-board-status">Reading the active pipeline…</p>
   </div>
+  <ol id="run-stages" class="run-stages" aria-label="Active pipeline">
+    <li data-stage="train">Detector <b>—</b></li>
+    <li data-stage="eval">Held-out score <b>—</b></li>
+    <li data-stage="audio">Hearing <b>—</b></li>
+    <li data-stage="musan">Background noise <b>—</b></li>
+    <li data-stage="nav">Navigation <b>—</b></li>
+    <li data-stage="patrol">Patrol <b>—</b></li>
+  </ol>
+  <p id="run-gaps" class="run-gaps"></p>
   <fieldset class="brief-cases">
     <legend class="brief-sr">Choose an evidence case</legend>
     <div class="brief-options">
       <label><input type="radio" name="evidence-case" value="hearing" checked><span>Hearing</span></label>
-      <label><input type="radio" name="evidence-case" value="timing"><span>Rover timing</span></label>
-      <label><input type="radio" name="evidence-case" value="fleet"><span>Fleet size</span></label>
+      <label><input type="radio" name="evidence-case" value="detection"><span>Detection</span></label>
+      <label><input type="radio" name="evidence-case" value="patrol"><span>Patrol</span></label>
     </div>
     <article class="brief-case brief-case-hearing" aria-labelledby="brief-hearing-title">
       <div class="brief-case-story">
@@ -81,39 +90,41 @@
         </div>
         <p class="brief-chart-note"><span class="brief-dash" aria-hidden="true"></span> Proposed limit · 2 per hour</p>
       </figure>
-      <div class="brief-decision"><span>Next decision</span><p>Keep the current configuration while testing background noise and field audio.</p></div>
+      <aside class="brief-aside" id="hearing-this-run">
+        <p class="brief-type">This pipeline · a different test set</p>
+        <p id="hearing-this-copy">38 false alarms/h at the posted threshold. At the 1/h budget, intrusion-cue recall is 27.5% and the held-out rate is 1.75/h, over that budget. This is not the chart above.</p>
+        <div class="brief-case-links" id="hearing-this-links"><a href="/hub/#/run/run-9651e07d">This hearing run</a></div>
+      </aside>
+      <div class="brief-decision"><span>Next decision</span><p>Keep the current configuration. Neither hearing result is under its limit.</p></div>
     </article>
-    <article class="brief-case brief-case-timing" aria-labelledby="brief-timing-title">
+    <article class="brief-case brief-case-detection" aria-labelledby="brief-detection-title">
       <div class="brief-case-story">
-        <p class="brief-type">Recorded rover motion</p>
-        <h3 id="brief-timing-title">A lap time can hide a timing error.</h3>
-        <p>A simulated lap can finish on time while getting individual stops and stretches wrong. FSP matches checkpoint arrivals from repeated UBR rover laps to the same intervals in simulation.</p>
-        <div class="brief-case-links"><a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/lab-lap-benchmark.md">Benchmark method</a><a href="/paired-replay/">Open private shift replay</a></div>
+        <p class="brief-type">Pinned split · simulation</p>
+        <h3 id="brief-detection-title">Detection moved. The card did not.</h3>
+        <p id="detection-copy">Pinned-split mAP50 moved from 0.734 to 0.802. Validation during training peaked at 0.780 and is a different score.</p>
+        <div class="brief-case-links" id="detection-links"><a href="/hub/#/run/run-32b0ebc2">This detector run</a><a href="/hub/#/run/run-ad2bee79">Starting model</a></div>
       </div>
-      <dl class="brief-counts" aria-label="Rover timing benchmark sample">
-        <div><dt>Recorded lab laps</dt><dd>3</dd></div>
-        <div><dt>Matched intervals</dt><dd>24</dd></div>
-      </dl>
-      <div class="brief-decision"><span>Next decision</span><p>Freeze the timing prediction before a fresh shift, then check which assumptions transfer.</p></div>
-    </article>
-    <article class="brief-case brief-case-fleet" aria-labelledby="brief-fleet-title">
-      <div class="brief-case-story">
-        <p class="brief-type">Matched simulation</p>
-        <h3 id="brief-fleet-title">When one rover can’t keep up.</h3>
-        <p>On a simulated 240 m site with original ground, zero single-rover configurations met the perimeter coverage rule. Twelve configurations with three rovers did. The comparison uses the same site assumptions.</p>
-        <div class="brief-case-links"><a href="/?grid=48&amp;terrain=0&amp;rovers=3#analysis">Explore the benchmark</a><a href="/assets/patrol-crossed-v2.json">Get the results</a></div>
-      </div>
-      <figure class="brief-chart" aria-labelledby="brief-fleet-chart">
-        <figcaption id="brief-fleet-chart">Configurations meeting the coverage rule</figcaption>
-        <div class="brief-bars">
-          <div class="brief-bar-row"><span>One rover</span><span class="brief-track" aria-hidden="true"><i style="--value:0%"></i></span><strong>0 / 18</strong></div>
-          <div class="brief-bar-row"><span>Three rovers</span><span class="brief-track brief-track-active" aria-hidden="true"><i style="--value:66.67%"></i></span><strong>12 / 18</strong></div>
+      <figure class="brief-chart" aria-labelledby="brief-detection-chart">
+        <figcaption id="brief-detection-chart">mAP50 on the pinned split</figcaption>
+        <div class="brief-bars" id="detection-bars">
+          <div class="brief-bar-row"><span>Start</span><span class="brief-track" aria-hidden="true"><i style="--value:73.4%"></i></span><strong>0.734</strong></div>
+          <div class="brief-bar-row"><span>This run</span><span class="brief-track brief-track-active" aria-hidden="true"><i style="--value:80.2%"></i></span><strong>0.802</strong></div>
         </div>
-        <p class="brief-chart-note">Coverage feasibility in simulation</p>
+        <p class="brief-chart-note" id="detection-note">Point estimates on one split. Not a separated win.</p>
       </figure>
-      <div class="brief-decision"><span>Next decision</span><p>Measure real lap and turnaround times before recommending a fleet size.</p></div>
+      <div class="brief-decision"><span>Next decision</span><p id="detection-decision">Keep the published card. It was scored on a different split and was not replaced.</p></div>
+    </article>
+    <article class="brief-case brief-case-patrol" aria-labelledby="brief-patrol-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Simulation · not a release</p>
+        <h3 id="brief-patrol-title">Patrol has no held-out score yet.</h3>
+        <p id="patrol-live">The patrol stage is still training. A training trace is not a result.</p>
+        <div class="brief-case-links"><a id="patrol-link" href="/hub/#/run/run-a87a377e">Active pipeline</a></div>
+      </div>
+      <div class="brief-decision"><span>Next decision</span><p>Wait for the held-out patrol evaluation. Do not advance a training trace.</p></div>
     </article>
   </fieldset>
+  <p class="brief-other">Earlier studies stay available. <a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/lab-lap-benchmark.md">Rover timing</a> · <a href="/?benchmark=hardware#analysis">Hardware catalogue</a> · <a href="/?grid=48&amp;terrain=0&amp;rovers=3#analysis">Fleet size</a></p>
 </section>
 
 <section class="brief-loop" aria-labelledby="brief-loop-title">
@@ -268,5 +279,5 @@
 <p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
 <div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="/#analysis">Benchmarks</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
 </body></html>
