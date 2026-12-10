@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Paired shift replay · FSP field instruments</title>
+<link rel="stylesheet" href="./replay.css">
+<script src="./model.js" defer></script><script src="./viewer.js" defer></script>
+</head><body>
+<header><div class="shell mast"><b>FSP <span>/</span> Field instruments</b><span>Private workspace</span></div></header>
+<main class="shell">
+  <p class="kicker">Field evaluation &nbsp;/&nbsp; Paired replay</p>
+  <h1>One shift, two models.</h1>
+  <p class="lead">Compare baseline and candidate alerts on the same held-out clock. Read the operator’s workload alongside an independently adjudicated event record.</p>
+
+  <section class="load panel" aria-labelledby="load-title">
+    <div><h2 id="load-title">Open a local replay</h2><p>Select a paired JSON bundle from the local packer. No upload, tracking or browser storage.</p></div>
+    <div><label for="file">Replay bundle · JSON, up to 8 MiB</label><input id="file" type="file" accept=".json,application/json" autocomplete="off"></div>
+    <button id="clear" type="button" disabled>Clear replay</button>
+    <p id="status" role="status">No shift loaded. No example measurements are displayed.</p>
+  </section>
+  <noscript>This local viewer needs JavaScript to read your selected file.</noscript>
+
+  <div id="workspace" hidden>
+    <section aria-labelledby="clock-title">
+      <p class="kicker">01 &nbsp;/&nbsp; Shift clock</p>
+      <h2 id="clock-title">Synchronized timeline</h2>
+      <p class="mono" id="shift"></p>
+      <div class="panel clock">
+        <div class="clock-head"><label for="scrub">Elapsed shift time</label><output id="elapsed" for="scrub" aria-live="off"></output></div>
+        <input id="scrub" type="range" min="0" max="1" step="1" value="0" aria-describedby="keys">
+        <div id="tracks"></div>
+        <p>Thin bands show declared coverage; gaps are unknown. Ticks are alert markers; thick segments are event windows.</p>
+        <div class="controls"><button id="prev" type="button">Previous marker</button><button id="next" type="button">Next marker</button></div>
+        <p id="keys">Use ← / → for one second, Shift + arrow for ten seconds, or Home / End for the shift bounds. Marker buttons jump to exact records.</p>
+        <div id="inspector" role="status"></div>
+      </div>
+    </section>
+    <section aria-labelledby="metrics-title">
+      <p class="kicker">02 &nbsp;/&nbsp; Workload</p>
+      <h2 id="metrics-title">Per-shift comparison</h2>
+      <p>Totals cover this actual shift. A gap or unresolved evidence can make a total unknown. The 8-hour option scales only complete totals; it is a rate, not an observed shift.</p>
+      <label for="unit">Reporting unit</label>
+      <select id="unit"><option value="actual">Per recorded shift</option><option value="standard">Per 8-hour shift equivalent</option></select>
+      <div class="table-wrap" tabindex="0" aria-label="Shift workload comparison"><table>
+        <thead><tr><th scope="col">Metric</th><th scope="col">Baseline</th><th scope="col">Candidate</th><th scope="col">Candidate − baseline</th></tr></thead><tbody id="metrics"></tbody>
+      </table></div>
+      <p id="coverage"></p>
+    </section>
+    <section aria-labelledby="events-title">
+      <p class="kicker">03 &nbsp;/&nbsp; Adjudication</p>
+      <h2 id="events-title">Event ledger</h2>
+      <p>Found means a reviewer linked an alert to the event. Missed requires a covered event window with no matched or unresolved alert in it.</p>
+      <div id="events"></div>
+    </section>
+    <section aria-labelledby="alerts-title">
+      <p class="kicker">04 &nbsp;/&nbsp; Alert record</p>
+      <h2 id="alerts-title">Alert ledger</h2>
+      <p>Each additional confirmed alert for the same event is a duplicate within that model, not another event. Review times are logged active operator time, never estimates.</p>
+      <div id="alerts"></div>
+    </section>
+  </div>
+  <aside class="retention"><h2>Handling private site memory</h2>
+    <p>Clear the replay or close this tab to drop the in-page data. Neither action deletes your files. Keep the bundle, ledgers and derived site patterns only on owner-controlled storage until the agreed review deadline. Then delete those copies, including exports, trash and backups under your retention policy. Never publish them with the static viewer.</p>
+  </aside>
+</main></body></html>
