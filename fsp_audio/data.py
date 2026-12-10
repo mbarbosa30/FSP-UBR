@@ -15,6 +15,17 @@ SPLIT_SEED = {"train": 1_000_000, "val": 2_000_000, "test": 3_000_000, "train_bg
 _BANK = {}
 
 
+def hard_neg_recipe_sha256(recipe=None):
+    """Canonical hash of the hard-negative recipe (SC.HARD_NEGATIVES, sorted JSON): any edit to a kind, its bank,
+    range, height, SNR, cap or motion changes the hash. render_split() records it in done.json, so a recipe edit
+    invalidates the render cache and the train split re-renders instead of silently training on the old clips.
+    This is what PR #85 needed and did not have: it changed the vehicle negative from a static far vehicle to a
+    passing-by one without bumping GENERATOR_VERSION, so the 2026-12-10 validation run logged "already rendered,
+    skipping" and trained on run-532e3b7b's exact clips — it could not validate the fix."""
+    recipe = SC.HARD_NEGATIVES if recipe is None else recipe
+    return hashlib.sha256(json.dumps(recipe, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def _bank(d, split):
     k = (d, split)
     if k not in _BANK:
@@ -41,6 +52,7 @@ def render_split(root, split, n, dur, kind_mix, bank_dir=None, engine="auto", ge
            "engine": engine, "geometry": geometry, "p_real": p_real, "generator": Z.GENERATOR_VERSION, "seed_base": SPLIT_SEED[split]}
     if hard_neg:
         cfg["hard_neg"] = hard_neg   # only recorded when set: a default run keeps the old config, so existing rendered splits still resume-skip
+        cfg["hard_neg_recipe_sha256"] = hard_neg_recipe_sha256()
     done = os.path.join(d, "done.json")
     if os.path.exists(done) and json.load(open(done)).get("config") == cfg:
         log(f"[audio] {split}: already rendered ({n} clips), skipping"); return json.load(open(done))
