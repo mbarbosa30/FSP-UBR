@@ -634,7 +634,20 @@ async function ingest(env, body) {
     const ended = body.status === 'running' ? null : typeof body.ended === 'string' && !isNaN(Date.parse(body.ended)) ? new Date(body.ended).toISOString() : t;   // a progress update keeps the run open
     const parent = typeof body.parent_id === 'string' && /^[\w.-]{1,80}$/.test(body.parent_id) ? body.parent_id : null;   // fills a missing lineage link, never rewrites one
     await db.prepare("UPDATE runs SET status = ?, summary = json_patch(COALESCE(NULLIF(summary, ''), '{}'), ?), ended = ?, parent_id = COALESCE(parent_id, ?) WHERE id = ?").bind(body.status || 'done', noPaths(JSON.stringify(body.summary || {})), ended, parent, body.run_id).run();
-    if (isField(body.summary) || isFieldDerived(body.summary)) await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(body.run_id).run();
+    if (isField(body.summary) || isFieldDerived(body.summary)) {
+      await db.prepare("UPDATE runs SET visibility = 'private' WHERE id = ?").bind(body.run_id).run();
+    } else if (body.visibility === 'public') {
+      const cur = await db.prepare('SELECT id, visibility, dataset_id, model_id, suite_id, config, summary FROM runs WHERE id = ?').bind(body.run_id).first();
+      const restrictedItem = async (type, id) => {
+        if (!id) return false;
+        const item = await db.prepare('SELECT visibility, summary, card FROM items WHERE type = ? AND id = ?').bind(type, id).first();
+        return !item || (item.visibility || 'public') !== 'public' || fieldRow(item);
+      };
+      if (cur && !fieldRow(cur) && !fieldDerivedRow(cur)) {
+        const [dR, mR, sR] = await Promise.all([restrictedItem('dataset', cur.dataset_id), restrictedItem('model', cur.model_id), restrictedItem('suite', cur.suite_id)]);
+        if (!dR && !mR && !sR) await db.prepare("UPDATE runs SET visibility = 'public' WHERE id = ?").bind(body.run_id).run();
+      }
+    }
     return json({ ok: true });
   }
   if (k === 'telemetry') {

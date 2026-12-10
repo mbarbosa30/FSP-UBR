@@ -186,6 +186,9 @@ def init(d, name=None):
             st["recipe"] = os.environ["FULL_RECIPE"]   # a different recipe starts a new run; v1 runs recorded none
     h = hub()
     if h and not st.get("run_id"):
+        # Ensure pipeline catalog refs exist publicly before run_start (Worker fails closed on unknown model_id/suite_id).
+        h.publish("model", "hj/fsp-full", "FSP full pipeline", {"label": "SIM", "family": "pipeline"}, summary="End-to-end synthetic FSP training pipeline", visibility="public")
+        h.publish("suite", "fsp/full-run", "FSP full-run suite", {"label": "SIM", "stages": STAGES}, summary="End-to-end synthetic detector, audio, nav and patrol pipeline suite", visibility="public")
         r = h.start_run(st["name"], kind="pipeline", visibility="public", track=False, model_id="hj/fsp-full", suite_id="fsp/full-run",
                         config={"label": "SIM", "source": "synthetic", "stages": ["native_motion", *STAGES] if os.environ.get("FSP_NATIVE_MOTION_SPLIT") else STAGES, "recipe": "fsp-full", "bundle_sha256": os.environ.get("GYM_SHA256"),
                                 "what": "detector (from the pretrained RF-DETR weights) -> eval and operating point -> export (DGX) -> patrol policy (BC+PPO) -> post"})
