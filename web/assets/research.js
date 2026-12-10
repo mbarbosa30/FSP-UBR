@@ -2,30 +2,19 @@
 
 (() => {
   const byId = id => document.getElementById(id);
-  const channelNames = {rgb: 'Visible light', thermal: 'Thermal', lidar: 'LiDAR'};
-  for (const button of document.querySelectorAll('[data-channel]')) {
-    button.addEventListener('click', () => {
-      const key = button.dataset.channel;
-      if (channelNames[key]) {
-        byId('world-image').src = '/img/sub-' + key + '.jpg';
-        byId('world-image').alt = channelNames[key] + ' render of the simulated substation';
-      }
-      for (const other of document.querySelectorAll('[data-channel]')) {
-        other.setAttribute('aria-pressed', String(other === button));
-      }
-    });
-  }
-
   let items = [];
+  let registryAvailable = false;
   let evaluation;
-  const percent = n => Number.isFinite(n) ? (100*n).toFixed(2) + '%' : '—';
   const unit = n => Number.isFinite(n) && n >= 0 && n <= 1;
+  const percent = n => unit(n) ? (100*n).toFixed(2) + '%' : '—';
+  const nImages = n => Number.isSafeInteger(n) && n >= 0 ? n : 'unavailable';
+  const stamp = s => typeof s === 'string' && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : 'unavailable';
   function showSlices() {
     const group = byId('slice').value;
     byId('slice-title').textContent = 'Recall by camera ' + (group === 'hbin' ? 'height' : 'profile');
     const plot = byId('slice-plot');
     plot.replaceChildren();
-    const slices = Object.entries(evaluation?.by_camera?.[group] || {}).filter(([,v]) => unit(v.recall));
+    const slices = Object.entries(evaluation?.by_camera?.[group] || {}).filter(([,v]) => unit(v?.recall));
     slices.sort(([a],[b]) => a.localeCompare(b, undefined, {numeric:true}));
     for (const [name, data] of slices) {
       const row = document.createElement('div');
@@ -47,7 +36,7 @@
       track.append(dot);
       const value = document.createElement('strong'), count = document.createElement('small');
       value.textContent = percent(data.recall);
-      count.textContent = 'n=' + (data.images ?? '—');
+      count.textContent = 'n=' + nImages(data.images);
       row.append(label,track,value,count);
       plot.append(row);
     }
@@ -64,6 +53,10 @@
   byId('slice').addEventListener('change',showSlices);
 
   function showResources() {
+    if (!registryAvailable) {
+      byId('resource-count').textContent = 'Registry unavailable';
+      byId('resource-list').replaceChildren(); return;
+    }
     const query = byId('resource-query').value.trim().toLowerCase(), type = byId('resource-type').value;
     const matches = items.filter(item => (!type || item.type === type) &&
       [item.name,item.id,item.summary].join(' ').toLowerCase().includes(query));
@@ -84,6 +77,36 @@
   }
   byId('resource-query').addEventListener('input',showResources);
   byId('resource-type').addEventListener('change',showResources);
+
+  const picker = byId('dataset-picker');
+  function showDataset() {
+    const item = items.find(i=>i.type==='dataset' && i.id===picker.value);
+    const host=byId('dataset-splits'), source=byId('dataset-source');
+    host.replaceChildren(); source.replaceChildren();
+    if (!item) { host.textContent = registryAvailable ? 'No public dataset cards in this response.' : 'Dataset inventory unavailable.'; return; }
+    const card=item.card || {}, splits=card.splits || {};
+    const rows=Object.entries(splits.images || {}).filter(([,n])=>Number.isSafeInteger(n) && n>=0);
+    const max=Math.max(1,...rows.map(([,n])=>n));
+    for (const [split,n] of rows) {
+      const row=document.createElement('div'), label=document.createElement('span'), track=document.createElement('div'),
+        bar=document.createElement('i'), value=document.createElement('strong');
+      row.className='result-row'; label.textContent=split; track.className='result-meter';
+      bar.style.width=100*n/max+'%'; track.append(bar); value.textContent=n.toLocaleString()+' images';
+      row.append(label,track,value);host.append(row);
+    }
+    if (!rows.length) host.textContent='Split image counts unavailable; no proportions inferred.';
+    const link=document.createElement('a'); link.href='/hub/#/item/dataset/'+encodeURIComponent(item.id);link.textContent='Source: '+item.id+' ↗';
+    source.append(link,` · Corpus source: ${splits.source || card.source || 'unavailable'} · Card updated: ${stamp(item.updated)}. Bars compare image counts within this card.`);
+  }
+  function showDatasets() {
+    const selected=picker.value;
+    const datasets=items.filter(i=>i.type==='dataset' && i.visibility==='public');
+    picker.replaceChildren(...datasets.map(i=>new Option(i.name || i.id,i.id)));
+    if (datasets.some(i=>i.id===selected)) picker.value=selected;
+    picker.disabled=!datasets.length;
+    showDataset();
+  }
+  picker.addEventListener('change',showDataset);
 
   function plotReliability() {
     const indicators = evaluation?.indicators || {}, choice = byId('calibration-class').value;
@@ -139,28 +162,33 @@
     }
   }
 
-  let comparisonKey;
   async function compare(e) {
-    const key = e?.run_id + '/' + e?.test_set_sha256;
-    if (comparisonKey === key) return;
     byId('compare-measures').replaceChildren();
     byId('condition-study').hidden = true;
+    byId('condition-deltas').replaceChildren();
     byId('compare-foot').textContent = '';
+    const publish = row => document.dispatchEvent(new CustomEvent('fsp:scored-eval',{detail:row}));
+    publish(null);
     if (!e?.run_id || !/^[0-9a-f]{64}$/.test(e.test_set_sha256 || '')) {
       byId('compare-context').textContent = 'Awaiting a fingerprinted evaluation.';
       return;
     }
     try {
-      const response = await fetch('/api/evals?sha=' + e.test_set_sha256);
+      const response = await fetch('/api/evals?sha=' + e.test_set_sha256,{cache:'no-store'});
       if (!response.ok) throw Error(response.status);
-      const {evals} = await response.json();
-      const current = evals.find(r => r.run_id === e.run_id && r.eval.role === 'final')?.eval;
-      const base = evals.find(r => r.eval.role === 'baseline' && r.eval.for_run === e.run_id)?.eval;
+      const {evals,demo} = await response.json();
+      if (demo || !Array.isArray(evals)) throw Error('No recorded evaluations');
+      const currentRow = evals.find(r => r.run_id === e.run_id && r.eval?.role === 'final' && r.eval?.test_set_sha256===e.test_set_sha256 &&
+        (r.eval.label==='SIM' || (!r.eval.label && r.eval.source==='synthetic')) && (!r.eval.source || r.eval.source==='synthetic'));
+      const current = currentRow?.eval;
+      if (currentRow) publish(currentRow);
+      const baseRow = evals.find(r => r.eval?.role === 'baseline' && r.eval.for_run === e.run_id);
+      const base = baseRow?.eval;
       const equivalent = current && base && current.scorer?.version && current.scorer.version === base.scorer?.version &&
-        current.scorer.module === base.scorer.module && current.test_set_sha256 === base.test_set_sha256 &&
+        current.scorer.module && current.scorer.module === base.scorer.module && current.test_set_sha256 === base.test_set_sha256 &&
         current.test_set_sha256 === e.test_set_sha256 && current.test_set_fingerprint === 'labels+pixels' &&
         ['resolution','conf','iou','min_px','split','images','test_set_fingerprint','label'].every(k => current[k] != null && current[k] === base[k]) &&
-        Object.keys(current.ap50 || {}).sort().join('|') === Object.keys(base.ap50 || {}).sort().join('|');
+        Object.keys(current.ap50 || {}).length>0 && Object.keys(current.ap50).sort().join('|') === Object.keys(base.ap50 || {}).sort().join('|');
       if (!equivalent) {
         byId('compare-context').textContent = 'Awaiting a matched baseline on the same test images and scoring protocol.';
         return;
@@ -180,37 +208,43 @@
         cell.append(title,value,detail);byId('compare-measures').append(cell);
       }
       byId('compare-context').textContent = current.images + ' SIM images · ' + current.resolution + ' px · scorer v' + current.scorer.version + ' · ' + current.test_set_sha256.slice(0,12);
-      byId('compare-foot').textContent = 'Baseline ' + base.run_id + ' → ' + current.run_id +
-        '. Observed differences. A paired uncertainty estimate is still required for the gain.';
+      const source = document.createElement('a');
+      source.href = '/api/evals?sha='+e.test_set_sha256;
+      source.textContent = 'Matched evaluation records';
+      byId('compare-foot').append(source,` · Baseline posted ${stamp(baseRow.posted)} → candidate posted ${stamp(currentRow.posted)}. Observed differences; paired uncertainty unavailable.`);
       compareConditions(base,current);
-      comparisonKey = key;
-    } catch { byId('compare-context').textContent = 'Comparison unavailable. Retrying on refresh.'; }
+    } catch { publish(null); byId('compare-context').textContent = 'Comparison unavailable. Retrying on refresh.'; }
   }
 
+  function showModel(model) {
+    evaluation = model?.card?.eval;
+    byId('study-score').textContent = percent(evaluation?.map50);
+    const ci = evaluation?.map50_ci95;
+    byId('study-ci').textContent = [
+      Array.isArray(ci) && ci.length===2 && ci.every(unit) ? '95% interval '+ci.map(percent).join(' – ') : 'Interval unavailable',
+      'N images: '+nImages(evaluation?.images), 'Split: '+(evaluation?.split || 'unavailable'),
+      'Scorer: '+(evaluation?.scorer_version ?? 'unavailable'), 'Card updated: '+stamp(model?.updated)
+    ].join(' · ');
+    for (const [id,path] of [['study-source',model?.id && '/hub/#/item/model/'+encodeURIComponent(model.id)],
+                             ['study-run',evaluation?.run_id && '/hub/#/run/'+encodeURIComponent(evaluation.run_id)]]) {
+      const a = byId(id); a.hidden = !path;
+      if (path) a.href = path; else a.removeAttribute('href');
+    }
+    showResources(); showDatasets(); showSlices(); showCalibration();
+  }
   async function load() {
     try {
       const response = await fetch('/api/items', {cache:'no-store'});
       if (!response.ok) throw Error(response.status);
       const body = await response.json();
-      if (!Array.isArray(body.items)) throw Error('Invalid registry');
-      items = body.items;
+      if (body.demo || !Array.isArray(body.items)) throw Error('Recorded registry unavailable');
+      registryAvailable = true;
+      items = body.items.filter(x=>x && x.type && x.id);
       const model = items.find(item => item.id === 'hj/patrol-det-b-full' && item.type === 'model');
-      evaluation = model?.card?.eval;
-      byId('study-score').textContent = percent(evaluation?.map50);
-      byId('study-ci').textContent = [
-        evaluation?.map50_ci95?.length === 2 && '95% interval ' + evaluation.map50_ci95.map(percent).join(' – '),
-        Number.isFinite(evaluation?.images) && evaluation.images + ' test images',
-        evaluation?.scorer_version && 'Scorer v' + evaluation.scorer_version
-      ].filter(Boolean).join(' · ');
-      if (model) byId('study-source').href = '/hub/#/item/model/' + encodeURIComponent(model.id);
-      if (evaluation?.run_id) byId('study-run').href = '/hub/#/run/' + encodeURIComponent(evaluation.run_id);
-      showResources();
-      showSlices();
-      showCalibration();
+      showModel(model);
       await compare(evaluation);
     } catch {
-      byId('resource-count').textContent = items.length ? 'Refresh unavailable · showing last response' : 'Registry unavailable';
-      if (!items.length) byId('slice-plot').textContent = 'Evaluation unavailable.';
+      items = []; registryAvailable = false; showModel(null); await compare(null);
     }
     setTimeout(load,60000);
   }

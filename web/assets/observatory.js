@@ -27,9 +27,12 @@ function drawTelemetry(samples) {
     (rows.length ? '' : '<text x="320" y="88" text-anchor="middle">No samples in this window</text>');
 }
 function renderPipeline(run){
- if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat','#run-ended'])setText(id,'');setText('#release-gate b','Release gate');setText('#release-gate p','Awaiting evidence');setText('#release-gate .gate-mark','·');return false}
- const stages=run.summary?.stages||{},names=[['render','WORLD'],['train','PERCEPTION'],['eval','SEALED EVAL'],['export','RUNTIME PARITY'],['audio','AUDIO'],['deploy','SHADOW PACKAGE'],['nav','NAVIGATION'],['patrol','EMBODIED POLICY'],['field_fa','FIELD VERIFY'],['posted','PUBLISH']],entries=Object.entries(stages),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=run.live_progress!=null?Math.max(0,Math.min(1,+run.live_progress)):entries.length?terminal/entries.length:0,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0],status=run.status==='cancelled'?'cancelled':run.live_status||(run.status==='done'?'finished':run.status||'unknown'),stage=status==='failed'?(failedStage?failedStage+' failed':'failure stage unreported'):status==='running'||status==='stalled'?run.live_stage||'awaiting stage':lastDone||'no completed stage';
- const nameEl=$('#pipeline-name');if(nameEl)nameEl.innerHTML='<a href="'+esc('/hub/#/run/'+encodeURIComponent(run.id))+'">'+esc(run.name||run.id)+'</a>';setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',status==='running'?fmt(p*100,1)+'%':entries.filter(([,v])=>v.status==='done').length+' complete');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
+ if(!run){setText('#pipeline-name','No public pipeline run');setText('#pipeline-stage','NO PIPELINE');setText('#pipeline-status','No run');$('#pipeline-status').className='pill';$('#release-gate').className='gate';setText('#progress-value','—');setText('#progress-stage','');setText('#pipeline-stages','');$('#progress-bar').style.width='0';for(const id of ['#run-id','#run-started','#run-heartbeat','#run-ended'])setText(id,'');setText('#release-gate b','Release gate');setText('#release-gate p','Awaiting evidence');setText('#release-gate .gate-mark','·');return false}
+ const stages=run.summary?.stages||{},names=[['render','WORLD'],['train','PERCEPTION'],['eval','SEALED EVAL'],['export','RUNTIME PARITY'],['audio','AUDIO'],['deploy','SHADOW PACKAGE'],['nav','NAVIGATION'],['patrol','EMBODIED POLICY'],['field_fa','FIELD VERIFY'],['posted','PUBLISH']],entries=Object.entries(stages).filter(([,v])=>v?.status),terminal=entries.filter(([,v])=>['done','skipped'].includes(v.status)).length,p=Number.isFinite(run.live_progress)?Math.max(0,Math.min(1,run.live_progress)):entries.length?terminal/entries.length:null,failedStage=entries.find(([,v])=>v.status==='failed')?.[0],lastDone=entries.filter(([,v])=>v.status==='done').at(-1)?.[0];
+ const ageMs=Date.now()-Date.parse(run.last_heartbeat_at), reported=run.live_status || run.status;
+ const status=run.status==='done'?'finished':['failed','cancelled'].includes(run.status)?run.status:reported==='running'&&!(ageMs>=0&&ageMs<300e3)?'last reported running':reported||'unknown';
+ const stage=status==='failed'?(failedStage?failedStage+' failed':'failure stage unreported'):run.live_stage||lastDone||'stage unavailable';
+ const nameEl=$('#pipeline-name');if(nameEl)nameEl.innerHTML='<a href="'+esc('/hub/#/run/'+encodeURIComponent(run.id))+'">'+esc(run.name||run.id)+'</a>';setText('#pipeline-stage',stage.toUpperCase());setText('#progress-stage',stage.toUpperCase());setText('#progress-value',p==null?'—':status==='running'?fmt(p*100,1)+'%':entries.filter(([,v])=>v.status==='done').length+' complete');$('#progress-bar').style.width=Math.max(0,Math.min(100,p*100))+'%';setText('#pipeline-status',status.toUpperCase());
  const tone=status==='running'?'live':(['stalled','failed','cancelled'].includes(status)?'warn':'');$('#pipeline-status').className='pill '+tone;
  $('#pipeline-stages').innerHTML=names.map(([n,label])=>{const x=stages[n]||{};let state=['done','running','failed','pending','stalled','skipped','cancelled'].includes(x.status)?x.status:status==='running'?'pending':'unreported';if(status==='running'&&n===run.live_stage&&state==='pending')state='running';return '<div class="stage '+state+'"><div class="stage-dot"></div><b>'+label+'</b><small>'+esc(state)+'</small></div>'}).join('');
  const gate = $('#release-gate'), exportState = stages.export?.status, deployState = stages.deploy?.status;
@@ -40,7 +43,7 @@ function renderPipeline(run){
  gate.querySelector('p').textContent = stages.deploy?.note || stages.export?.note || 'Awaiting the frozen-test runtime comparison.';
  setText('#run-id','RUN '+(run.id||'—'));setText('#run-started','STARTED '+(run.started?age(run.started):'—'));setText('#run-heartbeat','HEARTBEAT '+age(run.last_heartbeat_at));let endedEl=$('#run-ended');if(!endedEl){endedEl=document.createElement('span');endedEl.id='run-ended';const meta=document.querySelector('.run-meta');if(meta)meta.append(endedEl);}endedEl.textContent=run.ended?'ENDED '+age(run.ended):'';return blocked;
 }
-function renderBars(hbin){const el=$('#height-bars');if(!hbin){el.innerHTML='<span class="loading">No camera-height breakdown available.</span>';return}const keys=Object.keys(hbin).sort((a,b)=>parseFloat(a)-parseFloat(b));el.innerHTML=keys.map(k=>{const v=hbin[k]||{},r=Number(v.recall);return '<div class="bar-row '+(r<.9?'low':'')+'"><span>'+esc(k)+'</span><div class="bar-track"><i style="width:'+Math.max(0,Math.min(100,r*100))+'%"></i></div><strong>'+fmt(r*100,0)+'%</strong></div>'}).join('')}
+function renderBars(hbin){const el=$('#height-bars'),keys=Object.keys(hbin||{}).filter(k=>Number.isFinite(hbin[k]?.recall)).sort((a,b)=>parseFloat(a)-parseFloat(b));el.innerHTML=keys.map(k=>{const r=hbin[k].recall;return '<div class="bar-row '+(r<.9?'low':'')+'"><span>'+esc(k)+'</span><div class="bar-track"><i style="width:'+Math.max(0,Math.min(100,r*100))+'%"></i></div><strong>'+fmt(r*100,0)+'%</strong></div>'}).join('') || '<span class="loading">No camera-height breakdown available.</span>'}
 function renderClassRecall(recall){const el=$('#class-bars');if(!recall){el.innerHTML='<span class="loading">No class recall breakdown available.</span>';return}const entries=Object.entries(recall).sort((a,b)=>a[1]-b[1]);el.innerHTML=entries.map(([k,v])=>'<div class="bar-row '+(v<.8?'low':'')+'"><span>'+esc(k.replaceAll('_',' '))+'</span><div class="bar-track"><i style="width:'+Math.max(0,Math.min(100,v*100))+'%"></i></div><strong>'+fmt(v*100,0)+'%</strong></div>').join('')}
 function renderAudioClasses(e){const el=$('#audio-classes'),by=e?.false_alarms?.by_class||{},entries=Object.entries(by).sort((a,b)=>(b[1].per_hour||0)-(a[1].per_hour||0)).slice(0,6);el.innerHTML=entries.map(([k,v])=>'<div class="signal-bar"><b>'+fmt(v.per_hour,1)+'</b><span>'+esc(k.replaceAll('_',' '))+' false/h</span></div>').join('')}
 function renderFleet(robots){const el=$('#fleet'),glyph={wheeled:'⬡',legged:'⌁',multirotor:'✣',fixed:'⊙',humanoid:'◉'};el.innerHTML=(robots||[]).map(x=>{const c=x.card||{},sensors=(c.sensors||[]).map(s=>s.type).filter(Boolean);return '<article class="fleet-card"><div class="fleet-symbol">'+(glyph[c.form]||'◇')+'</div><h3>'+esc(x.name)+'</h3><p>'+esc(x.summary)+'</p><div class="fleet-meta">'+esc((c.form||'PLATFORM').toUpperCase())+' · '+esc([...new Set(sensors)].join(' / ').toUpperCase()||'SENSORS')+'</div></article>'}).join('')||'<div class="loading">No robot cards registered.</div>'}
@@ -51,15 +54,17 @@ function renderTelemetry(samples, stats) {
     const values = samples.map(row => row[key]).filter(Number.isFinite);
     return values.length ? Math.max(...values) : null;
   };
-  const gpu = stats?.peak_gpu ?? peak('gpu_util');
-  const temp = stats?.peak_temp ?? peak('temp_c');
+  const ageStats = Date.now()-Date.parse(stats?.latest);
+  const inWindow = ageStats >= 0 && ageStats <= 72*3600e3;
+  const gpu = inWindow && Number.isFinite(stats.peak_gpu) ? stats.peak_gpu : peak('gpu_util');
+  const temp = inWindow && Number.isFinite(stats.peak_temp) ? stats.peak_temp : peak('temp_c');
   setText('#gpu-peak', gpu == null ? '—' : fmt(gpu,0)+'%');
   setText('#gpu-temp', temp == null ? '—' : fmt(temp,0)+'°C');
   const latest = stats?.latest ?? samples.at(-1)?.t;
   const seconds = (Date.now() - Date.parse(latest)) / 1000;
-  setText('#telemetry-fresh', Number.isFinite(seconds) ? (seconds < 180 ? 'Live' : 'Stale') + ' · ' + age(latest) : 'No signal');
-  setText('#telemetry-note', stats ? stats.raw_count.toLocaleString() + ' samples · ' +
-    stats.plotted_bins + ' occupied half-hour bins. Gaps indicate missing observations.' : 'Host observations over the last 72 hours.');
+  setText('#telemetry-fresh', Number.isFinite(seconds) && seconds >= 0 ? (seconds < 180 ? 'Recent' : 'Stale') + ' · ' + age(latest) : 'No dated signal');
+  const source = document.createElement('a');source.href='/api/observatory';source.textContent='Observatory source ↗';
+  $('#telemetry-note').replaceChildren(source,` · 72-hour host window · N raw samples: ${stats?.raw_count ?? 'unavailable'} · latest sample: ${Number.isFinite(seconds) ? latest : 'unavailable'}. Gaps indicate missing observations.`);
 }
 
 function drawLearningChart(id,values,color,min,max){
@@ -100,8 +105,10 @@ async function refreshFieldPulse() {
   const panel = $('#field-pulse');
   try {
     const field = await get('/field/status');
+    if (!field || field.demo) throw Error('No recorded field status');
+    document.dispatchEvent(new CustomEvent('fsp:field-status',{detail:field}));
     panel.replaceChildren();
-    const indicators = [['Rovers reporting', field.rovers_reporting], ['Queued uploads', field.pending_uploads],
+    const indicators = [['Reported in receiver window', field.rovers_reporting], ['Queued in last reports', field.pending_uploads],
       ['Checked sessions',field.sessions_checked], ['Hash-verified sessions',field.verified_sessions]];
     for (const [label, value] of indicators) {
       const item = document.createElement('div'), title = document.createElement('span'), count = document.createElement('strong');
@@ -113,10 +120,12 @@ async function refreshFieldPulse() {
     }
     const note = document.createElement('p');
     note.className = 'note';
-    note.textContent = (field.latest_report_at ? 'Latest rover report ' + age(field.latest_report_at) : 'Awaiting the first rover report') +
-      ' · Shadow package: ' + (field.shadow_release_status || 'unknown');
+    const source=document.createElement('a');source.href='/api/field/status';source.textContent='Receiver snapshot ↗';
+    note.append(source,' · '+(field.latest_report_at ? 'Last recorded report '+field.latest_report_at+' · ' + age(field.latest_report_at) : 'Report timestamp unavailable') +
+      ' · Last package status: ' + (field.shadow_release_status || 'unavailable') + '. Not a current device connection.');
     panel.append(note);
   } catch {
+    document.dispatchEvent(new CustomEvent('fsp:field-status',{detail:null}));
     panel.textContent = 'Field receiver status unavailable.';
   }
   setTimeout(refreshFieldPulse, 30000);
@@ -130,36 +139,59 @@ function connectionLabel(sum) {
   const latest = sum.telemetry_stats?.latest ?? sum.telemetry?.at(-1)?.t;
   const ms = latest ? Date.parse(latest) : NaN;
   if (!Number.isFinite(ms)) return 'API online · telemetry unknown';
+  if (ms > Date.now()) return 'API online · telemetry clock ahead';
   return Date.now() - ms < 180000 ? 'API online · telemetry live' : 'API online · telemetry stale ' + age(latest);
 }
-async function boot() {
-  try {
-    const sum = await get('/observatory');
-    const items = sum.items || [];
-    setText('#connection', connectionLabel(sum));
-    setText('#updated', 'Updated ' + new Date().toLocaleTimeString());
+function renderSnapshot(sum) {
+    const items = Array.isArray(sum.items) ? sum.items : [];
     setText('#run-count', sum.run_count?.toLocaleString() ?? '—');
     setText('#metric-count', sum.metric_count?.toLocaleString() ?? '—');
     setText('#k-robots', sum.counts?.robot ?? '—');
     setText('#k-models', sum.counts?.model ?? '—');
     const blocked = renderPipeline(sum.pipeline);
-    renderTelemetry(sum.telemetry || [], sum.telemetry_stats);
+    const samples = (Array.isArray(sum.telemetry) ? sum.telemetry : []).filter(v => {
+      const age = Date.now()-Date.parse(v?.t);
+      return age >= 0 && age <= 72*3600e3;
+    }).sort((a,b)=>Date.parse(a.t)-Date.parse(b.t));
+    renderTelemetry(samples, sum.telemetry_stats);
     renderCapabilities(items);
+    for (const [anchor,id,context] of [
+      ['vision-map','hj/patrol-det-b-full',e=>`N images: ${e.images ?? 'unavailable'} · resolution: ${e.resolution ?? 'unavailable'} px · scorer: ${e.scorer_version ?? 'unavailable'}`],
+      ['audio-f1','hj/audio-seld-crnn',e=>`N direction estimates: ${e.doa?.n ?? 'unavailable'} · background audio: ${e.false_alarms?.hours ?? 'unavailable'} h · pooled N unavailable`],
+      ['patrol-detect','hj/patrol-policy-r3-camera-radar-lidar-mics-listen',e=>`N simulated intruders: ${e.intruders ?? 'unavailable'}`]
+    ]) {
+      const m = items.find(i=>i.type==='model' && i.id===id);
+      let note = document.getElementById(anchor+'-source');
+      if (!note) {
+        note=document.createElement('p'); note.id=anchor+'-source';note.className='note';
+        document.getElementById(anchor).closest('.grid').after(note);
+      }
+      if (!m) { note.textContent='Model source, sample count and timestamp unavailable.';continue; }
+      const a=document.createElement('a');a.href='/hub/#/item/model/'+encodeURIComponent(id);a.textContent='Source model card ↗';
+      note.replaceChildren(a,` · ${m.card?.label || m.card?.source || 'conditions unavailable'} · ${context(m.card?.eval || {})} · card updated: ${m.updated || 'unavailable'}.`);
+    }
     renderLearning(sum);
     renderFleet(items.filter(x => x.type === 'robot'));
-    setText('#loop-rover', sum.field_claims ? 'FIELD claims published' : 'Awaiting public FIELD evidence');
+    setText('#loop-rover', sum.field_claims == null ? 'Field inventory unavailable' : sum.field_claims ? 'FIELD claims published' : 'Awaiting public FIELD evidence');
     setText('#loop-dgx', (sum.run_count ?? '—') + ' runs in registry');
     setText('#loop-gate', blocked ? 'Qualification pending' : 'Hardware evidence required');
     document.dispatchEvent(new CustomEvent('fsp:evidence',{detail:sum}));
+}
+async function boot() {
+  try {
+    const sum = await get('/observatory');
+    if (!sum || typeof sum!=='object' || Array.isArray(sum)) throw Error('Invalid observatory response');
+    renderSnapshot(sum.demo ? {demo:true} : sum);
+    setText('#connection', connectionLabel(sum));
+    setText('#updated', 'Response received ' + new Date().toLocaleTimeString());
   } catch (error) {
+    renderSnapshot({});
     setText('#connection','API unavailable');
-    setText('#updated', latestEvidence ? 'Showing previous response' : 'No measurements received');
-    if (!latestEvidence) {
-      setText('#detector-chart','Training measurements unavailable.');
-      setText('#pipeline-name','Pipeline unavailable');
-      setText('#pipeline-status','Unavailable');
-      setText('#telemetry-fresh','Unavailable');
-    }
+    setText('#updated','No current response');
+    setText('#detector-chart','Training measurements unavailable.');
+    setText('#pipeline-name','Pipeline unavailable');
+    setText('#pipeline-status','Unavailable');
+    setText('#telemetry-fresh','Unavailable');
     console.error(error);
   }
   setTimeout(boot, 30000);

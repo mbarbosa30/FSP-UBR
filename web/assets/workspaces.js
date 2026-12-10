@@ -2,7 +2,10 @@
 
 function showWorkspace() {
   const links = [...document.querySelectorAll('[data-view]')];
-  const want = location.hash.slice(1), view = document.querySelector(`[data-workspace="${CSS.escape(want)}"]`) ? want : 'overview';
+  const want = location.hash.slice(1), panel = document.querySelector(`[data-workspace="${CSS.escape(want)}"]`) ||
+    document.getElementById(want)?.closest('[data-workspace]');
+  const view = panel?.dataset.workspace || 'overview';
+  document.querySelector('#workspace-picker').value = view;
   window.FSP?.setNav(view === 'analysis' ? 'results' : 'tonight');
   for (const link of links) {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
@@ -13,6 +16,7 @@ function showWorkspace() {
   }
 }
 showWorkspace();
+document.querySelector('#workspace-picker').addEventListener('change',e=>{location.hash=e.target.value;});
 window.addEventListener('hashchange', () => {
   const want = location.hash.slice(1);
   const isWorkspace = !!document.querySelector(`[data-workspace="${CSS.escape(want)}"]`);
@@ -41,8 +45,14 @@ for (const button of document.querySelectorAll('[data-photo]')) {
   });
 }
 
-(() => {
-const el=document.querySelector('#resolution-plot');if(!el)return;const data=[{res:'640 ONNX CPU',map:91.87,recall:95.43,ms:198.5},{res:'640 PyTorch GPU',map:91.82,recall:95.43,ms:9.7}];el.innerHTML='<p class="mono">Historical DGX backend comparison · 304 synthetic test images · same checkpoint</p><div style="display:flex;gap:12px"><button type="button" data-metric="map">mAP50</button><button type="button" data-metric="recall">Recall</button></div><svg viewBox="0 0 640 260" role="img" aria-label="Resolution accuracy versus host latency"></svg><p class="mono">Host latency is not rover latency. No field qualification implied.</p>';function draw(key){const svg=el.querySelector('svg'),x=v=>60+v*2.35,y=v=>210-(v-60)*4;svg.innerHTML=[60,70,80,90,100].map(v=>'<path d="M60 '+y(v)+'H600" stroke="currentColor" opacity=".15"/><text x="8" y="'+(y(v)+4)+'" fill="currentColor" font-size="12">'+v+'%</text>').join('')+[0,50,100,150,200].map(v=>'<text x="'+x(v)+'" y="235" fill="currentColor" font-size="12">'+v+' ms</text>').join('')+data.map(d=>'<circle cx="'+x(d.ms)+'" cy="'+y(d[key])+'" r="7" fill="#ff642b"/><text x="'+(Math.min(390,x(d.ms)+12))+'" y="'+(y(d[key])-10)+'" fill="currentColor" font-size="14">'+d.res+' · '+d[key].toFixed(2)+'%</text>').join('');el.querySelectorAll('[data-metric]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.metric===key)))}el.querySelectorAll('[data-metric]').forEach(b=>b.addEventListener('click',()=>draw(b.dataset.metric)));draw('map');})();
+document.addEventListener('fsp:scored-eval',({detail:row})=>{
+  const host=document.querySelector('#resolution-plot'), e=row?.eval;
+  host.textContent='Historical host measurement unavailable.';
+  if (!Number.isFinite(e?.latency_p95_ms)) return;
+  const link=document.createElement('a');
+  link.href='/hub/#/run/'+encodeURIComponent(row.run_id); link.textContent='Source evaluation run ↗';
+  host.replaceChildren(link,` · SIM host p95 ${e.latency_p95_ms} ms · ${e.inference?.backend || 'backend unavailable'} · ${e.resolution ?? 'unavailable'} px · N images: ${e.images ?? 'unavailable'} · posted ${row.posted || 'unavailable'}. Host timing is not rover timing.`);
+});
 
 /* Checkpoint phase space: pair only observations with identical recorded steps. */
 document.addEventListener('fsp:evidence',({detail:sum})=>{
@@ -62,8 +72,9 @@ document.addEventListener('fsp:evidence',({detail:sum})=>{
 document.addEventListener('fsp:evidence',({detail:sum})=>{
  const host=document.querySelector('[data-workspace="evidence"]');if(!host)return;
  let el=document.querySelector('#registry-flow');if(!el){el=document.createElement('section');el.id='registry-flow';el.className='section';host.prepend(el)}
- const types=['robot','twin','scenario','dataset','model','suite'],labels=['Robot archetypes','Digital twins','Scenarios','Datasets','Models','Evaluation suites'],counts=types.map(t=>sum.counts?.[t]??(sum.items||[]).filter(i=>i.type===t).length),max=Math.max(1,...counts);
- el.innerHTML='<svg viewBox="0 0 640 340" style="width:100%;max-height:350px" role="img" aria-label="Public registry counts by evidence type">'+counts.map((n,i)=>'<text x="12" y="'+(35+i*55)+'" fill="currentColor" font-size="13">'+labels[i]+'</text><rect x="160" y="'+(16+i*55)+'" width="420" height="28" fill="currentColor" opacity=".06"/><rect x="160" y="'+(16+i*55)+'" width="'+(420*n/max)+'" height="28" fill="'+(i===4?'var(--accent)':'var(--plot)')+'" opacity=".8"/><text x="620" y="'+(35+i*55)+'" text-anchor="end" fill="currentColor" font-size="16">'+n+'</text>').join('')+'</svg><p class="mono">Inventory counts, not verified lineage links. Public FIELD claims: '+Number(sum.field_claims??0)+'</p>';
+ const types=['robot','twin','scenario','dataset','model','suite'],labels=['Robot archetypes','Digital twins','Scenarios','Datasets','Models','Evaluation suites'],counts=types.map(t=>sum.counts?.[t]),max=Math.max(1,...counts.filter(Number.isFinite));
+ if(!counts.every(n=>Number.isSafeInteger(n)&&n>=0)){el.textContent='Complete registry counts unavailable.';return}
+ el.innerHTML='<svg viewBox="0 0 640 340" style="width:100%;max-height:350px" role="img" aria-label="Public registry counts by evidence type">'+counts.map((n,i)=>'<text x="12" y="'+(35+i*55)+'" fill="currentColor" font-size="13">'+labels[i]+'</text><rect x="160" y="'+(16+i*55)+'" width="420" height="28" fill="currentColor" opacity=".06"/><rect x="160" y="'+(16+i*55)+'" width="'+(420*n/max)+'" height="28" fill="'+(i===4?'var(--accent)':'var(--plot)')+'" opacity=".8"/><text x="620" y="'+(35+i*55)+'" text-anchor="end" fill="currentColor" font-size="16">'+n+'</text>').join('')+'</svg><p class="mono">Inventory counts, not verified lineage links. <a href="/api/observatory">Registry source ↗</a></p>';
 });
 
 document.addEventListener('fsp:evidence',({detail:sum})=>{
@@ -91,6 +102,7 @@ function renderDetector(sum) {
   const link = document.querySelector('#detector-link');
   link.hidden = !run;
   if (!run) {
+    link.removeAttribute('href');
     host.textContent = 'This pipeline has no linked detector run.';
     return;
   }
