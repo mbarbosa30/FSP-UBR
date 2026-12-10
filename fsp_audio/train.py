@@ -33,6 +33,24 @@ PRESETS = {   # test background 8 h: zero false alarms then bounds the rate unde
 }
 
 
+def _share(v):
+    """A 0..1 share for --hard-neg: argparse type, so a bad value fails before anything renders."""
+    f = float(v)
+    if not 0.0 <= f <= 1.0:
+        raise argparse.ArgumentTypeError(f"hard-neg share must be between 0 and 1, got {v}")
+    return f
+
+
+def _env_share(name, default=0.0):
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        return _share(raw)
+    except (ValueError, argparse.ArgumentTypeError):
+        raise SystemExit(f"{name} must be a number between 0 and 1, got {raw!r}")
+
+
 def log(*a):
     print(*a, flush=True)
 
@@ -231,6 +249,8 @@ def main():
     ap.add_argument("--engine", default=os.environ.get("AUDIO_ENGINE", "auto"), choices=["auto", "pra", "freefield"])
     ap.add_argument("--geometry", default=os.environ.get("AUDIO_GEOMETRY", A.DEFAULT_GEOMETRY))
     ap.add_argument("--p-real", type=float, default=0.7, help="share of events and beds drawn from open clips when a bank exists")
+    ap.add_argument("--hard-neg", type=_share, default=_env_share("AUDIO_HARD_NEG", 0.0),
+                    help="share of training event clips that also get one hard-negative source (0 = off, the old recipe; 1 = every training event clip). Training only: val/test/background splits never get one, so the eval that judges the experiment is the eval that judged the baseline")
     ap.add_argument("--name", default=None); ap.add_argument("--model-id", default="hj/audio-seld-crnn"); ap.add_argument("--dataset-id", default="fsp/audio-synth-v1")
     ap.add_argument("--no-post", action="store_true")
     ap.add_argument("--max-min", type=float, default=float(os.environ.get("AUDIO_MAX_MIN", "25")), help="training time cap in minutes: the epoch count is sized to fit it from a timed warm-up (0: no cap)")
@@ -249,14 +269,17 @@ def main():
     log(f"[audio] device {device}; out {out}; data {root}; bank {bank or 'none (procedural sounds only)'}")
 
     # ---- data
-    R = lambda split, n, dur, mix, keep: D.render_split(root, split, n, dur, mix, bank, a.engine, a.geometry, a.p_real, a.workers, keep, log)
+    R = lambda split, n, dur, mix, keep, hard_neg=0.0: D.render_split(root, split, n, dur, mix, bank, a.engine, a.geometry, a.p_real, a.workers, keep, log, hard_neg=hard_neg)
     n_tr_bg = cfg["n_train_bg"]
-    done = {"train": R("train", cfg["n_train"], cfg["clip_s"], n_tr_bg, False), "val": R("val", cfg["n_val"], cfg["clip_s"], 0.0, False),
+    done = {"train": R("train", cfg["n_train"], cfg["clip_s"], n_tr_bg, False, hard_neg=a.hard_neg), "val": R("val", cfg["n_val"], cfg["clip_s"], 0.0, False),
             "test": R("test", cfg["n_test"], cfg["clip_s"], 0.0, True), "val_bg": R("val_bg", cfg["n_val_bg"], cfg["bg_s"], 1.0, True),
             "test_bg": R("test_bg", cfg["n_test_bg"], cfg["bg_s"], 1.0, True)}
     card = D.dataset_card(root, done, bank); json.dump(card, open(os.path.join(out, "dataset_card.json"), "w"), indent=1)
     test_sha = hashlib.sha256((done["test"]["manifest_sha256"] + done["test_bg"]["manifest_sha256"]).encode()).hexdigest()
     log(f"[audio] data ready in {(time.time() - t_start) / 60:.1f} min; test set {test_sha[:12]}")
+    if a.hard_neg:
+        log(f"[audio] hard negatives on: share {a.hard_neg} of training event clips, {done['train'].get('hard_negatives', 0)} rendered "
+            f"({done['train'].get('hard_neg_by_kind', {})}); the eval splits are unchanged, so the test set is the baseline's")
 
     # ---- hub run (one per output folder; a resumed run keeps its id)
     hub = None if a.no_post else hub_client(); run = None; hubf = os.path.join(out, "hub.json")
@@ -267,7 +290,7 @@ def main():
             r = hub.start_run(a.name or ("audio SELD smoke" if a.smoke else "audio SELD CRNN (SIM)"), kind="train", visibility="public", model_id=a.model_id,
                               dataset_id=a.dataset_id, suite_id="fsp/audio-sim", track=False,
                               config={"recipe": "audio", "label": "SIM", "source": "synthetic", "kind": "audio", "classes": SC.CLASSES, "array": "4-mic circular, geometry assumed",
-                                      "geometry": a.geometry, "engine": a.engine, "epochs": cfg["epochs"], "clips": {k: v["clips"] for k, v in done.items()}})
+                                      "geometry": a.geometry, "engine": a.engine, "epochs": cfg["epochs"], "hard_neg_share": a.hard_neg, "clips": {k: v["clips"] for k, v in done.items()}})
             rid = r.id; json.dump({"run_id": rid}, open(hubf, "w"))
         run = hj.Run(hub, rid)
         if os.environ.get("FSP_PIPELINE"):
@@ -395,6 +418,7 @@ def main():
         P = A.geometry(a.geometry); base = baseline_eval(te, tb, vb, P)
         size = size_and_latency(net, device)
         ev = {"schema": "fsp.audio-eval/0.1", "kind": "audio", "label": "SIM", "source": "synthetic", "model_id": a.model_id, "dataset_id": a.dataset_id,
+              "hard_neg_share": a.hard_neg,
               "test_set_sha256": test_sha, "test_sets": {"events": done["test"]["manifest_sha256"], "background": done["test_bg"]["manifest_sha256"]},
               "images": None, "clips": done["test"]["clips"], "background_hours": h_bg, "classes": SC.CLASSES, "threshold": thr, "threshold_rule": "best macro F1 on validation scenes",
               **sm, "recall_by_snr_db": Mx.recall_by(clips, SC.CLASSES, "snr_db", Mx.SNR_BINS), "recall_by_range_m": Mx.recall_by(clips, SC.CLASSES, "range_m", Mx.RANGE_BINS),

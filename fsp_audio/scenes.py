@@ -158,6 +158,34 @@ def _bed_signal(rng, name, n, fs, bank, p_real):
     return S.synth("bed", name, rng, n, fs), {"source": "procedural"}
 
 
+def _neg_signal(rng, kind, n, fs, bank, p_real):
+    """(signal, source) for a hard-negative kind, or (None, None) when no clip is available. Bank first (same
+    loudest-window rule as events); procedural fallback for the kinds the synth knows. Animal/machinery have no
+    procedural sound, so without a bank clip that kind is skipped for this clip rather than invented."""
+    spec = SC.HARD_NEGATIVES[kind]; key = spec["bank"]
+    if key and bank and bank.get(key) and rng.random() < p_real:
+        c = bank[key][int(rng.integers(len(bank[key])))]; x = np.asarray(c["audio"], float)
+        if len(x) > n:
+            cs = np.concatenate([[0.0], np.cumsum(x ** 2)]); e = cs[n:] - cs[:-n]
+            i = int(np.argmax(e)); x = x[i:i + n]
+        x = x / (np.sqrt(np.mean(x ** 2)) + 1e-9)
+        src = {"source": f"fsd50k:{c['id']}", "license": c.get("license"), "uploader": c.get("uploader")}
+    elif kind == "drone":
+        x, src = S.synth("event", "drone", rng, n, fs), {"source": "procedural", "license": "generated (no licence needed)"}
+    elif key == "bed:rain":
+        x, src = S.synth("bed", "rain", rng, n, fs), {"source": "procedural"}
+    elif key == "bed:wind":
+        x, src = S.synth("bed", "wind", rng, n, fs), {"source": "procedural"}
+    elif key in ("footsteps", "vehicle"):
+        x, src = S.synth("event", key, rng, n, fs), {"source": "procedural", "license": "generated (no licence needed)"}
+    else:
+        return None, None
+    f = min(len(x) // 4, int(0.01 * fs))
+    if f > 1:
+        x[:f] *= np.linspace(0, 1, f); x[-f:] *= np.linspace(1, 0, f)
+    return x, src
+
+
 def _trajectory(rng, spec, fs, n):
     r = rng.uniform(*spec["range"]); h = rng.uniform(*spec["height"])
     if spec.get("bearing") == "out_of_camera":
@@ -184,9 +212,17 @@ def _az_el(p, centre):
 
 
 def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7, engine="auto", geometry=A.DEFAULT_GEOMETRY,
-              channel_params=None, max_events=2, trap=None, snr_range=(-10.0, 25.0)):
+              channel_params=None, max_events=2, trap=None, snr_range=(-10.0, 25.0), hard_neg_share=0.0, hard_neg_kinds=None):
     """-> (x (n, 4) float32, manifest dict, labels dict(active (T, C) uint8, azimuth_deg (T, C) float32)).
-    kind 'event': 1 to max_events target events over a bed; kind 'background': a false-alarm trap, no target event."""
+    kind 'event': 1 to max_events target events over a bed; kind 'background': a false-alarm trap, no target event.
+    hard_neg_share: share of 'event' clips that also get one hard-negative source (a confusable sound rendered as a
+    localised source but labelled as background; see SC.HARD_NEGATIVES). Training only: callers must pass 0 for
+    val/test/background splits, and render_split enforces it. hard_neg_kinds: the kinds to draw from (default all);
+    an unknown kind raises ValueError. A negative never touches the active labels."""
+    if hard_neg_kinds is not None:
+        unknown = sorted(set(hard_neg_kinds) - set(SC.HARD_NEGATIVES))
+        if unknown:
+            raise ValueError(f"unknown hard-negative kind(s): {unknown}; known: {sorted(SC.HARD_NEGATIVES)}")
     rng = np.random.default_rng(seed); n = int(round(duration_s * fs))
     ch = A.ChannelModel(geometry, channel_params, seed=seed + 7)
     mics = ch.mic_world(); centre = mics.mean(0)
@@ -206,7 +242,8 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
            "channel": {"gain_db": [round(float(g), 2) for g in ch.gain_db], "skew_us": [round(float(s) * 1e6, 2) for s in ch.skew_s],
                        "mount_height_m": ch.p["mount_height_m"], "sources": "assumed unless listed in channel_sources"},
            "channel_sources": {k: v for k, v in ch.sources.items() if v != "assumed"},
-           "site": {"ground": ground, "ground_reflection": gR, "wall": wall}, "rover_state": rover, "wind": wind, "beds": [], "events": []}
+           "site": {"ground": ground, "ground_reflection": gR, "wall": wall}, "rover_state": rover, "wind": wind, "beds": [], "events": [],
+           "hard_negatives": []}
     bed = np.zeros((n, 4))
     for b in bed_names:
         spec = SC.BEDS[b]; lev = rng.uniform(*spec["level"]); sub = np.zeros((n, 4)); info = {"name": b, "kind": spec["kind"], "level_db_spl": round(lev, 1), "source": "procedural"}
@@ -283,6 +320,31 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
                 if on <= tc <= on + dur and snr > loud[t, ci]:
                     k = min(L - 1, int((tc - on) * fs)); pp = P if np.ndim(P) == 1 else P[k]
                     active[t, ci] = 1; azim[t, ci] = _az_el(pp, centre)[0]; loud[t, ci] = snr
+    # hard negatives (training only): one confusable source, audible, labelled as background. It goes into the mix
+    # through the same propagation as an event, but never touches the active labels or the azimuth labels.
+    if kind == "event" and hard_neg_share and rng.random() < hard_neg_share:
+        kinds = list(hard_neg_kinds) if hard_neg_kinds is not None else sorted(SC.HARD_NEGATIVES)
+        kind_n = str(rng.choice(kinds)); spec_n = SC.HARD_NEGATIVES[kind_n]
+        dur_n = min(rng.uniform(1.0, 4.0), duration_s - 0.3); on_n = rng.uniform(0, duration_s - dur_n)
+        sig_n, src_n = _neg_signal(rng, kind_n, int(dur_n * fs), fs, bank, p_real)
+        if sig_n is not None:
+            dur_n = len(sig_n) / fs
+            r_n = rng.uniform(*spec_n["range"]); h_n = rng.uniform(*spec_n["height"]); az_n = rng.uniform(0, 360)
+            p_n = np.array([r_n * math.cos(math.radians(az_n)), r_n * math.sin(math.radians(az_n)), h_n])
+            y_n = render_point(sig_n, fs, p_n, mics, gR, wall)
+            i0_n = int(on_n * fs); m_n = min(len(y_n), n - i0_n); seg_n = np.zeros((n, 4)); seg_n[i0_n:i0_n + m_n] = y_n[:m_n]
+            a_n, b_n = i0_n, min(n, i0_n + len(sig_n))
+            p_ev_n = np.mean(seg_n[a_n:b_n] ** 2); p_bg_n = np.mean(noise_only[a_n:b_n] ** 2)
+            snr_n = float(rng.uniform(*spec_n["snr"])); g_n = math.sqrt(p_bg_n * 10 ** (snr_n / 10) / max(p_ev_n, 1e-20))
+            g_cap_n = A.spl_to_amp(spec_n["cap_db_spl_at_1m"] - 20 * math.log10(max(r_n, 1.0)), ch.p["dbfs_at_94_db_spl"]) / math.sqrt(max(p_ev_n, 1e-20))
+            capped_n = g_n > g_cap_n
+            if capped_n:
+                g_n = g_cap_n; snr_n = 10 * math.log10(max(p_ev_n * g_n * g_n, 1e-30) / max(p_bg_n, 1e-30))
+            if snr_n >= -20:   # inaudible under everything else: not a negative this array could ever be tempted by
+                seg_n *= g_n; ev_sum += seg_n
+                man["hard_negatives"].append({"kind": kind_n, "onset_s": round(on_n, 3), "offset_s": round(on_n + dur_n, 3),
+                                              "snr_db": round(snr_n, 2), "snr_capped_by_source_level": bool(capped_n),
+                                              "range_m": round(r_n, 2), "azimuth_deg": round(az_n, 2), **src_n})
     x = ch.apply(bed + ev_sum, fs, rover, wind, np.random.default_rng(seed + 11)).astype(np.float32)
     lab = {"active": active, "azimuth_deg": azim}
     man["labels_sha256"] = hashlib.sha256(active.tobytes() + np.round(azim, 1).tobytes()).hexdigest()

@@ -49,6 +49,23 @@ ROVER_STATES = {"off": 0.35, "idle": 0.3, "slow": 0.2, "fast": 0.1, "turn": 0.05
 WIND = {"calm": 0.4, "light": 0.3, "moderate": 0.2, "strong": 0.1}
 GROUND = {"grass": 0.5, "gravel": 0.3, "asphalt": 0.2}
 
+# Hard negatives (training only, never val/test): a confusable sound rendered as a localised source in an event clip
+# but labelled as background, so the model learns the boundary instead of firing on it. "bank" is the fsd50k bank
+# key the sound comes from (None = procedural only); "range"/"height" place it, "snr" is its signal-to-background
+# ratio in dB. Near-miss by design: footsteps/vehicle are the target classes rendered far away and quiet (the same
+# sound, below the alerting condition), rain/wind are bed clips rendered as point sources (a burst near the rover,
+# not a diffuse bed), animal/machinery are FSD50K clips that are not any target class, and drone is procedural
+# (no FSD50K class). The cap keeps a negative from ever being louder than the class could physically be at 1 m.
+HARD_NEGATIVES = {
+    "animal":    {"bank": "neg:animal", "range": (5, 60),   "height": (0.3, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 100},
+    "machinery": {"bank": "neg:machinery", "range": (5, 60), "height": (0.3, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 105},
+    "rain":      {"bank": "bed:rain",   "range": (3, 30),   "height": (0.5, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 100},
+    "wind":      {"bank": "bed:wind",   "range": (3, 30),   "height": (0.5, 3.0), "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 100},
+    "footsteps": {"bank": "footsteps",  "range": (12, 18),  "height": (0.0, 0.1), "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 72},
+    "vehicle":   {"bank": "vehicle",    "range": (80, 150), "height": (0.4, 1.0), "snr": (-10.0, 0.0), "cap_db_spl_at_1m": 90},
+    "drone":     {"bank": None,         "range": (10, 60),  "height": (15, 60),  "snr": (-10.0, 5.0), "cap_db_spl_at_1m": 82},
+}
+
 
 def by_class():
     out = {c: [] for c in CLASSES}
