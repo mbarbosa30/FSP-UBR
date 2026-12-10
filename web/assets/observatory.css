@@ -311,7 +311,10 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .eh-head h2 { font-size:clamp(24px,2.6vw,36px); letter-spacing:-.035em; margin:6px 0 0 }
 .eh-lede { max-width:46ch; color:var(--muted); font-size:14.5px; line-height:1.55 }
 .eh-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
-.eh-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; gap:6px; min-width:0 }
+.eh-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; gap:6px; min-width:0; color:inherit; text-decoration:none }
+.eh-card span { font:12px var(--mono); letter-spacing:.08em; color:var(--muted) }
+.eh-card strong { font-size:clamp(16px,4vw,28px); font-weight:500; letter-spacing:-.04em; line-height:1.15; overflow-wrap:anywhere }
+.fh nav[aria-label="Sections"], footer nav { display:none }
 .eh-card[data-state="ready"] { border-top:2px solid var(--plot) }
 .eh-card[data-state="partial"] { border-top:2px solid var(--amb, #f2b04d) }
 .eh-card[data-state="blocked"] { border-top:2px solid var(--accent) }

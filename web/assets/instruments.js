@@ -27,26 +27,13 @@
     const field = latestField || {};
     const n = v => Number.isSafeInteger(v) && v>=0 ? v : 'unavailable';
     const lanes = [
-      ['SIM','Detector card', model?.card?.eval?.map50 != null ? 'Inspect the published detector evaluation and its camera slices.' : 'No detector score available.',
-        model ? '/hub/#/item/model/'+encodeURIComponent(model.id) : '#perception'],
-      ['REPLAY','Local-only comparison','Open a paired recording locally. The public page has no field replay measurements.', '/paired-replay/'],
-      ['EDGE','Historical hardware','A photographed platform or registry declaration does not report a device online. Current device state unavailable.', '#fleet'],
-      ['FIELD','Receiver inventory',`Hash-verified sessions: ${n(field.verified_sessions)}. Checked: ${n(field.sessions_checked)}. Last report: ${field.latest_report_at || 'unavailable'}. Integrity is not a performance evaluation.`, '/api/field/status']
+      ['SIM', model?.card?.eval?.map50 != null ? Number(model.card.eval.map50).toFixed(3) : '—', model ? '/hub/#/item/model/'+encodeURIComponent(model.id) : '#perception'],
+      ['REPLAY', 'local', '/paired-replay/'],
+      ['EDGE', '—', '#fleet'],
+      ['FIELD', `Hash-verified sessions: ${n(field.verified_sessions)}`, '/api/field/status']
     ];
-
-    host.innerHTML = `<div class="eh-head">
-        <div>
-          <span class="eyebrow"><i></i> Evidence boundary</span>
-          <h2>Four different kinds of evidence</h2>
-        </div>
-        <p class="eh-lede">Simulation tests the model inside its world. Field performance needs independent labels and matched observations.</p>
-      </div>
-      <div class="eh-grid">${lanes.map(([tag,title,why,url],i) => `
-        <article class="eh-card">
-          <span class="eh-step">0${i+1} / ${tag}</span>
-          <h3><a href="${esc(url)}">${title} ↗</a></h3>
-          <p>${esc(why)}</p>
-        </article>`).join('')}
+    host.innerHTML = `<div class="eh-grid">${lanes.map(([tag,value,url]) => `
+        <a class="eh-card" href="${esc(url)}"><span>${tag}</span><strong>${esc(value)}</strong></a>`).join('')}
       </div>`;
   }
 
@@ -81,23 +68,17 @@
       const lap = f.lap_s_median, limit = f.max_stale_s;
       const plat = PLAT_LABELS[cell.platform] || cell.platform;
       const strat = STRAT_LABELS[cell.strategy] || cell.strategy;
-      const siteM = Number.isFinite(payload.cell_m) ? `${cell.grid * payload.cell_m} m square` : `${cell.grid} cells per side`;
-      const terr = TERRAIN_LABELS[cell.terrain] || `Terrain ${cell.terrain}`;
-      const kit = payload.axes?.kit?.[cell.kit] || cell.kit || 'Sensor kit unavailable';
-      const verdict = `This is a simulation under the report’s platform and terrain assumptions; it is not a physical device test.`;
-
+      const kit = payload.axes?.kit?.[cell.kit] || cell.kit || 'kit';
       return `<div class="pe-ins-head">
           <span class="pe-badge" data-infeasible="${f.infeasible}">${f.infeasible ? 'Outside SIM budget' : 'Within SIM budget'}</span>
           <span class="mono">${esc(plat)} · ${esc(cell.rovers)} ${cell.rovers === 1 ? 'rover' : 'rovers'}</span>
         </div>
         <h4>${esc(strat)} · ${esc(kit)}</h4>
-        <p class="pe-sub">${esc(siteM)} · ${esc(terr)} · ${num(f.sites)} sites · N=${num(cell.events)} simulated events</p>
         <div class="pe-kpis">
-          <div><span>Intruders found</span><strong>${pct(det, 1)}</strong><small>${ci ? `Event-level Wilson 95%: ${pct(ci[0], 0)}–${pct(ci[1], 0)}` : 'Interval unavailable'}</small></div>
+          <div><span>Found</span><strong>${pct(det, 1)}</strong><small>${ci ? `${pct(ci[0], 0)}–${pct(ci[1], 0)}` : '—'}</small></div>
           <div><span>Median lap</span><strong>${num(lap)} s</strong><small>limit ${num(limit)} s</small></div>
           <div><span>Energy / find</span><strong>${Number.isFinite(m.wh_per_detection) ? num(m.wh_per_detection) + ' Wh' : '—'}</strong><small>${Number.isFinite(m.stuck_per_6h) ? num(m.stuck_per_6h, 2) + ' stuck/6h' : ''}</small></div>
-        </div>
-        <p class="pe-verdict">${esc(verdict)}</p>`;
+        </div>`;
     }
 
     function glyph(strategy, cx, cy, r, fill, stroke, sw) {

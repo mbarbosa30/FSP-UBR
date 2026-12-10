@@ -70,17 +70,16 @@
     link.href = run?.id ? runUrl(run.id) : '/hub/#/runs';
     link.textContent = run?.id ? 'Inspect pipeline record →' : 'Browse run records →';
     const stages = Object.entries(run?.summary?.stages || {}).filter(([,v])=>typeof v?.status==='string');
-    el('intel-thesis').innerHTML = `<article class="or-dark"><div class="or-top"><div><span class="or-eyebrow">Run notebook / recorded pipeline</span>
-      <h2 class="or-title">${esc(run?.name || run?.id || 'No pipeline record available')}</h2></div>
-      <a class="or-pill" href="${esc(link.getAttribute('href'))}">${run?.id ? 'Source run' : 'Run registry'} ↗</a></div>
-      ${run ? `<p>Recorded status: ${esc(['done','failed','cancelled'].includes(run.status)?run.status:(run.live_status || run.status || 'unavailable'))} · started ${stamp(run.started)} · last heartbeat ${stamp(run.last_heartbeat_at)}.</p>` : ''}
-      ${stages.length ? `<div class="or-gantt">${stages.map(([k,v])=>`<div class="or-cell ${v.status==='done'?'or-done':v.status==='failed'?'or-failed':''}"><span>${esc(k)}</span><b>${esc(v.status)}</b></div>`).join('')}</div>` : `<p>${sum?.demo ? 'Demo response; measured stages unavailable.' : 'Stage observations unavailable.'}</p>`}</article>`;
+    el('intel-thesis').innerHTML = `<article class="or-dark"><div class="or-top"><div><span class="or-eyebrow">Run</span>
+      <h2 class="or-title">${esc(run?.name || run?.id || 'No pipeline record')}</h2></div>
+      <a class="or-pill" href="${esc(link.getAttribute('href'))}">${run?.id ? 'Source' : 'Registry'} ↗</a></div>
+      ${stages.length ? `<div class="or-gantt">${stages.map(([k,v])=>`<div class="or-cell ${v.status==='done'?'or-done':v.status==='failed'?'or-failed':''}"><span>${esc(k)}</span><b>${esc(v.status)}</b></div>`).join('')}</div>` : ''}</article>`;
   }
 
   function mountSlices() {
     const host = el('intel-field-autopsy');
-    host.innerHTML = `<div class="ir-sec-head"><div><span class="eyebrow">01 / Detector notebook</span><h2>Where does the detector miss?</h2></div></div>
-      <article class="env-explorer"><div class="env-top"><div><span class="vis-tag vis-tag-sim">SIM · Recorded object recall</span><h3>Read the observations by slice</h3></div>
+    host.innerHTML = `<div class="ir-sec-head"><div><span class="eyebrow">SIM</span><h2>Misses</h2></div></div>
+      <article class="env-explorer"><div class="env-top"><div><span class="vis-tag vis-tag-sim">SIM</span></div>
       <label>Group by <select id="regime-group"><option value="by_condition">Light and weather</option><option value="by_class">Object class</option><option value="range_check">Reported ranges</option></select></label></div>
       <div id="regime-readout"></div><p class="vis-foot" id="regime-source"></p></article>`;
     let record;
@@ -102,8 +101,7 @@
   function mountWorkbench(report) {
     const host = el('intel-workbench');
     const src = '<a href="/assets/patrol-crossed-v2.json">Source: crossed SIM report v2 ↗</a>';
-    host.innerHTML = `<div class="ir-sec-head"><div><span class="eyebrow">02 / Simulation workbench</span><h2>Inspect one patrol configuration.</h2></div>
-      <p class="ir-sec-note">Choose a recorded combination of hardware assumptions, terrain and fleet size. These are simulator outcomes, not device specifications or field forecasts.</p></div>`;
+    host.innerHTML = `<div class="ir-sec-head"><div><span class="eyebrow">SIM</span><h2>Patrol cell</h2></div></div>`;
     if (!Array.isArray(report?.cells) || !report.cells.length) {
       host.insertAdjacentHTML('beforeend',`<p>Simulation results unavailable. ${src}</p>`); return;
     }
@@ -130,10 +128,9 @@
       host.querySelector('output').textContent = name; slider.setAttribute('aria-valuetext',name);
       const c=report.cells.find(c=>c.rovers===fleet && selects.every(s=>String(c[s.dataset.dimension])===s.value));
       const m=c?.metrics;
-      el('workbench-result').innerHTML = c ? `<h3>${pct(m?.detect_rate)} detected in SIM</h3>
-        <p>${count(c.detection_events)?c.detection_events:'unavailable'} detections / ${count(c.events)?c.events:'unavailable'} simulated events · N sites: ${count(c.feasibility?.sites)?c.feasibility.sites:'unavailable'}.</p>
-        <p>Median lap: ${Number.isFinite(c.feasibility?.lap_s_median)?c.feasibility.lap_s_median+' s':'unavailable'}. ${c.feasibility?.infeasible===true?'Outside':c.feasibility?.infeasible===false?'Within':'Unknown relative to'} the simulated revisit budget.</p>` :
-        '<p>No recorded result for this configuration.</p>';
+      el('workbench-result').innerHTML = c ? `<h3>${pct(m?.detect_rate)}</h3>
+        <p>${count(c.detection_events)?c.detection_events:'—'} / ${count(c.events)?c.events:'—'} · ${Number.isFinite(c.feasibility?.lap_s_median)?c.feasibility.lap_s_median+' s':'—'}</p>` :
+        '<p>No cell for this selection.</p>';
     }
     selects.forEach(s=>s.addEventListener('change',paint)); slider.addEventListener('input',paint); paint();
   }

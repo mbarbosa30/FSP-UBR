@@ -26,16 +26,9 @@
 <div class="world-intro">
   <span class="eyebrow"><i></i> FSP × UBR · Physical AI Learning Loop</span>
   <h1>Patrols that<br>learn<span>.</span></h1>
-  <p class="hero-uvp">Which upgrade is worth an operator’s time? One model against the one it replaces, on the same recorded shift.</p>
-  <div class="vision-rail" aria-label="Three-stage product vision">
-    <div><span>01</span><b>Explore a site</b><small>Schematic route and simulated sensor views</small></div>
-    <div><span>02</span><b>Inspect a run</b><small>Recorded conditions and evaluation counts</small></div>
-    <div><span>03</span><b>Compare evidence</b><small>Simulation, replay and hardware are different tests</small></div>
-  </div>
+  <p class="hero-uvp">One model against the one it replaces, on the same shift.</p>
   <div class="hero-cta-row">
-    <a class="cta" id="hero-live-cta" href="/hub/#/runs">Browse run records →</a>
-    <a class="cta-ghost" href="/sim/">Open 3D twin ↗</a>
-    <a class="cta-link" href="#intel-workbench">Explore a simulation ↓</a>
+    <a class="cta" id="hero-live-cta" href="/hub/#/runs">Open the run →</a>
   </div>
 </div>
 <figure class="world-plate" id="hero-visual">
@@ -60,22 +53,18 @@
 </section>
 <section id="intel-thesis" class="ir-sec ir-orion" aria-label="Latest pipeline record"></section>
 <section id="intel-field-autopsy" class="ir-sec" aria-label="Recorded detector slices"></section>
-<section id="intel-models-sim" class="ir-sec" aria-label="Simulation and field evidence">
-  <div class="duo-panels"><article class="vis-card"><span class="vis-tag vis-tag-sim">SIM · Public</span><h3>What changed in the model?</h3><p>Compare candidates on the same frozen images and scoring protocol. Unmatched runs do not establish a gain.</p><a href="#learning">Inspect the experiment →</a></article>
-  <article class="vis-card"><span class="vis-tag vis-tag-edge">FIELD · Local-only</span><h3>Read the same moment twice.</h3><p>Inspect a pair of local replay inputs. A mask or a change in predictions alone does not establish a field fix.</p><a href="/paired-replay/">Open paired replay · local-only →</a></article></div>
-</section>
+<section id="intel-models-sim" class="ir-sec" hidden aria-label="Simulation and field evidence"></section>
 <section id="intel-workbench" class="ir-sec" aria-label="Recorded simulation workbench"></section>
 <section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
 <section id="intel-infra" class="ir-sec" aria-label="Published dataset inventory">
-  <div class="ir-sec-head"><div><span class="eyebrow">03 / Dataset notebook</span><h2>Which images are counted?</h2></div>
-  <p class="ir-sec-note">Explore the splits a dataset card actually reports. Training composition is not an evaluation result.</p></div>
+  <div class="ir-sec-head"><div><span class="eyebrow">Images</span><h2>Split counts</h2></div></div>
   <article class="env-explorer"><label>Dataset card <select id="dataset-picker" disabled></select></label>
   <div id="dataset-splits">Dataset inventory unavailable.</div><p id="dataset-source" class="vis-foot"></p></article>
 </section>
-<section class="study"><div class="study-title"><div><span class="eyebrow">Detector model card / SIM</span><h2>Where does recall change?</h2></div><a id="study-source" hidden>Model evidence →</a></div>
-<div class="study-body"><div><strong id="study-score">—</strong><p>Reported mAP50</p><p class="note" id="study-ci"></p><a id="study-run" hidden>Training record →</a></div>
-<div><div class="study-controls"><b id="slice-title">Recall by camera height</b><label>Group by <select id="slice"><option value="hbin">Height</option><option value="profile">Camera profile</option></select></label></div>
-<div id="slice-plot" role="group" aria-labelledby="slice-title">Loading measurements…</div><p class="note">Dot = recall · line = 95% interval · n = images</p></div></div></section>
+<section class="study"><div class="study-title"><div><span class="eyebrow">SIM</span><h2>Recall</h2></div><a id="study-source" hidden>Model evidence →</a></div>
+<div class="study-body"><div><strong id="study-score">—</strong><p>mAP50</p><p class="note" id="study-ci"></p><a id="study-run" hidden>Training record →</a></div>
+<div><div class="study-controls"><b id="slice-title">By camera height</b><label>Group <select id="slice"><option value="hbin">Height</option><option value="profile">Camera</option></select></label></div>
+<div id="slice-plot" role="group" aria-labelledby="slice-title">Loading measurements…</div></div></div></section>
 <section id="physics-envelope" class="pe-sec" aria-label="Hardware versus software physics envelope"></section>
 <div class="registry-band">
 <a href="#learning"><div class="measure"><span>Training runs</span><strong id="run-count">—</strong></div><span aria-hidden="true">→</span></a>
@@ -100,7 +89,7 @@
 <section data-workspace="perception" hidden=""><header class="heading"><span>Synthetic evaluation / Vision</span><div><h2>Visual perception</h2></div></header><figure class="scene"><img id="scene-image" src="/img/sub-rgb.jpg" width="640" height="360" loading="lazy" alt="Simulated substation seen from above in visible light">
 <div><span class="eyebrow">Digital twin / Substation</span><h3>Sensor views</h3><p id="scene-note">Visible-light render of the substation twin.</p>
 <div class="metric-selector" aria-label="Simulation sensor view"><button data-sensor="rgb" aria-pressed="true">RGB</button><button data-sensor="thermal" aria-pressed="false">Thermal</button><button data-sensor="lidar" aria-pressed="false">LiDAR</button></div></div></figure>
-<div class="grid"><div class="measure"><span>mAP50</span><strong id="vision-map">—</strong></div><div class="measure"><span>Fence recall</span><strong id="vision-fence">—</strong></div><div class="measure"><span>Calibration error</span><strong id="vision-ece">—</strong></div><div class="measure"><span>Host ms/image</span><strong id="vision-latency">—</strong></div><div class="measure"><span>J/image</span><strong id="vision-energy">—</strong></div></div><small>95% interval <span id="vision-ci"></span> · <span id="vision-weak"></span></small><section class="reliability"><div><span class="eyebrow">SIM / Model calibration</span><h2>Can confidence be trusted?</h2><p>Each point groups predictions with similar confidence. The diagonal marks agreement with the observed fraction correct.</p><label>Prediction class <select id="calibration-class"></select></label><p class="note" id="calibration-detail"></p></div><div id="calibration-plot"></div></section><div class="duo"><div><h3>Camera height</h3><div id="height-bars"></div></div><div><h3>Class recall</h3><div id="class-bars"></div></div></div><header class="heading"><span>Synthetic evaluation / Audio</span><div><h2>Acoustic perception</h2></div></header><div class="grid"><div class="measure"><span>Macro F1</span><strong id="audio-f1">—</strong></div><div class="measure"><span>Recall</span><strong id="audio-recall">—</strong></div><div class="measure"><span>Direction error</span><strong id="audio-doa">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="audio-false">—</strong></div></div><small id="audio-weak"></small><div id="audio-classes"></div><header class="heading"><span>Synthetic evaluation / Patrol</span><div><h2>Embodied policy</h2></div></header><div class="grid"><div class="measure"><span>Detection</span><strong id="patrol-detect">—</strong></div><div class="measure"><span>Time to detect</span><strong id="patrol-ttd">—</strong></div><div class="measure"><span>Stale coverage</span><strong id="patrol-stale">—</strong></div><div class="measure"><span>Stucks/6h</span><strong id="patrol-stuck">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="patrol-false">—</strong></div></div><small id="patrol-ci"></small><p class="mono" id="patrol-weak"></p><header class="heading"><span>Historical comparison / DGX</span><div><h2>Accuracy and runtime</h2></div></header><div id="resolution-plot"></div></section>
+<div class="grid"><div class="measure"><span>mAP50</span><strong id="vision-map">—</strong></div><div class="measure"><span>Fence recall</span><strong id="vision-fence">—</strong></div><div class="measure"><span>Calibration error</span><strong id="vision-ece">—</strong></div><div class="measure"><span>Host ms/image</span><strong id="vision-latency">—</strong></div><div class="measure"><span>J/image</span><strong id="vision-energy">—</strong></div></div><small>95% interval <span id="vision-ci"></span> · <span id="vision-weak"></span></small><section class="reliability"><div><span class="eyebrow">SIM</span><h2>Calibration</h2><label>Class <select id="calibration-class"></select></label><p class="note" id="calibration-detail"></p></div><div id="calibration-plot"></div></section><div class="duo"><div><h3>Camera height</h3><div id="height-bars"></div></div><div><h3>Class recall</h3><div id="class-bars"></div></div></div><header class="heading"><span>Synthetic evaluation / Audio</span><div><h2>Acoustic perception</h2></div></header><div class="grid"><div class="measure"><span>Macro F1</span><strong id="audio-f1">—</strong></div><div class="measure"><span>Recall</span><strong id="audio-recall">—</strong></div><div class="measure"><span>Direction error</span><strong id="audio-doa">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="audio-false">—</strong></div></div><small id="audio-weak"></small><div id="audio-classes"></div><header class="heading"><span>Synthetic evaluation / Patrol</span><div><h2>Embodied policy</h2></div></header><div class="grid"><div class="measure"><span>Detection</span><strong id="patrol-detect">—</strong></div><div class="measure"><span>Time to detect</span><strong id="patrol-ttd">—</strong></div><div class="measure"><span>Stale coverage</span><strong id="patrol-stale">—</strong></div><div class="measure"><span>Stucks/6h</span><strong id="patrol-stuck">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="patrol-false">—</strong></div></div><small id="patrol-ci"></small><p class="mono" id="patrol-weak"></p><header class="heading"><span>Historical comparison / DGX</span><div><h2>Accuracy and runtime</h2></div></header><div id="resolution-plot"></div></section>
 <section data-workspace="learning" hidden>
 <header class="heading"><span>Experiments / DGX</span><div><h2>Detector training</h2><a class="jump" id="detector-link" href="/hub/">Run details →</a></div></header>
 <div id="detector-chart" class="detector-chart" aria-live="polite">Loading linked detector measurements…</div>
