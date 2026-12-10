@@ -98,7 +98,7 @@ def settings(env):
         "ALARM_MIN_FRAMES": 3, "ALARM_GAP": 3,
         "AUDIO_HARD_NEG": 0.5, "PER_NEG": 40, "PER_CLASS": 60, "PER_BED": 30, "AUDIO_MAX_MIN": 25,
         "AUDIO_PRESET": "full", "AUDIO_ENGINE": "auto", "AUDIO_DATA": home / "fsp-data-audio-v2-hn",
-        "AUDIO_BANK": home / "fsp-data-audio-bank", "FIELD_NAME": "ugv-001-3", "FIELD_MIX_P": 0.5,
+        "AUDIO_BANK": home / "fsp-data-audio-bank", "FIELD_NAME": "field", "FIELD_MIX_P": 0.5,
         "FIELD_SITES": 25, "FIELD_EPS": 2, "FIELD_CELL": 2.5, "FSP_LAP_INPUTS": home / "fsp-private/lab-laps.json",
         "ITERS": 120, "EPS": 24, "ROVERS": 3, "SENSORS": "camera,radar,lidar,mics", "TEACHER": "loop",
         "BC_EPS": 40, "FP_BUDGET": 5, "PATROL_TIMEOUT_S": 7200, "ZOO": 0, "ZOO_TIMEOUT_S": 900,
@@ -113,7 +113,7 @@ def settings(env):
         MIN_GAIN ROLL_WORKERS ROLL_TIMEOUT_S CURRICULUM SUITE_EVERY SUITE_EPS LISTEN_EPS RESIDUAL PPO_ENT BC_BETA0
         BC_BETA1 ZOO_SITES ATTACK_SITES SIZE_SITES TERRAIN_SITES ZOO_SIZES ZOO_WORKERS TWIN_ROVERS TWIN_P TWIN_SEEDS
         LISTEN_FLEET_SITES TELEMETRY_SITES DEPLOY_OUT ORT_PROVIDERS FSP_NAV NO_RESUME FSP_MACHINE_LABEL
-        SAMPLES SAMPLE_EVERY FORCE_PUBLISH_CARD""".split()
+        SAMPLES SAMPLE_EVERY FORCE_PUBLISH_CARD FSP_REUSE_COCO""".split()
     values = {**{k: get(k, v) for k, v in defaults.items()}, **{k: get(k) for k in optional}}
     # A signed simulator URL may carry a query credential; bind it without storing it.
     if values["SIM_URL"]:

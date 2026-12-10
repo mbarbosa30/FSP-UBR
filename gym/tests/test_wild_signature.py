@@ -54,3 +54,15 @@ def test_invalid_aggregate_does_not_discard_the_valid_one(tmp_path):
     w, s = wild._field_op_weights(p)
     assert w["motion_blur"] > 1 and w["defocus"] == 1
     assert s["features"]["blur_share"]["status"] == "invalid" and s["features"]["pitch_rms_deg"]["applied"]
+
+
+def test_strip_removes_wild_copies_and_leaves_the_test_split(tmp_path):
+    tr = _coco(tmp_path)
+    held = tmp_path / "test"; held.mkdir()
+    (held / "_annotations.coco.json").write_text('{"images":[{"id":1,"file_name":"held.jpg"}]}')
+    wild.main([str(tmp_path), "--frac", "1"])
+    assert _wild_images(tr)
+    assert wild.main([str(tmp_path), "--strip"]) == 0
+    assert _wild_images(tr) == []
+    assert not (tmp_path / "wild.json").exists()
+    assert json.loads((held / "_annotations.coco.json").read_text())["images"][0]["file_name"] == "held.jpg"

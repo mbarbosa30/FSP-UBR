@@ -228,11 +228,35 @@ def _field_op_weights(sig_path):
     return w, {"status": status, "schema": sig.get("schema"), "signature_sha256": file_digest, "features": features}
 
 
+def strip_wild(coco):
+    """Remove wild_* training copies so augmentation can be rebuilt. Validation and test are not opened."""
+    tr = os.path.join(coco, "train"); jf = os.path.join(tr, "_annotations.coco.json"); J = json.load(open(jf))
+    drop = [im for im in J["images"] if str(im.get("file_name", "")).startswith("wild_")]
+    drop_ids = {im["id"] for im in drop}; names = {im["file_name"] for im in drop}
+    for im in drop:
+        p = os.path.join(tr, im["file_name"])
+        if os.path.isfile(p): os.remove(p)
+    J["images"] = [im for im in J["images"] if im["id"] not in drop_ids]
+    J["annotations"] = [an for an in J["annotations"] if an.get("image_id") not in drop_ids]
+    json.dump(J, open(jf, "w"))
+    rows = [r for r in _read_manifest(os.path.join(tr, "_manifest.jsonl")) if (r.get("file") or r.get("file_name")) not in names]
+    cond_path = os.path.join(tr, "_conditions.json"); conds = json.load(open(cond_path)) if os.path.exists(cond_path) else {}
+    for name in names: conds.pop(name, None)
+    _write_manifest_and_conds(tr, rows, conds)
+    report = os.path.join(coco, "wild.json")
+    if os.path.exists(report): os.remove(report)
+    print(f"[wild] removed {len(drop)} wild copies; validation and test were not touched", flush=True)
+    return len(drop)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("coco"); ap.add_argument("--frac", type=float, default=0.5); ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--strip", action="store_true", help="remove wild copies from train so they can be rebuilt; test is untouched")
     ap.add_argument("--field-sig", default="", help="optional clip signature; infer sampling weights from available aggregates")
     a = ap.parse_args(argv)
+    if a.strip:
+        strip_wild(a.coco); return 0
     tr = os.path.join(a.coco, "train"); jf = os.path.join(tr, "_annotations.coco.json"); J = json.load(open(jf))
     if any(str(im.get("file_name", "")).startswith("wild_") for im in J["images"]):
         _repair_provenance(tr, J); return
@@ -247,6 +271,9 @@ def main(argv=None):
     for im in J["images"]:   # one copy per distinct file, not per repeat (repeat-factor sampling lists some files several times)
         if im["file_name"] not in seen:
             seen[im["file_name"]] = im; uniq.append(im)
+    # Real-photo and previous wild copies are not sources. Wild runs before the real-photo merge on a fresh build;
+    # a reused dataset already contains both, and copying them would change the recipe.
+    uniq = [im for im in uniq if not str(im.get("file_name", "")).startswith(("wild_", "real_", "isaac_"))]
     pick = [im for im in uniq if r.random() < a.frac]
     by_img = {}
     for an in J["annotations"]:
