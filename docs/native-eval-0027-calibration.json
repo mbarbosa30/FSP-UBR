@@ -1,0 +1,172 @@
+{
+ "schema": "fsp.field-calibration/0.1",
+ "source": {
+  "incident_id": "0027-20261203T183331Z-estop",
+  "robot_id": "ugv-a",
+  "window_utc": [
+   "2026-12-03 18:23:06",
+   "2026-12-03 18:34:32"
+  ],
+  "trigger_utc": "2026-12-03T18:33:31Z",
+  "detector": "rfdetr_s640_10class_v5 (replay, onnxruntime CPU)",
+  "model_sha256": "ea09029cd1222309ff3c2e90dc270f8ab66e49f9027382059bfd9802ea80ada8",
+  "bundle": "marco-2026-12-09-3_0_5ccx.zip (anonymised UBR incident bundle)",
+  "evaluated_utc": "2026-12-10T14:45:15Z"
+ },
+ "measured": {
+  "window_s": 685.3,
+  "window_utc": [
+   "2026-12-03 18:23:06",
+   "2026-12-03 18:34:31"
+  ],
+  "detection_rows": 1962,
+  "detection_hz": 3.0,
+  "rows_with_person_share": 0.926,
+  "rows_with_confirmed_person_share": 0.918,
+  "person_box_h_median_px": 128.0,
+  "person_box_h_p10_px": 124,
+  "person_box_h_p90_px": 472,
+  "person_box_h_min_px": 20,
+  "person_range_proxy_m": {
+   "near_cluster_368_477px": [
+    2.0,
+    2.6
+   ],
+   "far_seated_124_128px_standing_1.7m": [
+    7.4,
+    7.6
+   ],
+   "far_seated_124_128px_seated_1.2m": [
+    5.2,
+    5.4
+   ]
+  },
+  "person_bearing_deg": [
+   -28.5,
+   26.3
+  ],
+  "object_boxes_per_row_median": 4.0,
+  "object_clusters_40px": 19,
+  "static_object_cluster_every_row_box": [
+   204,
+   269,
+   263,
+   360
+  ],
+  "classes_with_zero_boxes": [
+   "person_lying",
+   "dog",
+   "car",
+   "truck",
+   "box"
+  ],
+  "sampled_frame_person_recall": 1.0,
+  "sampled_frames_judged": 16,
+  "sampled_persons_visible": 16,
+  "camera_f_px_at_640w": 554.3,
+  "camera_view_deg": 60.0,
+  "camera_reach_m_at_px50_bound": 12.4,
+  "speed_abs_max_mps": 0.363,
+  "speed_cap_reported_mps": 0.5,
+  "path_length_m": 0.73,
+  "stopped_share": 0.993,
+  "stop_max_s": 615.0,
+  "turn_rate_abs_max_deg_s": 0.34,
+  "lidar_ring_min_fwd_median_mm": 2088,
+  "lidar_ring_min_fwd_p05_mm": 522,
+  "lidar_ring_min_fwd_min_mm": 384,
+  "reflex_stop_events_lt_250mm": 0,
+  "lidar_points_scans": 332,
+  "lidar_points_per_scan": 2000,
+  "lidar_points_range_mm": [
+   204,
+   5975
+  ],
+  "battery_v_first_last": [
+   12.14,
+   12.14
+  ],
+  "estop_utc": "2026-12-03 18:33:31"
+ },
+ "cfg": {
+  "camera_px": {
+   "width_px": 640,
+   "f_px": 554.3,
+   "person_m": 1.7,
+   "px50": 124,
+   "hill": 8,
+   "looks": 1.5
+  },
+  "camera_view": {
+   "mode": "ahead",
+   "fov_deg": 60.0
+  },
+  "v_cap": 0.5
+ },
+ "params": [
+  {
+   "key": "camera_px.f_px",
+   "value": 554.3,
+   "source": "reported",
+   "how": "60 deg horizontal field of view (profile.yaml perception.fov_half_deg 30) at the 640 px detector width; video is 640x480 (ffprobe) and frame_size is [640, 480]"
+  },
+  {
+   "key": "camera_px.width_px",
+   "value": 640,
+   "source": "measured",
+   "how": "ffprobe on the present video segments and detections.jsonl frame_size [640, 480]"
+  },
+  {
+   "key": "camera_px.person_m",
+   "value": 1.7,
+   "source": "extrapolated",
+   "how": "standard adult height, assumed: the bundle carries no height reference"
+  },
+  {
+   "key": "camera_px.px50",
+   "value": 124,
+   "source": "extrapolated",
+   "how": "UPPER BOUND, not a fit: detection was saturated at the smallest verifiable person height (124-128 px, sampled frames) and no missed person was observed, so the Hill fit is degenerate; the true px50 is at or below this and the reach below is a lower bound"
+  },
+  {
+   "key": "camera_px.hill",
+   "value": 8,
+   "source": "extrapolated",
+   "how": "generic test value (fsp_patrol/test_field.py), not measured in this bundle"
+  },
+  {
+   "key": "camera_px.looks",
+   "value": 1.5,
+   "source": "extrapolated",
+   "how": "generic test value (fsp_patrol/test_field.py), not measured in this bundle"
+  },
+  {
+   "key": "camera_view.mode",
+   "value": "ahead",
+   "source": "measured",
+   "how": "robot never turned (max |w| 0.34 deg/s) and person bearings span -28.5 to +26.3 deg: a fixed forward cone, not all-round"
+  },
+  {
+   "key": "camera_view.fov_deg",
+   "value": 60.0,
+   "source": "reported",
+   "how": "profile.yaml perception.fov_half_deg 30; consistent with the observed bearing span"
+  },
+  {
+   "key": "v_cap",
+   "value": 0.5,
+   "source": "reported",
+   "how": "profile.yaml motor sim linear_mps_at_full 0.5 and robot nominal_speed_mps 0.5; observed max was 0.363 m/s, which does not measure the cap"
+  }
+ ],
+ "limits": [
+  "px50 is an upper bound (124 px), not a fitted value: no missed person was observed, so the Hill curve cannot be fitted from this bundle. camera_reach_m_at_px50_bound is therefore a lower bound on the true reach.",
+  "Eye height (relief.eye_m) is not in the bundle (hello geometry camera height_m is null); the sim default is left in place.",
+  "No idle/drive power in watts and no battery capacity in Wh: voltage alone does not give them.",
+  "Lidar range is not set: the farthest point return (5975 mm) is a wall, not the sensor's range.",
+  "Turn rate, look dwell, geofence and refusal are not measurable: the robot was parked for 99.3% of the window and never turned.",
+  "Detections are an offline replay of the black-box video with the robot-brain's own code (onnxruntime CPU), not robot-recorded: the per-frame log did not exist on the robot before 2026-12-09.",
+  "11 minutes indoors (an office), one robot, one incident: not a site, not a patrol.",
+  "6 of the 16 manifest video segments are missing from the bundle, covering the first ~6.5 minutes: the near-person passes in that period cannot be checked against frames."
+ ]
+}

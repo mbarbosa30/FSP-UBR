@@ -121,3 +121,14 @@ Distance across an odom gap is a straight line over the gap, so it is a lower bo
 
 Copy `gym/native/` and this file. Nothing else is needed. The shared scorer in the repo's `gym/detscore.py` is intentionally not
 imported; swap `score.py` for it when the folder lands next to it.
+
+## Incident 0027 eval (2026-12-10)
+
+`gym/native/eval_incident.py` evaluates one incident bundle (detector output,
+motion, bundle integrity) and writes `docs/native-eval-0027.md` plus the field
+calibration `docs/native-eval-0027-calibration.json` -- aggregate numbers only,
+no frames, no video, no raw telemetry. Human labels for the sampled frames live
+in `docs/native-eval-0027-labels.csv` and are the `--labels` input that
+reproduces the recall numbers. Run it with:
+
+    python3 gym/native/eval_incident.py <bundle-dir> --out <dir> --labels docs/native-eval-0027-labels.csv
