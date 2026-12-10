@@ -103,16 +103,19 @@ def fit(partitions, out, *, epochs, seed):
     train_x, train_y = tensors("train")
     valid_x, valid_y = tensors("valid")
     model = MotionNet()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=0.003)
+    parameters = tuple(model.parameters())
     best = None
     curve = []
     for _ in range(epochs):
         model.train()
         for batch in torch.randperm(len(train_x)).split(128):
-            optimizer.zero_grad()
+            model.zero_grad(set_to_none=True)
             loss = nn.functional.smooth_l1_loss(model(train_x[batch]), train_y[batch])
             loss.backward()
-            optimizer.step()
+            # A small CPU baseline needs no compiled optimizer state.
+            with torch.no_grad():
+                for parameter in parameters:
+                    parameter.add_(parameter.grad, alpha=-0.05)
         model.eval()
         with torch.no_grad():
             validation = float((model(valid_x) - valid_y).abs().mean())

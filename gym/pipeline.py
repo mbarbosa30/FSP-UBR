@@ -16,7 +16,7 @@ import argparse, datetime, glob, json, os, socket, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
-STAGES = ["render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "field_fa", "posted"]
+STAGES = ["native_motion", "render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "field_fa", "posted"]
 
 
 def now():
@@ -101,6 +101,8 @@ def running_stage(st):
         if (stages.get(k) or {}).get("status") == "running":
             return k
     for k in STAGES:
+        if k == "native_motion" and k not in stages:
+            continue  # optional preflight, absent on existing run state
         if (stages.get(k) or {}).get("status") not in ("done", "skipped", "failed"):
             return k
     return "waiting"

@@ -13,6 +13,7 @@
 #   V6_NATIVE_DATA=<labelled native clips, 10-class COCO folder>  V6_V5_EVAL=<eval.json of the deployed model on the same frames>
 # The hub is NOT used unless V6_HUB=1 (then HJ_URL and HJ_RUNNER_TOKEN must already be exported): this run's data and scores stay on this machine.
 set -euo pipefail
+umask 077
 GYM="$(cd "$(dirname "$0")" && pwd)"; SRC="$(cd "$GYM/.." && pwd)"
 V6="${V6_DIR:-$HOME/fsp-v6}"
 PY="${V6_PY:-$HOME/fsp-gym/bin/python}"

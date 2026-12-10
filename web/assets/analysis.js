@@ -196,7 +196,7 @@ function renderBenchmarks() {
 
 const pipelineSelect = q('#an-pipeline');
 const pipelineStages = [
-  ['render','Dataset'], ['train','Vision training','detector_run'], ['eval','Vision evaluation','detector_run'],
+  ['native_motion','Native motion replay'], ['render','Dataset'], ['train','Vision training','detector_run'], ['eval','Vision evaluation','detector_run'],
   ['export','Export'], ['deploy','Shadow package'], ['audio','Hearing','audio_run'], ['nav','Navigation','nav_run'],
   ['patrol','Patrol','patrol_run'], ['field_fa','Field replay'], ['posted','Scorecard'],
 ];

@@ -73,6 +73,8 @@ course remain a separate calibration and repeated-route memory test.
 python gym/native_motion.py --split ~/fsp-private/native-motion-split.json --out ~/fsp-full/native-motion-001
 ```
 
+Set `FSP_NATIVE_MOTION_SPLIT` to that manifest when launching the full SIM pipeline to run the same private replay before detector training. A rejected split stops the requested pipeline before that training begins.
+
 The GRU predicts distance traveled over the next three seconds from four
 seconds of past odometry. Validation picks the checkpoint. The private
 scorecard compares held-out routes against last-speed persistence and a

@@ -97,6 +97,8 @@ if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
     ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
   elif [ -n "${REDO:-}" ]; then
     say "this full run is finished: running $REDO again on the same run page (everything else is reused)"
+  elif [ -n "${FSP_NATIVE_MOTION_SPLIT:-}" ]; then
+    say "adding a private native motion replay to the existing results"
   elif [ -z "${NO_AUDIO:-}" ] && ! done_ audio; then
     say "this full run finished without hearing: adding the audio stage and a listening patrol re-run to the same run page (detector and export are reused)"
   else
@@ -138,6 +140,26 @@ if [ -f "$lap_inputs" ] || [ -n "${FSP_LAP_INPUTS:-}" ]; then
   fi
 else
   say "lab-lap timing benchmark skipped: private inputs unavailable"
+fi
+
+# An explicitly requested native replay is a preflight: validate it before spending GPU time.
+if [ -n "${FSP_NATIVE_MOTION_SPLIT:-}" ]; then
+  P stage "$FULL_DIR" native_motion start
+  if (
+    umask 077
+    mkdir -p "$FULL_DIR/private" || exit 1
+    MOTION_ATTEMPT="$(mktemp -d "$FULL_DIR/private/native-motion-XXXXXX")" || exit 1
+    "$PY" "$GYM/native_motion.py" --split "$FSP_NATIVE_MOTION_SPLIT" --out "$MOTION_ATTEMPT/run" > >(tee -a "$MOTION_ATTEMPT/stage.log") 2>&1 || exit $?
+    say "private native motion scorecard: $MOTION_ATTEMPT/run/scorecard.json"
+  ); then
+    P stage "$FULL_DIR" native_motion done --note "Private native motion replay completed. No field metrics were published."
+  else
+    P stage "$FULL_DIR" native_motion failed --note "Private native motion replay failed. Review the split and stage log before retrying."
+    say "requested native motion replay failed before detector training"
+    exit 2
+  fi
+elif ! done_ native_motion; then
+  P stage "$FULL_DIR" native_motion skipped --note "No approved native motion split was requested."
 fi
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
