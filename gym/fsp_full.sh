@@ -29,6 +29,15 @@ COCO_ROOT="${COCO_ROOT:-$HOME/fsp-coco-outputs}"
 export COCO_ROOT
 P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
+# Detached launches can inherit the temporary directory used to unpack a kit.
+# Recheck at late stage boundaries before Python resolves relative import paths.
+ensure_cwd() {
+  pwd -P >/dev/null 2>&1 && return 0
+  cd -P -- "$HOME" || return 1
+  say "launch directory disappeared; continuing from the DGX home directory"
+}
+ensure_cwd || exit 1
+
 # Never enter the multi-stage run with system Python: quickstart may create the venv in a child shell,
 # leaving export/parity/audio on the wrong interpreter. Bootstrap it here, then verify CUDA before creating a run.
 if [ ! -x "$PY" ]; then
@@ -233,6 +242,7 @@ fi
 #      NO_SPECS=1 skips it. Waited for before the run is posted.
 SPECS_PID=""
 if [ -z "${NO_SPECS:-}" ] && [ ! -f "$FULL_DIR/specs/specs.json" ]; then
+  ensure_cwd || exit 1
   say "spec sweep started in the background (log: $FULL_DIR/specs.log)"
   ( DET="$DET" COCO="$COCO" OUT="$FULL_DIR/specs" FULL_DIR="$FULL_DIR" ZOO_WORKERS="${SPECS_WORKERS:-8}" bash "$GYM/spec_sweep.sh" > "$FULL_DIR/specs.log" 2>&1 ) &
   SPECS_PID=$!
@@ -303,6 +313,7 @@ fi
 P link "$FULL_DIR" patrol_out "$POUT"
 if [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" patrol skipped --note "NO_PATROL set"; say "patrol: skipped (NO_PATROL)"
 elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
+  ensure_cwd || exit 1
   P stage "$FULL_DIR" patrol start
   DRUN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("run_id") or "")' "$DET/summary.json" 2>/dev/null || true)"
   mkdir -p "$POUT"
