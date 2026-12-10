@@ -11,10 +11,10 @@
   function mountMap() {
     const host = el('hero-tactical-map');
     const nodes = [
-      [98,167,'Entry','The route begins at the edge of the drawn site.'],
-      [238,94,'Courtyard','Buildings can hide part of a camera view. The outlines show geometry, not observed detections.'],
-      [363,143,'Boundary','This bend changes the viewing angle. No physical trajectory or distance is encoded.'],
-      [466,70,'Overlook','The last point closes the sketch. Switch channels to see separate simulated sensor views.']
+      [98,167,'Entry',''],
+      [238,94,'Courtyard',''],
+      [363,143,'Boundary',''],
+      [466,70,'Overlook','']
     ];
     const path = nodes.map(([x,y],i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
     host.innerHTML = `<div class="map-drawing">
@@ -45,7 +45,7 @@
     function inspect(index) {
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
       const [, , name, note] = nodes[index];
-      el('node-inspection').innerHTML = `<b>${name}</b> · ${note}`;
+      el('node-inspection').innerHTML = `<b>${name}</b>`;
     }
     buttons.forEach((b,i)=>b.addEventListener('click',()=>inspect(i)));
     range.addEventListener('input',move);
@@ -59,8 +59,8 @@
       const img = el('world-image');
       img.hidden = map;
       if (!map) { img.src = '/img/sub-'+key+'.jpg'; img.alt = layers[key]+' render of the simulated substation'; }
-      el('hero-plate-title').textContent = map ? 'Site notebook' : layers[key]+' · substation';
-      el('hero-plate-kicker').textContent = map ? 'ILLUSTRATION · NOT A RECORDED ROUTE' : 'SIMULATED SENSOR VIEW · STILL RENDER';
+      el('hero-plate-title').textContent = map ? 'Route' : layers[key];
+      el('hero-plate-kicker').textContent = 'SIM';
     }));
   }
 
