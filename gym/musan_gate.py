@@ -44,6 +44,14 @@ def candidate(run):
             for key, name in (("candidate_sha256", "best.pt"), ("eval_sha256", "eval.json"))}
 
 
+def paired_eval(run, identity):
+    """The training output must itself bind the frozen operating point to best.pt."""
+    manifest = json.loads((run / "fsp-manifest-audio-eval.json").read_bytes())
+    return (manifest["schema"] == "fsp.manifest/0.1" and manifest["step"] == "audio-eval" and manifest["label"] == "SIM"
+            and all([x["sha256"] for x in manifest["products"] if x.get("path") == filename] == [identity[key]]
+                    for filename, key in (("eval.json", "eval_sha256"), ("best.pt", "candidate_sha256"))))
+
+
 def inputs(bank, hours):
     if not number(hours) or hours <= 0:
         raise ValueError("invalid hours")
@@ -107,7 +115,8 @@ def summary(run):
             return base
         if rec["reason"] in ("audio_disabled", "no_manifest", "no_candidate", "scorer_error", "running", "audio_failed"):
             return {**base, "outcome": "skipped" if rec["reason"] == "audio_disabled" else "not_measured", "reason": rec["reason"]}
-        if (rec["reason"] == "checked" and base["candidate_sha256"] and base["eval_sha256"] and rec["report_sha256"] == digest(run / REPORT)
+        if (rec["reason"] == "checked" and base["candidate_sha256"] and base["eval_sha256"] and paired_eval(run, base)
+                and rec["report_sha256"] == digest(run / REPORT)
                 and re.fullmatch("[0-9a-f]{64}", rec["inputs"]["noise_sha256"])):
             return {**base, **check(json.loads((run / REPORT).read_bytes()), json.loads((run / "eval.json").read_bytes()))}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -142,12 +151,14 @@ def score(run, bank, hours, disabled=False, audio_failed=False, scorer=None):
         if inp is None:
             mark("no_manifest")
             return 0
+        if not paired_eval(run, identity):
+            raise ValueError("eval operating point is not bound to this checkpoint in the training manifest")
         if scorer is None:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from fsp_audio.musan import score_run as scorer
         report = scorer(str(run), str(bank), subsets=("noise",), max_hours=hours, seed=0)
         result = check(report, json.loads((run / "eval.json").read_bytes()))
-        if identity != candidate(run) or inp != inputs(bank, hours):
+        if identity != candidate(run) or not paired_eval(run, identity) or inp != inputs(bank, hours):
             raise ValueError("inputs changed during scoring")
         atomic(run / REPORT, report)
         mark("checked", inputs=inp, report_sha256=digest(run / REPORT))

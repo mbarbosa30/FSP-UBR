@@ -31,6 +31,13 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def outside_public_artifacts(path):
+    p = path.resolve()
+    for sub in ("web", "gym", "fsp_audio", "fsp_patrol", "simulator/dist"):
+        shipped = ROOT / sub
+        require(p != shipped and shipped not in p.parents, "private evidence cannot be written into a web or downloadable bundle directory")
+
+
 def jsonfile(path):
     return json.loads(path.read_bytes())
 
@@ -69,6 +76,7 @@ def observe(a):
     import onnxruntime
     from edge import config, shadow
     session = a.session.resolve()
+    outside_public_artifacts(session)
     ses = jsonfile(session / "session.json")
     require(ses["format"] == "fsp.field-session/2" and not ses.get("ended_ns") and not (session / "CLOSED").exists(), "need an open fieldkit session")
     cfg = config.load(str(a.config))
@@ -82,13 +90,21 @@ def observe(a):
     model = Path(cfg["detector"]["model"])
     candidate = digest(model)
     policy = jsonfile(a.policy)
+    rollback = getattr(a, "rollback_baseline", False)
+    expected = policy["rollback_target"] if rollback else policy["model_sha256"]
     l4t = Path("/etc/nv_tegra_release").read_text().splitlines()[0].strip()
     fingerprint = device_fingerprint()
-    require(policy["robot"] == ses["robot"] and policy["model_sha256"] == candidate
+    require(policy["robot"] == ses["robot"] and expected == candidate
             and l4t and policy["l4t"] == l4t and fingerprint == policy["device_sha256"], "model or target mismatch")
     if a.throttle_counter:
         require(a.throttle_counter == policy.get("throttle_counter"), "counter differs from pinned thermal source")
     q = session / "qualification"
+    if rollback:
+        prior = jsonfile(q / "run.json")
+        require(jsonfile(q / "policy.json") == policy and prior["finished"] is True and prior["reason"] == "kill switch"
+                and prior["model_sha256"] == policy["model_sha256"] != candidate, "need a stopped candidate and its frozen fallback policy")
+        q = q / "fallback"
+        cfg["shadow"].update(status_file=str(q / "status.json"), kill_switch_file=str(q / "KILL"), log_dir=str(q / "logs"))
     q.mkdir(mode=0o700, exist_ok=False)  # a new attempt needs a new session
     atomic(q / "policy.json", policy)
     os.nice(19)
@@ -142,7 +158,7 @@ def window(start, end, outer_start, outer_end):
     return type(start) == type(end) == int and outer_start <= start < end <= outer_end
 
 
-def target(q, run, policy, ses, candidate, now_ns):
+def target(q, run, policy, ses, candidate, now_ns, status_file=None):
     require(run["schema"] == "fsp.shadow-observation/1" and run["origin"] == "FIELD" and run["source"] == "live_mjpeg_clean"
             and run["finished"] is True and run["robot"] == ses["robot"] == policy["robot"] and ses["robot"]
             and run["model_sha256"] == candidate == policy["model_sha256"], "wrong target, source or model")
@@ -153,7 +169,7 @@ def target(q, run, policy, ses, candidate, now_ns):
     require(window(run["started_ns"], run["ended_ns"], ses["started_ns"], ses["ended_ns"]) and ses["ended_ns"] <= now_ns, "wrong session time window")
     require(number(policy["max_age_hours"]) and policy["max_age_hours"] > 0
             and now_ns - ses["ended_ns"] <= policy["max_age_hours"] * 3600 * NS, "evidence stale")
-    status = jsonfile(q.parent / "shadow/status.json")
+    status = jsonfile(status_file or q.parent / "shadow/status.json")
     require(status["role"] == "shadow" and type(status["publishes"]) == int and status["publishes"] == 0
             and status["detector"] == "onnx" and status["model_sha256"] == candidate and status["robot_id"] == ses["robot"]
             and status["running"] is False and status["label"] == "FIELD" and status["frames_processed"] == run["frames_processed"]
@@ -214,7 +230,7 @@ def thermal(session, run, policy):
     return {"peak_c": max(temps), "samples": len(rows), "thermal_throttle_events": count}
 
 
-def drill(q, run, status):
+def drill(q, run, status, policy, ses, now_ns):
     events = lines(q.parent / "events.jsonl")
     tags = [[e["t_ns"] for e in events if e["tag"] == tag] for tag in ("shadow_disconnect", "shadow_reconnect", "shadow_rollback")]
     require(all(len(t) == 1 for t in tags), "no unique witnessed drill")
@@ -224,7 +240,19 @@ def drill(q, run, status):
     before = [f for f in frames if f["completed_ns"] and f["completed_ns"] < loss]
     after = [f for f in frames if f["completed_ns"] and reconnect <= f["received_ns"] < f["completed_ns"] <= rollback]
     require(before and after and after[0]["reconnect_count"] > before[-1]["reconnect_count"], "no observed reconnect with resumed results")
-    return {"recovered": True, "restored_shadow_off": status["stop_reason"] == "kill switch" and status["running"] is False}
+    stopped = status["stop_reason"] == "kill switch" and status["running"] is False
+    goal = policy["rollback_target"]
+    if goal == "shadow_off":
+        return {"recovered": True, "rollback_target": "shadow_off", "restored": stopped}
+    require(sha(goal) and goal != run["model_sha256"], "invalid known-good fallback identity")
+    d = q / "fallback"
+    restored = jsonfile(d / "run.json")
+    target(d, restored, {**policy, "model_sha256": goal}, ses, goal, now_ns, d / "status.json")
+    require(stopped and run["ended_ns"] < restored["started_ns"], "baseline was not observed after stopping candidate")
+    results = [r for r in lines(d / "frames.jsonl") if r["completed_ns"] is not None]
+    require(results and len(results) == restored["frames_processed"] and all(restored["started_ns"] <= r["received_ns"] <=
+            r["completed_ns"] <= restored["ended_ns"] for r in results), "no bound fallback results")
+    return {"recovered": True, "rollback_target": "previous_shadow_model", "restored": True, "frames": len(results)}
 
 
 def shift(review, policy, run, candidate):
@@ -248,6 +276,7 @@ def shift(review, policy, run, candidate):
 
 
 def verify(session, model, review_path, pubkey, now_ns=None):
+    now_ns = time.time_ns() if now_ns is None else now_ns
     checks = {k: {"outcome": "unknown"} for k in CHECKS}
     report = {"schema": "fsp.private-shadow-check/1", "checks": checks, "outcome": "incomplete", "active_deployment_authorized": False}
     def measured(key, stats, passed):
@@ -261,7 +290,7 @@ def verify(session, model, review_path, pubkey, now_ns=None):
                 and review["physical_target_confirmed"] is True, "review is not for this physical target/session/model")
         q = session / "qualification"
         policy, run = jsonfile(q / "policy.json"), jsonfile(q / "run.json")
-        status = target(q, run, policy, ses, bound["model_sha256"], time.time_ns() if now_ns is None else now_ns)
+        status = target(q, run, policy, ses, bound["model_sha256"], now_ns)
         measured("target", {"runtime": run["ort"], "provider": run["provider"]}, True)
     except ERR as exc:
         report["blocker"] = str(exc)
@@ -286,8 +315,8 @@ def verify(session, model, review_path, pubkey, now_ns=None):
     except ERR as exc:
         checks["thermals"]["reason"] = str(exc)
     try:
-        r = drill(q, run, status)
-        measured("disconnect_and_rollback", r, r["restored_shadow_off"])
+        r = drill(q, run, status, policy, ses, now_ns)
+        measured("disconnect_and_rollback", r, r["restored"])
     except ERR as exc:
         checks["disconnect_and_rollback"]["reason"] = str(exc)
     try:
@@ -296,6 +325,7 @@ def verify(session, model, review_path, pubkey, now_ns=None):
         require(type(review["operator_approves_shadow_only"]) == bool, "operator decision missing")
         measured("operator_shift", s, review["operator_approves_shadow_only"] and c["missed"] <= b["missed"]
                  and c["duplicates"] < b["duplicates"] and c["review_minutes"] < b["review_minutes"])
+        checks["operator_shift"]["evidence"] = "signed_operator_adjudication"
     except ERR as exc:
         checks["operator_shift"]["reason"] = str(exc)
     states = {c["outcome"] for c in checks.values()}
@@ -311,6 +341,7 @@ def main():
     o.add_argument("--config", type=Path, required=True)
     o.add_argument("--policy", type=Path, required=True)
     o.add_argument("--max-frames", type=int, required=True)
+    o.add_argument("--rollback-baseline", action="store_true", help="observe the frozen previous shadow model after the candidate stopped")
     o.add_argument("--throttle-counter", help="documented lifetime thermal throttle event counter on the target (sysfs)")
     for cmd in ("review", "verify"):
         s = sub.add_parser(cmd)
@@ -329,6 +360,7 @@ def main():
     if a.cmd == "observe":
         observe(a)
         return 0
+    outside_public_artifacts(a.out)
     require(a.session.resolve() not in a.out.resolve().parents and a.out.resolve() != a.model.resolve(),
             "write private reports outside the frozen session and model")
     if a.cmd == "review":

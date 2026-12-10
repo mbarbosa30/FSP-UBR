@@ -4,6 +4,8 @@ import hashlib
 import json
 import subprocess
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -44,7 +46,7 @@ def bench(tmp_path):
     pol = {"model_sha256": sh, "device_sha256": "d"*64, "robot": "PRIVATE-ID", "l4t": version, "ort": "fixture",
            "provider": "CPUExecutionProvider", "max_age_hours": 1, "min_window_s": 15, "min_completed_frames": 20,
            "max_p95_ms": 50, "max_drop_fraction": 0.15, "thermal_zone": "GPU", "max_temperature_c": 80,
-           "max_thermal_gap_s": 10, "min_shift_s": 15, "max_clock_error_ms": 1, "throttle_counter": "/sys/test-counter"}
+           "max_thermal_gap_s": 10, "min_shift_s": 15, "max_clock_error_ms": 1, "throttle_counter": "/sys/test-counter", "rollback_target": "shadow_off"}
     dump(d / "policy.json", pol)
     run = {**{k: pol[k] for k in ("model_sha256", "device_sha256", "robot", "l4t", "ort", "provider", "throttle_counter")},
            "schema": "fsp.shadow-observation/1", "origin": "FIELD", "finished": True, "source": "live_mjpeg_clean",
@@ -133,6 +135,25 @@ def test_unstamped_feed_missing_drill_and_review(bench):
     assert verify()["checks"]["operator_shift"]["outcome"] == "fail"
 
 
+def test_stopping_is_not_restoring_a_pinned_previous_model(bench):
+    s, _, _, seal, verify = bench
+    d = s/"qualification"
+    goal = "c"*64
+    pol = q.jsonfile(d/"policy.json")
+    dump(d/"policy.json", {**pol, "rollback_target": goal})
+    seal()
+    assert verify()["checks"]["disconnect_and_rollback"]["outcome"] == "unknown"
+    run = q.jsonfile(d/"run.json")
+    t = run["ended_ns"] + NS
+    dump(d/"fallback/run.json", {**run, "started_ns": t, "ended_ns": t+NS, "model_sha256": goal, "frames_processed": 1, "reason": "max frames"})
+    st = q.jsonfile(s/"shadow/status.json")
+    dump(d/"fallback/status.json", {**st, "stop_reason": "max frames", "model_sha256": goal, "frames_processed": 1, "updated": t/NS+.5})
+    jsonl(d/"fallback/frames.jsonl", [{"received_ns": t+1000, "completed_ns": t+3000}])
+    seal()
+    result = verify()["checks"]["disconnect_and_rollback"]
+    assert result["outcome"] == "pass" and result["rollback_target"] == "previous_shadow_model"
+
+
 def test_verify_cli_writes_private_incomplete_report(bench, tmp_path):
     s, model, review, _, _ = bench
     key = tmp_path / "operator.pub"
@@ -143,3 +164,57 @@ def test_verify_cli_writes_private_incomplete_report(bench, tmp_path):
     assert p.returncode == 2 and p.stdout.strip() == "incomplete"  # historical fixture is stale
     assert out.stat().st_mode & 0o077 == 0
     assert q.jsonfile(out)["active_deployment_authorized"] is False
+    for sub in ("web/assets", "gym", "simulator/dist"):
+        with pytest.raises(ValueError):
+            q.outside_public_artifacts(q.ROOT / sub / "report.json")
+
+
+def test_observer_records_completion_and_skips_without_upload(tmp_path, monkeypatch):
+    # Inject a sidecar, not a sensor simulator into production code. No network, keys or hardware.
+    monkeypatch.syspath_prepend(str(q.ROOT))
+    from edge import config, shadow
+    import time
+    s = tmp_path / "fake"
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"fixture")
+    dump(s/"session.json", {"format": "fsp.field-session/2", "robot": "test"})
+    pol = tmp_path / "policy.json"
+    dump(pol, {"robot": "test", "model_sha256": q.digest(model), "l4t": "fixture", "device_sha256": "a"*64})
+    cfg = {"robot_id": "test", "label": "FIELD", "source": {"kind": "mjpeg", "url": "http://localhost/clean"},
+           "aux": {"rosbridge_url": None}, "reference": {"kind": "none"}, "detector": {"kind": "onnx", "model": str(model)},
+           "shadow": {"status_file": str(s/"shadow/status.json"), "kill_switch_file": str(s/"shadow/KILL"),
+                      "gpu_duty": .2, "max_fps": 2}}
+    monkeypatch.setattr(config, "load", lambda _: cfg)
+    monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(__version__="fixture"))
+    monkeypatch.setattr(q, "device_fingerprint", lambda: "a"*64)
+    original = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda p, *a, **k: "fixture\n" if str(p) == "/etc/nv_tegra_release" else original(p, *a, **k))
+    monkeypatch.setattr(q.os, "nice", lambda v: None)
+    monkeypatch.setattr(q.signal, "signal", lambda *a: None)
+    monkeypatch.setenv("FSP_MODEL_SHA256", "")
+    class Sh:
+        stats = {"frames_processed": 0}
+        det = SimpleNamespace(provider="CPUExecutionProvider")
+        def request_stop(self): pass
+        def process(self, frame):
+            self.stats["frames_processed"] += frame.jpeg == b"first"
+        def run(self):
+            for payload in (b"first", b"second"):
+                self.process(SimpleNamespace(t=time.time(), jpeg=payload, meta={"reconnect_count": 0}))
+            return {"reason": "max frames"}
+    def build(cfg, uploader):
+        assert uploader is False and cfg["shadow"]["max_frames"] == 2
+        return Sh()
+    monkeypatch.setattr(shadow, "build", build)
+    args = SimpleNamespace(session=s, config=None, policy=pol, max_frames=2, throttle_counter=None)
+    q.observe(args)
+    frames = q.lines(s/"qualification/frames.jsonl")
+    assert frames[0]["completed_ns"] >= frames[0]["received_ns"] and frames[1]["completed_ns"] is None
+    assert "first" not in json.dumps(frames)
+    obs = q.jsonfile(s/"qualification/run.json")
+    assert obs["model_sha256"] == q.digest(model) and obs["finished"] and obs["frames_processed"] == 1
+    with pytest.raises(FileExistsError):  # preserve evidence on retries
+        q.observe(args)
+    cfg["source"]["kind"] = "synthetic"
+    with pytest.raises(ValueError):
+        q.observe(args)
