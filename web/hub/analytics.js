@@ -170,7 +170,9 @@ function qMachine(r, samp, t0, t1, epDone) {
   if (gpu != null) bits.push(`GPU ${gpu.toFixed(0)}% busy`); if (w != null) bits.push(w.toFixed(0) + ' W'); if (peakT != null) bits.push(`peak ${peakT}°C`);
   bits.push(cap ? `${el.toFixed(0)} of ${cap} min cap (${(100 * el / cap).toFixed(0)}%)` : `${el.toFixed(0)} min`); if (plan) bits.push(`${epDone} of ${plan} epochs`);
   let word = 'Yes', cls = 'ok', why = '';
-  if (r.status === 'failed') { word = 'No'; cls = 'bad'; why = `The run failed after ${epDone} epochs.`; }
+  if (r.status === 'cancelled') { word = 'Cancelled'; cls = 'mid'; why = 'The run was cancelled. Any readings describe the work before it stopped.'; }
+  else if (r.status === 'failed') { word = 'Unknown'; cls = 'mid'; why = `Execution failed after ${epDone} epochs. This record does not identify a machine fault.`; }
+  else if (r.live_status === 'stalled') { word = 'Stalled'; cls = 'mid'; why = 'No recent runner heartbeat.'; }
   else if (r.status === 'running') { word = 'So far'; cls = 'mid'; why = 'Still running.'; }
   else if (s.time_capped) { word = 'Mostly'; cls = 'mid'; why = 'The time cap stopped training before the planned epochs.'; }
   else if (!win.length) { word = 'Unknown'; cls = 'mid'; why = 'No machine readings for this run (they are only recorded while hj_agent runs with the token).'; }

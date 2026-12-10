@@ -97,6 +97,8 @@ if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
     ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
   elif [ -n "${REDO:-}" ]; then
     say "this full run is finished: running $REDO again on the same run page (everything else is reused)"
+  elif [ -n "${FSP_NATIVE_MOTION_SPLIT:-}" ]; then
+    say "adding a private native motion replay to the existing results"
   elif [ -z "${NO_AUDIO:-}" ] && ! done_ audio; then
     say "this full run finished without hearing: adding the audio stage and a listening patrol re-run to the same run page (detector and export are reused)"
   else
@@ -138,6 +140,26 @@ if [ -f "$lap_inputs" ] || [ -n "${FSP_LAP_INPUTS:-}" ]; then
   fi
 else
   say "lab-lap timing benchmark skipped: private inputs unavailable"
+fi
+
+# An explicitly requested native replay is a preflight: validate it before spending GPU time.
+if [ -n "${FSP_NATIVE_MOTION_SPLIT:-}" ]; then
+  P stage "$FULL_DIR" native_motion start
+  if (
+    umask 077
+    mkdir -p "$FULL_DIR/private" || exit 1
+    MOTION_ATTEMPT="$(mktemp -d "$FULL_DIR/private/native-motion-XXXXXX")" || exit 1
+    "$PY" "$GYM/native_motion.py" --split "$FSP_NATIVE_MOTION_SPLIT" --out "$MOTION_ATTEMPT/run" > >(tee -a "$MOTION_ATTEMPT/stage.log") 2>&1 || exit $?
+    say "private native motion scorecard: $MOTION_ATTEMPT/run/scorecard.json"
+  ); then
+    P stage "$FULL_DIR" native_motion done --note "Private native motion replay completed. No field metrics were published."
+  else
+    P stage "$FULL_DIR" native_motion failed --note "Private native motion replay failed. Review the split and stage log before retrying."
+    say "requested native motion replay failed before detector training"
+    exit 2
+  fi
+elif ! done_ native_motion; then
+  P stage "$FULL_DIR" native_motion skipped --note "No approved native motion split was requested."
 fi
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
@@ -294,7 +316,13 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
   say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop})"
   if FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
-       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"}; then P stage "$FULL_DIR" patrol done; else P stage "$FULL_DIR" patrol failed; fi
+       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"} > >(tee -a "$POUT/stage.log") 2>&1; then
+    P stage "$FULL_DIR" patrol done
+  else
+    PATROL_EXIT=$?
+    say "patrol exited $PATROL_EXIT; inspect $POUT/stage.log. Completed stages will be preserved."
+    P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."
+  fi
 fi
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
@@ -321,4 +349,8 @@ P stage "$FULL_DIR" posted done
 say "done. scorecard: $FULL_DIR/scorecard.json · learnings: $FULL_DIR/learnings.md · ledger: $(dirname "$FULL_DIR")/LEARNINGS.md"
 RID="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run_id") or "")')"
 [ -n "${HJ_URL:-}" ] && [ -n "$RID" ] && echo "  on the hub: $HJ_URL/hub/#/run/$RID"
+if ! P finished? "$FULL_DIR"; then
+  say "one or more stages failed; inspect the scorecard and stage logs before retrying"
+  exit 2
+fi
 exit 0

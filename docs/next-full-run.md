@@ -57,3 +57,30 @@ The next invocation checks for the frozen three-lap benchmark on the DGX and rec
 O treino grava `decision.json` com a comparação com a regra, a decisão e o hash dos pesos avaliados. O painel recebe a decisão antes das avaliações adicionais. O resumo completo continua em `eval.json`.
 
 A comparação alargada de estratégias é opcional. Para a incluir, iniciar com `ZOO=1`. O limite por defeito é de 900 segundos e pode ser definido com `ZOO_TIMEOUT_S`. O painel mostra os episódios concluídos na fase atual. Se o limite for atingido, a comparação termina e a decisão já publicada continua disponível.
+
+## First native temporal baseline
+
+The DGX can train a private short-horizon motion baseline directly from the
+`series.json` files produced by `gym/native` ingest. First freeze a reviewed
+`fsp.native-motion-split/1` JSON manifest with a `recordings` array. Each entry
+needs `split` (`train`, `valid` or `test`), `site`, `route`, the native
+`boot` ID, the relative `series` path and its `sha256`. Use stable private
+site and route IDs across exports. Confirm the ingest mapped odometry correctly
+and choose independent routes before fitting. The archived three laps of one
+course remain a separate calibration and repeated-route memory test.
+
+```bash
+python gym/native_motion.py --split ~/fsp-private/native-motion-split.json --out ~/fsp-full/native-motion-001
+```
+
+Set `FSP_NATIVE_MOTION_SPLIT` to that manifest when launching the full SIM pipeline to run the same private replay before detector training. A rejected split stops the requested pipeline before that training begins.
+
+The GRU predicts distance traveled over the next three seconds from four
+seconds of past odometry. Validation picks the checkpoint. The private
+scorecard compares held-out routes against last-speed persistence and a
+chronological replay that reuses recent prediction residuals. Every result
+includes its split hash and checkpoint hash. The baseline uses no camera,
+audio, lidar, control commands or fleet memory. An independently reviewed
+camera/odometry time map is the next dependency for training a fused model.
+The replay produces estimates only. UBR's controller retains all motion and
+stopping authority.

@@ -150,23 +150,60 @@ def test_coco_val_slice_is_disjoint_from_rehearsal_and_validation(built):
 
 def test_gate_report_blocks_release_without_native_clips_and_flags_missing_parity(built, tmp_path):
     run = tmp_path / "run"; (run / "export").mkdir(parents=True); (run / "eval-cocoval").mkdir()
-    ev = {"map50": 0.7, "map50_ci95": [0.6, 0.8], "images": 10, "resolution": 640, "ap50": {c: 0.5 for c in vc.CLASSES}, "recall": {}, "recall_ci95": {}}
-    json.dump(ev, open(run / "eval.json", "w")); json.dump(ev, open(run / "eval-cocoval" / "eval.json", "w")); json.dump({"resolution": 640}, open(run / "config.json", "w"))
-    json.dump({"verdict": "PASS", "complete": True, "tolerance_map50": 0.01, "images_compared": 10}, open(run / "export" / "parity.json", "w"))
-    for n in ("train", "eval"): open(run / f"fsp-manifest-{n}.json.sig", "w").write("{}")
-    open(run / "export" / "fsp-manifest-export.json.sig", "w").write("{}")
-    env = dict(os.environ); env.pop("V6_NATIVE_DATA", None)
+    ev = {"map50": 0.7, "map50_ci95": [0.6, 0.8], "images": 10, "resolution": 640,
+          "test_set_sha256": "a" * 64, "ap50": {c: 0.5 for c in vc.CLASSES},
+          "recall_ci95": {c: [0.1, 0.9] for c in vc.CLASSES}}
+    (run / "eval.json").write_text(json.dumps(ev))
+    (run / "eval-cocoval" / "eval.json").write_text(json.dumps(ev))
+    (run / "config.json").write_text(json.dumps({"resolution": 640}))
+    parity = {"verdict": "PASS", "complete": True, "full_test_set": True, "input": 640,
+              "backends": {"onnx": {"verdict": "pass"}}, "test_set_sha256": "a" * 64,
+              "images_compared": 10, "test_images_total": 10}
+    (run / "export" / "parity.json").write_text(json.dumps(parity))
+    (run / "export" / "model-640.onnx").write_bytes(b"fixture")
+    env = dict(os.environ, HOME=str(tmp_path))
+    env.pop("V6_NATIVE_DATA", None)
+    env.pop("FSP_CHAIN", None)
+    run_py(os.path.join(GYM, "sign.py"), "keygen", env=env)
+    producer = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import provenance
+root = Path(sys.argv[2])
+for folder, step, product in (
+    (root, "train", "config.json"),
+    (root, "eval", "eval.json"),
+    (root / "eval-cocoval", "eval", "eval.json"),
+    (root / "export", "export", "model-640.onnx"),
+):
+    provenance.attest(str(folder), step, [str(folder / product)])
+"""
+    subprocess.run([sys.executable, "-c", producer, GYM, str(run)], env=env, check=True, capture_output=True)
     r = run_py(os.path.join(GYM, "v6_gates.py"), "report", "--run", run, "--data", built / "data", "--coco-val", built / "coco-val", env=env, check=False)
-    rep = json.load(open(run / "v6_report.json")); g = {x["gate"].split(":")[0] + ":" + x["gate"].split(":")[1][:12]: x for x in rep["gates"]}
+    rep = json.load(open(run / "v6_report.json"))
     st = {x["gate"]: x["status"] for x in rep["gates"]}
     assert rep["release_ready"] is False and rep["candidate_gates_pass"] is True and r.returncode == 0
     assert st["native field clips: v6 against the deployed model, same frames"] == "BLOCKED"
     assert st["export: ONNX at 640 matches PyTorch on the full SIM test set"] == "PASS"
-    assert st["signing: train, eval and export manifests signed"] == "PASS"
+    assert st["signing: train, eval and export manifests verified"] == "PASS"
     # the same run without a passing parity file: the candidate gates fail
     json.dump({"verdict": "FAIL", "complete": False}, open(run / "export" / "parity.json", "w"))
     r = run_py(os.path.join(GYM, "v6_gates.py"), "report", "--run", run, "--data", built / "data", "--coco-val", built / "coco-val", env=env, check=False)
     assert r.returncode == 2 and json.load(open(run / "v6_report.json"))["candidate_gates_pass"] is False
+
+    (run / "export" / "parity.json").write_text(json.dumps(parity))
+    (run / "export" / "model-640.onnx").write_bytes(b"tampered")
+    r = run_py(os.path.join(GYM, "v6_gates.py"), "report", "--run", run, "--data", built / "data",
+               "--coco-val", built / "coco-val", env=env, check=False)
+    assert r.returncode == 2 and "TAMPERED" in r.stdout
+
+
+def test_v6_cannot_count_a_class_without_labelled_support():
+    scores = {"ap50": dict.fromkeys(vc.CLASSES, 0.7), "recall_ci95": dict.fromkeys(vc.CLASSES, [0.1, 0.9])}
+    assert v6_gates.full_class_coverage(scores)
+    scores["recall_ci95"].pop(vc.CLASSES[0])
+    assert not v6_gates.full_class_coverage(scores)
 
 
 def test_native_hook_is_a_stub_until_labelled_clips_exist(tmp_path, monkeypatch):
@@ -186,6 +223,7 @@ def test_run_script_fails_early_and_explains(tmp_path):
     env = dict(os.environ, HOME=str(tmp_path), V6_DIR=str(tmp_path / "v6"), FOREGROUND="1", FSP_SKIP_CUDA_CHECK="1", V6_PY=sys.executable, NEED_GB="99999999")
     r = subprocess.run(["bash", os.path.join(GYM, "v6_run.sh")], capture_output=True, text=True, env=env)
     assert r.returncode == 1 and "GB free" in r.stdout and "ESTIMATE" in r.stdout
+    assert json.loads((tmp_path / "v6" / "outcome.json").read_text())["exit_code"] == 1
     env2 = dict(env, NEED_GB="1", V6_PY=str(tmp_path / "nope"))
     r = subprocess.run(["bash", os.path.join(GYM, "v6_run.sh")], capture_output=True, text=True, env=env2)
     assert r.returncode == 1 and "no " in r.stdout and "V6_PY" in r.stdout
