@@ -34,7 +34,8 @@
   font-size: clamp(43px, 5.2vw, 75px);
   font-weight: 560;
   line-height: .96;
-  letter-spacing: -.071em;
+  letter-spacing: -.063em;
+  word-spacing: .045em;
 }
 .brief-intro h1 span { color: var(--brief-accent) }
 .brief-lede { max-width: 39ch; color: var(--muted); font-size: clamp(15px, 1.4vw, 19px); line-height: 1.55 }
@@ -192,7 +193,7 @@
     clip: auto;
     overflow: visible;
   }
-  .workspace-nav label { color: var(--muted) }
-  .workspace-nav select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 6px 4px }
-  .workspace-nav .ws-ext { margin-left: 0; font-size: 11px }
+  .workspace-nav label { color: var(--muted); grid-column: 1; grid-row: 1 }
+  .workspace-nav select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); padding: 6px 4px; grid-column: 2; grid-row: 1 }
+  .workspace-nav .ws-ext { margin-left: 0; font-size: 11px; grid-column: 3; grid-row: 1 }
 }
