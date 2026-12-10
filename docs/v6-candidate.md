@@ -47,7 +47,7 @@ Training: 640, batch 8, accumulation 2, seed 42, epochs auto-sized to `MAX_MIN` 
 
 ## Gates (`gym/v6_gates.py`)
 
-Required, exit code 2 if any fails: strict dataset audit, COCO val disjoint from rehearsal and holdout, 640 input with at least 8 classes scored, ONNX parity at 640 on the full SIM test set, at least 3 signed manifests.
+Required, exit code 2 if any fails: strict dataset audit, COCO val disjoint from rehearsal and holdout, 640 input with labelled test support for all 10 classes, ONNX parity at 640 tied to the same frozen SIM test set, and verified train, SIM eval, COCO eval and export signatures and local artefact hashes. The launcher checks class coverage before training and writes the terminal exit code to `outcome.json`.
 
 Info only: SIM eval, COCO val eval, class floor of 300 boxes per class (ASSUMED), TensorRT note.
 

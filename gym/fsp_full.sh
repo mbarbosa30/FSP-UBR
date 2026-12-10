@@ -294,7 +294,13 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
   say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop})"
   if FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-300}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" \
-       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"}; then P stage "$FULL_DIR" patrol done; else P stage "$FULL_DIR" patrol failed; fi
+       --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}" ${DRUN:+--parent-run "$DRUN"} ${AEV[@]+"${AEV[@]}"} > >(tee -a "$POUT/stage.log") 2>&1; then
+    P stage "$FULL_DIR" patrol done
+  else
+    PATROL_EXIT=$?
+    say "patrol exited $PATROL_EXIT; inspect $POUT/stage.log. Completed stages will be preserved."
+    P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."
+  fi
 fi
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
@@ -321,4 +327,8 @@ P stage "$FULL_DIR" posted done
 say "done. scorecard: $FULL_DIR/scorecard.json · learnings: $FULL_DIR/learnings.md · ledger: $(dirname "$FULL_DIR")/LEARNINGS.md"
 RID="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run_id") or "")')"
 [ -n "${HJ_URL:-}" ] && [ -n "$RID" ] && echo "  on the hub: $HJ_URL/hub/#/run/$RID"
+if ! P finished? "$FULL_DIR"; then
+  say "one or more stages failed; inspect the scorecard and stage logs before retrying"
+  exit 2
+fi
 exit 0

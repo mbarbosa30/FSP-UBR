@@ -71,7 +71,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     env, fd, run, P, det = _prepared(tmp_path, url)
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, NO_AUDIO="1"))   # the run as it was before hearing
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert r.returncode == 2, r.stdout[-3000:] + r.stderr[-3000:]
     st = json.load(open(os.path.join(fd, "pipeline.json")))
     S = st["stages"]
     # the stub detector has no real ONNX, so the fail-closed parity gate must stop export and block the shadow package
@@ -112,7 +112,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     stj = json.load(open(os.path.join(fd, "pipeline.json"))); stj["stages"].pop("audio"); json.dump(stj, open(os.path.join(fd, "pipeline.json"), "w"))
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert r.returncode == 2, r.stdout[-3000:] + r.stderr[-3000:]
     assert "adding the audio stage" in r.stdout and "detector already trained" in r.stdout
     st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
     assert S["audio"]["status"] == "done" and S["patrol"]["status"] == "done" and S["posted"]["status"] == "done", r.stdout[-4000:]
@@ -130,7 +130,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     # a further paste of the same line: nothing runs again
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
-    assert r.returncode == 0 and "finished" in r.stdout and not any(b["kind"] == "run_start" for b in got)
+    assert r.returncode == 2 and "detector already trained" in r.stdout
 
 
 def test_fresh_full_run_hears_from_the_start(tmp_path, fake_hub, fsp_home):   # NEW=1 FSP_FULL=1 with this bundle: audio is a stage, patrol listens first time
@@ -138,7 +138,7 @@ def test_fresh_full_run_hears_from_the_start(tmp_path, fake_hub, fsp_home):   # 
     env, fd, run, P, det = _prepared(tmp_path, url)
     got.clear()
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=env)
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert r.returncode == 2, r.stdout[-3000:] + r.stderr[-3000:]
     assert "adding the audio stage" not in r.stdout
     st = json.load(open(os.path.join(fd, "pipeline.json"))); S = st["stages"]
     assert all(S[k]["status"] == "done" for k in ("audio", "patrol", "posted")) and S["export"]["status"] == "failed"   # stub ONNX: parity gate closed
@@ -160,10 +160,10 @@ def test_detector_only_skips_audio_nav_specs_and_patrol(tmp_path, fake_hub, fsp_
     url, got = fake_hub
     env, fd, run, P, det = _prepared(tmp_path, url)
     r = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, DETECTOR_ONLY="1"))
-    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert r.returncode == 2, r.stdout[-3000:] + r.stderr[-3000:]
     S = json.load(open(os.path.join(fd, "pipeline.json")))["stages"]
     assert all(S[k]["status"] == "skipped" for k in ("audio", "nav", "patrol")), S
     assert S["posted"]["status"] == "done" and not os.path.exists(os.path.join(fd, "patrol", "eval.json")) and not os.path.exists(os.path.join(fd, "specs"))
     assert "NO_PATROL" in S["patrol"].get("note", "")
     r2 = subprocess.run(["bash", os.path.join(GYM, "fsp_full.sh")], capture_output=True, text=True, env=dict(env, DETECTOR_ONLY="1"))
-    assert r2.returncode == 0 and "finished" in r2.stdout   # a second paste does nothing
+    assert r2.returncode == 2 and "detector already trained" in r2.stdout   # resumes the failed gate

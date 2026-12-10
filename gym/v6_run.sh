@@ -31,12 +31,26 @@ if [ -z "${V6_DETACHED:-}" ]; then
     BG="$( (V6_DETACHED=1 NEW= setsid nohup bash "$0" "$@" >> "$LOGF" 2>&1 < /dev/null & echo $!) )"
     say "running in the background as pid $BG: safe to close this window or press Ctrl-C"
     say "follow it again any time with: tail -f $LOGF"
-    exec tail -n 40 -f --pid="$BG" "$LOGF"
+    tail -n 40 -f --pid="$BG" "$LOGF"
+    if [ -f "$V6/outcome.json" ]; then
+      python3 -c 'import json,sys; outcome=json.load(open(sys.argv[1])); sys.exit(outcome["exit_code"] if outcome["pid"] == int(sys.argv[2]) else 1)' "$V6/outcome.json" "$BG"
+      exit $?
+    fi
+    say "runner exited without a terminal outcome; inspect $LOGF"
+    exit 1
   fi
   exec > >(tee -a "$V6/run.log") 2>&1
 fi
 trap '' HUP
 exec 9>"$V6/.lock"; flock -n 9 || { say "another v6 run holds $V6/.lock on this machine: not starting a second one"; exit 1; }
+record_outcome() {
+  local status=$?
+  printf '{"schema":"fsp.v6-outcome/1","pid":%s,"exit_code":%s,"ended_at":"%s"}\n' "$$" "$status" "$(date -u +%FT%TZ)" > "$V6/.outcome-$$"
+  mv -f "$V6/.outcome-$$" "$V6/outcome.json"
+}
+trap record_outcome EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
 done_() { [ -f "$V6/stages/$1.done" ]; }
 skip_() { case ",${SKIP:-}," in *",$1,"*) return 0;; esac; return 1; }
 mark_() { date -u +%FT%TZ > "$V6/stages/$1.done"; }
@@ -50,7 +64,7 @@ FREE_GB=$(df -Pk "$V6" | awk 'NR==2{print int($4/1048576)}')
 [ "$FREE_GB" -ge "${NEED_GB:-40}" ] || { say "only $FREE_GB GB free where $V6 lives; this run needs about ${NEED_GB:-40} GB (ESTIMATE). Free space or set V6_DIR elsewhere"; exit 1; }
 "$PY" -c "import sys; sys.path.insert(0, '$GYM'); import v6_classes; print('[v6] classes:', ', '.join(v6_classes.CLASSES))"
 "$PY" -c "import rfdetr" 2>/dev/null || "$PY" -m pip install -q "rfdetr[train,loggers]"
-"$PY" -c "import onnx, onnxruntime" 2>/dev/null || "$PY" -m pip install -q "rfdetr[onnx]" onnx onnxsim onnxruntime || say "the ONNX tools did not install: the export stage will fail its gate"
+"$PY" -c "import onnx, onnxruntime" 2>/dev/null || "$PY" -m pip install -q "rfdetr[onnx]" onnx onnxsim onnxruntime || { say "ONNX dependencies unavailable; stop before training"; exit 1; }
 
 # ---- signing: a key made before the first artefact, so train, eval and export are all signed (the private key never leaves this machine)
 if [ ! -f "$HOME/.fsp/signing.key" ]; then
@@ -88,6 +102,15 @@ if skip_ data || done_ data; then say "data: skipped or already done"; else
   mark_ data
 fi
 [ -f "$DATA/v6_data_report.json" ] || { say "no dataset at $DATA: run the data stage"; exit 1; }
+"$PY" - "$DATA/v6_data_report.json" <<'PYEOF'
+import json
+import sys
+with open(sys.argv[1]) as file:
+    report = json.load(file)
+missing = report["classes_without_synthetic_test_boxes"]
+if missing:
+    sys.exit("[v6] frozen SIM test needs labelled examples for: " + ", ".join(missing))
+PYEOF
 
 # ---- 3. train: RF-DETR small from the public pretrained weights (the class head changes from 7 to 10, so nothing is fine-tuned from an older run)
 if skip_ train || done_ train; then say "train: skipped or already done"; else
@@ -119,13 +142,19 @@ fi
 
 # ---- 5. export: ONNX at 640 + parity gate on the full SIM test set; a TensorRT engine here only if TensorRT is installed (it is NOT the robot's engine)
 if skip_ export || done_ export; then say "export: skipped or already done"; else
-  "$PY" "$GYM/export_detector.py" --run "$RUN" --data "$DATA" --size small --sizes 640 || say "export failed; the report will say so"
-  "$PY" "$GYM/parity.py" --run "$RUN" --data "$DATA" --res 640 --limit 0 --require-backend onnx --classmap "$GYM/classmaps/det10.yaml" || say "PARITY GATE CLOSED"
-  mark_ export
+  if "$PY" "$GYM/export_detector.py" --run "$RUN" --data "$DATA" --size small --sizes 640 &&
+     "$PY" "$GYM/parity.py" --run "$RUN" --data "$DATA" --res 640 --limit 0 --require-backend onnx --classmap "$GYM/classmaps/det10.yaml"; then
+    mark_ export
+  else
+    rm -f "$V6/stages/export.done"
+    say "export gate closed; writing diagnostics without marking this stage complete"
+    EXPORT_FAILED=1
+  fi
 fi
 
 # ---- 6. report and one signed release manifest. Exit code 2 when a required gate fails; the report is written either way.
-RC=0
+RC=${EXPORT_FAILED:+2}
+RC=${RC:-0}
 "$PY" "$GYM/v6_gates.py" report --run "$RUN" --data "$DATA" --coco-val "$CV" ${V6_NATIVE_DATA:+--native-data "$V6_NATIVE_DATA"} ${V6_V5_EVAL:+--v5-eval "$V6_V5_EVAL"} || RC=$?
 "$PY" - "$GYM" "$RUN" "$DATA" <<'PYEOF'
 import glob, os, sys
@@ -138,6 +167,6 @@ mats = [{"path": os.path.basename(p), "sha256": provenance.sha256_file(p), "byte
 att = provenance.attest(run, "v6-release-candidate", prods, mats, label="SIM")
 print("[v6] release-candidate manifest", att["manifest_sha256"][:16], "signed" if att.get("signed") else "NOT signed (no key)")
 PYEOF
-"$PY" "$GYM/sign.py" verify-dir "$RUN" || say "a signature or hash did not verify: do not trust these outputs"
+"$PY" "$GYM/v6_gates.py" verify-release --run "$RUN" || RC=2
 say "done (exit $RC). report: $RUN/v6_report.md . ONNX: $RUN/export/model-640.onnx . Next: build the engine on an IDLE BENCH Jetson only (gym/trt_build_jetson.sh), never the pilot rover."
 exit $RC

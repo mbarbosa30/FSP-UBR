@@ -8,10 +8,19 @@ Status of each gate is PASS, FAIL, INFO (a number to read, no threshold) or BLOC
 be release_ready here: the last gate (native field clips, FIELD) needs labelled clips that do not exist yet, and the
 deployed model is the thing to beat. SIM, REAL-PUBLIC (COCO photos), DGX and FIELD numbers are kept apart on purpose.
 """
-import argparse, glob, json, os, sys
+import argparse
+import base64
+import json
+import math
+import os
+import re
+import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import provenance
+import sign
 import v6_classes as vc
 
 
@@ -47,7 +56,7 @@ def gate(name, status, why, label=None, **extra):
 
 
 def native_hook(run, data=None, v5_eval=None):
-    """Native field eval. A stub on purpose: gym/native scorer will own the real one.
+    """Score the candidate privately and compare aligned incumbent evidence.
 
     Contract: data is a private COCO folder (test/ with _annotations.coco.json) of labelled native clips in the 10-class list,
     kept on the DGX (FIELD, confidential). v5_eval is the deployed model's eval.json on the SAME frames. Until both exist this
@@ -68,14 +77,53 @@ def native_hook(run, data=None, v5_eval=None):
     v5 = load(os.path.expanduser(v5_eval)) if v5_eval else None
     if v5:
         res["v5"] = per_class(v5)
-        same = v5.get("test_set_sha256") == ev.get("test_set_sha256")
+        fingerprint = ev.get("test_set_sha256") or ""
+        same = bool(re.fullmatch(r"[a-f0-9]{64}", fingerprint)) and v5.get("test_set_sha256") == fingerprint
         res["same_frames"] = same
-        if same and ev.get("map50") is not None and v5.get("map50") is not None:
+        same_scorer = bool(ev.get("scorer")) and ev.get("scorer") == v5.get("scorer")
+        same_classes = set(ev.get("ap50") or {}) == set(v5.get("ap50") or {}) == set(vc.CLASSES)
+        if same and same_scorer and same_classes and ev.get("map50") is not None and v5.get("map50") is not None:
             res["delta_map50_v6_minus_v5"] = round(ev["map50"] - v5["map50"], 4)
             res["why"] = "paired on the same frames; whether the gap is enough is the owners' call (no threshold set here)"
         else:
-            res["why"] = "v5 eval is not on the same test set: not comparable"
+            res["why"] = "v5 eval must use the same frozen frames, class map and scorer; comparison withheld"
     return res
+
+
+def verified_evidence(run, groups):
+    """Require the named signatures and re-hash their products under the local signing key."""
+    try:
+        seed = sign.load_seed()
+        if seed is None:
+            return False, "local signing key is missing"
+        key = base64.b64encode(sign.public_from_seed(seed)).decode()
+        for folder, steps in groups:
+            root = Path(run) / folder
+            for step in steps:
+                ok, reason = sign.verify_file(str(root / f"fsp-manifest-{step}.json"), pubkey_b64=key)
+                if not ok:
+                    return False, f"{step}: {reason}"
+            ok, lines = provenance.verify_dir(str(root), key)
+            if not ok:
+                return False, "; ".join(lines)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return False, f"invalid signed evidence: {error}"
+    return True, "named signatures and local artefact hashes verified"
+
+
+CANDIDATE_EVIDENCE = (
+    (".", ("train", "eval")),
+    ("eval-cocoval", ("eval",)),
+    ("export", ("export",)),
+)
+
+
+def full_class_coverage(ev):
+    aps = (ev or {}).get("ap50") or {}
+    recall = (ev or {}).get("recall_ci95") or {}
+    return set(aps) == set(recall) == set(vc.CLASSES) and all(
+        isinstance(value, (int, float)) and math.isfinite(value) for value in aps.values()
+    )
 
 
 def report(a):
@@ -96,23 +144,32 @@ def report(a):
         G.append(gate("data: every class has enough train boxes", "INFO" if weak else "PASS", f"below {drep.get('floor_boxes')} boxes: {weak}" if weak else f"all 10 classes at or above {drep.get('floor_boxes')} (ASSUMED floor)", "ASSUMED"))
     res = cfg.get("resolution") or (cfg.get("training") or {}).get("resolution") or (ev or {}).get("resolution")
     names = sorted((ev or {}).get("ap50", {}))
-    G.append(gate("train: 640x640 input, all 10 classes scored", "PASS" if res == 640 and set(names) <= set(vc.CLASSES) and len(names) >= 8 else "FAIL",
-                  f"input {res}, classes scored {len(names)}", "SIM"))
+    G.append(gate("train: 640x640 input, all 10 classes scored", "PASS" if res == 640 and full_class_coverage(ev) else "FAIL",
+                  f"input {res}; scored {len(names)} class names; missing labelled support: {sorted(set(vc.CLASSES) - set((ev or {}).get('recall_ci95') or {}))}", "SIM"))
     s = per_class(ev); c = per_class(evc)
     G.append(gate("eval SIM: held-out synthetic scenes", "INFO" if s else "FAIL", "mAP50 and per-class AP50 below; synthetic only, says nothing about a real site", "SIM", result=s))
     G.append(gate("eval REAL-PUBLIC: COCO val2017 slice (7 covered classes)", "INFO" if c else "FAIL",
                   "per-class AP50 below; person_lying, box and object have no COCO labels and are not scored here", "REAL-PUBLIC",
                   result={**c, "ap50": {k: v for k, v in c["ap50"].items() if k in vc.COCO_TO_CLASS.values()}} if c else None))
-    G.append(gate("export: ONNX at 640 matches PyTorch on the full SIM test set", "PASS" if par and par.get("verdict") == "PASS" and par.get("complete") else "FAIL",
+    fingerprint = (ev or {}).get("test_set_sha256") or ""
+    parity_ok = (
+        par and par.get("verdict") == "PASS" and par.get("complete") is True
+        and par.get("full_test_set") is True and par.get("input") == 640
+        and re.fullmatch(r"[a-f0-9]{64}", fingerprint) and par.get("test_set_sha256") == fingerprint
+        and (par.get("backends") or {}).get("onnx", {}).get("verdict") == "pass"
+        and par.get("images_compared") == par.get("test_images_total") == (ev or {}).get("images")
+        and bool((ev or {}).get("images")) and Path(run, "export", "model-640.onnx").is_file()
+    )
+    G.append(gate("export: ONNX at 640 matches PyTorch on the full SIM test set", "PASS" if parity_ok else "FAIL",
                   f"parity {par.get('verdict')} tolerance {par.get('tolerance_map50')} on {par.get('images_compared')} images" if par else "no parity.json", "DGX"))
     trt = ((exp or {}).get("by_input", {}).get("640", {}) or {}).get("trt_fp16")
     G.append(gate("export: TensorRT FP16 engine on the DGX", "INFO", ("built on the DGX; NOT the engine for the robot" if trt and trt.get("file") else "not built here (no TensorRT)") +
                   ". The robot's engine must be built on the bench Jetson from model-640.onnx (gym/trt_build_jetson.sh).", "DGX"))
-    sigs = sorted(os.path.basename(p) for p in glob.glob(os.path.join(run, "fsp-manifest-*.json.sig")) + glob.glob(os.path.join(run, "export", "fsp-manifest-*.json.sig")))
-    G.append(gate("signing: train, eval and export manifests signed", "PASS" if len(sigs) >= 3 else "FAIL", f"{len(sigs)} signed manifests: {sigs}"))
+    sigs_ok, sig_note = verified_evidence(run, CANDIDATE_EVIDENCE)
+    G.append(gate("signing: train, eval and export manifests verified", "PASS" if sigs_ok else "FAIL", sig_note))
     n = native_hook(run, a.native_data, a.v5_eval)
     G.append(gate("native field clips: v6 against the deployed model, same frames", n["status"], n["why"], "FIELD", result=n.get("v6"), v5=n.get("v5"), delta=n.get("delta_map50_v6_minus_v5")))
-    required = [g for g in G if g["status"] in ("PASS", "FAIL")]
+    required = [g for g in G[:-1] if g["status"] in ("PASS", "FAIL")]
     ok = all(g["status"] == "PASS" for g in required)
     rep = {"schema": "fsp.v6-report/0.1", "classes": vc.CLASSES, "gates": G, "candidate_gates_pass": ok,
            "release_ready": False, "release_blocker": "the native field gate is BLOCKED or unreviewed: no deployment decision without it",
@@ -134,10 +191,15 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("report"); r.add_argument("--run", required=True); r.add_argument("--data", required=True); r.add_argument("--coco-val", default=None)
     r.add_argument("--native-data", default=None); r.add_argument("--v5-eval", default=None)
+    v = sub.add_parser("verify-release"); v.add_argument("--run", required=True)
     n = sub.add_parser("native"); n.add_argument("--run", required=True); n.add_argument("--native-data", default=None); n.add_argument("--v5-eval", default=None)
     a = ap.parse_args()
     if a.cmd == "report":
         sys.exit(report(a))
+    if a.cmd == "verify-release":
+        ok, why = verified_evidence(os.path.expanduser(a.run), CANDIDATE_EVIDENCE + ((".", ("v6-release-candidate",)),))
+        print(f"[v6] {why}")
+        sys.exit(0 if ok else 2)
     print(json.dumps(native_hook(os.path.abspath(os.path.expanduser(a.run)), a.native_data, a.v5_eval), indent=1))
 
 
