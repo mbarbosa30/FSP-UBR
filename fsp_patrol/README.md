@@ -64,3 +64,22 @@ are assumed (`CFG["weather"]`, `CFG["faults"]`).
 
 Everything here is **synthetic**. A learned policy goes on a robot only in shadow mode first, and only with the robot
 owner's agreement.
+
+## Audio comparison (`listening.py`, `audio_ablation.py`)
+
+Three-way patrol comparison on identical scenarios: audio OFF vs one listening arm per audio model, same policy,
+same seeds. Each listening arm differs only in the mic parameters its `fsp_audio` eval measured (detection
+probability, false alarms per hour, bearing error at the 1.0/h operating point). The on/off ablation alone could not
+do this: it ran with whichever audio parameters were already loaded, so comparing two models meant training the whole
+patrol twice with a different learned policy each time.
+
+```
+python3 fsp_patrol/audio_ablation.py --out runs/audio-ablation-01 \
+    --audio-eval ~/fsp-audio/<current>/eval.json --audio-eval-hardneg ~/fsp-audio/current/eval.json
+```
+
+Default policy is the ground-station rule (no weights needed); `--policy patrol-listen/policy.pt` runs it against a
+trained listening policy instead. Writes `audio_ablation.json`: per listening family and arm the detection rate
+(with 95% interval), false alerts per hour, stale share / coverage, confirmed share and false confirmations per
+fleet hour, plus a pooled overall per arm and the deltas. A full run can record the same comparison in
+`eval.json["listening"]["audio_comparison"]` with `train.py --audio-eval-hardneg <eval.json>`. Every number SIM.
