@@ -14,8 +14,8 @@
 #   FIELD_FA_DATA=<ingested folder or a video>  ABSENT=fence_damage,anomaly  POST_FIELD=1 (post FIELD numbers, private)
 #   REPLACE=1 (stop a run that is going, then carry on)  REDO=patrol,specs (run those stages again with this code)
 #   FSP_FIELD=<path> (field calibration for the sim-against-field check; default: the hub's private copy FIELD_NAME=ugv-001-3)
-# Add-on: a run that finished before the audio stage existed, pasted again, gets the audio stage and a listening patrol
-#   re-run on the same run page (detector and export reused). NO_AUDIO=1 skips both.
+# Resume only with the same verified recipe, code and effective settings. For changed inputs or legacy state, use a
+# fresh FULL_DIR (or NEW=1 to archive the inactive old directory); neither KEEP_RUN nor REDO overrides lineage.
 # ZOO=1 enables the optional strategy comparison after the patrol decision (ZOO_TIMEOUT_S defaults to 900).
 # A stage that fails is marked failed on the hub and the night carries on with the stages that do not need it.
 set -uo pipefail
@@ -79,10 +79,24 @@ if [ -z "${FSP_DETACHED:-}" ] && [ -z "${FOREGROUND:-}" ]; then
 fi
 trap '' HUP
 
-# a run left unfinished by an older recipe (v1, before the detector trained from the pretrained weights) is archived and
-# marked superseded on the hub; this paste then starts a new run with a new run id (NEW=1 does that for any unfinished run).
-# Same recipe: it resumes, even on a newer bundle, and the stages not done yet run with the newer code. KEEP_RUN=1 resumes anyway.
-FULL_RECIPE="fsp-full-v9"   # v9: unified real+sim run — simulator v3 (seated & far 55 m people + realistic textured own-tyre), HF VisDrone2019-DET + COCO 2017 real-photo rehearsal, FSD50K hard negatives (AUDIO_HARD_NEG=0.5) + automated MUSAN stress gate, and automatic UBR field_sig visual gap calibration. v8: RF-DETR ONNX comparison preprocessing aligned with inference; DGX launcher restores credentials and verifies CUDA before starting. v7: scene-disjoint audited datasets, provenance-preserving data merges, and a fail-closed ONNX parity gate before shadow packaging.
+export FULL_RECIPE="fsp-full-v10"
+lineage() { "$PY" "$GYM/run_lineage.py" "$@" ; }
+FN="$(echo "${FIELD_NAME:-ugv-001-3}" | tr -cd 'a-z0-9_.-')"; FF="$FULL_DIR/.field-$FN.json"
+resolve_local_fields() {
+  if [ -z "${FSP_FIELD:-}" ]; then
+    if [ -f "$FF" ]; then FSP_FIELD="$FF"
+    elif [ -f "$HOME/fsp-private/field.json" ]; then FSP_FIELD="$HOME/fsp-private/field.json"; fi
+  fi
+  [ -z "${FIELD_SIG:-}" ] && [ -f "$HOME/fsp-private/field_sig.json" ] && FIELD_SIG="$HOME/fsp-private/field_sig.json"
+  if [ -n "${NO_TWIN:-}" ]; then FSP_SITE=""
+  elif [ -z "${FSP_SITE:-}" ] && [ -z "${NO_PATROL:-}" ]; then
+    local d
+    for d in /data/shared/twins/*/ "$HOME"/work/*twin*/; do
+      [ -f "${d}config.json" ] && [ -f "${d}patrol/out/c1_plan.json" ] && { FSP_SITE="${d%/}"; break; }
+    done
+  fi
+  export FSP_FIELD FIELD_SIG FSP_SITE
+}
 OLD_DIR=""
 # one process per run: a second paste while this run is still going would train twice on the same folders
 LOCK="$FULL_DIR.pid"
@@ -90,54 +104,79 @@ OTHER="$([ -n "${PARALLEL_OK:-}" ] || ps -eo pid=,ppid=,args= | awk -v me=$$ -v 
 killtree() { local k; for k in $(ps -o pid= --ppid "$1" 2>/dev/null); do killtree "$k"; done; kill -TERM "$1" 2>/dev/null; }
 if [ -n "$OTHER" ] || { [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; }; then
   if [ -n "${REPLACE:-}" ]; then   # REPLACE=1: stop the run that is going (it and everything it started), then carry on
-    PREV="${OTHER:-$(cat "$LOCK")}"; say "REPLACE=1: stopping the run that is going (pid $PREV) and everything it started"
-    killtree "$PREV"; sleep 5; rm -f "$LOCK"
+    PREV="$(cat "$LOCK" 2>/dev/null)"
+    if ! [[ "$PREV" =~ ^[1-9][0-9]*$ ]] || ! ps -o args= -p "$PREV" | grep -Eq '[b]ash .*/gym/fsp_full\.sh([[:space:]]|$)' || { [ -n "$OTHER" ] && [ "$PREV" != "$OTHER" ]; }; then
+      say "refusing to replace a different or unidentified active run"; exit 1
+    fi
+    (resolve_local_fields; lineage check "$FULL_DIR") || exit 1
+    say "REPLACE=1: stopping the verified run (pid $PREV) and everything it started"
+    killtree "$PREV"; sleep 5
+    if kill -0 "$PREV" 2>/dev/null; then say "previous run has not stopped; refusing to overlap"; exit 1; fi
   else
     say "a full run is already going on this machine (pid ${OTHER:-$(cat "$LOCK")}). Paste again with REPLACE=1 in front to stop it and carry on (finished stages are skipped)"; exit 1
   fi
 fi
-mkdir -p "$(dirname "$FULL_DIR")"; echo $$ > "$LOCK"
-if [ -f "$FULL_DIR/pipeline.json" ] && ! P 'finished?' "$FULL_DIR" && [ -z "${KEEP_RUN:-}" ] && { [ -n "${NEW:-}" ] || [ "$(P recipe "$FULL_DIR")" != "$FULL_RECIPE" ]; }; then
-  OLD_DIR="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-superseded"; mv "$FULL_DIR" "$OLD_DIR"
-  say "the unfinished run in $FULL_DIR came from an older recipe (or NEW=1): archived to $OLD_DIR and marked superseded on the hub; starting a new run"
+mkdir -p "$(dirname "$FULL_DIR")" || exit 1
+# The advisory lock closes the race between two pastes that both saw no live PID.
+exec 9>>"$FULL_DIR.launch.lock" || exit 1
+python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null || { say "another launcher owns this run"; exit 1; }
+echo $$ > "$LOCK" || exit 1
+trap 'rm -f "$LOCK"' EXIT
+if { [ -f "$FULL_DIR/pipeline.json" ] || [ -f "$FULL_DIR/effective_config.json" ]; } && [ -n "${NEW:-}" ]; then
+  kind=done; [ -f "$FULL_DIR/pipeline.json" ] && ! P 'finished?' "$FULL_DIR" && kind=superseded
+  ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M%S)-$$-$kind"
+  [ ! -e "$ARCH" ] && mv -- "$FULL_DIR" "$ARCH" || { say "could not archive previous directory; stopped"; exit 1; }
+  [ "$kind" = superseded ] && OLD_DIR="$ARCH"
+  say "NEW=1: archived previous directory to $ARCH; starting a fresh run"
 fi
+mkdir -p "$FULL_DIR" || exit 1
+# Fetch only for new runs. Never replace a run's field input before (or after) its identity check.
+if [ ! -e "$FULL_DIR/pipeline.json" ] && [ ! -e "$FULL_DIR/effective_config.json" ] && [ ! -e "$FF" ] && \
+   [ -z "${FSP_FIELD:-}" ] && [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
+  if ( umask 077; curl -fsS --max-time 30 -H "authorization: Bearer $HJ_RUNNER_TOKEN" "$HJ_URL/api/blob/private/field/$FN.json" -o "$FF.tmp" ) && python3 -c 'import json,sys; json.load(open(sys.argv[1]))["params"]' "$FF.tmp" 2>/dev/null; then
+    mv "$FF.tmp" "$FF" || exit 1; say "field calibration read from the hub"
+  else rm -f "$FF.tmp"; say "field calibration unavailable on the hub"; fi
+fi
+resolve_local_fields
+bound="$(lineage bind "$FULL_DIR")" || exit 1
+eval "$bound" || exit 1
+# No stage restart, new hub post, log append, or artifact rename precedes this identity check.
 if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
-  if [ -n "${NEW:-}" ]; then
-    ARCH="$(dirname "$FULL_DIR")/$(date +%Y%m%d-%H%M)-done"; mv "$FULL_DIR" "$ARCH"; say "archived the finished run to $ARCH; starting a new one"
-  elif [ -n "${REDO:-}" ]; then
+  if [ -n "${REDO:-}" ]; then
     say "this full run is finished: running $REDO again on the same run page (everything else is reused)"
   elif [ -n "${FSP_NATIVE_MOTION_SPLIT:-}" ]; then
     say "adding a private native motion replay to the existing results"
-  elif [ -z "${NO_AUDIO:-}" ] && ! done_ audio; then
+  elif [ -z "${NO_AUDIO:-}" ] && ! P 'succeeded?' "$FULL_DIR" audio; then
     say "this full run finished without hearing: adding the audio stage and a listening patrol re-run to the same run page (detector and export are reused)"
+  elif ! "$PY" "$GYM/musan_gate.py" 'current?' --run "$FULL_DIR/audio" --musan "${MUSAN_DIR:-$HOME/fsp-musan}" --hours "${MUSAN_HOURS:-2}" ${NO_AUDIO:+--disabled}; then
+    say "refreshing the held-out stress check for this candidate"
   else
     say "this full run is finished ($FULL_DIR). Scorecard: $FULL_DIR/scorecard.json · paste with NEW=1 to start another"; exit 0
   fi
 fi
-mkdir -p "$FULL_DIR"
-# REDO=patrol,specs,field,audio: set those stages' outputs aside (renamed, never deleted) so they run again with this code
-for x in $(echo "${REDO:-}" | tr ',' ' '); do
-  for d in "$FULL_DIR/$x" "$FULL_DIR/$x-listen"; do [ -d "$d" ] && mv "$d" "$d-old-$(date +%Y%m%d-%H%M)" && say "REDO: $(basename "$d") set aside, it runs again"; done
-  case "$x" in audio|patrol) P stage "$FULL_DIR" "$x" start --note "re-run with newer code (REDO)" >/dev/null 2>&1 || true;; esac
-done
-# the field calibration: FSP_FIELD=<any path>; else the hub's private copy (FIELD_NAME, default ugv-001-3), read with the
-# runner token so nothing has to be copied to this machine; else ~/fsp-private/field.json when it exists
-if [ -z "${FSP_FIELD:-}" ] && [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
-  FN="$(echo "${FIELD_NAME:-ugv-001-3}" | tr -cd 'a-z0-9_.-')"; FF="$FULL_DIR/.field-$FN.json"; mkdir -p "$FULL_DIR"
-  if ( umask 077; curl -fsS --max-time 30 -H "authorization: Bearer $HJ_RUNNER_TOKEN" "$HJ_URL/api/blob/private/field/$FN.json" -o "$FF.tmp" ) && python3 -c 'import json,sys; json.load(open(sys.argv[1]))["params"]' "$FF.tmp" 2>/dev/null; then
-    mv "$FF.tmp" "$FF"; FSP_FIELD="$FF"; say "field calibration $FN read from the hub"
-  else rm -f "$FF.tmp"; say "field calibration $FN not on the hub"; fi
-fi
-[ -z "${FSP_FIELD:-}" ] && [ -f "$HOME/fsp-private/field.json" ] && FSP_FIELD="$HOME/fsp-private/field.json"
-[ -z "${FIELD_SIG:-}" ] && [ -f "$HOME/fsp-private/field_sig.json" ] && FIELD_SIG="$HOME/fsp-private/field_sig.json"
 exec > >(tee -a "$FULL_DIR/full.log") 2>&1   # every line also goes to full.log: a run that stops leaves its last words on disk
 say "log: $FULL_DIR/full.log"
 export FSP_PIPELINE="$FULL_DIR"
 mkdir -p /data/shared/field/incoming /data/shared/field/models /data/shared/field/status 2>/dev/null && chmod 1777 /data/shared/field/incoming /data/shared/field/status 2>/dev/null || true   # rovers send here under whichever account set them up
-export CORRUPT="${CORRUPT:-fog,rain,glare}"   # the detector is also scored under fog, lens raindrops and dusk glare (same test images, SIM)
-FULL_RECIPE="$FULL_RECIPE" P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v9 $(date +%Y-%m-%d)}"
+P init "$FULL_DIR" --name "${FULL_NAME:-FSP full run v10 $(date +%Y-%m-%d)}" || exit 1
 [ -n "$OLD_DIR" ] && P supersede "$FULL_DIR" "$OLD_DIR"
 trap 'hb_stop 2>/dev/null; P finish "$FULL_DIR" >/dev/null 2>&1; rm -f "$LOCK"' EXIT
+
+# REDO never changes lineage. Set aside these stages only after the parent has committed its identity.
+if [ -n "${REDO:-}" ]; then
+  IFS=',' read -ra redo_stages <<< "$REDO"
+  for x in "${redo_stages[@]}"; do
+    case "$x" in audio|patrol|specs|field) ;; *) say "unknown REDO stage: $x"; exit 1 ;; esac
+  done
+  for x in "${redo_stages[@]}"; do
+    for d in "$FULL_DIR/$x" "$FULL_DIR/$x-listen"; do
+      [ -d "$d" ] || continue
+      mv "$d" "$d-old-$(date +%Y%m%d-%H%M%S)-$$" || exit 1
+      say "REDO: $(basename "$d") set aside, it runs again"
+    done
+    case "$x" in audio|patrol) P stage "$FULL_DIR" "$x" start --note "re-run under verified recipe (REDO)" >/dev/null || exit 1;; esac
+  done
+fi
 
 # Private engineering benchmark. The rover collector and the public hub do not read these files.
 lap_inputs="${FSP_LAP_INPUTS:-$HOME/fsp-private/lab-laps.json}"
@@ -174,15 +213,12 @@ fi
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
 DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("paths") or {}).get("detector_out",""))')"
-if done_ eval && [ -f "$DET/eval.json" ]; then
+if P 'succeeded?' "$FULL_DIR" eval && [ -f "$DET/eval.json" ]; then
   say "detector already trained and scored: $DET (skipping)"
 else
-  DET="$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-${RES:-768}-full"
+  mkdir -p "$HOME/fsp-runs" || exit 1
+  DET="$(mktemp -d "$HOME/fsp-runs/$(date +%Y%m%d-%H%M)-det-b-cams2-${RES}-full-XXXXXX")" || exit 1
   P link "$FULL_DIR" detector_out "$DET"
-  # default: fine-tune from the previous best checkpoint, scored before and after on the same test split. Full run v2 trained
-  # from the public pretrained weights for 22 epochs and lost 0.09 mAP50 on the same test set (0.782 vs 0.872), so
-  # DET_FROM=pretrained is now opt-in (give it more epochs, e.g. EPOCHS=60 MAX_MIN=180).
-  if [ "${DET_FROM:-ckpt}" = "ckpt" ]; then DET_INIT="${INIT:-best}"; DET_BASE="${BASELINE:-init}"; else DET_INIT="${INIT:-coco}"; DET_BASE="${BASELINE:-best}"; fi
   # Build/reuse real public photo rehearsal (HF VisDrone2019-DET + COCO 2017) unless REAL_REHEARSAL=0
   REAL_COCO="${REAL_COCO:-}"
   if [ "${REAL_REHEARSAL:-1}" != "0" ] && [ -z "$REAL_COCO" ]; then
@@ -206,12 +242,8 @@ else
     SIM_URL="http://127.0.0.1:$SIM_PORT/"
     say "serving local simulator v3 at $SIM_URL (pid $SIM_PID)"
   fi
-  say "detector: render (SIM_GEN=3) + real rehearsal (HF VisDrone + COCO) + train (from ${DET_INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
-  export DATA="${DATA:-$HOME/fsp-data-v4-sim3}" COCO="${COCO:-$COCO_ROOT/fsp-data-v10-realmix}" PROFILES="${PROFILES:-ugv-a:2,ugv-b:2,sweep:3}" SEEDS="${SEEDS:-1-80}" \
-         ADD_CAPTURES="${ADD_CAPTURES:-sweep@81-100}" EXTRA="${EXTRA:-}" EXTRA_SEEDS="${EXTRA_SEEDS:-}" SIZE="${SIZE:-small}" RES="${RES:-768}" \
-         EPOCHS="${EPOCHS:-auto}" SEC_PER_IMG="${SEC_PER_IMG:-0.072}" MAX_MIN="${MAX_MIN:-240}" BATCH="${BATCH:-8}" ACCUM="${ACCUM:-2}" INIT="$DET_INIT" BASELINE="$DET_BASE" BASELINE_VAL="${BASELINE_VAL:-1}" RFS_T="${RFS_T:-0.1}" RFS_MAX="${RFS_MAX:-3}" \
-         COMPARE="${COMPARE:-1}" NAME="${NAME:-det-B ${RES:-768} v10 (sim3 + HF VisDrone + COCO + field_sig)}" MODEL_ID="${MODEL_ID:-hj/patrol-det-b-full}" DATASET_ID="${DATASET_ID:-fsp/patrol-synth-cams-v2}" \
-         GEN="${GEN:-here}" RECIPE="${RECIPE:-cams2}" WILD="${WILD:-1}" WILD_FRAC="${WILD_FRAC:-0.5}" FIELD_SIG="${FIELD_SIG:-}" V6_EXTRAS="${V6_EXTRAS:-1}" SIM_URL="${SIM_URL:-}" REAL_COCO="${REAL_COCO:-}" OUT="$DET"
+  say "detector v10: render + prepare data + train (from ${INIT/coco/the pretrained RF-DETR weights}) + eval -> $DET"
+  export SIM_URL="${SIM_URL:-}" REAL_COCO="${REAL_COCO:-}" OUT="$DET"
   hb_start   # render + dataset build + train + eval: the parent used to read Stalled through the ~6 min dataset build and between epochs (the detector's own time-based beat covers its child run; this loop covers the parent)
   if bash "$GYM/quickstart.sh" && [ -f "$DET/eval.json" ]; then
     [ -n "$SIM_PID" ] && kill "$SIM_PID" 2>/dev/null || true
@@ -221,47 +253,20 @@ else
   fi
   hb_stop
 fi
-COCO="${COCO:-$COCO_ROOT/fsp-data-v10-realmix}"
 
-# ---- 1b. real-photo COCO val2017 benchmark (700 public real photographs mapped to 7 FSP classes)
+# ---- 1b. local paired REAL-PUBLIC benchmark; the val slice labels four of seven FSP classes.
 REAL_VAL_SRC="${REAL_VAL_SRC:-$HOME/fsp-v6/work/coco-val}"
-if [ -f "$REAL_VAL_SRC/test/_annotations.coco.json" ] && [ -f "$DET/eval.json" ]; then
-  REAL_VAL_7="$HOME/fsp-coco-val-7cls"
-  "$PY" - "$REAL_VAL_SRC" "$REAL_VAL_7" <<'PYEOF'
-import json, os, shutil, sys
-src, dst = sys.argv[1], sys.argv[2]
-FSP = ["person", "vehicle", "robot", "clutter", "animal", "anomaly", "fence_damage"]
-MAP = {"person": 0, "person_lying": 0, "car": 1, "truck": 1, "dog": 4, "backpack": 3, "handbag": 3, "suitcase": 3, "box": 3}
-if not os.path.isfile(os.path.join(dst, "test", "_annotations.coco.json")):
-    os.makedirs(os.path.join(dst, "test"), exist_ok=True)
-    d = json.load(open(os.path.join(src, "test", "_annotations.coco.json")))
-    cid = {c["id"]: c["name"] for c in d["categories"]}
-    anns = []
-    for a in d["annotations"]:
-        n = cid.get(a["category_id"])
-        if n in MAP:
-            anns.append({**a, "category_id": MAP[n]})
-    imgs = []
-    for im in d["images"]:
-        sp = os.path.join(src, "test", im["file_name"])
-        dp = os.path.join(dst, "test", im["file_name"])
-        if os.path.isfile(sp) and not os.path.exists(dp):
-            try: os.link(sp, dp)
-            except OSError: shutil.copy2(sp, dp)
-        if os.path.exists(dp):
-            imgs.append(im)
-    keep = {im["id"] for im in imgs}
-    anns = [a for a in anns if a["image_id"] in keep]
-    out = {"info": {"description": "COCO val2017 mapped to 7 FSP classes"}, "categories": [{"id": i, "name": c} for i, c in enumerate(FSP)], "images": imgs, "annotations": anns}
-    json.dump(out, open(os.path.join(dst, "test", "_annotations.coco.json"), "w"))
-    print(f"[real-coco-val] prepared {len(imgs)} images, {len(anns)} boxes -> {dst}")
-PYEOF
-  if "$PY" "$GYM/eval_detector.py" --data "$REAL_VAL_7" --split test --ckpt "$DET" --size "${SIZE:-small}" --model-id "real-coco-val" --no-publish --replay 0 --out "$DET/real-coco-val" >/dev/null 2>&1 && [ -f "$DET/real-coco-val/eval.json" ]; then
-    say "real-photo COCO val2017 (700 imgs, 7-cls): $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"mAP50={d.get(\"map50\",0):.4f} mAP50-95={d.get(\"map50_95\",0):.4f} person_AP50={(d.get(\"per_class\",{}).get(\"person\") or {}).get(\"ap50\",0):.4f}")' "$DET/real-coco-val/eval.json")"
-  else
-    say "real-photo COCO val2017 scoring failed; continuing"
-  fi
-fi
+P link "$FULL_DIR" real_photo_out "$DET/real-coco-val"
+P stage "$FULL_DIR" real_photo start
+hb_start
+real_rc=0
+"$PY" "$GYM/real_photo_benchmark.py" --run "$DET" --source "$REAL_VAL_SRC" || real_rc=$?
+hb_stop
+case "$real_rc" in
+  0) P stage "$FULL_DIR" real_photo done --note "Parent and candidate scored on the same REAL-PUBLIC slice (four supported FSP classes)." ;;
+  3) P stage "$FULL_DIR" real_photo skipped --note "Paired REAL-PUBLIC comparison unavailable; no delta reported." ;;
+  *) P stage "$FULL_DIR" real_photo failed --note "REAL-PUBLIC benchmark failed; independent downstream stages continue." ;;
+esac
 
 # ---- 1c. sim-to-real gap: the training frames' field signature against the real rover clip's (gym/clip_signature.py).
 # FIELD_SIG is a field_sig.json made on the machine that holds the clip (only aggregate numbers, no frames); unset = skip.
@@ -284,7 +289,7 @@ if done_ export; then say "export already done (skipping)"; else
   # accuracy parity: PyTorch vs ONNX vs TensorRT FP16 on the same test frames (an export that loses accuracy is flagged)
   # The release parity gate runs below on every invocation, including resumed runs.
   # the speed chapter reads the detector run's DGX latency: post it now rather than after patrol (post_run skips what is there)
-  [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && { "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" >/dev/null 2>&1 || say "posting the DGX latency failed; it is posted again at the end"; }
+  [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && { "$PY" "$GYM/post_run.py" "$DET" --name "$NAME" --model-id "$MODEL_ID" --dataset-id "$DATASET_ID" >/dev/null 2>&1 || say "posting the DGX latency failed; it is posted again at the end"; }
 fi
 
 # Always recompute parity when resuming. ONNX is required for a shadow package.
@@ -301,7 +306,7 @@ else
 fi
 # DGX speed metrics do not represent robot hardware latency.
 [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ] && [ -f "$DET/export/export.json" ] && {
-  "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B full run v7}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-detector-cams-v3}" >/dev/null 2>&1 || say "posting DGX latency failed; it can be posted again later"
+  "$PY" "$GYM/post_run.py" "$DET" --name "$NAME" --model-id "$MODEL_ID" --dataset-id "$DATASET_ID" >/dev/null 2>&1 || say "posting DGX latency failed; it can be posted again later"
 }
 
 # ---- 2c. hardware and software spec sweep (gym/spec_sweep.sh: camera settings on this detector, then every rover spec in
@@ -326,21 +331,33 @@ fi
 # ---- 2b. audio: simulated hearing for the 4-microphone array (fsp_audio/audio.sh, SIM). Its recall at 1 false alarm per hour
 #      and its false alarms per hour become the patrol sim's mic sensor values. NO_AUDIO=1 skips it.
 AOUT="$FULL_DIR/audio"; P link "$FULL_DIR" audio_out "$AOUT"
-if done_ audio && [ -f "$AOUT/eval.json" ]; then say "audio already trained and scored (skipping)"
-elif [ -n "${NO_AUDIO:-}" ]; then P stage "$FULL_DIR" audio skipped --note "NO_AUDIO set"
+AEV=()
+if [ -n "${NO_AUDIO:-}" ]; then P stage "$FULL_DIR" audio skipped --note "NO_AUDIO set"
+elif P 'succeeded?' "$FULL_DIR" audio && [ -s "$AOUT/eval.json" ] && [ -s "$AOUT/best.pt" ]; then
+  say "audio already trained and scored (skipping)"; AEV=(--audio-eval "$AOUT/eval.json")
 else
-  hb_start   # audio data render + train + eval: the audio child had no heartbeat at all, and the parent none between stage boundaries
+  # The export-through-deploy heartbeat also covers training and held-out stress.
   P stage "$FULL_DIR" audio start
-  if AUDIO_OUT="$AOUT" AUDIO_DATA="${AUDIO_DATA:-$HOME/fsp-data-audio-v2-hn}" AUDIO_HARD_NEG="${AUDIO_HARD_NEG:-0.5}" PER_NEG="${PER_NEG:-40}" bash "$SRC/fsp_audio/audio.sh" && [ -f "$AOUT/eval.json" ]; then
-    if [ -f "${MUSAN_DIR:-$HOME/fsp-musan}/manifest.json" ]; then
-      say "audio: running held-out MUSAN real-noise stress test -> $AOUT/musan_stress.json"
-      (cd "$SRC" && "$PY" -m fsp_audio.musan score --run "$AOUT" --musan "${MUSAN_DIR:-$HOME/fsp-musan}" --max-hours "${MUSAN_HOURS:-2}" --out "$AOUT/musan_stress.json") || say "MUSAN stress score failed; continuing"
-    fi
-    P stage "$FULL_DIR" audio done
+  if AUDIO_OUT="$AOUT" AUDIO_DATA="${AUDIO_DATA:-$HOME/fsp-data-audio-v2-hn}" AUDIO_HARD_NEG="${AUDIO_HARD_NEG:-0.5}" PER_NEG="${PER_NEG:-40}" bash "$SRC/fsp_audio/audio.sh" && [ -s "$AOUT/eval.json" ] && [ -s "$AOUT/best.pt" ]; then
+    P stage "$FULL_DIR" audio done; AEV=(--audio-eval "$AOUT/eval.json")
   else P stage "$FULL_DIR" audio failed --note "see the terminal log; the patrol sim keeps the assumed mic values"; fi
-  hb_stop
 fi
-AEV=(); [ -f "$AOUT/eval.json" ] && AEV=(--audio-eval "$AOUT/eval.json")
+# Independent of SIM training; retry failed/interrupted/missing evidence even on a resumed audio stage.
+MG=(--run "$AOUT" --musan "${MUSAN_DIR:-$HOME/fsp-musan}" --hours "${MUSAN_HOURS:-2}")
+[ -n "${NO_AUDIO:-}" ] && MG+=(--disabled)
+if [ -z "${NO_AUDIO:-}" ] && [ ${#AEV[@]} -eq 0 ]; then MG+=(--audio-failed); fi
+if [ ${#AEV[@]} -eq 0 ] || [[ ",${REDO:-}," == *,musan,* ]] || ! "$PY" "$GYM/musan_gate.py" 'current?' "${MG[@]}"; then
+  P stage "$FULL_DIR" musan start
+  MUSAN_RC=0; "$PY" "$GYM/musan_gate.py" run "${MG[@]}" || MUSAN_RC=$?
+else
+  MUSAN_RC=0
+fi
+MUSAN_RESULT="$("$PY" "$GYM/musan_gate.py" summary --run "$AOUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["outcome"])')"
+case "$MUSAN_RC:$MUSAN_RESULT" in
+  0:pass) P stage "$FULL_DIR" musan done --note "Held-out MUSAN noise passed the measured stress budget.";;
+  0:skipped|0:not_measured) P stage "$FULL_DIR" musan skipped --note "Held-out MUSAN noise not measured.";;
+  *) P stage "$FULL_DIR" musan failed --note "Held-out MUSAN noise failed its budget or lacks usable evidence; see scorecard.";;
+esac
 
 # ---- 2a. deploy: package only when the explicit ONNX parity release gate passed.
 if [ "$PARITY_OK" = "1" ]; then
@@ -395,8 +412,7 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   FMIX=""; [ -z "${NO_FIELD_MIX:-}" ] && [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && FMIX="$FSP_FIELD" && say "patrol: half the episodes as the calibrated robot (members-only run)"
   # the real site: a site twin on this machine, read where it lives (never copied). 30 % of training episodes run there and the final
   # race (learned, UBR loop, old rule; 2 to 6 rovers) is on it. NO_TWIN=1 leaves it out. The patrol run is then members-only.
-  TW="${FSP_SITE:-}"; if [ -z "$TW" ] && [ -z "${NO_TWIN:-}" ]; then for d in /data/shared/twins/*/ "$HOME"/work/*twin*/; do [ -f "$d/config.json" ] && [ -f "$d/patrol/out/c1_plan.json" ] && TW="${d%/}" && break; done; fi   # the first twin with a patrol plan
-  [ -n "${NO_TWIN:-}" ] && TW=""
+  TW="${FSP_SITE:-}"   # resolved before the lineage check
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
   say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-7200}s)"
   PATROL_CMD=(env FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
@@ -438,9 +454,12 @@ if [ -n "$SPECS_PID" ]; then say "waiting for the spec sweep to finish"; hb_star
 P heartbeat "$FULL_DIR" posted
 P stage "$FULL_DIR" posted start
 if [ -n "${HJ_URL:-}" ] && [ -n "${HJ_RUNNER_TOKEN:-}" ]; then
-  "$PY" "$GYM/post_run.py" "$DET" --name "${NAME:-det-B 640 from pretrained (full run v2)}" --model-id "${MODEL_ID:-hj/patrol-det-b-full}" --dataset-id "${DATASET_ID:-fsp/patrol-synth-cams-v2}" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
+  "$PY" "$GYM/post_run.py" "$DET" --name "$NAME" --model-id "$MODEL_ID" --dataset-id "$DATASET_ID" || say "post_run failed (rerun: python3 $GYM/post_run.py $DET)"
 fi
-P scorecard "$FULL_DIR" --runs "$HOME/fsp-runs"
+if ! P scorecard "$FULL_DIR" --runs "$HOME/fsp-runs"; then
+  P stage "$FULL_DIR" posted failed --note "Scorecard generation failed; retry to rebuild."
+  exit 2
+fi
 P stage "$FULL_DIR" posted done
 say "done. scorecard: $FULL_DIR/scorecard.json · learnings: $FULL_DIR/learnings.md · ledger: $(dirname "$FULL_DIR")/LEARNINGS.md"
 RID="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("run_id") or "")')"

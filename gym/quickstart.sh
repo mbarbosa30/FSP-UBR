@@ -68,6 +68,11 @@ else
   say "HJ_URL and HJ_RUNNER_TOKEN are not set: this run will NOT show on the hub (it still trains and scores locally)"
   echo "  to post it afterwards: export both, then  python3 $GYM/post_run.py $OUT"
 fi
+if [ -n "${FSP_CONFIG_SHA256:-}" ] && [ -f "$FSP_PIPELINE/detector_inputs.json" ]; then
+  # A previous attempt reached training. Never delete or reconstruct its frozen data on retry.
+  EPOCHS=$("$PY" "$GYM/run_lineage.py" check-data "$FSP_PIPELINE" --coco "$COCO")
+  say "reusing the verified detector inputs and their $EPOCHS-epoch schedule"
+else
 st render start
 if [ "${GEN:-}" = "here" ]; then
   say "rendering captures on this machine (seeds ${SEEDS:-1-60})"
@@ -102,6 +107,10 @@ if [ "$N" -lt 20 ]; then
 fi
 
 say "converting $N captures to COCO -> $COCO"
+if [ -n "${FSP_CONFIG_SHA256:-}" ] && { [ "${REAL_REHEARSAL:-1}" != 0 ] || [ -n "${REAL_COCO:-}" ]; } && \
+   { [ -z "${REAL_COCO:-}" ] || [ ! -f "$REAL_COCO/train/_annotations.coco.json" ]; }; then
+  echo "[quickstart] requested real rehearsal is unavailable; refusing to train a different recipe" >&2; exit 1
+fi
 mkdir -p "$COCO_ROOT"
 COCO_ROOT_REAL="$(realpath -m "$COCO_ROOT")"
 COCO_REAL="$(realpath -m "$COCO")"
@@ -116,7 +125,7 @@ is_same_or_child() {
   case "$child/" in "$parent/"*) return 0;; esac
   return 1
 }
-for INPUT in "$DATA" "${EXTRA:-}" "${ISAAC_COCO:-}"; do
+for INPUT in "$DATA" "${EXTRA:-}" "${ISAAC_COCO:-}" "${REAL_COCO:-}"; do
   [ -n "$INPUT" ] && [ -d "$INPUT" ] || continue
   INPUT_REAL="$(realpath -m "$INPUT")"
   if is_same_or_child "$COCO_REAL" "$INPUT_REAL" || is_same_or_child "$INPUT_REAL" "$COCO_REAL"; then
@@ -130,15 +139,20 @@ if [ -e "$COCO_REAL" ]; then
     echo "[quickstart] Move it aside or set COCO to a fresh child of COCO_ROOT." >&2
     exit 1
   }
+  if { [ -n "${FSP_CONFIG_SHA256:-}" ] || grep -q '^owner=' "$COCO_REAL/.fsp-generated-coco"; } && \
+     ! grep -Fxq -- "owner=${FSP_CONFIG_SHA256:-}" "$COCO_REAL/.fsp-generated-coco"; then
+    echo "[quickstart] REFUSED: existing COCO belongs to a different or unverified run. Use a fresh COCO." >&2; exit 1
+  fi
   rm -rf -- "$COCO_REAL"
 fi
 mkdir -p "$COCO_REAL"
 printf 'FSP generated COCO output; safe for quickstart to replace.\\n' > "$COCO_REAL/.fsp-generated-coco"
+[ -z "${FSP_CONFIG_SHA256:-}" ] || printf 'owner=%s\n' "$FSP_CONFIG_SHA256" >> "$COCO_REAL/.fsp-generated-coco"
 "$PY" "$GYM/fsp_to_coco.py" "$DATA" "$COCO_REAL" ${TEST_SITE:+--test-site "$TEST_SITE"} ${TEST_PROFILE:+--test-profile "$TEST_PROFILE"} \
   ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"} ${RFS_T:+--rfs-t "$RFS_T" --rfs-max "${RFS_MAX:-3}"}
 if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: degraded copies of a share of the train images (val and test stay clean)
-  say "wild training frames: blur, shake, compression, low light, low resolution, lens weather on ${WILD_FRAC:-0.5} of the train images${FIELD_SIG:+ (calibrated by field_sig)}"
-  "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"} || echo "[quickstart] wild augmentation failed; training on clean frames"
+  say "wild training frames on ${WILD_FRAC:-0.5} of train; wild.json records which field aggregates, if any, informed SIM sampling weights"
+  "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" --seed "${WILD_SEED:-7}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"}
 fi
 
 if [ -n "${REAL_COCO:-}" ] && [ -f "$REAL_COCO/train/_annotations.coco.json" ]; then   # real public photos (HF VisDrone + COCO 2017 rehearsal), merged into train/valid; test stays frozen synthetic
@@ -177,6 +191,11 @@ PYEOF
 )
   say "EPOCHS=auto: $EPOCHS epochs fit the ${MAX_MIN:-70} min cap at ${SEC_PER_IMG:-0.044} s per train image"
 fi
+
+if [ -n "${FSP_CONFIG_SHA256:-}" ]; then
+  "$PY" "$GYM/run_lineage.py" pin-data "$FSP_PIPELINE" --coco "$COCO" --epochs "$EPOCHS"
+fi
+fi  # frozen data reuse vs. build
 
 if [ -n "${BASELINE:-}" ] && [ -d "$BASELINE" ]; then
   say "baseline: scoring $(basename "$BASELINE") on this test split (posted with the run at the end, for new vs parent)"
