@@ -105,7 +105,7 @@
   function mountWorkbench(report) {
     const host = el('intel-workbench');
     const src = '<a href="/assets/patrol-crossed-v2.json">Source: crossed SIM report v2 ↗</a>';
-    host.innerHTML = `<div class="ir-sec-head"><div><span class="eyebrow">SIM</span><h2>Patrol cell</h2></div></div>`;
+    host.innerHTML = `<div class="ir-sec-head"><div><h2>This cell</h2></div></div>`;
     if (!Array.isArray(report?.cells) || !report.cells.length) {
       host.insertAdjacentHTML('beforeend',`<p>Simulation results unavailable. ${src}</p>`); return;
     }
@@ -119,8 +119,8 @@
     host.insertAdjacentHTML('beforeend',`<div class="wb-grid"><div class="wb-deck"><div class="dimensions">${controls}</div>
       <div class="wb-slider-bar"><label for="wb-fleet-n">Fleet size</label><input id="wb-fleet-n" type="range" min="0" max="${fleets.length-1}" step="1" value="0">
       <output for="wb-fleet-n"></output></div></div>
-      <div class="wb-out"><span class="or-mint-eyebrow">Simulation result · selected cell</span><div id="workbench-result" aria-live="polite"></div>
-      <p>${src} · Report timestamp ${stamp(report.generated_at)}.</p></div></div>`);
+      <div class="wb-out"><span class="or-mint-eyebrow">Caught</span><div id="workbench-result" aria-live="polite"></div>
+      <p>${src}</p></div></div>`);
     const selects = [...host.querySelectorAll('[data-dimension]')], slider=el('wb-fleet-n');
     // Default to a combination actually in the report. Absent combinations remain absent.
     const first = report.cells.find(c=>c.feasibility?.infeasible===false) || report.cells[0];

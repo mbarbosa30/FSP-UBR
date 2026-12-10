@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FSP | Physical Intelligence Observatory</title>
-<meta name="description" content="Explore robotics models, datasets, simulated worlds and the experiments that test whether they transfer to physical hardware.">
+<title>FSP</title>
+<meta name="description" content="A learned patrol, scored on the same shift as the rule it replaces.">
 <link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
 <link rel="stylesheet" href="/assets/fsp.css">
@@ -16,17 +16,17 @@
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
-  <label for="workspace-picker">Workspace</label><select id="workspace-picker">
-    <option value="overview">Overview</option><option value="learning">Experiments</option><option value="analysis">Benchmarks</option>
-    <option value="perception">Perception</option><option value="fleet">Fleet</option><option value="registry">Registry</option><option value="evidence">Assurance</option>
-  </select><a class="ws-ext" href="/paired-replay/">Paired replay · local-only ↗</a>
+  <label for="workspace-picker">Look at</label><select id="workspace-picker">
+    <option value="overview">This shift</option><option value="learning">Training</option><option value="analysis">Scores</option>
+    <option value="perception">Sensors</option><option value="fleet">Hardware</option><option value="registry">Library</option><option value="evidence">Checks</option>
+  </select><a class="ws-ext" href="/paired-replay/">Replay · local-only</a>
 </nav>
 <main id="main"><section data-workspace="overview">
 <div class="world-stage">
 <div class="world-intro">
   <span class="eyebrow"><i></i> FSP × UBR · Physical AI Learning Loop</span>
   <h1>Patrols that<br>learn<span>.</span></h1>
-  <p class="hero-uvp">One model against the one it replaces, on the same shift.</p>
+  <p class="hero-uvp">A learned patrol, scored on the same shift as the rule it replaces.</p>
   <div class="hero-cta-row">
     <a class="cta" id="hero-live-cta" href="/hub/#/runs">Open the run →</a>
   </div>
@@ -46,15 +46,15 @@
 </figure>
 </div>
 <section class="board" aria-label="Latest simulated instruments">
-<article><span>Detector</span><strong id="board-map">—</strong><small>mAP50</small><i id="board-map-bar" class="spark" aria-hidden="true"></i></article>
-<article><span>Hearing</span><strong id="board-alarms">—</strong><small>false alerts/h · gate 2</small><i id="board-gate" class="spark" aria-hidden="true"></i></article>
-<article class="with-ring"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"></circle><circle id="board-ring" cx="18" cy="18" r="15"></circle></svg><span>Patrol</span><strong id="board-detect">—</strong><small id="board-detect-note">detected</small></article>
-<article><span>Time</span><strong id="board-ttd">—</strong><small id="board-ttd-note">median seconds</small></article>
+<article><span>Found</span><strong id="board-map">—</strong><small>on the frozen test</small><i id="board-map-bar" class="spark" aria-hidden="true"></i></article>
+<article><span>Alarms</span><strong id="board-alarms">—</strong><small>an hour. The limit is 2.</small><i id="board-gate" class="spark" aria-hidden="true"></i></article>
+<article class="with-ring"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"></circle><circle id="board-ring" cx="18" cy="18" r="15"></circle></svg><span>Caught</span><strong id="board-detect">—</strong><small id="board-detect-note">of the intruders</small></article>
+<article><span>Notice</span><strong id="board-ttd">—</strong><small id="board-ttd-note">median seconds</small></article>
 </section>
 <section id="intel-thesis" class="ir-sec ir-orion" aria-label="Latest pipeline record"></section>
+<section id="intel-workbench" class="ir-sec" aria-label="Recorded simulation workbench"></section>
 <section id="intel-field-autopsy" class="ir-sec" aria-label="Recorded detector slices"></section>
 <section id="intel-models-sim" class="ir-sec" hidden aria-label="Simulation and field evidence"></section>
-<section id="intel-workbench" class="ir-sec" aria-label="Recorded simulation workbench"></section>
 <section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
 <section id="intel-infra" class="ir-sec" aria-label="Published dataset inventory">
   <div class="ir-sec-head"><div><span class="eyebrow">Images</span><h2>Split counts</h2></div></div>
@@ -67,10 +67,10 @@
 <div id="slice-plot" role="group" aria-labelledby="slice-title">Loading measurements…</div></div></div></section>
 <section id="physics-envelope" class="pe-sec" aria-label="Hardware versus software physics envelope"></section>
 <div class="registry-band">
-<a href="#learning"><div class="measure"><span>Training runs</span><strong id="run-count">—</strong></div><span aria-hidden="true">→</span></a>
-<a href="#learning"><div class="measure"><span>Metric records</span><strong id="metric-count">—</strong></div><span aria-hidden="true">→</span></a>
-<a href="#registry"><div class="measure"><span>Model cards</span><strong id="k-models">—</strong></div><span aria-hidden="true">→</span></a>
-<a href="#fleet"><div class="measure"><span>Robot archetypes</span><strong id="k-robots">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#learning"><div class="measure"><span>Runs</span><strong id="run-count">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#learning"><div class="measure"><span>Records</span><strong id="metric-count">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#registry"><div class="measure"><span>Models</span><strong id="k-models">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#fleet"><div class="measure"><span>Robots</span><strong id="k-robots">—</strong></div><span aria-hidden="true">→</span></a>
 </div><div class="ops-grid"><article>
 <header class="heading"><span>Compute / 72 hours</span><div><h2>DGX telemetry</h2><span id="telemetry-fresh" class="pill">Loading</span></div></header>
 <div class="telemetry-main">
@@ -82,16 +82,16 @@
 <h3 id="pipeline-name">Loading run…</h3><div class="progress-label"><span id="progress-stage"></span><strong id="progress-value"></strong></div>
 <div class="progress"><i id="progress-bar"></i></div><div id="pipeline-stages" class="pipeline"></div>
 <div class="run-meta"><span id="run-id"></span><span id="run-started"></span><span id="run-heartbeat"></span></div>
-<div id="release-gate" class="gate"><span class="gate-mark">·</span><div><b>Release gate</b><p>Awaiting evidence</p></div></div></article></div></section>
-<section data-workspace="registry" hidden><header class="heading"><span>Shared resources</span><div><h2>Robotics registry</h2></div></header>
+<div id="release-gate" class="gate"><span class="gate-mark">·</span><div><b>Release</b><p>After training finishes.</p></div></div></article></div></section>
+<section data-workspace="registry" hidden><header class="heading"><span>Library</span><div><h2>Library</h2></div></header>
 <div class="registry-controls"><label>Resource type <select id="resource-type"><option value="">All resources</option><option value="model">Models</option><option value="dataset">Datasets</option><option value="robot">Robots</option><option value="twin">Twins</option><option value="suite">Evaluation suites</option><option value="scenario">Scenarios</option></select></label><label>Search <input id="resource-query" type="search" placeholder="Name, ID or description"></label></div>
 <p class="note" id="resource-count" role="status">Loading resources…</p><div id="resource-list"></div></section>
-<section data-workspace="perception" hidden=""><header class="heading"><span>Synthetic evaluation / Vision</span><div><h2>Visual perception</h2></div></header><figure class="scene"><img id="scene-image" src="/img/sub-rgb.jpg" width="640" height="360" loading="lazy" alt="Simulated substation seen from above in visible light">
+<section data-workspace="perception" hidden=""><header class="heading"><span>Sensors</span><div><h2>Sensors</h2></div></header><figure class="scene"><img id="scene-image" src="/img/sub-rgb.jpg" width="640" height="360" loading="lazy" alt="Simulated substation seen from above in visible light">
 <div><span class="eyebrow">Digital twin / Substation</span><h3>Sensor views</h3><p id="scene-note">Visible-light render of the substation twin.</p>
 <div class="metric-selector" aria-label="Simulation sensor view"><button data-sensor="rgb" aria-pressed="true">RGB</button><button data-sensor="thermal" aria-pressed="false">Thermal</button><button data-sensor="lidar" aria-pressed="false">LiDAR</button></div></div></figure>
 <div class="grid"><div class="measure"><span>mAP50</span><strong id="vision-map">—</strong></div><div class="measure"><span>Fence recall</span><strong id="vision-fence">—</strong></div><div class="measure"><span>Calibration error</span><strong id="vision-ece">—</strong></div><div class="measure"><span>Host ms/image</span><strong id="vision-latency">—</strong></div><div class="measure"><span>J/image</span><strong id="vision-energy">—</strong></div></div><small>95% interval <span id="vision-ci"></span> · <span id="vision-weak"></span></small><section class="reliability"><div><span class="eyebrow">SIM</span><h2>Calibration</h2><label>Class <select id="calibration-class"></select></label><p class="note" id="calibration-detail"></p></div><div id="calibration-plot"></div></section><div class="duo"><div><h3>Camera height</h3><div id="height-bars"></div></div><div><h3>Class recall</h3><div id="class-bars"></div></div></div><header class="heading"><span>Synthetic evaluation / Audio</span><div><h2>Acoustic perception</h2></div></header><div class="grid"><div class="measure"><span>Macro F1</span><strong id="audio-f1">—</strong></div><div class="measure"><span>Recall</span><strong id="audio-recall">—</strong></div><div class="measure"><span>Direction error</span><strong id="audio-doa">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="audio-false">—</strong></div></div><small id="audio-weak"></small><div id="audio-classes"></div><header class="heading"><span>Synthetic evaluation / Patrol</span><div><h2>Embodied policy</h2></div></header><div class="grid"><div class="measure"><span>Detection</span><strong id="patrol-detect">—</strong></div><div class="measure"><span>Time to detect</span><strong id="patrol-ttd">—</strong></div><div class="measure"><span>Stale coverage</span><strong id="patrol-stale">—</strong></div><div class="measure"><span>Stucks/6h</span><strong id="patrol-stuck">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="patrol-false">—</strong></div></div><small id="patrol-ci"></small><p class="mono" id="patrol-weak"></p><header class="heading"><span>Historical comparison / DGX</span><div><h2>Accuracy and runtime</h2></div></header><div id="resolution-plot"></div></section>
 <section data-workspace="learning" hidden>
-<header class="heading"><span>Experiments / DGX</span><div><h2>Detector training</h2><a class="jump" id="detector-link" href="/hub/">Run details →</a></div></header>
+<header class="heading"><span>Training</span><div><h2>Training</h2><a class="jump" id="detector-link" href="/hub/">Run details →</a></div></header>
 <div id="detector-chart" class="detector-chart" aria-live="polite">Loading linked detector measurements…</div>
 <section class="comparison"><header class="heading"><span>Frozen test / Candidate vs baseline</span><div><h2>What did the gain cost?</h2></div></header>
 <p id="compare-context" class="note">Loading the matched evaluation…</p><div id="compare-measures"></div><p class="note" id="compare-foot"></p>
@@ -100,7 +100,7 @@
 <div class="learning-section"><div class="heading"><span>SIM / CHECKPOINTS</span><h2>Learning dynamics.</h2></div><div class="duo"><article class="learning-card"><div class="learning-head"><span>Detection</span><strong id="learn-detect-value">—</strong></div><div id="learn-detect"></div></article><article class="learning-card"><div class="learning-head"><span>Stale coverage</span><strong id="learn-stale-value">—</strong></div><div id="learn-stale"></div></article><article class="learning-card"><div class="learning-head"><span>Time to detect</span><strong id="learn-ttd-value">—</strong></div><div id="learn-ttd"></div></article><article class="learning-card"><div class="learning-head"><span>False alerts</span><strong id="learn-false-value">—</strong></div><div id="learn-false"></div></article><article class="learning-card"><div class="learning-head"><span>Reward</span><strong id="learn-reward-value">—</strong></div><div id="learn-reward"></div></article><article class="learning-card"><div class="learning-head"><span>Navigation regret</span><strong id="learn-nav-value">—</strong></div><div id="learn-nav"></div></article></div><small id="learn-nav-detail"></small><div class="learning-insight" id="learning-insight"><span></span></div></div>
 </details></section>
 <section data-workspace="analysis" hidden>
-<header class="heading"><span>Experiment results</span><div><h2>Robotics benchmarks</h2></div></header>
+<header class="heading"><span>Scores</span><div><h2>Scores</h2></div></header>
 <article id="an-physics-envelope" class="an-wide pe-sec" aria-label="Hardware versus software physics envelope"></article>
 <article id="an-crossed" class="an-wide" aria-labelledby="an-crossed-title">
 <h3 id="an-crossed-title">Matched patrol benchmark</h3>
@@ -147,7 +147,7 @@
 <article class="an-wide"><h3>Learned patrol against the rule</h3><div id="an-patrol"></div><p class="note" id="an-patrol-note"></p></article>
 </section>
 <section data-workspace="evidence" hidden>
-<section class="study" aria-labelledby="candidate-checks-title"><div class="study-title"><div><span class="eyebrow">Current pipeline · evidence by test</span><h2 id="candidate-checks-title">What has this candidate proved?</h2></div></div>
+<section class="study" aria-labelledby="candidate-checks-title"><div class="study-title"><div><span class="eyebrow">Current pipeline · evidence by test</span><h2 id="candidate-checks-title">Checks</h2></div></div>
 <div id="candidate-checks" aria-live="polite">Checking the run registry…</div></section>
 <header class="heading"><span>Public registry / Evidence</span><div><h2>Evidence inventory</h2></div></header>
 <div id="registry-flow"></div>
@@ -161,7 +161,7 @@
 <div class="grid"><div class="loop-step"><small>01</small><h3>Capture</h3><small id="loop-rover">Awaiting field evidence</small></div><div class="loop-step"><small>02</small><h3>Transfer</h3><small id="loop-transfer">ARRIVED gate</small></div><div class="loop-step"><small>03</small><h3>Integrity</h3><small id="loop-integrity">SHA-256</small></div><div class="loop-step"><small>04</small><h3>Clock alignment</h3><small id="loop-sync">Not qualified</small></div><div class="loop-step"><small>05</small><h3>Dataset freeze</h3><small id="loop-annotation">QA required</small></div><div class="loop-step"><small>06</small><h3>Training</h3><small id="loop-dgx">DGX</small></div><div class="loop-step"><small>07</small><h3>Publication</h3><small id="loop-cloud">Worker + D1</small></div><div class="loop-step"><small>08</small><h3>Qualification</h3><small id="loop-gate">No autonomous OTA</small></div></div>
 <p class="note">FIELD qualification requires a labelled evaluation on target hardware.</p></section>
 <section data-workspace="fleet" hidden>
-<header class="heading"><span>Hardware / Historical photographs, not a connected device</span><div><h2>Rover anatomy</h2></div></header>
+<header class="heading"><span>Hardware</span><div><h2>Hardware</h2></div></header>
 <p class="note">Hardware photographs are not published here. The cards below are catalogue entries, not a connected robot.</p>
 <div id="sensor-matrix"></div><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer><div><b>FSP Observatory</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="#registry">Registry</a><a href="#perception">Perception</a><a href="#evidence">Assurance</a><a href="/hub/#/lab">Model lab</a><a href="/sim/">Digital twin</a><a href="/field/">Field kit</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub →</a></nav></footer>
