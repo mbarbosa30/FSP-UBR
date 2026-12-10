@@ -461,7 +461,8 @@ function findings(d) {
     const L = p.policies.find(x => x.model_id.startsWith('hj/')), B = p.policies.find(x => x.model_id === 'fsp/patrol-ground-station');
     if (L && B) {
       const [la, lb] = wilson(L.passes, L.trials), [ba, bb] = wilson(B.passes, B.trials), sep = lb < ba || bb < la;
-      out.push(`Patrol: the learned policy detects ${pc(L.passes / L.trials)} of simulated intruders against ${pc(B.passes / B.trials)} for the rule baseline${sep ? '' : ' (intervals overlap)'}, while getting stuck ${L.stuck_per_6h} vs ${B.stuck_per_6h} times per 6 h. ${L.passes / L.trials < B.passes / B.trials ? 'It is safer to drive but not yet a better patroller.' : ''}`);
+      const ttd = Number.isFinite(L.ttd_median_s) && Number.isFinite(B.ttd_median_s) ? `, median time to detect ${Math.round(L.ttd_median_s)} s versus ${Math.round(B.ttd_median_s)} s` : '';
+      out.push(`SIM patrol: the learned policy detects ${pc(L.passes / L.trials)} of intruders against ${pc(B.passes / B.trials)} for the rule${sep ? '' : ' (intervals overlap)'}${ttd}, and gets stuck ${L.stuck_per_6h} versus ${B.stuck_per_6h} times per 6 h. ${L.passes / L.trials < B.passes / B.trials ? 'It is faster and gets stuck less, and it detects fewer intruders. That is a trade-off, not a win.' : ''}`);
     }
   }
   return out.map(s => `<li>${s}</li>`).join('');
@@ -490,7 +491,7 @@ function render() {
   for (const b of root.querySelectorAll('[data-an-view]')) b.setAttribute('aria-pressed', String(b.dataset.anView === view));
   q('#an-heat').innerHTML = heatmap(data.cells[runId], view);
   q('#an-patrol').innerHTML = patrol(data.patrol);
-  q('#an-patrol-note').textContent = data.patrol ? `Simulated perimeter · ${day(data.patrol.started)} · bar = share of intruders detected · line = 95% Wilson interval` : '';
+  q('#an-patrol-note').textContent = data.patrol ? `SIM only · ${day(data.patrol.started)} · bar = share of intruders detected · line = 95% Wilson interval. Read detection, time to detect and stuck rate together.` : '';
 }
 
 let analysisRequest=0;

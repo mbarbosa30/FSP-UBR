@@ -25,26 +25,6 @@ window.addEventListener('hashchange', () => {
   else if (want && want !== 'main') document.getElementById(want)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-const hardwarePhotos = {
-  exterior: ['Black four-wheeled UBR rover on rocky ground', 'Exterior', 'Four-wheel platform · exterior view'],
-  chassis: ['Open UBR rover with four wheels and exposed circuit boards and wiring', 'Open chassis', 'Electronics bay · overhead view']
-};
-for (const button of document.querySelectorAll('[data-photo]')) {
-  button.addEventListener('click', () => {
-    const key = button.dataset.photo;
-    const [alt, title, caption] = hardwarePhotos[key];
-    const image = document.querySelector('#rover-photo');
-    image.src = '/img/ubr-' + key + '.webp';
-    image.alt = alt;
-    image.parentElement.classList.toggle('chassis', key === 'chassis');
-    document.querySelector('#photo-tag').textContent = 'UBR / ' + title;
-    document.querySelector('#photo-caption').textContent = caption;
-    for (const option of document.querySelectorAll('[data-photo]')) {
-      option.setAttribute('aria-pressed', String(option === button));
-    }
-  });
-}
-
 document.addEventListener('fsp:scored-eval',({detail:row})=>{
   const host=document.querySelector('#resolution-plot'), e=row?.eval;
   host.textContent='Historical host measurement unavailable.';
