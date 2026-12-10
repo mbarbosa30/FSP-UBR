@@ -552,6 +552,57 @@ select,input[type=search] {background:var(--surface);color:var(--ink);border:1px
 .wb-trk i { display:block; height:100%; border-radius:999px }
 .fps-line { position:absolute; top:0; bottom:0; width:2px; background:#ff541f }
 
+/* Interactive RENON Inspection Overlay + Image 2 Route Scrub Bar */
+.tac-stage { position:relative; width:100%; height:100%; background:#080a0b }
+.renon-inspect { position:absolute; right:14px; bottom:96px; width:min(248px,46%); background:rgba(11,14,13,.88); backdrop-filter:blur(10px); border:1px solid rgba(199,216,205,.24); border-radius:8px; padding:10px 12px; pointer-events:none }
+.renon-head { display:flex; align-items:center; justify-content:space-between; gap:6px; font:600 9.5px var(--mono); letter-spacing:.06em; margin-bottom:4px }
+.renon-head strong { color:#f4f7f5; font-size:10.5px }
+.renon-inspect b { display:block; font-size:12.5px; font-weight:580; color:#f4f7f5; margin-bottom:3px }
+.renon-inspect p { font-size:11px; line-height:1.4; color:#9fb0a7; margin:0 }
+
+.tac-scrub { position:absolute; left:14px; bottom:96px; width:min(220px,42%); display:flex; align-items:center; gap:8px; background:rgba(11,14,13,.84); border:1px solid rgba(199,216,205,.22); border-radius:6px; padding:5px 9px; font:10px var(--mono); color:#8ea398 }
+.tac-scrub input { flex:1; accent-color:#ff541f; height:4px }
+
+/* NOTHING Architectural Crosshair Chapter Headers + Meteorites Dot-Matrix */
+.ch-crosshair { margin-bottom:22px }
+.ch-num-row { display:flex; align-items:flex-end; justify-content:space-between; border-bottom:1px solid rgba(199,216,205,.26); padding-bottom:2px }
+.ch-big { font:800 clamp(56px,6vw,88px)/.78 Archivo,sans-serif; letter-spacing:-.07em; color:var(--ink); display:block }
+.ch-dots { width:92px; height:24px; opacity:.35; background-image:radial-gradient(circle, currentColor 1px, transparent 1.2px); background-size:8px 8px }
+.ch-body { display:grid; grid-template-columns:28px minmax(0,1fr); gap:14px; align-items:stretch; padding-top:12px }
+.ch-vline { border-right:1px solid rgba(199,216,205,.26); margin-top:-12px }
+.ch-body h2 { font-size:clamp(22px,2.5vw,36px); font-weight:520; letter-spacing:-.035em; margin:4px 0 0 }
+
+/* "The Interface" Luminous Environment Regime Orbs + Drop-Line Spline Explorer */
+.env-explorer { background:#111413; color:#eef2ef; border:1px solid rgba(199,216,205,.18); border-radius:16px; padding:20px 22px; display:flex; flex-direction:column; gap:16px }
+.env-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.env-top h3 { font-size:clamp(16px,1.5vw,21px); font-weight:540; letter-spacing:-.02em; margin:5px 0 0; color:#f4f7f5 }
+.env-spline-wrap svg { width:100%; height:auto; display:block }
+
+.orb-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; border-top:1px solid rgba(199,216,205,.12); padding-top:14px }
+.orb-btn { display:flex; align-items:center; gap:12px; text-align:left; padding:10px 12px; border-radius:10px; border:1px solid rgba(199,216,205,.14); background:#161a19; color:#9fb0a7; transition:all .16s }
+.orb-btn:hover { border-color:rgba(199,216,205,.38) }
+.orb-btn[aria-pressed="true"] { border-color:#ff541f; background:rgba(255,84,31,.1); color:#f4f7f5 }
+.orb-btn b { display:block; font-size:13px; font-weight:560; color:#eef2ef }
+.orb-btn small { display:block; font:10px var(--mono); color:#8ea398; margin-top:2px }
+.orb-pair { position:relative; width:44px; height:28px; flex:none }
+.orb-pair i { position:absolute; width:26px; height:26px; border-radius:50%; top:1px }
+.orb-pair i:first-child { left:0; opacity:.9 }
+.orb-pair i:last-child { left:16px; mix-blend-mode:screen; opacity:.85 }
+
+/* Real UBR field_sig Sim-to-Real Physics Alignment Bars */
+.sig-list { display:flex; flex-direction:column; gap:13px }
+.sig-head { display:flex; justify-content:space-between; gap:8px; font:11.5px var(--mono); color:#c7d8cd; margin-bottom:5px }
+.sig-head b { color:#f0f4f1; font-weight:500 }
+.sig-head em { font-style:normal; font-weight:600 }
+.sig-bars { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.sig-trk { height:6px; background:#1c211f; border-radius:999px; overflow:hidden }
+.sig-trk i { display:block; height:100%; border-radius:999px }
+
+@media (max-width: 960px) {
+  .orb-strip { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .renon-inspect { display:none }
+}
+
 @media (max-width: 1100px) {
   .or-bento, .vis-grid-3, .duo-panels, .wb-grid { grid-template-columns:1fr }
   .or-hw-strip { grid-template-columns:repeat(2,minmax(0,1fr)) }
