@@ -80,6 +80,64 @@ def examples(odom):
             "feature_times": np.asarray(feature_times, dtype=np.float64)}
 
 
+def summarise(odom, seed=0, B=2000):
+    """Aggregate motion stats for one odometry series, sharing examples().
+
+    The native-motion workstream and the nav-cost workstream read the same
+    numbers from this function, so a native series has one definition of
+    distance, speed, stops and last-speed error. Speeds and stops use the
+    per-interval derived speed (|dx|/dt at the series' own cadence); the
+    3 s windows and last-speed error reuse examples() exactly. Energy is
+    deliberately not here: the native series carries no power stream.
+    Returns plain floats only; no raw positions leave the caller.
+    """
+    t = np.asarray(odom["t"], dtype=float)
+    xy = np.column_stack((odom["x"], odom["y"])).astype(float)
+    step = np.linalg.norm(np.diff(xy, axis=0), axis=1)
+    dt = np.diff(t)
+    grid_speed = step / np.maximum(dt, 1e-9)
+    motion = examples(odom)
+    target = motion["target"]
+    last_speed = motion["features"][:, -1, 0] * HORIZON_SECONDS
+    err = np.abs(last_speed - target)
+    rng = np.random.default_rng(seed)
+    ci = None
+    if len(err) >= 2:
+        draws = err[rng.integers(0, len(err), (B, len(err)))].mean(1)
+        ci = [float(np.quantile(draws, 0.025)), float(np.quantile(draws, 0.975))]
+    # Stops: contiguous per-interval speed <= 0.02 m/s for at least 2 s.
+    still = grid_speed <= 0.02
+    stops, i = [], 0
+    while i < len(still):
+        if still[i]:
+            j = i
+            while j < len(still) and still[j]:
+                j += 1
+            dur = float(t[j] - t[i]) if j < len(t) else float(t[-1] - t[i])
+            if dur >= 2:
+                stops.append(dur)
+            i = j
+        else:
+            i += 1
+    return {
+        "rows": len(t),
+        "span_s": float(t[-1] - t[0]) if len(t) > 1 else 0.0,
+        "total_distance_m": float(step.sum()),
+        "net_displacement_m": float(np.linalg.norm(xy[-1] - xy[0])) if len(xy) else 0.0,
+        "speed_mps": {q: float(np.quantile(grid_speed, p)) for q, p in
+                      (("median", 0.5), ("p90", 0.9), ("p99", 0.99), ("max", 1.0))},
+        "moving_share_gt_0.05_mps": float((grid_speed > 0.05).mean()) if len(grid_speed) else 0.0,
+        "stops_ge_2s": len(stops),
+        "stopped_s": float(sum(stops)),
+        "longest_stop_s": float(max(stops)) if stops else 0.0,
+        "windows_3s": len(target),
+        "target_distance_m": {"mean": float(target.mean()), "median": float(np.median(target)),
+                              "zero_share": float((target == 0).mean())} if len(target) else {},
+        "last_speed_mae_m": float(err.mean()) if len(err) else None,
+        "last_speed_mae_ci95_m": ci,
+    }
+
+
 def fit(partitions, out, *, epochs, seed):
     import torch
 

@@ -305,19 +305,52 @@ def benchmark(partitions, epochs, seed, *, pretrain=None):
         initial, curves["tartan_pretrain"] = fit(pretrain, True)
         models["camera_odometry_pretrained"], curves["camera_odometry_pretrained"] = fit(partitions, True, initial.state_dict())
     route_errors = defaultdict(list)
+    window_errors = defaultdict(list)
     with torch.no_grad():
         for route, windows in partitions["test"]:
             x, image, target = inputs(windows)
-            scores = {"last_speed": float((x[:, -1, 0] * HORIZON_SECONDS - target).abs().mean())}
+            errs = {"last_speed": (x[:, -1, 0] * HORIZON_SECONDS - target).abs().numpy()}
             for name, model in models.items():
-                scores[name] = float((model(x, image) - target).abs().mean())
-            route_errors[route].append(scores)
+                errs[name] = (model(x, image) - target).abs().numpy()
+            route_errors[route].append({name: float(err.mean()) for name, err in errs.items()})
+            window_errors[route].append(errs)
     route_mae = [{name: float(np.mean([row[name] for row in records])) for name in records[0]}
                  for records in route_errors.values()]
     means = {name: float(np.mean([row[name] for row in route_mae])) for name in route_mae[0]}
     differences = {"camera_minus_odometry": means["camera_odometry_scratch"] - means["odometry_gru"]}
     if pretrain is not None:
         differences["pretrained_minus_scratch"] = means["camera_odometry_pretrained"] - means["camera_odometry_scratch"]
+
+    def bootstrap_ci(values, rng_seed, B=2000):
+        """95% bootstrap CI of a mean; None when fewer than two values."""
+        values = np.asarray(values, dtype=float)
+        if len(values) < 2:
+            return None
+        rng = np.random.default_rng(rng_seed)
+        draws = values[rng.integers(0, len(values), (B, len(values)))].mean(1)
+        return [float(np.quantile(draws, 0.025)), float(np.quantile(draws, 0.975))]
+
+    # Paired comparisons. Routes are the independent unit, so the route-level
+    # interval is primary; the window-level interval is secondary (windows
+    # within one route are correlated, so it understates uncertainty).
+    pairs = [("camera_odometry_scratch", "odometry_gru"),
+             ("odometry_gru", "last_speed"),
+             ("camera_odometry_scratch", "last_speed")]
+    if pretrain is not None:
+        pairs.append(("camera_odometry_pretrained", "camera_odometry_scratch"))
+    paired = {}
+    for a, b in pairs:
+        route_diffs = [row[a] - row[b] for row in route_mae]
+        pooled = np.concatenate([np.concatenate([w[a] - w[b] for w in records])
+                                 for records in window_errors.values()])
+        paired[f"{a}_minus_{b}"] = {
+            "route_mean_m": float(np.mean(route_diffs)),
+            "route_bootstrap_ci95_m": bootstrap_ci(route_diffs, seed + 1),
+            "window_mean_m": float(pooled.mean()),
+            "window_bootstrap_ci95_m": bootstrap_ci(pooled, seed + 2),
+            "n_routes": len(route_mae),
+            "n_windows": int(len(pooled)),
+        }
     return {
         "horizon_s": HORIZON_SECONDS, "seed": seed, "epochs": epochs,
         "validation_mae_by_epoch_m": curves,
@@ -326,6 +359,7 @@ def benchmark(partitions, epochs, seed, *, pretrain=None):
         "test_route_mae_m": route_mae,
         "mean_test_route_mae_m": means,
         "paired_mean_differences_m": differences,
+        "paired_differences_m": paired,
     }, models
 
 

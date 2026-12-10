@@ -105,7 +105,14 @@ pipeline smoke test. They do not measure transfer to UBR or qualify a controller
 The first CPU run yielded 52 training, 29 validation and 52 test windows.
 Three-second distance MAE on the single test recording was 1.557 m for last
 speed, 1.575 m for odometry GRU and 1.576 m for camera plus odometry. This
-small run gives no evidence to promote the camera model.
+small run gives no evidence to promote the camera model. A proper split
+(2026-12-10, train 0/6/13/20/37/46, valid 7/21/43, test 8/11/49; 1,066
+train, 465 valid, 501 test windows over 3 held-out episodes) says the same
+thing with a CI: last-speed 1.507 m, odometry GRU 1.499 m, camera+odometry
+1.500 m; camera minus odometry +0.0006 m, route 95% CI [−0.0015, +0.0032].
+Full numbers and the nav-cost answer in `docs/nav-real-costs-2026-12-10.md`.
+The camera arm of this experiment is dropped; do not scale it to all 55
+episodes.
 
 For a real transfer comparison, add `--ubr-split` with a private JSON manifest
 using schema `fsp.native-camera-motion-split/1`. Its `recordings` entries
