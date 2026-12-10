@@ -16,7 +16,7 @@ import argparse, datetime, glob, json, os, socket, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
-STAGES = ["native_motion", "render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "field_fa", "posted"]
+STAGES = ["render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "field_fa", "posted"]
 
 
 def now():
@@ -89,6 +89,11 @@ def push(st, status="running"):
     h.ingest({"kind": "run_end", "run_id": st["run_id"], "status": status, "summary": public_summary(st)})
 
 
+def stage_order(st):
+    motion = (st.get("stages", {}).get("native_motion") or {}).get("status")
+    return ["native_motion", *STAGES] if motion and motion != "skipped" else STAGES
+
+
 def running_stage(st):
     """The stage the pipeline is in right now, for a time-based beat that has no
     stage of its own: the stage marked running, else the first stage that is not
@@ -97,12 +102,10 @@ def running_stage(st):
     yet). Lets a background heartbeat loop always label the beat with the true
     stage instead of a fixed guess."""
     stages = st.get("stages", {}) or {}
-    for k in STAGES:
+    for k in stage_order(st):
         if (stages.get(k) or {}).get("status") == "running":
             return k
-    for k in STAGES:
-        if k == "native_motion" and k not in stages:
-            continue  # optional preflight, absent on existing run state
+    for k in stage_order(st):
         if (stages.get(k) or {}).get("status") not in ("done", "skipped", "failed"):
             return k
     return "waiting"
@@ -121,7 +124,7 @@ def heartbeat(st, stage_name):
     if stage_name in (None, "auto"):
         stage_name = running_stage(st)
     try:
-        order = STAGES
+        order = stage_order(st)
         done = sum(1 for k in order if (st.get("stages", {}).get(k) or {}).get("status") in ("done", "skipped"))
         h.heartbeat(st["run_id"], stage=stage_name, progress=done / max(1, len(order)),
                     metrics={"stages_done": done, "stages_total": len(order)})
@@ -134,7 +137,7 @@ def stage_progress(st, stage_name, frac):
     stage_name: finished stages before it, plus its fraction of this stage. A child
     beat is the only honest progress inside a long stage — the stage-boundary
     heartbeat above can only report the stage count, which does not move for hours."""
-    order = STAGES
+    order = stage_order(st)
     idx = order.index(stage_name) if stage_name in order else 0
     done = sum(1 for k in order[:idx] if (st.get("stages", {}).get(k) or {}).get("status") in ("done", "skipped"))
     frac = 0.0 if frac is None else max(0.0, min(1.0, float(frac)))
@@ -184,7 +187,7 @@ def init(d, name=None):
     h = hub()
     if h and not st.get("run_id"):
         r = h.start_run(st["name"], kind="pipeline", visibility="public", track=False, model_id="hj/fsp-full", suite_id="fsp/full-run",
-                        config={"label": "SIM", "source": "synthetic", "stages": STAGES, "recipe": "fsp-full", "bundle_sha256": os.environ.get("GYM_SHA256"),
+                        config={"label": "SIM", "source": "synthetic", "stages": ["native_motion", *STAGES] if os.environ.get("FSP_NATIVE_MOTION_SPLIT") else STAGES, "recipe": "fsp-full", "bundle_sha256": os.environ.get("GYM_SHA256"),
                                 "what": "detector (from the pretrained RF-DETR weights) -> eval and operating point -> export (DGX) -> patrol policy (BC+PPO) -> post"})
         st["run_id"] = r.id
     write(d, st); push(st)

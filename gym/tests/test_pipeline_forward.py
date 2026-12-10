@@ -38,6 +38,10 @@ def test_stage_progress_counts_finished_stages_before_the_stage():
     st2 = {"stages": {"render": {"status": "done"}, "train": {"status": "done"}, "eval": {"status": "done"}}}
     assert pipeline.stage_progress(st2, "patrol", 0.0) == 3 / 10   # render + train + eval done before patrol
     assert pipeline.stage_progress({"stages": {}}, "train", 0.5) == 0.5 / 10
+    st["stages"]["native_motion"] = {"status": "done"}
+    assert pipeline.stage_progress(st, "train", 0.5) == (2 + 0.5) / 11
+    st["stages"]["native_motion"] = {"status": "skipped"}
+    assert pipeline.stage_progress(st, "train", 0.5) == (1 + 0.5) / 10
 
 
 def test_forward_posts_parent_epoch_metrics_log_tail(monkeypatch, tmp_path):
