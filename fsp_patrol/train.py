@@ -295,6 +295,7 @@ def main():
     ap.add_argument("--suite-every", type=int, default=int(os.environ.get("SUITE_EVERY", "25")), help="quick scenario-suite eval every N iterations (live family cards)")
     ap.add_argument("--suite-eps", type=int, default=int(os.environ.get("SUITE_EPS", "16")), help="episodes per family in the final suite eval")
     ap.add_argument("--audio-eval", default=os.environ.get("AUDIO_EVAL"), help="eval.json of an fsp_audio run: mic detection rate and false alarms per hour from its SIM operating point")
+    ap.add_argument("--audio-eval-hardneg", default=os.environ.get("AUDIO_EVAL_HARDNEG"), help="eval.json of a second fsp_audio run (e.g. hard negatives): the listening block also runs the three-way audio comparison off / current / hardneg on identical scenarios")
     ap.add_argument("--listen", type=int, default=None, help="1: rovers listen (audio cues, camera field of view, slewing, investigating, listening sentinels, listening families and the audio on/off ablation); default on with --audio-eval")
     ap.add_argument("--listen-eps", type=int, default=int(os.environ.get("LISTEN_EPS", "8")), help="episodes per listening family per arm in the ablation")
     ap.add_argument("--val-every", type=int, default=os.environ.get("VAL_EVERY"))
@@ -319,7 +320,7 @@ def main():
     print("[patrol] parameter sources: " + json.dumps(PARAM_SOURCES), flush=True)
     if a.sensors:
         KIT = a.sensors.split(","); a.mics = "mics" in KIT
-    a.listen = bool(a.audio_eval) if a.listen is None else bool(a.listen)
+    a.listen = bool(a.audio_eval or a.audio_eval_hardneg) if a.listen is None else bool(a.listen)
     if a.listen:
         E.AUDIO_DEFAULT = {"listen": True}; RULE = E.shielded(E.TEACHER or E.policy_target_audio); a.mics = True
         if KIT and "mics" not in KIT:
@@ -708,6 +709,18 @@ def main():
             _hb("patrol-listening", "listening ablation done", force=True)
         except Exception as e:
             print("[patrol] listening ablation skipped:", e)
+        if a.audio_eval_hardneg:   # three-way audio comparison on identical scenarios, same learned policy
+            try:
+                import listening as LI
+                models = ([("current", a.audio_eval)] if a.audio_eval else []) + [("hardneg", a.audio_eval_hardneg)]
+                ev.setdefault("listening", {})
+                ev["listening"]["audio_comparison"] = LI.compare_audio(act(net, greedy=best_mode == "greedy", seed=17), a.rovers, a.kit,
+                                                                        episodes=a.listen_eps, models=models, budget=a.budget)
+                print("[patrol] audio comparison (SIM, off vs " + " vs ".join(m[0] for m in models) + ", same seeds): "
+                      + json.dumps(ev["listening"]["audio_comparison"]["overall"]), flush=True)
+                _hb("patrol-listening", "audio comparison done", force=True)
+            except Exception as e:
+                print("[patrol] audio comparison skipped:", e)
     tel_path = os.path.join(a.out, "telemetry.jsonl")
     try:   # simulated per-sensor telemetry of the learned policy on held-out sites (SIM; versioned jsonl, hashed below)
         import telemetry as TM

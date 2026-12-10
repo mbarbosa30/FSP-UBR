@@ -14,6 +14,11 @@ Five benefits, each a scenario plus a metric:
   5 fleet         rover scaling with and without ears, and how many rovers reach the same detection share
 Protection framing only: rovers watch fences and key spots and confirm alerts for a human operator.
 """
+import contextlib
+import copy
+import json
+import os
+
 import numpy as np
 
 import env as E
@@ -32,19 +37,137 @@ def _arm(policy, family, seeds, rovers, kit, listen):
     return [E.run(SC.build(family, sd, rovers, kit, audio={"listen": listen}), policy)[1] for sd in seeds]
 
 
+def _enrich(score, S):
+    """The extra numbers an ablation arm's family card shows (same for the on/off ablation and the audio comparison)."""
+    score.pop("ttd_s", None)
+    score["confirmed_share"] = round(float(np.mean([s["confirmed_rate"] for s in S if s["confirmed_rate"] is not None])), 3) if any(s["confirmed_rate"] is not None for s in S) else None
+    hours = sum(s["hours"] for s in S)
+    score["false_confirmed_per_fleet_h"] = round(sum(s["false_confirmed"] for s in S) / hours, 3) if hours else None
+    score["_heard"] = [d for s in S for d in s.get("heard_by_distance", [])]; score["_seen"] = [d for s in S for d in s.get("seen_by_distance", [])]
+    return score
+
+
+def audio_params_from_eval(eval_path, budget="1.0"):
+    """Read an fsp_audio eval.json's SIM operating point (intrusion cues at <= budget false alarms per hour) as the mic
+    parameters the patrol sim owns: detection probability p, false alarms per hour fa_h, bearing error doa_sigma_deg.
+    Pure: reads the file, returns values, changes nothing. Same rule as train.py mics_from_audio: when the model cannot
+    stay under the requested budget, take the tightest budget it can meet, with its real false alarms. Raises SystemExit
+    when the eval has no usable operating point. -> (params, sources, operating_point)."""
+    ev = json.load(open(eval_path))
+    requested = float(budget)
+    ops = (ev.get("operating_points") or {}).get("intrusion_cues") or {}
+    op = ops.get(str(budget)) or {}
+    if op.get("recall") is None:   # the model cannot stay under this budget: take the tightest budget it can meet
+        for b_ in sorted(float(k) for k in ops if k.replace(".", "", 1).isdigit()):
+            if b_ > float(budget) and (ops.get(str(b_)) or {}).get("recall") is not None:
+                budget, op = str(b_), ops[str(b_)]; break
+    if op.get("recall") is None:
+        raise SystemExit(f"[listening] {eval_path} has no intrusion-cue operating point at {budget} false alarms per hour")
+    run = os.path.basename(os.path.dirname(os.path.abspath(eval_path)))
+    tag = (f"SIM audio run {run}: intrusion-cue recall at <= {budget} false alarms per hour "
+           f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
+           + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background"))
+    params = {"p": round(op["recall"], 4),
+              "fa_h": float(op["test_false_alarms_per_h"]) if op.get("test_false_alarms_per_h") is not None else None,
+              "doa_sigma_deg": None}
+    med = (ev.get("doa") or {}).get("median_deg")
+    if med:   # a Gaussian bearing error whose median absolute error is the model's SIM median
+        params["doa_sigma_deg"] = round(float(med) / 0.6745, 2)
+    sources = {"p": tag,
+               "fa_h": f"SIM audio: false alarms per hour on background-only test audio at that threshold ({op.get('test_false_alarms_per_h')})" if params["fa_h"] is not None else "assumed",
+               "doa_sigma_deg": f"SIM audio: median direction error {med} deg / 0.6745" if med else "assumed"}
+    operating_point = {"budget_requested": requested, "budget_used": budget, "threshold": op.get("threshold"),
+                       "recall": op.get("recall"), "test_false_alarms_per_h": op.get("test_false_alarms_per_h"),
+                       "n": op.get("n"), "resolvable": op.get("resolvable", True)}
+    return params, sources, operating_point
+
+
+@contextlib.contextmanager
+def audio_params(params, sources=None):
+    """Temporarily replace the mic parameters the audio model owns (E.CFG["audio"] p/fa_h/doa_sigma_deg, the mics sensor's
+    p/fa_h, E.SOURCES_AUDIO), restoring everything on exit, even on error. The range, loudness mix and noise tables stay
+    assumed: no audio eval measures them. Every other parameter is untouched, so arms run on the same robot."""
+    saved_audio = copy.deepcopy(E.CFG["audio"]); saved_mics = copy.deepcopy(E.CFG["sensors"]["mics"]); saved_sources = dict(E.SOURCES_AUDIO)
+    try:
+        E.CFG["audio"]["p"] = params["p"]
+        if params.get("fa_h") is not None:
+            E.CFG["audio"]["fa_h"] = params["fa_h"]
+            E.CFG["sensors"]["mics"]["fa_h"] = params["fa_h"]
+        if params.get("doa_sigma_deg") is not None:
+            E.CFG["audio"]["doa_sigma_deg"] = params["doa_sigma_deg"]
+        E.CFG["sensors"]["mics"]["p"] = (params["p"], params["p"])
+        if sources:
+            E.SOURCES_AUDIO.update(sources)
+        yield
+    finally:
+        E.CFG["audio"].clear(); E.CFG["audio"].update(saved_audio)
+        E.CFG["sensors"]["mics"].clear(); E.CFG["sensors"]["mics"].update(saved_mics)
+        E.SOURCES_AUDIO.clear(); E.SOURCES_AUDIO.update(saved_sources)
+
+
+def compare_audio(policy, rovers, kit, episodes=8, models=(), families=None, base=LIST_BASE, budget="1.0"):
+    """Three-way audio comparison on identical scenarios: audio OFF (no ears) vs one listening arm per audio model, same
+    policy, same seeds in every arm. models: [(name, eval_path), ...] — each eval.json supplies its SIM operating point
+    (audio_params_from_eval). The off arm is the same no-ears arm as ablation(); each listening arm differs only in the
+    mic parameters its eval measured. -> {"models", "families", "overall", "verdict"}; every number SIM."""
+    on, off = kits(kit)
+    loaded = {}
+    for name, path in models:
+        params, sources, op = audio_params_from_eval(path, budget)
+        loaded[name] = {"eval": os.path.basename(os.path.dirname(os.path.abspath(path))), "operating_point": op,
+                        "params": params, "sources": sources}
+    rows, pooled = {}, {}
+    for f in families or SC.AUDIO_NAMES:
+        fi = SC.AUDIO_NAMES.index(f); seeds = [base + fi * 1000 + j for j in range(episodes)]
+        arms = {"off": _arm(policy, f, seeds, rovers, off, False)}
+        for name in loaded:
+            with audio_params(loaded[name]["params"], loaded[name]["sources"]):
+                arms[name] = _arm(policy, f, seeds, rovers, on, True)
+        for arm, S in arms.items():
+            pooled.setdefault(arm, []).extend(S)
+        scores = {arm: _enrich(SC.family_score(f, S), S) for arm, S in arms.items()}
+        row = {"off": scores["off"], "seeds": [seeds[0], seeds[-1]]}
+        for name in loaded:
+            row[name] = scores[name]
+            d = (scores[name]["detect_rate"] - scores["off"]["detect_rate"]) if scores[name]["detect_rate"] is not None and scores["off"]["detect_rate"] is not None else None
+            row[f"delta_{name}_vs_off"] = round(d, 3) if d is not None else None
+            row[f"paired_{name}_vs_off"] = paired_diff(arms[name], arms["off"])
+        rows[f] = row
+    for scores in rows.values():   # raw distance lists only feed the histogram in unlocks(); drop them here too
+        for arm in scores:
+            if isinstance(scores[arm], dict):
+                scores[arm].pop("_heard", None); scores[arm].pop("_seen", None)
+    overall = {}
+    for arm, S in pooled.items():
+        k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
+        overall[arm] = {"episodes": len(S), "intruders": n, "detect_rate": round(k / n, 3) if n else None,
+                        "detect_ci95": SC.wilson(k, n), "false_alerts_per_h": round(float(np.mean([s["false_alerts_per_h"] for s in S])), 3),
+                        "stale_share": round(float(np.mean([s["stale_share"] for s in S])), 3),
+                        "coverage": round(1 - float(np.mean([s["stale_share"] for s in S])), 3)}
+    names = list(loaded)
+    verdict = {"arms": ["off"] + names, "reads": []}
+    for name in names:
+        verdict["reads"].append(f"{name} vs off: detect {overall[name]['detect_rate']} vs {overall['off']['detect_rate']} "
+                                 f"(delta {round(overall[name]['detect_rate'] - overall['off']['detect_rate'], 3) if overall[name]['detect_rate'] is not None and overall['off']['detect_rate'] is not None else None}), "
+                                 f"false alerts {overall[name]['false_alerts_per_h']}/h vs {overall['off']['false_alerts_per_h']}/h, "
+                                 f"stale share {overall[name]['stale_share']} vs {overall['off']['stale_share']}")
+    for i, name in enumerate(names[1:], 1):
+        ref = names[0]
+        verdict["reads"].append(f"{name} vs {ref}: detect {overall[name]['detect_rate']} vs {overall[ref]['detect_rate']} "
+                                 f"(delta {round(overall[name]['detect_rate'] - overall[ref]['detect_rate'], 3) if overall[name]['detect_rate'] is not None and overall[ref]['detect_rate'] is not None else None}), "
+                                 f"false alerts {overall[name]['false_alerts_per_h']}/h vs {overall[ref]['false_alerts_per_h']}/h, "
+                                 f"stale share {overall[name]['stale_share']} vs {overall[ref]['stale_share']}")
+    return {"label": "SIM", "assumed_parameters": True, "episodes_per_family": episodes, "rovers": rovers,
+            "families": list(families or SC.AUDIO_NAMES), "models": loaded, "rows": rows, "overall": overall, "verdict": verdict}
+
+
 def ablation(policy, rovers, kit, episodes=8, families=None, base=LIST_BASE):
     """-> {family: {"on": score, "off": score, "delta_detect": on - off}} on the same seeds."""
     on, off = kits(kit); out = {}
     for f in families or SC.AUDIO_NAMES:
         fi = SC.AUDIO_NAMES.index(f); seeds = [base + fi * 1000 + j for j in range(episodes)]
         SA = _arm(policy, f, seeds, rovers, on, True); SB = _arm(policy, f, seeds, rovers, off, False)
-        A = SC.family_score(f, SA); B = SC.family_score(f, SB)
-        for x, S in ((A, SA), (B, SB)):
-            x.pop("ttd_s", None)
-            x["confirmed_share"] = round(float(np.mean([s["confirmed_rate"] for s in S if s["confirmed_rate"] is not None])), 3) if any(s["confirmed_rate"] is not None for s in S) else None
-            hours = sum(s["hours"] for s in S)
-            x["false_confirmed_per_fleet_h"] = round(sum(s["false_confirmed"] for s in S) / hours, 3) if hours else None
-            x["_heard"] = [d for s in S for d in s.get("heard_by_distance", [])]; x["_seen"] = [d for s in S for d in s.get("seen_by_distance", [])]
+        A = _enrich(SC.family_score(f, SA), SA); B = _enrich(SC.family_score(f, SB), SB)
         d = (A["detect_rate"] - B["detect_rate"]) if A["detect_rate"] is not None and B["detect_rate"] is not None else None
         out[f] = {"on": A, "off": B, "delta_detect": round(d, 3) if d is not None else None,
                   "paired_detect": paired_diff(SA, SB), "seeds": [seeds[0], seeds[-1]]}
