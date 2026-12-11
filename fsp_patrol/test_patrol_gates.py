@@ -31,6 +31,10 @@ class T(unittest.TestCase):
         self.assertFalse(PG.should_stop_early(35, 23, 72, **plan))
         self.assertTrue(PG.should_stop_early(47, 23, 72, **plan))
         self.assertEqual(PG.validation_schedule(300), {"val_every": 25, "min_iters": 100, "patience": 4})
+        plan120 = PG.validation_schedule(120)
+        self.assertEqual(plan120, {"val_every": 20, "min_iters": 60, "patience": 2})
+        self.assertFalse(PG.should_stop_early(39, -1, 120, **plan120))
+        self.assertTrue(PG.should_stop_early(59, -1, 120, **plan120))
 
     def test_audio_report_keeps_target_separate_from_heldout_alarm_rate(self):
         point = {"resolvable": True, "val_false_alarms_per_h": 0.9, "test_false_alarms_per_h": 6.125}

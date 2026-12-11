@@ -37,27 +37,61 @@ def load(path=None):
 _loop, policy_loop = E.loop_nodes, E.policy_loop   # defined in env.py so the residual prior can use the loop as its teacher
 
 
-def race(policies, site, kit, rovers=(2, 3, 4), seeds=12, cfg=None, horizon_s=None):
-    """-> {policy: {rovers: metrics}} on the twin, same seeds for every policy (paired). Metrics are means over seeds."""
+_STREAM = {"move", "stay", "charge", "intruder_arrive", "intruder_leave", "cue", "slew", "hit", "detect", "confirm", "false_alert"}
+
+
+def _pointer_totals(rows):
+    keys = ("slews", "confirms", "misses", "false_cues", "false_cue_clears", "false_confirmations")
+    tot = {k: sum(int((x.get("pointer") or {}).get(k) or 0) for x in rows) for k in keys}
+    clears = tot["false_cue_clears"]
+    tot["confirmed_finds_per_false_clear"] = round(tot["confirms"] / clears, 3) if clears else None
+    return tot
+
+
+def race(policies, site, kit, rovers=(2, 3, 4), seeds=12, cfg=None, horizon_s=None, stream_path=None, stream_rovers=None):
+    """-> {policy: {rovers: metrics}} on the twin, same seeds for every policy (paired). Metrics are means over seeds.
+    stream_path writes one compact line per move, arrival, cue and detection for stream_rovers, so a replay does not
+    need another episode. The file stays next to the run. It is not a score."""
     import copy
+    import json
+    import os
     c = copy.deepcopy(cfg or E.CFG)
     if horizon_s:
         c["horizon_s"] = horizon_s
+    stream = None
+    if stream_path and stream_rovers is not None:
+        os.makedirs(os.path.dirname(os.path.abspath(stream_path)), exist_ok=True)
+        stream = open(stream_path, "w")
+        stream.write(json.dumps({"schema": "fsp.patrol-events/0.1", "label": "SIM",
+                                 "events": sorted(_STREAM), "rovers": int(stream_rovers), "seeds": int(seeds)}) + "\n")
     out = {}
-    for name, pol in policies.items():
-        out[name] = {}
-        for n in rovers:
-            S = [E.run(E.Patrol(site, n, seed=1000 + k, sensors=kit, cfg=c), pol)[1] for k in range(seeds)]
-            det = sum(x["detected"] for x in S); arr = sum(x["intruders"] for x in S)
-            lo, hi = _wilson(det, arr)
-            ttd = [x["ttd_median_s"] for x in S if x.get("ttd_median_s") is not None]
-            out[name][str(n)] = {"detected": det, "intruders": arr, "detect_rate": round(det / arr, 3) if arr else None, "ci95": [lo, hi],
-                                 "fence_fresh_share": round(1 - float(np.mean([x["stale_share"] for x in S])), 3),
-                                 "key_watched_share": round(float(np.mean([x["key_watched_share"] or 0 for x in S])), 3),
-                                 "ttd_median_s": round(float(np.median(ttd))) if ttd else None,
-                                 "km_per_rover_h": round(float(np.mean([x["km"] / max(1e-9, x["hours"] * n) for x in S])), 2),
-                                 "stuck_per_6h": round(float(np.mean([x["stuck"] for x in S])), 2), "stranded": int(sum(x["stranded"] for x in S)),
-                                 "per_seed": [x["detect_rate"] for x in S]}
+    try:
+        for name, pol in policies.items():
+            out[name] = {}
+            for n in rovers:
+                S = []
+                for k in range(seeds):
+                    tel = [] if stream is not None and int(n) == int(stream_rovers) else None
+                    _rew, summ = E.run(E.Patrol(site, n, seed=1000 + k, sensors=kit, cfg=c, telemetry=tel), pol)
+                    S.append(summ)
+                    if tel is not None:
+                        for e in tel:
+                            if e.get("ev") in _STREAM:
+                                stream.write(json.dumps({"policy": name, "rovers": int(n), "seed": 1000 + k, **e}) + "\n")
+                det = sum(x["detected"] for x in S); arr = sum(x["intruders"] for x in S)
+                lo, hi = _wilson(det, arr)
+                ttd = [x["ttd_median_s"] for x in S if x.get("ttd_median_s") is not None]
+                out[name][str(n)] = {"detected": det, "intruders": arr, "detect_rate": round(det / arr, 3) if arr else None, "ci95": [lo, hi],
+                                     "fence_fresh_share": round(1 - float(np.mean([x["stale_share"] for x in S])), 3),
+                                     "key_watched_share": round(float(np.mean([x["key_watched_share"] or 0 for x in S])), 3),
+                                     "ttd_median_s": round(float(np.median(ttd))) if ttd else None,
+                                     "km_per_rover_h": round(float(np.mean([x["km"] / max(1e-9, x["hours"] * n) for x in S])), 2),
+                                     "stuck_per_6h": round(float(np.mean([x["stuck"] for x in S])), 2), "stranded": int(sum(x["stranded"] for x in S)),
+                                     "pointer": _pointer_totals(S),
+                                     "per_seed": [x["detect_rate"] for x in S]}
+    finally:
+        if stream is not None:
+            stream.close()
     return out
 
 

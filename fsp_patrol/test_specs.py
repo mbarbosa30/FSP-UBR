@@ -23,3 +23,6 @@ def test_platforms_build():
         assert "camera_px" not in c and c["camera_view"]["fov_deg"] == S.PLATFORMS[k]["view"]["fov_deg"]
     assert S.build({"platform": "beast_x10"}, {})[2] == 10 and S.cost_of({"platform": "beast_x10"}, {"base_rover": 100}) == 1000
     assert S.build({}, {})[0]["battery_wh"] == 133.0
+    assert "mics" in S.build({}, {})[1]
+    assert "mics" not in S.build({"hearing": "off"}, {})[1] and "mic1" not in S.build({"hearing": "off"}, {})[1]
+    assert S.build({"hearing": "mic1"}, {})[1].count("mic1") == 1 and "mics" not in S.build({"hearing": "mic1"}, {})[1]

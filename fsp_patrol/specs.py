@@ -55,8 +55,10 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     "night":    {"now": ("No night aid (as now)", 0), "filter": ("Software image filter before the detector", 0), "ir": ("IR illuminator + night mode", 5),
                  "thermal": ("Small thermal camera beside the ZED", 25), "ir_filter": ("IR illuminator + image filter", 5)},
     # what it hears: no microphone, one plain one, the 4-mic array raw, or with its on-board beamforming and noise suppression
-    "hearing":  {"now": ("No microphones (as now)", 0), "mic1": ("1 basic microphone", 1), "array": ("4-mic array, raw channels", 3),
-                 "dsp": ("4-mic array + beamforming and noise suppression", 3)},
+    # The rover as fielded hears with the 4-mic array. "off" and "mic1" are the removals. Beamforming is software on that array.
+    "hearing":  {"now": ("4-mic array, as the rover", 0), "off": ("No microphones", -3),
+                 "mic1": ("1 basic microphone instead of the array", -2),
+                 "dsp": ("4-mic array + beamforming and noise suppression", 0)},
     "rovers":   {"2": ("2 rovers", -100), "now": ("3 rovers (as now)", 0), "4": ("4 rovers", 100), "6": ("6 rovers", 300)},
     "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W on mains (as now)", 0), "fast": ("Fast charger 300 W", 5),
                  "station": ("Off-grid 1 kWh power station, no mains", 6), "station_solar": ("1 kWh power station + 400 W solar panel", 10)},
@@ -133,7 +135,7 @@ SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "ba
                "rovers": "Fleet size", "charger": "Charging", "traction": "Traction", "habits": "Look and listen habit", "terrain": "Terrain knowledge",
                "night": "Night vision", "hearing": "Hearing", "platform": "Other robots"}
 NIGHT = {"filter": (1.0, 1.15, 1.0), "ir": (1.0, 1.45, 4.0), "thermal": (1.0, 1.6, 3.0), "ir_filter": (1.0, 1.55, 5.0)}   # day factor, night factor, extra W (A)
-HEARING = {"mic1": ("mic1", 1.0, 1.0), "array": ("mics", 1.0, 1.0), "dsp": ("mics", 1.3, 0.5)}   # sensor, range factor, false-alarm factor (A)
+HEARING = {"off": None, "mic1": ("mic1", 1.0, 1.0), "now": ("mics", 1.0, 1.0), "array": ("mics", 1.0, 1.0), "dsp": ("mics", 1.3, 0.5)}   # sensor, range factor, false-alarm factor (A)
 # per-option effects not covered by CAMERAS, all A
 COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
 SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
@@ -208,8 +210,15 @@ def build(choice, meas):
     c["terrain_memory"] = {"none": "none", "now": "imu", "survey": "oracle"}[choice.get("terrain", "now")]
     kit = list(pf["kit"]) if pf else list(KITS[choice.get("kit", "now")])
     hr = choice.get("hearing", "now")
-    if hr in HEARING:
-        sens, rf, ff = HEARING[hr]; kit.append(sens)
+    # Another robot keeps the ears in its own kit. This rover hears with the array unless the row removes it.
+    if pf and hr == "now":
+        hr = None
+    if hr == "off":
+        kit = [s for s in kit if s not in ("mics", "mic1")]
+    elif hr in HEARING and HEARING[hr] is not None:
+        sens, rf, ff = HEARING[hr]
+        kit = [s for s in kit if s not in ("mics", "mic1")]
+        kit.append(sens)
         c["sensors"][sens] = dict(c["sensors"][sens], range=c["sensors"][sens]["range"] * rf, fa_h=c["sensors"][sens]["fa_h"] * ff)
         if sens == "mics":   # the array is the ear (walls, loudness, bearing), not the flat 45 m coin flip
             c["audio"] = dict(c["audio"])
