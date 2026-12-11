@@ -263,6 +263,10 @@ def main():
     ap.add_argument("--p-real", type=float, default=0.7, help="share of events and beds drawn from open clips when a bank exists")
     ap.add_argument("--hard-neg", type=_share, default=_env_share("AUDIO_HARD_NEG", 0.0),
                     help="share of training event clips that also get one hard-negative source (0 = off, the old recipe; 1 = every training event clip). Training only: val/test/background splits never get one, so the eval that judges the experiment is the eval that judged the baseline")
+    ap.add_argument("--noise-bank", default=os.environ.get("AUDIO_NOISE_BANK") or None,
+                    help="directory of field-noise excerpts (index.json). Training clips only. The hearing test never reads it")
+    ap.add_argument("--noise-share", type=_share, default=_env_share("AUDIO_NOISE_SHARE", 1.0),
+                    help="share of training clips that get one field-noise excerpt, added after the labels are fixed")
     ap.add_argument("--name", default=None); ap.add_argument("--model-id", default="hj/audio-seld-crnn"); ap.add_argument("--dataset-id", default="fsp/audio-synth-v1")
     ap.add_argument("--no-post", action="store_true")
     ap.add_argument("--max-min", type=float, default=float(os.environ.get("AUDIO_MAX_MIN", "25")), help="training time cap in minutes: the epoch count is sized to fit it from a timed warm-up (0: no cap)")
@@ -281,17 +285,33 @@ def main():
     log(f"[audio] device {device}; out {out}; data {root}; bank {bank or 'none (procedural sounds only)'}")
 
     # ---- data
-    R = lambda split, n, dur, mix, keep, hard_neg=0.0: D.render_split(root, split, n, dur, mix, bank, a.engine, a.geometry, a.p_real, a.workers, keep, log, hard_neg=hard_neg)
+    noise_bank = os.path.expanduser(a.noise_bank) if a.noise_bank else None
+    if noise_bank and not os.path.exists(os.path.join(noise_bank, "index.json")):
+        raise SystemExit(f"field-noise bank has no index.json: {noise_bank}")
+    R = lambda split, n, dur, mix, keep, hard_neg=0.0: D.render_split(
+        root, split, n, dur, mix, bank, a.engine, a.geometry, a.p_real, a.workers, keep, log, hard_neg=hard_neg,
+        noise_bank=noise_bank, noise_share=a.noise_share if noise_bank else 0.0)
     n_tr_bg = cfg["n_train_bg"]
     done = {"train": R("train", cfg["n_train"], cfg["clip_s"], n_tr_bg, False, hard_neg=a.hard_neg), "val": R("val", cfg["n_val"], cfg["clip_s"], 0.0, False),
             "test": R("test", cfg["n_test"], cfg["clip_s"], 0.0, True), "val_bg": R("val_bg", cfg["n_val_bg"], cfg["bg_s"], 1.0, True),
             "test_bg": R("test_bg", cfg["n_test_bg"], cfg["bg_s"], 1.0, True)}
-    card = D.dataset_card(root, done, bank); json.dump(card, open(os.path.join(out, "dataset_card.json"), "w"), indent=1)
+    card = D.dataset_card(root, done, bank)
+    noise_card = None
+    if noise_bank:
+        idx = json.load(open(os.path.join(noise_bank, "index.json")))
+        noise_card = {"source": idx.get("source"), "license": idx.get("license"), "doi": idx.get("doi"),
+                      "citation": idx.get("citation"), "clips": len(idx.get("clips") or []),
+                      "role": "training negatives only", "change": idx.get("change")}
+        card["field_noise"] = noise_card
+    json.dump(card, open(os.path.join(out, "dataset_card.json"), "w"), indent=1)
     test_sha = hashlib.sha256((done["test"]["manifest_sha256"] + done["test_bg"]["manifest_sha256"]).encode()).hexdigest()
     log(f"[audio] data ready in {(time.time() - t_start) / 60:.1f} min; test set {test_sha[:12]}")
     if a.hard_neg:
         log(f"[audio] hard negatives on: share {a.hard_neg} of training event clips, {done['train'].get('hard_negatives', 0)} rendered "
             f"({done['train'].get('hard_neg_by_kind', {})}); the eval splits are unchanged, so the test set is the baseline's")
+    if noise_bank:
+        log(f"[audio] field noise on: share {a.noise_share} of training clips, {done['train'].get('field_noise_clips', 0)} rendered; "
+            f"val and test stay without it")
 
     # ---- hub run (one per output folder; a resumed run keeps its id)
     hub = None if a.no_post else hub_client(); run = None; hubf = os.path.join(out, "hub.json")
@@ -302,7 +322,8 @@ def main():
             r = hub.start_run(a.name or ("audio SELD smoke" if a.smoke else "audio SELD CRNN (SIM)"), kind="train", visibility="public", model_id=a.model_id,
                               dataset_id=a.dataset_id, suite_id="fsp/audio-sim", track=False,
                               config={"recipe": "audio", "label": "SIM", "source": "synthetic", "kind": "audio", "classes": SC.CLASSES, "array": "4-mic circular, geometry assumed",
-                                      "geometry": a.geometry, "engine": a.engine, "epochs": cfg["epochs"], "hard_neg_share": a.hard_neg, "clips": {k: v["clips"] for k, v in done.items()}})
+                                      "geometry": a.geometry, "engine": a.engine, "epochs": cfg["epochs"], "hard_neg_share": a.hard_neg,
+                                      "field_noise": noise_card, "clips": {k: v["clips"] for k, v in done.items()}})
             rid = r.id; json.dump({"run_id": rid}, open(hubf, "w"))
         run = hj.Run(hub, rid)
         if os.environ.get("FSP_PIPELINE"):

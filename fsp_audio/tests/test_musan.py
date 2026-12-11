@@ -120,7 +120,7 @@ def test_training_code_never_mentions_musan():
     """The guard: MUSAN is test-only. Any training-path module that imports or names it breaks this test."""
     train_path = [os.path.join(ROOT, "fsp_audio", f) for f in
                   ("train.py", "data.py", "scenes.py", "scenarios.py", "sources.py", "fsd50k.py", "features.py",
-                   "model.py", "metrics.py", "baseline.py", "array.py", "field_eval.py")]
+                   "model.py", "metrics.py", "baseline.py", "array.py", "field_eval.py", "demand.py")]
     bad = []
     for p in train_path:
         if "musan" in open(p).read().lower():
