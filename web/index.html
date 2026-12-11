@@ -1,36 +1,68 @@
 <!doctype html>
 <html lang="en" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FSP · Release testing for industrial robots</title>
-<meta name="description" content="Compare robot software against the incumbent, replay field observations, and check readiness before the next shift. First implementation with UB Robotics.">
+<title>FSP · One brain, any robot, every site</title>
+<meta name="description" content="One policy for many bodies. A site that stayed out of training. Follow the night as it happens.">
 <link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
 <link rel="stylesheet" href="/assets/fsp.css">
+<link rel="stylesheet" href="/assets/one-brain.css">
 <link rel="stylesheet" href="/assets/observatory.css">
 <link rel="stylesheet" href="/assets/observatory-brief.css">
 </head><body>
 <noscript><p>This observatory reads the public run registry. With scripts disabled, the figures stay empty; the same records are at /api/observatory and /api/analysis.</p></noscript>
 <a class="skip" href="#main">Skip to workspace</a>
 <header class="fh"><div class="in">
-  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>full self-patrolling</small></a>
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>one brain</small></a>
   <nav aria-label="Sections" data-fsp-nav data-nav-active="tonight"><a href="/">Overview</a><a href="/#analysis">Benchmarks</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a></nav>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
   <a href="#overview" data-view="overview">Overview</a>
   <a href="#learning" data-view="learning">Training</a>
-  <a href="#analysis" data-view="analysis">Benchmarks</a>
+  <a href="#analysis" data-view="analysis">Records</a>
   <a href="#perception" data-view="perception">Sensors</a>
   <a href="#fleet" data-view="fleet">Hardware</a>
   <a href="#registry" data-view="registry">Registry</a>
   <a href="#evidence" data-view="evidence">Readiness</a>
   <a class="ws-ext" href="/paired-replay/">Replay · local-only</a>
   <label for="workspace-picker">Workspace</label><select id="workspace-picker">
-    <option value="overview">Overview</option><option value="learning">Training</option><option value="analysis">Benchmarks</option>
+    <option value="overview">Overview</option><option value="learning">Training</option><option value="analysis">Records</option>
     <option value="perception">Sensors</option><option value="fleet">Hardware</option><option value="registry">Registry</option><option value="evidence">Readiness</option>
   </select>
 </nav>
-<main id="main"><section data-workspace="overview">
+<main id="main">
+<section class="ob" id="tonight" aria-labelledby="ob-title">
+  <div class="ob-hero in">
+    <p class="lab">One brain</p>
+    <h1 class="disp" id="ob-title">Any robot.<br>Every site.</h1>
+    <p class="lede">A body it has never worn, on a site it has never seen. The clock is how soon it is good. Tonight is that measurement, in public, while it happens.</p>
+    <div class="acts">
+      <a class="btn solid" href="#tonight-live"><span class="dot" aria-hidden="true"></span>Follow the night</a>
+      <a class="btn" href="/system/">How the clock is kept</a>
+    </div>
+  </div>
+  <div class="in ob-promises">
+    <article><span class="lab">01</span><h2 class="h3">One policy</h2><p>The same weights choose where to look. The body is an input, not a second brain.</p></article>
+    <article><span class="lab">02</span><h2 class="h3">Any robot</h2><p>Tracked kits are drawn in, and so is a humanoid. A walker is held out, so an unseen body is a real test.</p></article>
+    <article><span class="lab">03</span><h2 class="h3">Every site</h2><p>One site never enters training. Competence is how many episodes a copy needs before its interval clears the loop.</p></article>
+  </div>
+  <div class="in ob-live" id="tonight-live">
+    <div class="ob-now">
+      <p class="lab" id="ob-kicker">Tonight</p>
+      <h2 class="h2" id="ob-chapter">Reading the night…</h2>
+      <p class="lede" id="ob-why"></p>
+      <p class="ob-happening" id="ob-now"></p>
+      <div class="ob-rail" id="ob-rail" role="img" aria-label="Chapters of the night"></div>
+      <div class="ob-meters" id="ob-meters"></div>
+      <a class="btn" id="ob-run" href="/hub/#/runs">Open the run</a>
+    </div>
+    <ol class="ob-spine" id="ob-spine" aria-label="Chapters"></ol>
+  </div>
+  <p class="in ob-foot">Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. The trained detector does not run on those frames. A number on this page is SIM unless its row says otherwise.</p>
+  <p class="in ob-records"><a class="btn" href="/#analysis">The records</a></p>
+</section>
+<section data-workspace="overview">
 <div class="brief-hero">
   <div class="brief-intro">
     <p class="brief-kicker">Release testing for industrial robots</p>
@@ -217,7 +249,7 @@
 <div class="learning-section"><div class="heading"><span>SIM / CHECKPOINTS</span><h2>Learning dynamics.</h2></div><div class="duo"><article class="learning-card"><div class="learning-head"><span>Detection</span><strong id="learn-detect-value">—</strong></div><div id="learn-detect"></div></article><article class="learning-card"><div class="learning-head"><span>Stale coverage</span><strong id="learn-stale-value">—</strong></div><div id="learn-stale"></div></article><article class="learning-card"><div class="learning-head"><span>Time to detect</span><strong id="learn-ttd-value">—</strong></div><div id="learn-ttd"></div></article><article class="learning-card"><div class="learning-head"><span>False alerts</span><strong id="learn-false-value">—</strong></div><div id="learn-false"></div></article><article class="learning-card"><div class="learning-head"><span>Reward</span><strong id="learn-reward-value">—</strong></div><div id="learn-reward"></div></article><article class="learning-card"><div class="learning-head"><span>Navigation regret</span><strong id="learn-nav-value">—</strong></div><div id="learn-nav"></div></article></div><small id="learn-nav-detail"></small><div class="learning-insight" id="learning-insight"><span></span></div></div>
 </details></section>
 <section data-workspace="analysis" hidden>
-<header class="heading"><div><h2>Benchmarks</h2></div></header>
+<header class="heading"><div><h2>Records</h2></div></header>
 <p class="workspace-lede">Compare the choices that affect a shift. Open a result to see its test conditions, baseline and source run.</p>
 <article id="an-physics-envelope" class="an-wide pe-sec" aria-label="Hardware versus software physics envelope"></article>
 <article id="an-crossed" class="an-wide" aria-labelledby="an-crossed-title">
@@ -280,6 +312,6 @@
 <header class="heading"><div><h2>Hardware</h2></div></header>
 <p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
 <div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
-<footer><div><b>FSP</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="/#analysis">Benchmarks</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
+<footer><div><b>FSP</b><span id="connection" role="status">Connecting</span><span id="updated"></span></div><nav aria-label="More tools"><a href="/#analysis">Records</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></footer>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=3"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
 </body></html>
