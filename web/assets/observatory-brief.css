@@ -125,27 +125,21 @@
 .brief-evidence a:focus-visible { outline-color: var(--brief-accent) }
 .brief-chart, .brief-counts { align-self: center; margin: 0 }
 .brief-chart figcaption { font-size: 14px; font-weight: 550; margin-bottom: 12px }
-.brief-bar-row {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) max-content;
-  gap: 10px;
-  align-items: center;
-  min-height: 35px;
-  font-size: 13px;
-}
-.brief-bar-row strong { text-align: right; min-width: 58px; font: 500 14px var(--mono) }
-.brief-track { position: relative; background: #d7d9ce; height: 9px }
-.brief-track i { display: block; width: var(--value); height: 100%; background: #62685d }
-.brief-track-active i { background: var(--brief-accent) }
-.brief-case-hearing .brief-track::after {
-  content: "";
-  position: absolute;
-  inset-block: -5px;
-  left: var(--reference);
-  border-left: 2px dashed #1d211c;
-}
-.brief-chart-note { display: flex; align-items: center; gap: 7px; color: var(--brief-soft); font-size: 12px; margin-top: 8px }
-.brief-dash { height: 12px; border-left: 2px dashed currentColor }
+.brief-axis { display: grid; gap: 8px; min-width: 0 }
+.brief-axis-row, .brief-axis-ticks { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center }
+.brief-axis-row > span { font-size: 13px }
+.brief-scale { position: relative; height: 22px }
+.brief-baseline { position: absolute; left: 0; right: 0; top: 10px; height: 1px; background: #c8c9bf }
+.brief-interval { position: absolute; top: 9px; height: 3px; background: #62685d }
+.brief-interval.is-active { background: var(--brief-accent) }
+.brief-dot { position: absolute; top: 6px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #1d211c }
+.brief-dot.is-active { background: var(--brief-accent) }
+.brief-ref { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed #1d211c }
+.brief-tick-track { position: relative; height: 14px }
+.brief-tick-track span { position: absolute; top: 0; font: 11px/1 var(--mono); color: var(--brief-soft); white-space: nowrap; transform: translateX(-50%) }
+.brief-tick-track span:first-child { transform: none }
+.brief-tick-track span:last-child { transform: translateX(-100%) }
+.brief-chart-note { color: var(--brief-soft); font-size: 12px; margin-top: 8px }
 .brief-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
 .brief-counts div { display: flex; flex-direction: column-reverse; border-top: 1px solid var(--brief-line); padding-top: 8px }
 .brief-counts dt { color: var(--brief-soft); font-size: 14px }

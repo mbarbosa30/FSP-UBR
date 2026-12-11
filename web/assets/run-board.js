@@ -10,26 +10,75 @@
   const states = { done: 'Complete', failed: 'Failed', skipped: 'Skipped', running: 'Running', pending: 'Pending', cancelled: 'Cancelled' };
   const clear = id => { const el = document.getElementById(id); if (el) el.replaceChildren(); };
 
-  function bars(before, now) {
-    const host = document.getElementById('detection-bars');
+  const place = (value, lo, hi) => Math.max(0, Math.min(100, ((value - lo) / ((hi - lo) || 1)) * 100));
+
+  function drawAxis(host, { lo, hi, ref, ticks, rows, label }) {
     if (!host) return;
     host.replaceChildren();
-    for (const [label, value, active] of [['Start', before, false], ['This run', now, true]]) {
-      const row = document.createElement('div');
-      row.className = 'brief-bar-row';
+    host.setAttribute('role', 'img');
+    host.setAttribute('aria-label', label);
+    for (const row of rows) {
+      const line = document.createElement('div');
+      line.className = 'brief-axis-row';
       const name = document.createElement('span');
-      name.textContent = label;
-      const track = document.createElement('span');
-      track.className = active ? 'brief-track brief-track-active' : 'brief-track';
-      track.setAttribute('aria-hidden', 'true');
-      const mark = document.createElement('i');
-      mark.style.setProperty('--value', Math.max(0, Math.min(100, value * 100)).toFixed(1) + '%');
-      track.append(mark);
-      const strong = document.createElement('strong');
-      strong.textContent = num(value);
-      row.append(name, track, strong);
-      host.append(row);
+      name.textContent = row.name;
+      const scale = document.createElement('div');
+      scale.className = 'brief-scale';
+      const base = document.createElement('i');
+      base.className = 'brief-baseline';
+      base.setAttribute('aria-hidden', 'true');
+      scale.append(base);
+      if (Number.isFinite(ref)) {
+        const mark = document.createElement('i');
+        mark.className = 'brief-ref';
+        mark.style.left = place(ref, lo, hi).toFixed(2) + '%';
+        mark.setAttribute('aria-hidden', 'true');
+        scale.append(mark);
+      }
+      if (row.ci) {
+        const interval = document.createElement('i');
+        interval.className = row.active ? 'brief-interval is-active' : 'brief-interval';
+        const a = place(row.ci[0], lo, hi);
+        const b = place(row.ci[1], lo, hi);
+        interval.style.left = a.toFixed(2) + '%';
+        interval.style.width = Math.max(0, b - a).toFixed(2) + '%';
+        interval.setAttribute('aria-hidden', 'true');
+        scale.append(interval);
+      }
+      const dot = document.createElement('i');
+      dot.className = row.active ? 'brief-dot is-active' : 'brief-dot';
+      dot.style.left = place(row.value, lo, hi).toFixed(2) + '%';
+      dot.setAttribute('aria-hidden', 'true');
+      scale.append(dot);
+      line.append(name, scale);
+      host.append(line);
     }
+    if (ticks && ticks.length) {
+      const foot = document.createElement('div');
+      foot.className = 'brief-axis-ticks';
+      foot.setAttribute('aria-hidden', 'true');
+      foot.append(document.createElement('span'));
+      const track = document.createElement('div');
+      track.className = 'brief-tick-track';
+      for (const tick of ticks) {
+        const mark = document.createElement('span');
+        mark.style.left = place(tick.at, lo, hi).toFixed(2) + '%';
+        mark.textContent = tick.label;
+        track.append(mark);
+      }
+      foot.append(track);
+      host.append(foot);
+    }
+  }
+
+  async function splitEval(runId, sha) {
+    if (!runId || !sha) return null;
+    const data = await fetch('/api/evals?run=' + encodeURIComponent(runId)).then(r => r.ok ? r.json() : null);
+    for (const row of data?.evals || []) {
+      const ev = row.eval || row;
+      if (ev && ev.test_set_sha256 === sha && Number.isFinite(+ev.map50)) return ev;
+    }
+    return null;
   }
 
   function anchor(parent, href, label) {
@@ -87,11 +136,14 @@
       text('detection-copy', 'No detector run is linked from this pipeline.');
       text('detection-decision', 'Nothing on this record to advance.');
       text('detection-note', '');
-      clear('detection-bars');
+      clear('detection-axis');
       clear('detection-links');
     }
     if (!audioId) {
-      text('hearing-this-copy', 'No hearing run is linked from this pipeline. The chart above is a separate, closed comparison.');
+      text('brief-hearing-title', 'No hearing run is linked.');
+      text('hearing-story', 'The chart appears when this pipeline has a public hearing run.');
+      text('hearing-note', '');
+      clear('hearing-axis');
       clear('hearing-this-links');
     }
 
@@ -102,11 +154,36 @@
       const before = num(summary.baseline_map50);
       if (now && before) {
         const peak = num(summary.best_val_map50);
+        const sha = summary.test_set_sha256;
+        const [nowEv, thenEv] = await Promise.all([
+          splitEval(detId, sha),
+          splitEval(summary.baseline_run, sha),
+        ]);
+        const ciOf = ev => Array.isArray(ev?.map50_ci95) && ev.map50_ci95.length === 2 && ev.map50_ci95.every(v => Number.isFinite(+v)) ? ev.map50_ci95.map(Number) : null;
+        const nowCi = ciOf(nowEv);
+        const thenCi = ciOf(thenEv);
+        const rows = [
+          { name: 'Start', value: +summary.baseline_map50, ci: thenCi, active: false },
+          { name: 'This run', value: +summary.test_map50, ci: nowCi, active: true },
+        ];
+        const bounds = rows.flatMap(row => row.ci || [row.value]);
+        const span = Math.max(0.02, Math.max(...bounds) - Math.min(...bounds));
+        const lo = Math.max(0, Math.min(...bounds) - span * 0.22);
+        const hi = Math.min(1, Math.max(...bounds) + span * 0.22);
+        const shown = value => (+value).toFixed(3);
+        drawAxis(document.getElementById('detection-axis'), {
+          lo, hi,
+          ticks: [{ at: lo, label: lo.toFixed(2) }, { at: hi, label: hi.toFixed(2) }],
+          rows,
+          label: rows.map(row => row.name + ' ' + shown(row.value) + (row.ci ? ', interval ' + shown(row.ci[0]) + ' to ' + shown(row.ci[1]) : ', no interval on the public eval')).join('. '),
+        });
+        const meet = thenCi && nowCi && +thenCi[1].toFixed(3) >= +nowCi[0].toFixed(3) && +nowCi[1].toFixed(3) >= +thenCi[0].toFixed(3);
         text('detection-copy', 'Pinned-split mAP50 moved from ' + before + ' to ' + now + '.' + (peak ? ' Validation during training peaked at ' + peak + ' and is a different score.' : ''));
-        bars(+summary.baseline_map50, +summary.test_map50);
+        text('detection-note', thenCi && nowCi
+          ? (meet ? 'The intervals meet. Not a separated win.' : 'The intervals are separate on this split.')
+          : 'The public eval has no interval for both runs.');
         const card = (obs.items || []).find(item => item.id === 'hj/patrol-det-b-full')?.card?.eval;
-        const different = card?.test_set_sha256 && summary.test_set_sha256 && card.test_set_sha256 !== summary.test_set_sha256;
-        text('detection-note', 'Point estimates on one split. Not a separated win.');
+        const different = card?.test_set_sha256 && sha && card.test_set_sha256 !== sha;
         text('detection-decision', different && num(card.map50)
           ? 'Keep the published card at ' + num(card.map50) + '. It was scored on a different split and was not replaced.'
           : 'Use this pinned split for the comparison. Do not mix it with a score from another split.');
@@ -119,7 +196,7 @@
       } else {
         text('detection-copy', 'The linked detector run has no pinned-split mAP50 on its public summary.');
         text('detection-decision', 'Do not invent a comparison from another split.');
-        clear('detection-bars');
+        clear('detection-axis');
       }
     }
 
@@ -128,16 +205,38 @@
       const hearing = audio?.run?.summary?.audio;
       const raw = hearing?.false_alarms?.per_hour;
       const point = hearing?.operating_points?.intrusion_cues?.['1.0'];
-      if (Number.isFinite(+raw) && point && Number.isFinite(+point.recall) && Number.isFinite(+point.test_false_alarms_per_h)) {
-        const rawDigits = Number.isInteger(+raw) ? 0 : 2;
-        text('hearing-this-copy', num(raw, rawDigits) + ' false alarms/h at the posted threshold, over ' + hearing.false_alarms.hours + ' h. At the 1/h budget, intrusion-cue recall is ' + (point.recall * 100).toFixed(1) + '% and the held-out rate is ' + num(point.test_false_alarms_per_h, 2) + '/h, over that budget. This is not the chart above.');
+      const rate = +point?.test_false_alarms_per_h;
+      const ci = Array.isArray(point?.test_false_alarms_per_h_ci95) && point.test_false_alarms_per_h_ci95.length === 2 ? point.test_false_alarms_per_h_ci95.map(Number) : null;
+      if (point && Number.isFinite(+point.recall) && Number.isFinite(rate)) {
+        const limit = 2;
+        const top = Math.max(limit, rate, ci ? ci[1] : rate);
+        const axisHi = Math.max(4, Math.ceil(top));
+        const crosses = ci && ci[0] < limit && ci[1] > limit;
+        const above = ci ? ci[0] > limit : rate > limit;
+        text('brief-hearing-title', !ci ? 'Held-out rate at the 1 per hour budget.' : crosses ? 'The interval crosses two per hour.' : above ? 'The interval is above two per hour.' : 'The interval is under two per hour.');
+        text('hearing-story', 'At the 1 per hour budget, this run\'s held-out rate is ' + num(rate, 2) + ' false alarms per hour.' + (ci ? ' The 95% interval is ' + num(ci[0], 2) + '–' + num(ci[1], 2) + '.' : ' The public record has no interval.') + ' Intrusion-cue recall is ' + (point.recall * 100).toFixed(1) + '%.');
+        text('hearing-note', ci ? (crosses ? 'The dashed line is 2 per hour. The interval crosses it.' : 'The dashed line is 2 per hour.') : 'The dashed line is 2 per hour. No interval is on the public record.');
+        text('hearing-decision', !ci ? 'The public record has no interval around this rate.' : (crosses || above) ? 'Keep the current configuration. The interval still reaches above 2 per hour.' : 'The held-out interval is under 2 per hour.');
+        drawAxis(document.getElementById('hearing-axis'), {
+          lo: 0, hi: axisHi, ref: limit,
+          ticks: [{ at: 0, label: '0' }, { at: limit, label: String(limit) }, { at: axisHi, label: String(axisHi) }],
+          rows: [{ name: 'This run', value: rate, ci, active: true }],
+          label: 'This run, ' + num(rate, 2) + ' false alarms per hour' + (ci ? ', 95% interval ' + num(ci[0], 2) + ' to ' + num(ci[1], 2) : '') + '. The limit is 2.',
+        });
         const links = document.getElementById('hearing-this-links');
         if (links) {
           links.replaceChildren();
           anchor(links, '/hub/#/run/' + encodeURIComponent(audioId), 'This hearing run');
         }
+        if (Number.isFinite(+raw)) {
+          const rawDigits = Number.isInteger(+raw) ? 0 : 2;
+          text('hearing-this-copy', 'At the posted threshold this run is ' + num(raw, rawDigits) + ' false alarms per hour' + (hearing.false_alarms.hours ? ', over ' + hearing.false_alarms.hours + ' h' : '') + '. That is a different operating point from the chart.');
+        }
       } else {
-        text('hearing-this-copy', 'The linked hearing run has no public operating point. The chart above is a separate comparison.');
+        text('brief-hearing-title', 'No operating point is public.');
+        text('hearing-story', 'The linked hearing run has no held-out rate at the 1 per hour budget.');
+        text('hearing-note', '');
+        clear('hearing-axis');
       }
     }
   }

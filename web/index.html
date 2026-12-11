@@ -78,24 +78,25 @@
     <article class="brief-case brief-case-hearing" aria-labelledby="brief-hearing-title">
       <div class="brief-case-story">
         <p class="brief-type">Held-out simulation</p>
-        <h3 id="brief-hearing-title">Fewer false cues. More testing needed.</h3>
-        <p>The hearing candidate cut raw false cues by <strong>55%</strong> on the same simulated test. Intrusion-cue recall was roughly flat at 32%. The candidate still exceeded the proposed limit of two false cues per hour.</p>
-        <div class="brief-case-links"><a href="/hub/#/run/run-e23e959b">Baseline run</a><a href="/hub/#/run/run-72d94799">Candidate run</a></div>
+        <h3 id="brief-hearing-title">The interval crosses two per hour.</h3>
+        <p id="hearing-story">At the 1 per hour budget, this run's held-out rate is 1.75 false alarms per hour. The 95% interval is 0.96–2.94. Intrusion-cue recall is 27.5%.</p>
+        <div class="brief-case-links" id="hearing-this-links"><a href="/hub/#/run/run-9651e07d">This hearing run</a></div>
       </div>
       <figure class="brief-chart" aria-labelledby="brief-hearing-chart">
-        <figcaption id="brief-hearing-chart">Raw false cues per hour</figcaption>
-        <div class="brief-bars" style="--reference:32.65%">
-          <div class="brief-bar-row"><span>Baseline</span><span class="brief-track" aria-hidden="true"><i style="--value:100%"></i></span><strong>6.125</strong></div>
-          <div class="brief-bar-row"><span>Candidate</span><span class="brief-track brief-track-active" aria-hidden="true"><i style="--value:44.90%"></i></span><strong>2.75</strong></div>
+        <figcaption id="brief-hearing-chart">False alarms per hour</figcaption>
+        <div class="brief-axis" id="hearing-axis" role="img" aria-label="This run, 1.75 false alarms per hour, 95% interval 0.96 to 2.94. The limit is 2.">
+          <div class="brief-axis-row"><span>This run</span><div class="brief-scale"><i class="brief-baseline" aria-hidden="true"></i><i class="brief-ref" style="left:50%" aria-hidden="true"></i><i class="brief-interval is-active" style="left:23.92%;width:49.49%" aria-hidden="true"></i><i class="brief-dot is-active" style="left:43.75%" aria-hidden="true"></i></div></div>
+          <div class="brief-axis-ticks" aria-hidden="true"><span></span><div class="brief-tick-track"><span style="left:0">0</span><span style="left:50%">2</span><span style="left:100%">4</span></div></div>
         </div>
-        <p class="brief-chart-note"><span class="brief-dash" aria-hidden="true"></span> Proposed limit · 2 per hour</p>
+        <p class="brief-chart-note" id="hearing-note">The dashed line is 2 per hour. The interval crosses it.</p>
       </figure>
       <aside class="brief-aside" id="hearing-this-run">
-        <p class="brief-type">This pipeline · a different test set</p>
-        <p id="hearing-this-copy">38 false alarms/h at the posted threshold. At the 1/h budget, intrusion-cue recall is 27.5% and the held-out rate is 1.75/h, over that budget. This is not the chart above.</p>
-        <div class="brief-case-links" id="hearing-this-links"><a href="/hub/#/run/run-9651e07d">This hearing run</a></div>
+        <p class="brief-type">A different test</p>
+        <p id="hearing-earlier">On an earlier test, the rate moved from 6.125 to 2.75 per hour and stayed above&nbsp;2.</p>
+        <p id="hearing-this-copy">At the posted threshold this run is 38 false alarms per hour. That is a different operating point from the chart.</p>
+        <div class="brief-case-links"><a href="/hub/#/run/run-e23e959b">Earlier baseline</a><a href="/hub/#/run/run-72d94799">Earlier candidate</a></div>
       </aside>
-      <div class="brief-decision"><span>Next decision</span><p>Keep the current configuration. Neither hearing result is under its limit.</p></div>
+      <div class="brief-decision"><span>Next decision</span><p id="hearing-decision">Keep the current configuration. The interval still reaches above 2 per hour.</p></div>
     </article>
     <article class="brief-case brief-case-detection" aria-labelledby="brief-detection-title">
       <div class="brief-case-story">
@@ -106,11 +107,12 @@
       </div>
       <figure class="brief-chart" aria-labelledby="brief-detection-chart">
         <figcaption id="brief-detection-chart">mAP50 on the pinned split</figcaption>
-        <div class="brief-bars" id="detection-bars">
-          <div class="brief-bar-row"><span>Start</span><span class="brief-track" aria-hidden="true"><i style="--value:73.4%"></i></span><strong>0.734</strong></div>
-          <div class="brief-bar-row"><span>This run</span><span class="brief-track brief-track-active" aria-hidden="true"><i style="--value:80.2%"></i></span><strong>0.802</strong></div>
+        <div class="brief-axis" id="detection-axis" role="img" aria-label="Start 0.734, interval 0.700 to 0.768. This run 0.802, interval 0.768 to 0.836.">
+          <div class="brief-axis-row"><span>Start</span><div class="brief-scale"><i class="brief-baseline" aria-hidden="true"></i><i class="brief-interval" style="left:11.3%;width:38.5%" aria-hidden="true"></i><i class="brief-dot" style="left:30.5%" aria-hidden="true"></i></div></div>
+          <div class="brief-axis-row"><span>This run</span><div class="brief-scale"><i class="brief-baseline" aria-hidden="true"></i><i class="brief-interval is-active" style="left:49.8%;width:38.9%" aria-hidden="true"></i><i class="brief-dot is-active" style="left:68.9%" aria-hidden="true"></i></div></div>
+          <div class="brief-axis-ticks" aria-hidden="true"><span></span><div class="brief-tick-track"><span style="left:0">0.68</span><span style="left:100%">0.86</span></div></div>
         </div>
-        <p class="brief-chart-note" id="detection-note">Point estimates on one split. Not a separated win.</p>
+        <p class="brief-chart-note" id="detection-note">The intervals meet. Not a separated win.</p>
       </figure>
       <div class="brief-decision"><span>Next decision</span><p id="detection-decision">Keep the published card. It was scored on a different split and was not replaced.</p></div>
     </article>
