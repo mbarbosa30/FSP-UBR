@@ -182,6 +182,7 @@ function v4Slope(D) {   // what came out: every scorecard row, last run to this 
 
 
 function v4CamSpace() {   // where the training cameras sit: height above ground against field of view
+  if (typeof V4_CAMS === 'undefined' || !V4_CAMS.length) return '';
   const w = 1000, h = 320, m = { l: 56, r: 20, t: 16, b: 40 }, X = v => m.l + (w - m.l - m.r) * (v - 70) / (175 - 70), Y = v => h - m.b - (h - m.t - m.b) * v / 0.7;
   let g = '';
   for (const v of [0, .2, .4, .6]) g += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="v4-grid"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" class="v4-ax">${Math.round(v * 100)} cm</text>`;

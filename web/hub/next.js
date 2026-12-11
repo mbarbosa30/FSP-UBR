@@ -232,13 +232,12 @@ async function nxData() {
   const ds = d.items.filter(i => i.type === 'dataset'), img = ds.find(x => x.card?.camera_profiles) || ds[0];
   const mosaic = rp ? nxMosaic(rp.man) : '';
   const detail = E.map50 != null && typeof evalDetail === 'function' ? evalDetail(E, null, null) : '';
-  const lead = mosaic ? `<h1>Where the detector starts to miss: the same test images, by light and distance.</h1>
-      <p class="v4-lede">${v4Esc(rp.name)} on frames it never trained on. Each cell zooms onto one person in the middle frame of its kind, not the best one. Green box found, red dashed missed, amber a false alarm.</p>${mosaic}`
-    : `<h1>The detector trains on ${img?.card?.frames ? Number(img.card.frames).toLocaleString('en-GB') : 'rendered'} images from cameras at knee height or lower.</h1>`;
+  const lead = mosaic ? `<h1>Where it starts to miss.</h1>${mosaic}`
+    : `<h1>${img?.card?.frames ? Number(img.card.frames).toLocaleString('en-GB') : 'Rendered'} training frames.</h1>`;
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Data and scores, all simulated unless marked field</p>${lead}</section>
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>How far it sees a person</h2><p>${E.images ? `${E.images} held-out images; ` : ''}share found by distance and light. Darker is better.</p></div>${nxSightFan(E.by_range)}</div>
       <div><div class="v4-sh"><h2>How tall a person must be</h2><p>In pixels at the detector's input; camera reach on any robot follows from this and the lens.</p></div>${v4PxCurve(E.person_px)}</div></section>
-    <section class="v4-sec"><div class="v4-sh"><h2>The cameras it trains on</h2><p>Each box is a camera family the renderer draws from, by height above ground and width of view. Dashed ones join in the next runs.</p></div>${v4CamSpace()}</section>
+    ${v4CamSpace() ? `<section class="v4-sec"><div class="v4-sh"><h2>The cameras it trains on</h2></div>${v4CamSpace()}</section>` : ''}
     <section class="v4-sec v4-split"><div><div class="v4-sh"><h2>What it hears, and how often it is wrong</h2><p>${A.pooled?.recall != null ? `Finds ${pct(A.pooled.recall, 0)} of sound events overall. ` : ''}A wide gap means many false alarms for that sound.</p></div>${v4Dumbbell(A.per_class)}</div>
       ${(() => { const sc = typeof scaling === 'function' ? scaling(models) : ''; return sc.includes('<svg') ? `<div><div class="v4-sh"><h2>More data, better scores?</h2><p>Each dot is a scored model: test score against training images. Where dots flatten, new kinds of data matter more than more of the same.</p></div>${sc}</div>` : `<div><div class="v4-sh"><h2>What the sounds are</h2><p>${A.clips ? v4Esc(A.clips) + ' clips. ' : ''}Simulated scenes from a 4-microphone array; direction off by ${A.doa?.median_deg != null ? Math.round(A.doa.median_deg) + '°' : '–'} (median) when it hears something.</p></div></div>`; })()}</section>
     ${detail ? `<section class="v4-sec nx-detail"><div class="v4-sh"><h2>The latest detector in detail</h2><p>Per class, per camera, by condition, and whether its confidence can be trusted. <a href="#/lab">Compare models</a> · <a href="#/evaluate/watch">Watch every frame</a></p></div>${detail}</section>` : ''}`;

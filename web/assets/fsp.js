@@ -14,9 +14,12 @@
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
     ['tonight', 'Tonight', '/', '/'],
-    ['results', 'The check', '/#trace', '/#trace'],
+    ['record', 'Record', '/#atlas', '/#atlas'],
+    ['data', 'Data', '#/data', '/hub/#/data'],
+    ['gym', 'Gym', '#/gym', '/hub/#/gym'],
+    ['lab', 'Models', '#/lab', '/hub/#/lab'],
     ['runs', 'Runs', '#/runs', '/hub/#/runs'],
-    ['field', 'Field', '/field/', '/field/'],
+    ['sim', 'Twin', '/sim/', '/sim/'],
     ['system', 'System', '/system/', '/system/'],
   ];
   const inHub = location.pathname.startsWith('/hub');
