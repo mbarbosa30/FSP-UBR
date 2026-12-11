@@ -516,14 +516,15 @@ class Patrol:
         self.stuck_until = np.zeros(n_rovers); self.stranded = np.zeros(n_rovers, bool)
         self.last_seen = np.zeros(len(site.segs)); self.key_seen = np.zeros(len(site.keys))
         self.local_seen = np.zeros((n_rovers, len(site.segs)))   # what each rover has seen itself; used when the link is down
-        self.intr = []; self._next_intr = self.ri.exponential(3600 / self.rate_h)
+        self.intr = []; self._next_intr = self.ri.exponential(3600 / self.rate_h) if self.rate_h else float("inf")
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
                       "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
                       "wh": 0.0, "key_gap_max": 0.0, "key_stale_area": 0.0, "detours": 0, "blocks": 0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0,
                       # how the fleet spends itself: fence metres freshly watched, re-watched while still fresh (by itself or
                       # by another rover), time moving / standing / charging, energy moving / standing / sensors, spacing
                       "fresh_m": 0.0, "rewatch_self_m": 0.0, "rewatch_other_m": 0.0, "moving_t": 0.0, "standing_t": 0.0, "charging_t": 0.0,
-                      "wh_moving": 0.0, "wh_standing": 0.0, "wh_sensors": 0.0, "spacing": []}
+                      "wh_moving": 0.0, "wh_standing": 0.0, "wh_sensors": 0.0, "spacing": [],
+                      "scripted_intruders": 0, "scripted_detected": 0}
         self.last_by = np.full(len(site.segs), -1); self.last_watch = np.full(len(site.segs), -1e9)   # who watched each point last, and when
         self.heading = np.zeros(n_rovers); self.rf = np.random.default_rng(seed + 99991)   # where each camera points; refusals on their own stream
         self.stats.update({"refusals": 0, "turn_s": 0.0})
@@ -640,10 +641,10 @@ class Patrol:
         return 1.0
 
     def _spawn_intruder(self, e):
-        row = {"t0": e["t0"], "seg": int(e["seg"]), "found": False, "loud": e.get("loud", "normal"), "iid": self.stats["intruders"]}
+        row = {"t0": e["t0"], "seg": int(e["seg"]), "found": False, "loud": e.get("loud", "normal"), "iid": self.stats["intruders"], "scripted": True}
         if e.get("profile"):
             row["profile"] = e["profile"]
-        self.intr.append(row); self.stats["intruders"] += 1
+        self.intr.append(row); self.stats["intruders"] += 1; self.stats["scripted_intruders"] += 1
         self._t(t=e["t0"], r=-1, ev="intruder_arrive", iid=row["iid"], seg=int(e["seg"]))
 
     def _release_red(self, t_new):
@@ -1012,7 +1013,7 @@ class Patrol:
                         self._t(t=self.t, r=i, ev="hit", sensor=k, seg=it["seg"], range_m=rng_m, night=bool(night), p=pk, iid=it.get("iid", -1), **extra)
             hits = it.get("hits", {})
             if hits and not it["found"]:
-                it["found"] = True; self.stats["detected"] += 1; self.stats["heard"] += int(set(hits) == {"mics"}); it["by"] = i
+                it["found"] = True; self.stats["detected"] += 1; self.stats["scripted_detected"] += int(bool(it.get("scripted"))); self.stats["heard"] += int(set(hits) == {"mics"}); it["by"] = i
                 if self.events and self._on("comms_loss"):   # the alert reaches the other rovers only if its message gets through
                     it["shared"] = bool(self.re.random() >= self._on("comms_loss").get("packet_loss", 1.0))
                 if it.get("key") is not None:
@@ -1117,7 +1118,7 @@ class Patrol:
             self._t(t=self._next_intr, r=-1, ev="intruder_arrive", iid=self.intr[-1]["iid"], seg=self.intr[-1]["seg"])
             if self.au:
                 mix = self.A["loudness_mix"]; self.intr[-1]["loud"] = str(self.ra.choice(list(mix), p=np.array(list(mix.values())) / sum(mix.values())))
-            self._next_intr += self.ri.exponential(3600 / self.rate_h)
+            self._next_intr += self.ri.exponential(3600 / self.rate_h) if self.rate_h else float("inf")
         if self.au:
             self.intr = [x for x in self.intr if not (x.get("false_audio") and not x.get("confirmed") and t_new - x["t0"] > self.A["false_cue_ttl_s"])]
         keep = [x for x in self.intr if t_new - x["t0"] < c["intruder_dwell_s"] or (x["found"] and not x.get("confirmed") and t_new - x["t0"] < 2 * c["intruder_dwell_s"])]
@@ -1133,6 +1134,8 @@ class Patrol:
         st, T = self.stats, max(self.t, 1)
         return {"hours": round(T / 3600, 2), "intruders": st["intruders"], "detected": st["detected"], "heard_only": st["heard"],
                 "detect_rate": round(st["detected"] / st["intruders"], 3) if st["intruders"] else None,
+                "scripted_intruders": st.get("scripted_intruders", 0), "scripted_detected": st.get("scripted_detected", 0),
+                "scripted_detect_rate": round(st.get("scripted_detected", 0) / st["scripted_intruders"], 3) if st.get("scripted_intruders") else None,
                 "ttd_median_s": round(float(np.median(st["ttd"])), 0) if st["ttd"] else None,
                 "stale_share": round(st["stale_area"] / T, 3), "key_watched_share": round(st["key_area"] / T, 3),
                 "stuck": st["stuck"], "stranded": st["stranded"], "km": round(st["m"] / 1000, 2),

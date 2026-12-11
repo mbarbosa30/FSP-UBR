@@ -20,12 +20,15 @@ class T(unittest.TestCase):
         self.assertIsNone(PG.competence_hours(0.2, 0.3))
         self.assertIsNone(PG.competence_hours(None, 0.3))
 
-    def test_redteam_gate_is_the_worst_strategy(self):
-        rows = [{"strategy": "crawl", "learned": 0.4, "loop": 0.3}, {"strategy": "drone", "learned": 0.1, "loop": 0.2}]
-        gate = PG.redteam_gate(rows)
+    def test_redteam_gate_uses_the_interval(self):
+        overlap = [{"strategy": "crawl", "learned": 0.4, "loop": 0.3, "learned_ci": [0.2, 0.6]}]
+        self.assertTrue(PG.redteam_gate(overlap)["pass"])
+        loss = [{"strategy": "drone", "learned": 0.1, "loop": 0.25, "learned_ci": [0.02, 0.2]}]
+        gate = PG.redteam_gate(overlap + loss)
         self.assertFalse(gate["pass"])
         self.assertEqual(gate["worst"], "drone")
-        self.assertTrue(PG.redteam_gate([{"strategy": "crawl", "learned": 0.4, "loop": 0.3}])["pass"])
+        self.assertEqual(gate["clear_losses"], ["drone"])
+        self.assertFalse(PG.redteam_gate([{"strategy": "crawl", "learned": 0.4, "loop": 0.3}])["pass"])
 
     def test_mean_or_none(self):
         self.assertIsNone(PG.mean_or_none([]))

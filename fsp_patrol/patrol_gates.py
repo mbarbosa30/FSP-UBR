@@ -48,13 +48,27 @@ def competence_hours(learned_low, loop_rate):
 
 
 def redteam_gate(rows):
-    """The gate is the worst strategy, not the average. Each row is strategy, learned detect rate, loop detect rate."""
-    usable = [r for r in rows if r.get("learned") is not None and r.get("loop") is not None]
+    """The gate is the worst scripted strategy, judged by its interval, not by a point estimate.
+
+    Each row carries the learned detect rate, the loop's rate, and learned_ci, a Clopper-Pearson
+    interval on the scripted arrivals only. A strategy is a clear loss when that whole interval
+    sits below the loop. The gate holds when no strategy is a clear loss. Overlap is not a win.
+    """
+    usable = [r for r in rows if r.get("learned") is not None and r.get("loop") is not None and _ci(r.get("learned_ci"))]
     if not usable:
-        return {"pass": False, "worst": None, "reason": "no red-team rows"}
-    worst = min(usable, key=lambda r: float(r["learned"]))
-    held = all(float(r["learned"]) + 1e-9 >= float(r["loop"]) for r in usable)
-    return {"pass": held, "worst": worst.get("strategy"), "worst_learned": worst["learned"], "worst_loop": worst["loop"]}
+        return {"pass": False, "worst": None, "reason": "no red-team interval", "interval": "Clopper-Pearson on scripted arrivals"}
+    def clear_loss(r):
+        hi = r["learned_ci"][1]
+        return hi is not None and float(hi) < float(r["loop"])
+    worst = min(usable, key=lambda r: float(r["learned_ci"][0] if r["learned_ci"][0] is not None else -1))
+    losses = [r.get("strategy") for r in usable if clear_loss(r)]
+    return {"pass": not losses, "worst": worst.get("strategy"), "worst_learned": worst["learned"],
+            "worst_loop": worst["loop"], "worst_ci": worst["learned_ci"], "clear_losses": losses,
+            "interval": "Clopper-Pearson on scripted arrivals. A strategy fails when its whole interval sits below the loop."}
+
+
+def _ci(interval):
+    return isinstance(interval, (list, tuple)) and len(interval) >= 2
 
 
 def gained(score, last_gain_score, min_gain):
