@@ -8,7 +8,7 @@ A robot of any kind arrives at a site it has never seen. It can be a rover, a dr
 
 The metric is time to competence: hours of new data before a new body or a new site beats a tuned loop. Drive that toward zero. A matrix score on bodies the brain already trained on is not that clock. The clock starts when the body or the site was absent from training.
 
-The run training now does not start the clock. It is one kit, three rovers, and the sites that recipe was pointed at. The code on `main` for the run after it draws a tracked body and a fleet size on each episode, and it holds the walker and Sines out. A new fence is still a twin somebody builds by hand.
+The run training now does not start the clock. It is one kit, three rovers, and the sites that recipe was pointed at. The code on `main` for the run after it draws a tracked body and a fleet size on each episode, holds the walker and Sines out, scores finds at one false-alert budget across the bodies training can see, and races the fielded body, a camera-only body, and the walker on the held-out site. It also rolls a sample of procedural worlds (sand, mud, snow, an inset fence) and the red-team library. `competence_hours` is 0 when the learned interval already clears the loop, and null when that sample has not crossed. A new fence is still a twin somebody builds by hand.
 
 ## Five stages
 
@@ -32,7 +32,7 @@ The field file (`field_cfg`) is one robot's uncertain numbers. On half the episo
 
 Sites come from two places. With probability `TWIN_P` (0.3) the episode uses the private twin `FSP_SITE` loads through `plan_from_twin`: a hand-written fence ring, building footprints, and optional coverage gaps. The other episodes are procedural layouts (`Site(1000 + seed % 400)`). Sines is not that loader. A race there uses a private conversion: the site ring as the fence, and the tank shells as blocked squares. There is no coverage-gap file, so that race has one assumed dock as its key spot.
 
-The hardware sweep (`fsp_patrol/specs.py`) already knows other bodies. Tracked kits, hearing removed, fleet sizes 2, 3, 4 and 6, and the walking and small-tracked platforms live in `OPTIONS` and `PLATFORMS`. Every row is driven by the ground-station rule. The file says so: a learned policy is trained for one kit, and the rule adapts to any kit.
+The one-at-a-time sweep (`fsp_patrol/specs.py`) still drives the ground-station rule, including an 8-mic row and a stronger 8-mic row, both assumed. After patrol, `fsp_patrol/pareto.py` rolls a joint sample with the learned policy. The default night is 48 designs on 8 sites. `PARETO_DESIGNS=260` is the larger pass. The walker is not in that sample.
 
 The network width does not grow with the fleet. Teammates enter as the distance to the nearest one, and the fleet size is one number in the body record. The same weights can be rolled out at another rover count. With `FSP_BODY=1`, training practices 1 to 6. With it unset, a score at 6 is an extrapolation from a policy that only practiced 3.
 
@@ -109,7 +109,7 @@ It does not re-render the detector on randomized mounts. Height and field of vie
 
 It does not change the action. The policy still picks the next graph node. The body vector tells it which machine it is steering. The motion it learned is still that graph.
 
-It does not point the hardware sweep at the learned policy. The one-at-a-time sweep still drives the rule. The search that replaces it is in section D, and it waits until this body input is the policy being driven.
+The one-at-a-time sweep still drives the rule, and it stays in the report as that baseline. The joint sample after patrol drives the learned policy.
 
 It does not distil a second network, and it does not ingest field logs as training episodes. Those are stages 3 and 5.
 
@@ -186,25 +186,25 @@ TartanDrive, SCAND, and FLIR ADAS were dropped. Their dataset licenses could not
 
 The sweep changes one factor at a time, on one family of sites, and the ground-station rule drives every row. The combined stacks already overlap, so that search cannot see a trade-off.
 
-What the sweep can vary today: camera settings, compute, three batteries, three speeds, four kits (camera, camera plus radar, camera plus lidar, camera plus radar plus lidar), night as a multiplier on the camera, hearing as none, one mic, the 4-mic array, or that array with beamforming, fleet sizes 2, 3, 4 and 6, and the platforms already in `PLATFORMS`. There is no 8-mic row, no advanced array, no thermal sensor of its own, no body width or turning radius on the route graph, and no search that varies those together. Radar and lidar are four fixed kits, not two independent switches inside a search.
+What the sweep can vary today: camera settings, compute, three batteries, three speeds, four kits (camera, camera plus radar, camera plus lidar, camera plus radar plus lidar), night as a multiplier on the camera (thermal is that multiplier, not its own sensor column), hearing as none, one mic, the 4-mic array, that array with beamforming, an 8-mic array, or a stronger 8-mic array, fleet sizes 2, 3, 4 and 6, and the platforms already in `PLATFORMS`. The 8-mic rows are assumed. There is no body width or turning radius on the route graph. Radar and lidar are four fixed kits, not two independent switches inside a search. The joint sample varies the factors together.
 
 The experiment that replaces it draws the factors together, first a Latin hypercube, then a search that walks the front. The factors are mics, night, lidar, radar, camera, fleet, speed, battery, and body shape (wheels, tracks, legs, footprint, camera height, turning radius). The result is the set of designs that no other design beats, on cost, finds at one false-alert budget, hours between charges, area kept fresh, false alerts, and watt-hours per find. One winner is the wrong report.
 
-The learned policy drives that search. The rule stays as a labelled baseline. A ranking that only moves the rule is a ranking of the rule. This waits on the body record, which is now in the trainer when `FSP_BODY=1`. It is not part of the run that is training now. About 260 designs is the proposed size, on the order of 1 to 3 hours of CPU once the learned policy is the one being rolled out. That duration is an estimate, not a measurement.
+The learned policy drives the joint sample after patrol. The rule stays as the labelled baseline in the one-at-a-time table. The default sample is 48 designs. `PARETO_DESIGNS=260` is the larger pass, on the order of 1 to 3 hours of CPU. That duration is an estimate, not a measurement. It is not part of the run that is training now.
 
 ### Procedural worlds
 
 `Site` already draws a seeded grid, a fence ring, buildings, roads, paving, grass, tall grass, banks, kerbs, rubble, a relief map, random chargers, and random key spots. Weather events cover rain, wind, fog, and animal noise. Day and night is one switch partway through the shift. A plan can also be loaded from a polygon.
 
-What is missing, and the order to add it: random perimeter shapes, not only the grid ring; sand, mud, and snow as surfaces, with a wet flag after rain, all assumed until a log measures them; a season that changes day length, vegetation, and snow; animals and passing vehicles that the camera and the radar can see, not only hear; docking as a decision the policy can mistime, which an intruder can use. Thousands of sites is the test of "any site". Two twins are not that test.
+The next run paints sand, mud, or snow when a site asks, insets that site's fence, and treats winter as snow on the grass. Those speeds are assumed. Rain on that run raises the chance of getting stuck. A wildlife event adds camera false alerts. The race scores `WORLDS` procedural sites, 48 unless you set it higher. Thousands is that same loop with `WORLDS=2000`. Day length is still one switch. A passing vehicle the camera can see, as its own object, is still the vehicle arrival in the red team, not a separate traffic model.
 
 ### A red team
 
 The point is to find where the patrol fails before someone else does. It is a library of threat classes in the simulator. It is not a method aimed at a place or a person.
 
-What exists: arrivals at a random fence point, a dwell, a loudness, a decoy with nothing there, a quiet approach to a key spot, a blind camera, a dead mic, a biased bearing, a draining battery, and a comms drop. `zoo.attack` picks a fence point that was empty in earlier shifts. The intruder does not watch the robots and change its mind.
+What exists, and what the next run trains on when `FSP_RED=1`: arrivals at a random fence point, a dwell, a loudness, a decoy with nothing there, a quiet approach to a key spot, a blind camera, a dead mic, a biased bearing, a draining battery, and a comms drop. The library below is in `fsp_patrol/redteam.py`. The candidate and the loop face each one on the same seeds. The gate is the worst of those rows.
 
-The library to add, each one a scenario the candidate and the loop face on the same seeds:
+The adaptive profile reads the recent find rate and switches toward a crawl, a drone, or a vehicle. That is the first adversary round. It is not a second network trained for hours.
 
 1. Wait for the gap the patrol just left.
 2. Arrive while the fleet is on the charger.
@@ -215,9 +215,7 @@ The library to add, each one a scenario the candidate and the loop face on the s
 7. A small aircraft over the ring, which the ground sensors do not see.
 8. A comms drop timed with the approach.
 
-After those, an intruder policy trained against the current brain, and the brain trained against that intruder, in turns. A candidate passes only if its finds against the strongest of these hold up against the loop on the same seeds. The average intruder is reported. It is not the gate.
-
-The eight scripted strategies are minutes each. The learned-adversary rounds are the long part, on the order of 3 hours. That duration is an estimate.
+A candidate passes the red-team gate only when every strategy's find rate holds up against the loop on the same seeds. The worst row is the gate. The average is recorded and is not the gate. A second network trained against the brain for hours is still later. The adaptive profile above is what this run uses.
 
 ### The other gaps
 
@@ -227,8 +225,11 @@ A false alert is a cost in the config, and a refusal models an operator spending
 
 Faces are blurred in the offline ingest path. The robot does not blur a frame before it stores or sends one. The same head-region rule belongs on the robot, with a hash of the blurred frame, so an unblurred face does not leave it.
 
-### What to run first
+### What the next full run executes
 
-1. Hearing and night, still on the rule. Add an 8-mic array, an advanced array, and a thermal sensor, and score them. About 40 minutes of CPU. About an hour of GPU to check the eyes on the KAIST and LLVIP night frames, as a check only.
-2. The red-team library and the worst-case gate. The eight strategies, then the learned adversary.
-3. The Pareto run. About 260 bodies, driven by the learned policy, now that the body is an input. About 1 to 3 hours of CPU. Not on the run that is training now.
+1. Patrol with the body draw, the red-team families, and sand, mud, and snow on the procedural sites.
+2. The held-out race: fielded, camera-only, and walker, on the held-out site and on the training twin, then 48 procedural worlds, then the eight scripted strategies. `competence_hours` is written on each cell.
+3. The joint design sample, 48 designs, driven by the learned policy. Set `PARETO_DESIGNS=260` for the larger pass.
+4. The person-free manifest from the sealed test and the validation split, when those annotations are on the machine. The gate still compares two rates. A paired count waits until both checkpoints are scored on that pool.
+
+KAIST and LLVIP stay check-only. They are not in this training mix. GOOSE, STARSS23, and the LeRobot log format are the sets a later run can train on, once the files are on the machine.

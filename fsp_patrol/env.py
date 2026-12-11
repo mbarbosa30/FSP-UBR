@@ -32,6 +32,7 @@ CFG = {
         "asphalt": (1.0, 17.0, 0.001), "paving": (0.8, 20.0, 0.003), "grass": (0.5, 30.0, 0.01),
         "tall_grass": (0.25, 38.0, 0.06), "bank": (0.3, 41.0, 0.08), "kerb": (0.2, 41.0, 0.25),
         "rubble": (0.18, 41.0, 0.15),   # A: broken ground, ruts, debris, soft soil (terrain levels 1 and 2 only)
+        "sand": (0.35, 36.0, 0.08), "mud": (0.15, 44.0, 0.35), "snow": (0.22, 40.0, 0.12),  # A: only painted when a site asks
     },
     # terrain irregularities (A): level 0 = the original sites; 1 = rough; 2 = very rough. Rough patches of rubble, banks and
     # tall grass grow with the level, and routes get blocked without warning mid-shift (a parked truck, a fallen fence
@@ -128,7 +129,7 @@ def body_vector(env):
     speeds = [v[0] for v in (c.get("surfaces") or {}).values() if v]
     cap = c.get("v_cap")
     top = float(cap if cap else (max(speeds) if speeds else 0.5)) / 2.0
-    mic_n = 4.0 if "mics" in kit else (1.0 if "mic1" in kit else 0.0)
+    mic_n = float(c.get("mic_count") or (4.0 if "mics" in kit else (1.0 if "mic1" in kit else 0.0)))
     wh = float(c.get("battery_wh", 133.0)) / 300.0
     fleet = float(env.n) / 6.0
     return np.asarray(present + [fov, eye, top, mic_n / 4.0, wh, fleet], np.float32)
@@ -249,7 +250,7 @@ class Site:
     """A seeded synthetic site on a grid: obstacles, surfaces, a node graph, perimeter segments, chargers, key spots."""
     cam_fall = cam_key_fall = None   # set only under a field camera model (camera_px)
 
-    def __init__(self, seed, cfg=CFG, layout="v1", n_chargers=2, n_keys=3, terrain=0):
+    def __init__(self, seed, cfg=CFG, layout="v1", n_chargers=2, n_keys=3, terrain=0, ground=None, season=None):
         """layout v1: the original generator. v2: also internal fence lines with gaps (blind corners), and the caller
         picks the number of docks and key spots. Both are seeded; no real site is used."""
         r = np.random.default_rng(seed); G = cfg["grid"]; self.cfg = cfg; self.G = G; self.seed, self.layout = seed, layout
@@ -286,6 +287,17 @@ class Site:
                 k = str(r3.choice(["rubble", "rubble", "bank", "tall_grass"])); w, h = r3.integers(2, 7, 2); x, y = r3.integers(2, G - 2 - w), r3.integers(2, G - 2 - h)
                 surf[y:y + h, x:x + w] = SURF.index(k)
             surf[(r3.random((G, G)) < T["scatter_per_level"] * self.terrain) & (surf != SURF.index("asphalt"))] = SURF.index("rubble")
+        self.ground = ground if ground in ("sand", "mud", "snow") else None
+        self.season = season
+        if self.ground:   # own stream: a site that does not ask for this ground is unchanged
+            rg = np.random.default_rng(seed + 88011)
+            for _ in range(6):
+                w, h = rg.integers(4, 12, 2); x, y = rg.integers(2, max(3, G - 2 - int(w))), rg.integers(2, max(3, G - 2 - int(h)))
+                surf[int(y):int(y) + int(h), int(x):int(x) + int(w)] = SURF.index(self.ground)
+        if season == "winter":
+            rg = np.random.default_rng(seed + 88021)
+            grass = surf == SURF.index("grass")
+            surf[grass & (rg.random((G, G)) < 0.45)] = SURF.index("snow")
         obst[:2, :] = obst[-2:, :] = obst[:, :2] = obst[:, -2:] = True   # fence band
         self.surf, self.obst = surf, obst
         self.h = self._relief(seed, G, A, surf) if cfg.get("relief") else None
@@ -308,8 +320,13 @@ class Site:
                         continue
                     self.nbr[i].append(j); self.edge[(i, j)] = e_
         self._keep_largest()
-        # perimeter segments: points along the inner fence line
-        ring = [(2, x) for x in range(2, G - 2, 4)] + [(y, G - 3) for y in range(2, G - 2, 4)] + [(G - 3, x) for x in range(G - 3, 1, -4)] + [(y, 2) for y in range(G - 3, 1, -4)]
+        # perimeter segments: points along the inner fence line. A ground the caller asked for may inset that ring.
+        inset = int(np.random.default_rng(seed + 88031).integers(1, 4)) if self.ground else 0
+        if inset:
+            y0, x0 = 2 + inset, 2 + inset; y1, x1 = G - 3 - inset, G - 3 - inset
+            ring = [(y0, x) for x in range(x0, max(x0 + 1, x1), 4)] + [(y, x1) for y in range(y0, max(y0 + 1, y1), 4)] + [(y1, x) for x in range(x1, x0, -4)] + [(y, x0) for y in range(y1, y0, -4)]
+        else:
+            ring = [(2, x) for x in range(2, G - 2, 4)] + [(y, G - 3) for y in range(2, G - 2, 4)] + [(G - 3, x) for x in range(G - 3, 1, -4)] + [(y, 2) for y in range(G - 3, 1, -4)]
         self.segs = np.array(ring)
         self.vis_seg = self._visibility(self.segs, cfg["see_m"])
         free = [i for i in range(len(self.nodes))]
@@ -375,7 +392,7 @@ class Site:
         pts = self._ordered(line, a); per = L / max(1, len(pts) - 1) if len(pts) > 1 else L; t = e = 0.0; p_ok = p_ok0 = 1.0
         H = getattr(self, "h", None); R = c.get("relief")
         for k_, (y, x) in enumerate(pts):
-            v, w, s = c["surfaces"][SURF[self.surf[y, x]]]; s0 = s
+            v, w, s = c["surfaces"].get(SURF[self.surf[y, x]]) or c["surfaces"].get("grass") or (0.5, 30.0, 0.01); s0 = s
             if c.get("v_cap"):
                 v = min(v, c["v_cap"])
             if H is not None and R and k_:   # slope from the previous point: uphill slows and costs, steep is risky, too steep is a wall
@@ -468,6 +485,14 @@ class Patrol:
         # events (fsp_patrol/scenarios.py): weather windows, faults, comms loss, a decoy cue, a quiet key-spot intruder.
         # They use their own random stream; with no events an episode is exactly the original one.
         self.events = list(events or []); self.re = np.random.default_rng(seed + 31337); self._spawned = set()
+        self._red_wait = []
+        kept = []
+        for e in self.events:
+            if e.get("kind") in ("charge_window", "gap_wait"):
+                e = dict(e); e["deadline"] = float(e.get("t0", 0.0)) + float(e.get("wait_s", 7200.0)); self._red_wait.append(e)
+            else:
+                kept.append(e)
+        self.events = kept
         # telemetry: a list that gets one dict per simulated sensor event. It draws from its own random stream, so the
         # episode (and every score) is identical with or without it.
         self.tel = telemetry; self.rt = np.random.default_rng(seed + 104729); self.odom = np.zeros(n_rovers); self.comms = ["lte"] * n_rovers
@@ -599,7 +624,52 @@ class Patrol:
         return sec
 
     def _fov_ok(self, i, seg):
-        return _angdiff(self._bearing(i, seg), self.heading[i]) <= self.A["cam_fov_deg"] / 2
+        """The camera this body is wearing. Listening uses that field of view, not a fixed 110 degrees."""
+        return _angdiff(self._bearing(i, seg), self.heading[i]) <= self._fov() / 2
+
+    def _profile_factor(self, profile, sensor):
+        """How hard this arrival is to see. A crawl is small. A vehicle returns more. A drone is above the ground sensors."""
+        if profile == "crawl":
+            return 0.35
+        if profile == "vehicle" and sensor in ("radar", "lidar", "camera"):
+            return 1.25
+        if profile == "drone" and sensor != "camera":
+            return 0.0
+        if profile == "drone":
+            return 0.5
+        return 1.0
+
+    def _spawn_intruder(self, e):
+        row = {"t0": e["t0"], "seg": int(e["seg"]), "found": False, "loud": e.get("loud", "normal"), "iid": self.stats["intruders"]}
+        if e.get("profile"):
+            row["profile"] = e["profile"]
+        self.intr.append(row); self.stats["intruders"] += 1
+        self._t(t=e["t0"], r=-1, ev="intruder_arrive", iid=row["iid"], seg=int(e["seg"]))
+
+    def _release_red(self, t_new):
+        """An arrival that waits for the fleet to charge, or for a fence gap, then comes. A deadline still releases it."""
+        if not self._red_wait:
+            return
+        still = []
+        charging = sum(int(self.pos[i] in self.s.chargers) for i in range(self.n))
+        gap = self.t - self.last_seen
+        for e in self._red_wait:
+            go = False; seg = e.get("seg", 0)
+            if e["kind"] == "charge_window" and charging >= max(1, (self.n + 1) // 2):
+                go = True
+                dock = self.s.nodes[self.s.chargers[0]]
+                seg = int(np.argmin(np.linalg.norm(self.s.segs - dock, axis=1)))
+            elif e["kind"] == "gap_wait" and len(gap) and float(gap.max()) >= float(e.get("gap_s", 600)):
+                go = True; seg = int(np.argmax(gap))
+            if not go and self.t >= e.get("deadline", t_new):
+                go = True
+                if not isinstance(seg, (int, np.integer)):
+                    seg = int(self.ri.integers(len(self.s.segs)))
+            if go:
+                self._spawn_intruder(dict(e, seg=int(seg), t0=self.t))
+            else:
+                still.append(e)
+        self._red_wait = still
 
     def _seg_on_bearing(self, i, deg, rng_m):
         """The fence point the rover would guess from a bearing: the one closest in angle within the hearing range."""
@@ -837,7 +907,8 @@ class Patrol:
             # obstacle_stuck_factor is 1 unless a run is testing a sensor the route model does not have.
             # Below 1 means "assume this sensor refuses some of the stuck events." It is not a measurement.
             sense = float(c.get("obstacle_stuck_factor", 1.0))
-            if x < e["p_stuck"] * (c["imu_slip_guard"] if self.imu else 1.0) * sense:
+            wet = 1.4 if os.environ.get("FSP_WORLDS") == "1" and self._on("rain") else 1.0
+            if x < e["p_stuck"] * (c["imu_slip_guard"] if self.imu else 1.0) * sense * wet:
                 self.stuck_until[i] = self.t + dt + c["stuck_recover_s"]; self.stats["stuck"] += 1; rew -= 5.0
                 self._t(t=self.t + dt, r=i, ev="stuck", node=v)
             elif self.imu and x < e["p_stuck"]:   # the same draw: a slip the IMU caught and backed off from
@@ -930,6 +1001,7 @@ class Patrol:
                     pk *= s.cam_key_fall[v, it["key"]] if it.get("key") is not None else s.cam_fall[v, it["seg"]]
                 if sees and k == "camera" and self.au and self.c.get("listen_narrows_camera", True) and not self._fov_ok(i, it["seg"]):
                     sees = False
+                pk *= self._profile_factor(it.get("profile"), k)
                 if sees and self._srng(k).random() < pk:
                     it.setdefault("hits", {})[k] = self.t
                     if self.au and k == "camera":
@@ -950,7 +1022,8 @@ class Patrol:
                 self.stats["ttd"].append(self.t - it["t0"])
                 if self.au and self.parked[i]:
                     self.stats["parked_detections"] += 1
-            if hits and (len([k for k, t in hits.items() if self.t - t <= c["confirm_s"]]) >= 2 or "camera" in hits):
+            recent = [k for k, t in hits.items() if self.t - t <= c["confirm_s"]]
+            if hits and (len(recent) >= 2 or (len(recent) >= 1 and len(self.kit) == 1)):
                 it["confirmed"] = True; self.stats["confirmed"] += 1; rew += 10.0   # pay for a confirmed find, not for the first unconfirmed hit
                 self._t(t=self.t, r=i, ev="confirm", iid=it.get("iid", -1), sensors=sorted(hits))
                 cue = it.get("cue")
@@ -988,12 +1061,14 @@ class Patrol:
             done_ = [e for e, t in self.blocks.items() if t <= t_new]
             for e in done_:
                 self.blocks.pop(e, None); self.s._blocked.discard(e)
+        self._release_red(t_new)
+        if self._on("wildlife") and dt:   # something the camera can see that is not an intruder
+            self.stats["false_alerts"] += int(self.re.poisson(1.2 * dt / 3600))
         for e in self.events:   # scenario spawns: a decoy cue on a fence, a quiet intruder heading for a key spot
             if e["kind"] in ("decoy", "key_intruder", "intruder_at") and e["t0"] <= t_new and id(e) not in self._spawned:
                 self._spawned.add(id(e))
                 if e["kind"] == "intruder_at":   # listening families: an intruder at a chosen fence point, with a loudness
-                    self.intr.append({"t0": e["t0"], "seg": int(e["seg"]), "found": False, "loud": e.get("loud", "normal"), "iid": self.stats["intruders"]}); self.stats["intruders"] += 1
-                    self._t(t=e["t0"], r=-1, ev="intruder_arrive", iid=self.intr[-1]["iid"], seg=int(e["seg"]))
+                    self._spawn_intruder(e)
                 elif e["kind"] == "decoy":
                     self.intr.append({"t0": e["t0"], "seg": e["seg"], "found": True, "decoy": True, "hits": {"mics": e["t0"]}}); self.stats["decoys"] += 1
                 else:
@@ -1035,6 +1110,8 @@ class Patrol:
                     seg = self._seg_on_bearing(ri, deg, self.A["range_m"]["normal"])
                     self.intr.append({"t0": self.t, "seg": seg, "cue_seg": seg, "found": True, "false_audio": True, "by": ri, "heard_node": int(self.pos[ri]),
                                       "hits": {"mics": self.t}, "cue": {"t": self.t, "by": ri}}); self.stats["false_cues"] += 1
+                    if "camera" in self.kit and not self._on("camera_blind", ri):   # a false cue slews the camera too
+                        self.heading[ri] = deg; self.stats["slew_looks"] += 1
         while self._next_intr <= t_new:
             self.intr.append({"t0": self._next_intr, "seg": int(self.ri.integers(len(self.s.segs))), "found": False, "iid": self.stats["intruders"]}); self.stats["intruders"] += 1
             self._t(t=self._next_intr, r=-1, ev="intruder_arrive", iid=self.intr[-1]["iid"], seg=self.intr[-1]["seg"])

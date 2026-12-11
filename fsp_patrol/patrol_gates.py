@@ -21,6 +21,42 @@ def mean_or_none(values, nd=3):
     return round(sum(vs) / len(vs), nd)
 
 
+FA_BUDGET_PER_H = 3.0
+
+
+def found_at_budget(detect_rate, fleet_false_alerts_per_h, budget=FA_BUDGET_PER_H):
+    """Finds that count toward the system score: the detect rate, scaled down once the fleet is over the false-alert budget."""
+    if detect_rate is None:
+        return None
+    fa = float(fleet_false_alerts_per_h or 0.0)
+    rate = float(detect_rate)
+    if budget <= 0 or fa <= budget:
+        return rate
+    return rate * budget / fa
+
+
+def competence_hours(learned_low, loop_rate):
+    """Hours of new data before the learned policy clears the loop.
+
+    Zero when the lower end of its interval is already above the loop. None when this sample has not crossed.
+    """
+    if learned_low is None or loop_rate is None:
+        return None
+    if float(learned_low) > float(loop_rate):
+        return 0.0
+    return None
+
+
+def redteam_gate(rows):
+    """The gate is the worst strategy, not the average. Each row is strategy, learned detect rate, loop detect rate."""
+    usable = [r for r in rows if r.get("learned") is not None and r.get("loop") is not None]
+    if not usable:
+        return {"pass": False, "worst": None, "reason": "no red-team rows"}
+    worst = min(usable, key=lambda r: float(r["learned"]))
+    held = all(float(r["learned"]) + 1e-9 >= float(r["loop"]) for r in usable)
+    return {"pass": held, "worst": worst.get("strategy"), "worst_learned": worst["learned"], "worst_loop": worst["loop"]}
+
+
 def gained(score, last_gain_score, min_gain):
     """A validation counts as a gain only when it clears the last gain by min_gain (detection share)."""
     return score >= last_gain_score + min_gain
