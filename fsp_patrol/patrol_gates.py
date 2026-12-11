@@ -118,6 +118,74 @@ def gained(score, last_gain_score, min_gain):
     return score >= last_gain_score + min_gain
 
 
+def anchor_schedule(it, iters, beta0, beta1, kl0, kl1, hold=0.2):
+    """Tight leash for the first fraction of the run, then a straight line to the loose end.
+
+    The early iterations stay on the clone while the value head settles. Later iterations
+    are allowed to pick a different candidate. hold is the fraction of the run that stays tight.
+    """
+    b0, b1, k0, k1 = float(beta0), float(beta1), float(kl0), float(kl1)
+    if iters <= 1:
+        return b1, k1
+    u = it / (iters - 1)
+    if u <= hold:
+        return b0, k0
+    w = (u - hold) / (1 - hold)
+    return b0 + (b1 - b0) * w, k0 + (k1 - k0) * w
+
+
+def cross_bearing(xy1, deg1, xy2, deg2):
+    """Where two bearings meet, in the same coordinates as the rover positions. None if the rays miss."""
+    x1, y1 = float(xy1[0]), float(xy1[1])
+    x2, y2 = float(xy2[0]), float(xy2[1])
+    r1, r2 = math.radians(float(deg1)), math.radians(float(deg2))
+    d1x, d1y = math.cos(r1), math.sin(r1)
+    d2x, d2y = math.cos(r2), math.sin(r2)
+    det = d1x * d2y - d1y * d2x
+    if abs(det) < 1e-6:
+        return None
+    dx, dy = x2 - x1, y2 - y1
+    t = (dx * d2y - dy * d2x) / det
+    s = (dx * d1y - dy * d1x) / det
+    if t < 0 or s < 0:
+        return None
+    return (x1 + t * d1x, y1 + t * d1y)
+
+
+def eyes_within_share(latencies, seconds=30):
+    """Share of episodes with eyes on by `seconds` after the first sound.
+
+    A missing latency is a miss and stays in the denominator. It is not dropped.
+    """
+    if not latencies:
+        return None
+    hit = sum(1 for t in latencies if t is not None and float(t) <= float(seconds))
+    return hit / len(latencies)
+
+
+def moment_report(rows):
+    """The site-brain clocks across episodes. A missing clock stays missing."""
+    def med(key):
+        xs = sorted(r[key] for r in rows if r.get(key) is not None)
+        if not xs:
+            return None
+        return xs[len(xs) // 2]
+    return {"n": len(rows), "time_to_detect_s": med("time_to_detect_s"), "time_to_alert_s": med("time_to_alert_s"),
+            "time_to_eyes_s": med("time_to_eyes_s"), "cross_bearing_m": med("cross_bearing_m"),
+            "heard_parked": sum(1 for r in rows if r.get("heard_parked"))}
+
+
+def collapsed_below(learned, rule, drop=0.08):
+    """The policy has left the loop and landed well under it.
+
+    An earlier run fell from about 0.43 to about 0.25 while the loop held. A drop of `drop`
+    below the loop is the tripwire that keeps the clone, which is still the best checkpoint.
+    """
+    if learned is None or rule is None:
+        return False
+    return float(learned) < float(rule) - float(drop)
+
+
 def validation_schedule(iters, *, val_every=None, min_iters=None, patience=None):
     """Bounded runs get evidence early enough to save time. Explicit overrides still apply."""
     # 120 iterations used to take the long schedule (minimum 100), so a flat curve
