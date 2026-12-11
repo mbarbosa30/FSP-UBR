@@ -15,6 +15,11 @@ import env as E
 import patrol_gates as PG
 
 H = 3600.0
+
+
+def _bear(site, node, seg):
+    d = site.segs[seg] - site.nodes[node]
+    return math.degrees(math.atan2(float(d[1]), float(d[0])))
 FAMILIES = {
     "unseen_layout": {
         "title": "Unseen layout", "what": "A site layout the policy has never seen: new buildings, internal fences with gaps, docks and key spots.",
@@ -77,6 +82,25 @@ AUDIO_FAMILIES = {
         "metric": "intruders detected (share)", "pass_bar": "above microphones off, no rover stranded (target)"},
 }
 AUDIO_NAMES = list(AUDIO_FAMILIES)
+# Site-brain families run only with FSP_SITEBRAIN=1. They do not change the listening curriculum.
+SITE_FAMILIES = {
+    "drone_watch": {
+        "title": "Drone, parked ears", "what": "A drone is out of camera view. Two parked rovers can hear it. The site crosses the bearings and sends eyes.",
+        "tests": "Eyes on the drone within 30 seconds of the first sound, beside false alerts.",
+        "metric": "share with eyes on within 30 s of the first cue",
+        "pass_bar": "the team is told with a position, and eyes arrive while it is still there"},
+    "comms_stress": {
+        "title": "Radios down", "what": "The same drone, with LTE and the mesh down. A cue travels only by a short chirp between robots that can hear each other.",
+        "tests": "Eyes-on time when cues are late or stored.",
+        "metric": "share with eyes on within 30 s, under the acoustic link",
+        "pass_bar": "a cut-off robot keeps listening and stores the cue"},
+    "subghz": {
+        "title": "Wi-Fi and LTE down", "what": "The same drone. A cue rides 868 MHz or 430 MHz, whichever is faster and still in range.",
+        "tests": "Eyes-on time when only the long radios are up.",
+        "metric": "share with eyes on within 30 s, on LoRa or UHF",
+        "pass_bar": "the team still gets a position"},
+}
+SITE_NAMES = list(SITE_FAMILIES)
 EVAL_BASE, TRAIN_BASE = 20000, 200000   # eval seeds never overlap training seeds
 
 
@@ -85,7 +109,7 @@ def make(family, seed, gen=0):
     import redteam as RT
     if family in RT.NAMES:
         return RT.make(family, seed, gen)
-    r = np.random.default_rng([seed, gen, (NAMES + AUDIO_NAMES).index(family)])
+    r = np.random.default_rng([seed, gen, (NAMES + AUDIO_NAMES + SITE_NAMES).index(family)])
     site = {"seed": seed, "layout": "v2", "n_chargers": int(r.integers(1, 4)), "n_keys": int(r.integers(2, 5)),
             "terrain": int(np.random.default_rng([seed, gen, 9091]).choice([0, 0, 1, 1, 2]))}   # wild ground: gentle, rough or very rough, own stream
     if os.environ.get("FSP_WORLDS") == "1":
@@ -106,7 +130,7 @@ def make(family, seed, gen=0):
         pk["events"] += [{"kind": "decoy", "t0": t0, "seg": -1}, {"kind": "key_intruder", "t0": t0 + float(r.uniform(30, 240)), "key": int(r.integers(0, site["n_keys"]))}]
     elif family == "low_battery":
         site["n_chargers"] = 1; pk["start_bat"] = 0.30
-    elif family in AUDIO_FAMILIES:
+    elif family in AUDIO_FAMILIES or family in SITE_FAMILIES:
         night = E.CFG["night_from_s"]; tn = night + float(r.uniform(0.2, 3.5)) * H
         if family == "behind_wall":
             pk["events"] += [{"kind": "intruder_at", "t0": tn, "seg": "hidden", "loud": str(r.choice(["normal", "loud"]))},
@@ -127,6 +151,11 @@ def make(family, seed, gen=0):
             site["n_chargers"] = 1; pk["start_bat"] = 0.35
             pk["events"] += [{"kind": "intruder_at", "t0": float(r.uniform(1.0, 2.5)) * H, "seg": "random", "loud": "normal"},
                              {"kind": "intruder_at", "t0": float(r.uniform(3.0, 5.5)) * H, "seg": "random", "loud": str(r.choice(["quiet", "normal"]))}]
+        elif family in ("drone_watch", "comms_stress", "subghz"):
+            site["n_chargers"] = max(2, site["n_chargers"])
+            pk["start_parked"] = [0, 1]
+            pk["radio"] = {"drone_watch": "lte", "comms_stress": "down", "subghz": "subghz"}[family]
+            pk["events"] += [{"kind": "intruder_at", "t0": 90.0, "seg": "drone", "loud": "loud", "profile": "drone", "sure": True}]
     return site, pk
 
 
@@ -139,6 +168,31 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
                 order = np.argsort(camv, kind="stable"); e["seg"] = int(order[0 if e["seg"] == "hidden" else min(1, len(order) - 1)])
             elif e["seg"] == "far":
                 e["seg"] = int(np.argmax(np.min(np.linalg.norm(s.segs[:, None, :] - s.nodes[s.chargers][None, :, :], axis=2), axis=1)))
+            elif e["seg"] == "drone":
+                cam = E.CFG["sensors"]["camera"]["range"]; ear = E.CFG["audio"]["range_m"]["loud"]; cell = E.CFG["cell_m"]
+                node_d = np.linalg.norm(s.segs[None, :, :] - s.nodes[:, None, :], axis=2) * cell
+                pick = None
+                for seg in range(len(s.segs)):
+                    band = np.flatnonzero((node_d[:, seg] > cam + 2) & (node_d[:, seg] < ear - 4))
+                    for a in band:
+                        if s.cover["camera"][int(a), seg]:
+                            continue
+                        for b in band:
+                            if int(b) <= int(a):
+                                continue
+                            if E._angdiff(_bear(s, int(a), seg), _bear(s, int(b), seg)) < 25:
+                                continue
+                            pick = (seg, int(a), int(b))
+                            break
+                        if pick:
+                            break
+                    if pick:
+                        break
+                if pick is None:
+                    seg = int(np.argmin(node_d.min(0)))
+                    order = np.argsort(node_d[:, seg])
+                    pick = (seg, int(order[0]), int(order[min(1, len(order) - 1)]))
+                e["seg"], pk["start_nodes"] = pick[0], [pick[1], pick[2]]
             elif e["seg"] == "opposite" and first is not None:
                 e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.segs[first], axis=1)))
             else:
@@ -218,9 +272,11 @@ def audio_score(S):
 
 
 def run_suite(policy, rovers, kit, episodes=8, families=None, base=EVAL_BASE, audio=None):
-    families = families or (NAMES + AUDIO_NAMES if (audio or E.AUDIO_DEFAULT) else NAMES); res = {}
+    listening = bool(audio or E.AUDIO_DEFAULT)
+    pool = NAMES + (AUDIO_NAMES + (SITE_NAMES if E.sitebrain_enabled() else []) if listening else [])
+    families = families or pool; res = {}
     for f in families:
-        fi = (NAMES + AUDIO_NAMES).index(f)   # seeds depend on the family, not on which other families run
+        fi = (NAMES + AUDIO_NAMES + SITE_NAMES).index(f)   # seeds depend on the family, not on which other families run
         S = [E.run(build(f, base + fi * 1000 + j, rovers, kit, audio=audio), policy)[1] for j in range(episodes)]
         res[f] = family_score(f, S)
     return res

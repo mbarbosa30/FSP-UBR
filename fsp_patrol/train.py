@@ -29,7 +29,7 @@ except Exception:
 
 def obs_width():
     """Feature width the policy is built for. Body columns are on only when FSP_BODY=1."""
-    return (E.Patrol.NF + (E.AUDIO_NF if E.AUDIO_DEFAULT else 0) + (1 if E.PRIOR else 0)
+    return (E.Patrol.NF + (E.listening_nf() if E.AUDIO_DEFAULT else 0) + (1 if E.PRIOR else 0)
             + (E.BODY_NF if E.body_enabled() else 0))
 
 
@@ -52,6 +52,75 @@ def masked_logits(net, F):
     lg = net.logits(F if torch.is_tensor(F) else torch.as_tensor(F))
     m = torch.as_tensor(E.safe_mask(F.numpy() if torch.is_tensor(F) else F))
     return lg.masked_fill(~m, -1e9)
+
+
+def _rows(Fs):
+    """Pad variable-length candidate rows so one forward covers a minibatch. The pad is not a candidate."""
+    widths = [int(F.shape[0]) for F in Fs]
+    nf = int(Fs[0].shape[-1])
+    nmax = max(widths)
+    X = torch.zeros(len(Fs), nmax, nf)
+    cand = torch.zeros(len(Fs), nmax, dtype=torch.bool)
+    safe = torch.zeros(len(Fs), nmax, dtype=torch.bool)
+    for i, F in enumerate(Fs):
+        n = widths[i]
+        X[i, :n] = F
+        cand[i, :n] = True
+        raw = F.detach().cpu().numpy() if torch.is_tensor(F) else np.asarray(F)
+        safe[i, :n] = torch.as_tensor(E.safe_mask(raw))
+    return X, cand, safe
+
+
+def _logits_rows(net, X, cand, safe):
+    B, N, nf = X.shape
+    lg = net.logits(X.reshape(B * N, nf)).view(B, N)
+    return lg.masked_fill(~cand | ~safe, -1e9)
+
+
+def _value_rows(net, X, cand):
+    w = cand.unsqueeze(-1)
+    mean = (X * w).sum(1) / cand.sum(1).clamp(min=1).unsqueeze(-1).to(X.dtype)
+    mx = X.masked_fill(~w, torch.finfo(X.dtype).min).max(1).values
+    return net.v(torch.cat([mean, mx], -1)).squeeze(-1)
+
+
+def clone_agreement(net, other, Fs):
+    """Share of states where the greedy choice matches the frozen clone. 1 means it never disagrees."""
+    if not Fs:
+        return None
+    same = tot = 0
+    for s0 in range(0, len(Fs), 256):
+        X, cand, safe = _rows(Fs[s0:s0 + 256])
+        with torch.no_grad():
+            a = _logits_rows(net, X, cand, safe).argmax(1)
+            b = _logits_rows(other, X, cand, safe).argmax(1)
+        same += int((a == b).sum())
+        tot += int(a.shape[0])
+    return round(same / tot, 3)
+
+
+def ppo_minibatch(net, bc_net, items, adv, ret, vs, beta, clip, ent_c):
+    """One PPO minibatch. Same terms as the per-decision loop, one forward for the whole chunk."""
+    Fs = [it[0] for it in items]
+    y = torch.tensor([int(it[1]) for it in items], dtype=torch.long)
+    lp0 = torch.stack([it[2] if torch.is_tensor(it[2]) else torch.as_tensor(it[2]) for it in items]).float().view(-1)
+    X, cand, safe = _rows(Fs)
+    lg = _logits_rows(net, X, cand, safe)
+    with torch.no_grad():
+        lgb = _logits_rows(bc_net, X, cand, safe)
+    lp = torch.log_softmax(lg, -1)
+    lpb = torch.log_softmax(lgb, -1)
+    anc = (lpb.exp() * (lpb.clamp(min=-30) - lp.clamp(min=-30))).sum()
+    ent = -(lp.exp() * lp.clamp(min=-30)).sum()
+    lp_y = lp[torch.arange(len(items)), y]
+    ratio = torch.exp(lp_y - lp0)
+    aj = adv
+    pl = -torch.min(ratio * aj, torch.clamp(ratio, 1 - clip, 1 + clip) * aj).sum()
+    vl = ((_value_rows(net, X, cand) - ret / vs) ** 2).sum()
+    kl = (lp0 - lp_y.detach()).sum()
+    n = len(items)
+    loss = (pl + 0.5 * vl - ent_c * ent + beta * anc) / n
+    return loss, kl, n
 
 
 def act(net, greedy=False, seed=None):
@@ -159,10 +228,10 @@ def mics_from_audio(eval_path, budget="1.0"):
     if pointer and report.get("finding") == "unresolved":
         print("[patrol] ear installed as a pointer: the synthetic false-cue interval crosses the alert budget "
               f"({report.get('heldout_raw_cues_per_h')} per hour, {report.get('heldout_raw_cues_per_h_ci95')}). "
-              "That overlap is not a measured excess. A cue slews the camera. An alert still needs the camera.", flush=True)
+              "That overlap is not a measured excess. The cue still enters the site picture. The team is told. Eyes are tasked.", flush=True)
     elif pointer:
-        print("[patrol] ear installed as a pointer: held-out false cues are over the alert budget "
-              f"({report.get('heldout_raw_cues_per_h')} per hour). A cue slews the camera. An alert still needs the camera.", flush=True)
+        print("[patrol] ear is over the alert budget "
+              f"({report.get('heldout_raw_cues_per_h')} per hour). The cue still enters the site picture. The team is told. Eyes are tasked.", flush=True)
     E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
     synthetic = op.get("test_false_alarms_per_h")
     if synthetic is not None:
@@ -182,7 +251,7 @@ def mics_from_audio(eval_path, budget="1.0"):
     tag = (f"SIM audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
            f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
            + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background")
-           + ("; pointer: over the alert budget, a cue slews the camera and the camera confirms" if pointer else ""))
+           + ("; over the alert budget: the cue still enters the site picture, the team is told, eyes are tasked" if pointer else ""))
     A = E.CFG["audio"]; A["p"] = round(op["recall"], 4); E.SOURCES_AUDIO["p"] = tag
     if pointer:
         A["pointer"] = True
@@ -620,8 +689,12 @@ def main():
     # unless the advantage says otherwise, the entropy bonus is small, and the clone itself is the first "best" policy, so the
     # policy that ships is never worse than the rule's clone on the validation sites.
     gamma, lam, clip = 0.995, 0.95, 0.2
-    v_scale, KL_STOP = 1.0, 0.03
-    ENT = float(os.environ.get("PPO_ENT", "0.002")); BC_BETA = (float(os.environ.get("BC_BETA0", "0.5")), float(os.environ.get("BC_BETA1", "0.1")))
+    v_scale, KL_STOP = 1.0, float(os.environ.get("KL_STOP", "0.03"))
+    KL_LATE = float(os.environ.get("KL_STOP_LATE", "0.12"))
+    ENT = float(os.environ.get("PPO_ENT", "0.002")); BC_BETA = (float(os.environ.get("BC_BETA0", "0.5")), float(os.environ.get("BC_BETA1", "0.02")))
+    ANCHOR_HOLD = float(os.environ.get("ANCHOR_HOLD", "0.2"))
+    COLLAPSE_DROP = float(os.environ.get("COLLAPSE_DROP", "0.08"))
+    print(f"[patrol] anchor {BC_BETA[0]} to {BC_BETA[1]}, move cap {KL_STOP} to {KL_LATE}, tight for the first {ANCHOR_HOLD:.0%} of iterations", flush=True)
     import copy
     bc_net = copy.deepcopy(net).eval()
     for q in bc_net.parameters():
@@ -689,9 +762,25 @@ def main():
             return
         try:
             run.log(step, {k: x for k, x in {"val/learned": v["detect_rate"], "val/learned_greedy": v.get("_greedy"), "val/rule": vr["detect_rate"], "val/learned_ttd_s": v["ttd_median_s"], "val/rule_ttd_s": vr["ttd_median_s"],
-                                             "val/learned_key_watched": v["key_watched_share"], "val/rule_key_watched": vr["key_watched_share"]}.items() if x is not None})
+                                             "val/learned_key_watched": v["key_watched_share"], "val/rule_key_watched": vr["key_watched_share"],
+                                             "val/system": v.get("system_score"), "val/agree_loop": v.get("agree_loop")}.items() if x is not None})
         except Exception as e:
             print("[patrol] posting validation failed:", e, flush=True)
+    def loop_agreement(greedy):
+        """Share of validation decisions whose greedy choice is the loop's choice. Not used to pick the checkpoint."""
+        learned = act(net, greedy=True)
+        n = same = 0
+        def pol(F, env, i):
+            nonlocal n, same
+            a = learned(F, env, i)
+            b = RULE(F, env, i)
+            n += 1
+            same += int(a == b)
+            return a
+        for sd in list(VAL_SITES)[:4]:
+            env = E.Patrol(E.Site(int(sd), layout=HEAD_LAYOUT), a.rovers, seed=int(sd), mics=a.mics, sensors=KIT)
+            E.run(env, pol)
+        return round(same / n, 3) if n else None
     print(f"[patrol] rule on the validation sites: detect {vr['detect_rate']}", flush=True)
     post_val(0, v0)
     best = (SC_(v0), -1, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = mode0
@@ -725,7 +814,9 @@ def main():
         batch = []; S = []; EP_R = []; outcomes = []
         draws = [cur.draw() for _ in range(a.eps)] if cur else []
         jobs = [(sd, (f, sd, g)) for f, sd, g, _ in draws] if cur else [(a.seed * 100000 + 10000 + it * a.eps + k, None) for k in range(a.eps)]
+        t_roll = time.time()
         res = rollouts(net, jobs, a.rovers, a.mics)
+        roll_s = time.time() - t_roll
         _note_adv(res)
         for k, (tr, summ) in enumerate(res):
             if cur and summ.get("site_source") != "site_twin":
@@ -746,31 +837,30 @@ def main():
         A = torch.stack([b[3] for b in batch]); A = (A - A.mean()) / (A.std() + 1e-8)
         RET = torch.stack([b[4] for b in batch]); vs = v_scale   # value targets in units of a running return scale, so a run of
         v_scale = 0.9 * v_scale + 0.1 * max(1.0, float(RET.std()))   # large negative returns cannot swamp the shared gradient clip
-        kl_stop = False; beta = BC_BETA[0] + (BC_BETA[1] - BC_BETA[0]) * it / max(1, a.iters - 1)
+        beta, kl_cap = PG.anchor_schedule(it, a.iters, BC_BETA[0], BC_BETA[1], KL_STOP, KL_LATE, ANCHOR_HOLD)
+        agree = clone_agreement(net, bc_net, [b[0] for b in batch])
+        kl_stop = False
+        t_up = time.time()
         for ep in range(3):
             if kl_stop:
                 break
             idx = np.random.permutation(len(batch))
             for s0 in range(0, len(idx), 256):
-                pl = vl = ent = anc = 0.0; kl = 0.0
-                for j in idx[s0:s0 + 256]:
-                    F, y, lp0, _, ret = batch[j]; lg = masked_logits(net, F); lp = torch.log_softmax(lg, -1)
-                    with torch.no_grad():
-                        lpb = torch.log_softmax(masked_logits(bc_net, F), -1)
-                    pb = lpb.exp(); anc = anc + (pb * (lpb.clamp(min=-30) - lp.clamp(min=-30))).sum()   # KL(clone || policy)
-                    ratio = torch.exp(lp[y] - lp0); aj = A[j]
-                    pl = pl - torch.min(ratio * aj, torch.clamp(ratio, 1 - clip, 1 + clip) * aj)
-                    vl = vl + (net.value(F) - ret / vs) ** 2; ent = ent - (lp.exp() * lp.clamp(min=-30)).sum(); kl = kl + float(lp0 - lp[y])
-                n = len(idx[s0:s0 + 256]); loss = (pl + 0.5 * vl - ENT * ent + beta * anc) / n
+                sel = idx[s0:s0 + 256]
+                items = [batch[j] for j in sel]
+                take = torch.as_tensor(sel, dtype=torch.long)
+                loss, kl, n = ppo_minibatch(net, bc_net, items, A[take], RET[take], vs, beta, clip, ENT)
                 opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(net.parameters(), 0.5); opt.step()
-                if kl / n > KL_STOP:   # the policy moved too far from the one that collected the batch: stop this update
+                if float(kl) / n > kl_cap:   # the policy moved too far from the batch that collected it: stop this update
                     kl_stop = True; break
+        update_s = time.time() - t_up
         dr = [s["detect_rate"] for s in S if s["detect_rate"] is not None]
         tt = [s["ttd_median_s"] for s in S if s["ttd_median_s"] is not None]
         h = {"iter": it, "detect_rate": round(float(np.mean(dr)), 3) if dr else None, "stale_share": round(float(np.mean([s["stale_share"] for s in S])), 3),
              "false_alerts_per_h": round(float(np.mean([s["false_alerts_per_h"] for s in S])), 3), "ttd_median_s": round(float(np.mean(tt)), 1) if tt else None,
              "reward": round(float(np.mean(EP_R)), 2) if EP_R else None,
-             "stuck": round(float(np.mean([s["stuck"] for s in S])), 2), "stranded": round(float(np.mean([s["stranded"] for s in S])), 2), "min": round((time.time() - t0) / 60, 1)}
+             "stuck": round(float(np.mean([s["stuck"] for s in S])), 2), "stranded": round(float(np.mean([s["stranded"] for s in S])), 2), "min": round((time.time() - t0) / 60, 1),
+             "roll_s": round(roll_s, 1), "update_s": round(update_s, 1), "decisions": len(batch), "agree_clone": agree, "beta": round(beta, 3), "kl_cap": round(kl_cap, 3)}
         if cur:
             h.update(cur.log_iter(it, outcomes))
         if cur and a.suite_every and ((it + 1) % a.suite_every == 0 or it == a.iters - 1):   # quick live family cards
@@ -799,10 +889,16 @@ def main():
         if checked:   # keep the best policy on validation sites (never the test sites)
             v, vmode, vother = val_both(); score = SC_(v)
             v["_greedy"] = (v if vmode == "greedy" else vother)["detect_rate"]
-            h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]
+            v["agree_loop"] = loop_agreement(vmode == "greedy")
+            h["val_detect_rate"] = v["detect_rate"]; h["val_stranded"] = v["stranded_per_6h"]; h["val_system"] = v.get("system_score"); h["agree_loop"] = v.get("agree_loop")
             if best is None or score > best[0]:
                 best = (score, it, {k: x.clone() for k, x in net.state_dict().items()}); best_mode = vmode; torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
-            print(f"[patrol] validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})", flush=True)
+            bodies = f" bodies {v['system_score']:.3f}" if v.get("system_score") is not None else ""
+            agree_s = f" agrees with the loop {v['agree_loop']}" if v.get("agree_loop") is not None else ""
+            print(f"[patrol] validation at iter {it} ({vmode}): detect {v['detect_rate']}{bodies}{agree_s} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']}). The walker and the held-out site are not in this score.", flush=True)
+            if PG.collapsed_below(v.get("detect_rate"), vr.get("detect_rate"), COLLAPSE_DROP):
+                stopped = {"at_iter": it, "reason": "collapsed_below_loop", "detect": v["detect_rate"], "rule": vr["detect_rate"], "drop": COLLAPSE_DROP}
+                print(f"[patrol] validation {v['detect_rate']} is more than {COLLAPSE_DROP} under the loop ({vr['detect_rate']}). Keeping the best checkpoint and stopping.", flush=True)
             post_val(it, v)
             if hb:   # validation is the moment the hub should know about immediately, not at the next 60 s tick
                 hb.beat(stage="patrol", iter=it, iters_total=a.iters, progress=(it + 1) / max(1, a.iters), force=True,
@@ -815,7 +911,9 @@ def main():
                                      **{k: h[k] for k in ("detect_rate", "stale_share", "false_alerts_per_h", "ttd_median_s", "reward") if h.get(k) is not None}},
                             log_tail=f"validation at iter {it} ({vmode}): detect {v['detect_rate']} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']})",
                             iters=it, iters_total=a.iters)
-            if PG.gained(score, sig[0], MIN_GAIN):
+            if stopped:
+                pass
+            elif PG.gained(score, sig[0], MIN_GAIN):
                 sig = (score, it)
             elif PG.should_stop_early(it, sig[1], a.iters, min_iters, patience, val_every):
                 stopped = {"at_iter": it, "last_gain_iter": sig[1], "patience_validations": patience, "min_gain": MIN_GAIN,
@@ -846,7 +944,7 @@ def main():
           "label": "SIM", "perception": "SIM detection probabilities from the sensor table. The detector does not run on frames inside a patrol episode.",
           "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "validation_schedule": schedule, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
-                  "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
+                  "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}, move cap {KL_STOP} to {KL_LATE}, tight for the first {ANCHOR_HOLD:.0%}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
           "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics),
           "stackelberg": evaluate(E.shielded(E.policy_stackelberg), a.rovers, a.mics),
