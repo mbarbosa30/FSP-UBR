@@ -77,7 +77,12 @@ class T(unittest.TestCase):
         rr = SC.family_score("low_battery", S)
         self.assertTrue(0 <= rr["value"] <= 1)
         self.assertEqual(rr["value"], rr["pass_share"])
-        self.assertGreater(rr["median_gap_s"], 900.0)        # gaps really are in the thousands of seconds here
+        self.assertGreater(rr["median_gap_s"], 900.0)        # the 15 min target is not what these episodes hit
+        better = {"stranded": 0, "median_gap_s": 4000.0, "pass_share": 0.0, "gap_s": [4000.0, 4000.0]}
+        rule = {"stranded": 0, "median_gap_s": 5000.0, "pass_share": 0.0, "gap_s": [5000.0, 5000.0]}
+        self.assertTrue(SC.passes("low_battery", better, rule))
+        self.assertFalse(SC.passes("low_battery", {"stranded": 2, "median_gap_s": 3000.0, "pass_share": 0.0}, rule))
+        self.assertEqual(SC.verdict("low_battery", better, rule), "met")
 
     def test_failed_means_catastrophic_not_any_missed_intruder(self):
         import scenarios as SC

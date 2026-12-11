@@ -21,6 +21,20 @@ class T(unittest.TestCase):
                 {"name": "c", "cost_units": 9, "detect_rate": 0.2}]
         self.assertEqual(pareto.pareto_front(rows), ["a", "c"])
 
+    def test_front_keeps_a_row_that_is_worse_on_false_alerts(self):
+        rows = [{"name": "a", "cost_units": 10, "detect_rate": 0.6, "km": 1.0, "area_ha": 5.0,
+                 "fleet_false_alerts_per_h": 4.0, "wh_per_find": 2.0},
+                {"name": "b", "cost_units": 10, "detect_rate": 0.6, "km": 1.0, "area_ha": 5.0,
+                 "fleet_false_alerts_per_h": 1.0, "wh_per_find": 2.0}]
+        self.assertEqual(pareto.pareto_front(rows), ["b"])
+
+    def test_acquire_skips_a_choice_already_scored(self):
+        options = {"hearing": {"off": 1, "array": 1}, "battery": {"133": 1, "200": 1}}
+        seen = {"choice": {"hearing": "off", "battery": "133"}, "detect_rate": 0.4}
+        nxt = pareto.acquire([seen], options, 1, seed=3)
+        self.assertEqual(len(nxt), 1)
+        self.assertNotEqual(nxt[0], seen["choice"])
+
 
 if __name__ == "__main__":
     unittest.main()

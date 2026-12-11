@@ -20,6 +20,25 @@ class T(unittest.TestCase):
         self.assertIsNone(PG.competence_hours(0.2, 0.3))
         self.assertIsNone(PG.competence_hours(None, 0.3))
 
+    def test_take_twin_is_a_stable_share(self):
+        hits = [PG.take_twin(s, True, 0.3) for s in range(1000)]
+        self.assertGreater(sum(hits), 200)
+        self.assertLess(sum(hits), 400)
+        self.assertFalse(PG.take_twin(1, False, 0.3))
+        self.assertFalse(PG.take_twin(1, True, 0))
+        self.assertEqual(PG.take_twin(4, True, 0.3), PG.take_twin(4, True, 0.3))
+
+    def test_median_seed_is_the_middle_rate(self):
+        rows = [{"seed": 0, "detect_rate": 0.2}, {"seed": 1, "detect_rate": 0.9}, {"seed": 2, "detect_rate": 0.4}]
+        self.assertEqual(PG.median_seed(rows)["seed"], 2)
+        self.assertIsNone(PG.median_seed([]))
+
+    def test_stackelberg_draw_mixes_start_and_direction(self):
+        draws = [PG.stackelberg_draw(seed, 0, 20) for seed in range(40)]
+        self.assertGreater(len({start for start, _direction in draws}), 1)
+        self.assertEqual({direction for _start, direction in draws}, {-1, 1})
+        self.assertEqual(PG.stackelberg_draw(4, 1, 20), PG.stackelberg_draw(4, 1, 20))
+
     def test_redteam_gate_uses_the_interval(self):
         overlap = [{"strategy": "crawl", "learned": 0.4, "loop": 0.3, "learned_ci": [0.2, 0.6]}]
         self.assertTrue(PG.redteam_gate(overlap)["pass"])
@@ -28,6 +47,11 @@ class T(unittest.TestCase):
         self.assertFalse(gate["pass"])
         self.assertEqual(gate["worst"], "drone")
         self.assertEqual(gate["clear_losses"], ["drone"])
+        self.assertEqual(gate["losses"], ["drone"])
+        self.assertEqual(gate["holds"], ["crawl"])
+        win = PG.redteam_gate([{"strategy": "rush", "learned": 0.8, "loop": 0.3, "learned_ci": [0.5, 0.9]}])
+        self.assertEqual(win["wins"], ["rush"])
+        self.assertTrue(win["pass"])
         self.assertFalse(PG.redteam_gate([{"strategy": "crawl", "learned": 0.4, "loop": 0.3}])["pass"])
 
     def test_mean_or_none(self):

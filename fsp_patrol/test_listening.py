@@ -42,10 +42,13 @@ def test_hears_behind_a_wall_and_slews_the_camera():
     hidden = [g for g in range(len(s.segs)) if not s.vis_seg[v, g] and s.seg_m[v, g] < 40]
     assert hidden, "site 102 should have an occluded fence point near the start"
     E.CFG["audio"]["p"], old = 1.0, E.CFG["audio"]["p"]
+    old_slew = E.CFG.get("camera_slew")
+    E.CFG["camera_slew"] = True
     try:
         env.intr.append({"t0": 0.0, "seg": hidden[0], "found": False, "loud": "loud"}); env._listen(0, night=False)
     finally:
         E.CFG["audio"]["p"] = old
+        E.CFG["camera_slew"] = old_slew
     it = env.intr[-1]; assert it["cue"]["occluded"] and "mics" in it["hits"] and "camera" not in it["hits"]   # heard, not seen
     assert abs(((env.heading[0] - it["cue"]["deg"]) + 180) % 360 - 180) < 1e-6   # camera turned to the bearing
 
