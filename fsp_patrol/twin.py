@@ -82,6 +82,7 @@ def race(policies, site, kit, rovers=(2, 3, 4), seeds=12, cfg=None, horizon_s=No
                 lo, hi = _wilson(det, arr)
                 ttd = [x["ttd_median_s"] for x in S if x.get("ttd_median_s") is not None]
                 out[name][str(n)] = {"detected": det, "intruders": arr, "detect_rate": round(det / arr, 3) if arr else None, "ci95": [lo, hi],
+                                     "ci95_clopper": clopper_pearson(det, arr),
                                      "fence_fresh_share": round(1 - float(np.mean([x["stale_share"] for x in S])), 3),
                                      "key_watched_share": round(float(np.mean([x["key_watched_share"] or 0 for x in S])), 3),
                                      "ttd_median_s": round(float(np.median(ttd))) if ttd else None,
@@ -93,6 +94,30 @@ def race(policies, site, kit, rovers=(2, 3, 4), seeds=12, cfg=None, horizon_s=No
         if stream is not None:
             stream.close()
     return out
+
+
+def clopper_pearson(k, n, alpha=0.05):
+    """Exact interval for k detections out of n intruders. Same values as gym/eval_detector.clopper_pearson."""
+    if n == 0:
+        return [None, None]
+    def cdf(kk, p):
+        if p <= 0:
+            return 1.0
+        if p >= 1:
+            return 0.0 if kk < n else 1.0
+        t = 0.0
+        for i in range(0, kk + 1):
+            t += math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * math.log(p) + (n - i) * math.log1p(-p))
+        return min(1.0, t)
+    def solve(f):
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if f(mid) else (lo, mid)
+        return (lo + hi) / 2
+    lo = 0.0 if k == 0 else solve(lambda p: 1 - cdf(k - 1, p) < alpha / 2)
+    hi = 1.0 if k == n else solve(lambda p: cdf(k, p) > alpha / 2)
+    return [round(lo, 4), round(hi, 4)]
 
 
 def _wilson(k, n, z=1.96):
