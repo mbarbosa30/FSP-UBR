@@ -256,7 +256,10 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Runs</p><h1>${fr.length}</h1><p class="v4-lede">Grouped by the question they answer.</p></section>${groups || '<p class="v4-empty">No runs match these filters.</p>'}${pager}${filters}${mapChart}${compare}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Runs</p><h1>${fr.length}</h1>
+    <p class="v4-lede">Registered runs grouped by the question they answer. Local development studies appear separately.</p>
+    <div class="acts"><a class="btn" href="#/">Open current pipeline</a><a class="btn" href="#/start">Start a run</a><a class="btn" href="/#campaign">Wide training plan</a></div>
+    </section>${groups || '<p class="v4-empty">No runs match these filters.</p>'}${pager}${filters}${mapChart}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);

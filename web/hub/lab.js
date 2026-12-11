@@ -243,6 +243,7 @@ async function nxLab() {
     </section>
     <section class="ml-panel">
       ${labFilters}
+      <p class="ml-footnote">A whisker appears only when the scored eval stored a 95% interval. Compare models on the same test set and scorer. Host latency is not a robot measurement.</p>
       ${modelBars}
       ${modelCount}
     </section>
