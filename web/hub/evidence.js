@@ -148,7 +148,7 @@ function evNavFigure(N) {
     { w: 460, h: 240, r: 90, xname: 'km driven in training', yfmt: v => Math.round(v) + '%', y0: 0, aria: 'Route cost over the best route against kilometres driven' });
   return `<div class="nv-fig"><div>${map}<p class="v4-key"><span><i class="nv-k-best"></i>best possible ${cost('best possible')}</span><span><i class="nv-k-learn"></i>learned ${cost('learned')}</span><span><i class="nv-k-map"></i>map table ${cost('map table')}</span><span><i class="nv-k-short"></i>shortest ${cost('shortest')}</span></p>
       <p class="v4-foot">One site it never drove. Shaded cells are rough ground as it really is (the map shows much of it as grass); dot size is the cost the model learned. Percentages are route cost over the best route, mean of ${pl.learned?.n || ''} missions.</p></div>
-    <div><h3>It learns the ground by driving it</h3>${lines}<p class="v4-foot">Each point scores the same missions on unseen sites; the band is the 95% interval. It levels off where the map alone cannot tell more: the rest is learned on site, stretch by stretch.</p></div></div>`;
+    <div><h3>It learns the ground by driving it</h3>${lines}<p class="v4-foot">Validation, the same missions each round. Regret is 18% before any driving and 8.5% at 20 km. By about 55 to 90 km it is near 6%, and from there to 160 km the intervals overlap, so the later kilometres do not show a further gain. The test claim is a different number: learned minus the map table, paired by site.${N.verdict && N.verdict.why ? ' ' + esc(N.verdict.why) + '.' : ''}</p></div></div>`;
 }
 
 // ------------------------------------------------------------------ Runs: every run, one table, one way of reading it
@@ -167,7 +167,8 @@ function rnResult(r) {   // the headline number with its interval and baseline, 
   if (S.navigation?.planners?.learned) { const L = S.navigation.planners.learned, M = S.navigation.planners['map table']; return `${f(L.regret_mean)} over the best route <small>${f(L.regret_ci95?.[0])} to ${f(L.regret_ci95?.[1])}; map table ${f(M?.regret_mean)}</small>`; }
   if (S.detect_rate != null) return `${f(S.detect_rate)} of intruders found${S.detect_ci95 ? ` <small>${f(S.detect_ci95[0])} to ${f(S.detect_ci95[1])}` : '<small>'}${S.baseline_detect_rate != null ? `; rule ${f(S.baseline_detect_rate)}` : ''}</small>`;
   if (S.test_map50 != null) return `test mAP50 ${S.test_map50.toFixed(3)}${S.delta_vs_parent_map50 != null ? ` <small>${S.delta_vs_parent_map50 >= 0 ? '+' : '−'}${Math.abs(S.delta_vs_parent_map50).toFixed(3)} against the previous best, same images</small>` : ''}`;
-  if (S.audio?.pooled?.macro_f1 != null) return `macro F1 ${S.audio.pooled.macro_f1.toFixed(2)} <small>simulated scenes</small>`;
+  if (S.audio?.patrol_hearing?.pooled_recall != null) return `intrusion cues ${(S.audio.patrol_hearing.pooled_recall * 100).toFixed(0)}% at 1/h <small>simulated scenes, patrol threshold</small>`;
+  if (S.audio?.pooled?.macro_f1 != null) return `macro F1 ${S.audio.pooled.macro_f1.toFixed(2)} <small>classification threshold, not the patrol ear</small>`;
   if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), dn = st.filter(x => ['done', 'skipped'].includes(x.status)).length; return `${dn} of ${st.length} stages${S.scorecard ? ' <small>scorecard posted</small>' : ''}`; }
   return typeof runResult === 'function' ? runResult(r) : '–';
 }

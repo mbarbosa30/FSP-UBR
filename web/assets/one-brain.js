@@ -25,7 +25,7 @@
   const METRICS = {
     train: [['train/loss', 'Loss'], ['val/map50', 'mAP50'], ['best_map50', 'Best mAP50']],
     eval: [['val/map50', 'mAP50'], ['best_map50', 'Best mAP50']],
-    patrol: [['detect_rate', 'Finds'], ['stale_share', 'Unwatched'], ['false_alerts_per_h', 'False alerts / h'], ['ttd_median_s', 'Notice, s'], ['reward', 'Reward'], ['stranded', 'Stranded']],
+    patrol: [['val/learned', 'Validation finds'], ['val/rule', 'Loop, same check']],
   };
   const STATE = { done: 'Done', running: 'Now', pending: 'Ahead', skipped: 'Aside', failed: 'Stopped', cancelled: 'Cancelled', unreported: 'Unreported' };
   const stageStatus = (stages, keys, key, index) => {
@@ -213,24 +213,20 @@
   function drawInstruments(obs, run) {
     const series = (run && run.series) || {};
     const lanes = [
-      ['detect_rate', 'Finds'],
-      ['stale_share', 'Unwatched'],
-      ['false_alerts_per_h', 'False alerts / h'],
-      ['ttd_median_s', 'Notice, s'],
+      ['val/learned', 'Validation finds'],
+      ['val/rule', 'Loop, same check'],
     ].map(([key, label]) => ({ label, values: (series[key] || []).map(p => +p[1]).filter(Number.isFinite) }));
     const trace = document.getElementById('ob-trace');
     if (trace) drawLanes(trace, lanes);
     const live = (obs && obs.pipeline && obs.pipeline.live_metrics) || {};
-    kpi(document.getElementById('ob-kpi'), [
-      [num(live.detect_rate) == null ? '—' : fmt(live.detect_rate), 'Finds, latest'],
-      [num(live.stale_share) == null ? '—' : fmt(live.stale_share), 'Unwatched'],
-      [num(live.false_alerts_per_h) == null ? '—' : fmt(live.false_alerts_per_h), 'False alerts / h'],
-      [num(live.ttd_median_s) == null ? '—' : Math.round(live.ttd_median_s) + 's', 'Notice'],
-    ]);
     const learned = lastOf(series['val/learned']), rule = lastOf(series['val/rule']);
+    kpi(document.getElementById('ob-kpi'), [
+      [learned == null ? '—' : learned.toFixed(3), 'Validation finds'],
+      [rule == null ? '—' : rule.toFixed(3), 'Loop, same check'],
+    ]);
     text('ob-rule', learned == null || rule == null
-      ? 'The loop comparison has not been posted on this check yet.'
-      : 'Against the loop, on the posted check: finds ' + learned.toFixed(3) + ', the loop ' + rule.toFixed(3) + '. SIM.');
+      ? 'No validation check is posted yet. A training iteration mixes scenarios, so its finds are not a result.'
+      : 'Validation check, SIM: finds ' + learned.toFixed(3) + ', the loop ' + rule.toFixed(3) + '. Training iterations are a different mix and are not on this chart.');
     const samples = (obs && obs.telemetry) || [];
     const util = samples.map(s => num(s.gpu_util)).filter(v => v != null);
     const machine = document.getElementById('ob-machine');

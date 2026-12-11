@@ -95,22 +95,21 @@ function renderLearning(sum){
  const findRun=id=>children.find(x=>x.id===id),patrol=findRun(links.patrol_run),navRun=findRun(links.nav_run);
  const live={...(patrol?.live_metrics||{}),...(pipeline.live_metrics||{})},id=links.patrol_run||patrol?.id,series=sum.metrics?.[id]||{};
  const values=k=>(series[k]||[]).map(x=>Array.isArray(x)?x[1]:x.value);
- setText('#learn-detect-value',pct(live.detect_rate));setText('#learn-stale-value',pct(live.stale_share));setText('#learn-ttd-value',live.ttd_median_s==null?'—':fmt(live.ttd_median_s,0)+' s');setText('#learn-false-value',live.false_alerts_per_h==null?'—':fmt(live.false_alerts_per_h,2)+'/h');setText('#learn-reward-value',fmt(live.reward,2));
- drawLearningChart('#learn-detect',values('detect_rate'),'#9ed6b7',0,1);
- drawLearningChart('#learn-stale',values('stale_share'),'#e6b66e',0,1);
- drawLearningChart('#learn-ttd',values('ttd_median_s'),'#8fb7d2',0,600);
- drawLearningChart('#learn-false',values('false_alerts_per_h'),'#e77b70',0,5);
- drawLearningChart('#learn-reward',values('reward'),'#f36a3d',null,null);
+ const valLearned=values('val/learned'), valRule=values('val/rule');
+ setText('#learn-detect-value',valLearned.length?pct(valLearned[valLearned.length-1]):'—');
+ setText('#learn-stale-value',valRule.length?pct(valRule[valRule.length-1]):'—');
+ setText('#learn-ttd-value','—');setText('#learn-false-value','—');setText('#learn-reward-value','—');
+ drawLearningChart('#learn-detect',valLearned,'#9ed6b7',0,1);
+ drawLearningChart('#learn-stale',valRule,'#e6b66e',0,1);
+ drawLearningChart('#learn-ttd',[],'#8fb7d2',0,600);
+ drawLearningChart('#learn-false',[],'#e77b70',0,5);
+ drawLearningChart('#learn-reward',[],'#f36a3d',null,null);
  const nav=navRun?.summary?.navigation?.planners,curve=navRun?.summary?.navigation?.curve||[],learned=nav?.learned,shortest=nav?.shortest;
  setText('#learn-nav-value',learned?pct(learned.regret_mean,1):'—');
  drawLearningChart('#learn-nav',curve.map(x=>x.regret),'#9ed6b7',0,.25);
- setText('#learn-nav-detail',learned&&shortest?'Learned '+pct(learned.regret_mean,1)+' regret vs shortest '+pct(shortest.regret_mean,1)+' · '+(learned.n||0)+' held-out missions · '+fmt(learned.stucks_per_km,2)+' stuck/km':'No linked navigation comparison available.');
- const policy=(sum.items||[]).find(x=>x.type==='model'&&x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen')?.card?.eval||{};
- let message='Checkpoint history is not available yet. Keep SIM training diagnostics separate from the published held-out model card.';
- if(live.detect_rate!=null&&policy.detect_rate!=null){
-   const behind=live.detect_rate<policy.detect_rate||((live.stale_share!=null&&policy.stale_share!=null)&&live.stale_share>policy.stale_share);
-   message=behind?'The active checkpoint is behind the last published policy on detection and/or stale coverage. This run is not an improvement until a matched held-out evaluation proves otherwise.':'The active checkpoint is at or above the published snapshot on these live metrics. Treat this as a training signal only; the release gate still requires matched held-out evaluation, parity and hardware qualification.';
- }
+ const why=navRun?.summary?.navigation?.verdict?.why;
+ setText('#learn-nav-detail',why?why+' SIM. The curve is the validation check, not the test.':learned&&shortest?'Learned '+pct(learned.regret_mean,1)+' regret vs shortest '+pct(shortest.regret_mean,1)+' · '+(learned.n||0)+' held-out missions · '+fmt(learned.stucks_per_km,2)+' stuck/km':'No linked navigation comparison available.');
+ let message='A training iteration changes the scenario mix, so its finds are not a result. These charts are validation checks. A blank chart has no check posted yet.';
  const box=$('#learning-insight');if(box){const span=box.querySelector('span');if(span)span.textContent=message;}
 }
 
