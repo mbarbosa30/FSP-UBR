@@ -261,3 +261,33 @@ test('missing, malformed, stale or private reports leave the public v19 trace in
     assert.ok(nodes['ob-trace'].children.some(c => c.attrs['stroke-dasharray'] === '2 5'));
   }
 });
+
+const widePath = '/sim/site-v21-progress.json';
+const snapshot = JSON.parse(read('../sim/site-v21-progress.json'));
+
+test('v21 progress has a UTC snapshot time and stays separate from the public heartbeat', async () => {
+  const old = { ...run, status: 'done', config: { ...config, benchmark: 'site-v17' } };
+  const routes = { [widePath]: snapshot, '/api/runs': { runs: [old] }, '/api/runs/fixture': { run: old } };
+  const {nodes, refresh, calls} = await page(routes);
+  assert.equal(nodes['wide-status'].hidden, false);
+  assert.match(nodes['wide-stage'].textContent, /Stage 4\/45 · RF-DETR training/);
+  assert.match(nodes['wide-asof'].textContent, /Snapshot .* UTC .*In progress at capture .*No live feed/);
+  assert.match(nodes['wide-progress'].textContent, new RegExp(`3 of 45.*Epoch ${snapshot.epoch} of 30.*step ${snapshot.step}`));
+  assert.equal(nodes['registry-strip'].hidden, true);
+  assert.equal(nodes['site-pill'].href, '#campaign');
+  assert.equal(nodes['ob-run'].href, '/hub/#/run/fixture');
+  old.status = 'running';
+  await refresh();
+  assert.equal(nodes['registry-strip'].hidden, false);
+  assert.equal(nodes['site-pill'].href, '/hub/#/run/fixture');
+  assert.equal(calls.filter(c => c.path === widePath).length, 1);
+});
+
+test('malformed or nonpublic wide snapshots cannot displace the registry', async () => {
+  for (const patch of [{label:'FIELD'}, {scope:'private'}, {release:true}, {stage:0},
+    {completed:4}, {epoch:31}, {step:-1}, {as_of:'unknown'}, {log_tail:'unexpected'}]) {
+    const {nodes} = await page({[widePath]:{...snapshot,...patch}});
+    assert.notEqual(nodes['wide-status'].hidden, false);
+    assert.equal(nodes['registry-strip'].hidden, false);
+  }
+});

@@ -28,6 +28,55 @@
     }
   }
 
+  // This is a deliberate, dated export from a local-only campaign. Never
+  // feed it to the public run resolver, heartbeat indicator or live chart.
+  const wideStages = [
+    'Navigation', 'Matched controls', 'Dataset audit', 'RF-DETR training',
+    'Vision evaluation', 'ONNX export', 'Export parity', 'Hearing training',
+    'Paired fixture', 'Vision and sound replay', 'Patrol seed 0', 'Patrol seed 1',
+    'Patrol seed 2', 'Patrol comparison', 'Site and movement training', 'Shift verification',
+    ...Array(27).fill('Hardware and patrol comparisons'), 'Transfer', 'Physical handoff'
+  ];
+  let sharedWide = false;
+  let registryActive = false;
+
+  function updateHeader() {
+    byId('registry-strip').hidden = sharedWide && !registryActive;
+    if (sharedWide && !registryActive) {
+      byId('site-pill').href = '#campaign';
+      text('site-pill', 'v21 · DGX');
+    }
+  }
+
+  function paintWide(d) {
+    const fields = ['label','recipe','scope','release','as_of','status','stage','total','completed',
+      'images','control_shifts','epoch','epochs','step'];
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    const states = {running:'In progress at capture', completed:'Completed', failed:'Failed', cancelled:'Cancelled'};
+    if (!d || d.label !== 'SIM' || d.recipe !== 'fsp-wide-v21' || d.scope !== 'development'
+      || d.release !== false || Object.keys(d).some(k => !fields.includes(k))
+      || !Object.hasOwn(states, d.status) || d.total !== wideStages.length
+      || !count(d.stage) || !d.stage || d.stage > d.total || !count(d.completed)
+      || (d.status === 'completed' ? d.stage !== d.total || d.completed !== d.total : d.completed !== d.stage - 1)
+      || typeof d.as_of !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(d.as_of)
+      || !Number.isFinite(Date.parse(d.as_of)) || !count(d.images) || !count(d.control_shifts)) return;
+    const parts = [`${d.completed} of ${d.total} stages complete`];
+    if (d.stage === 4 && d.epoch != null) {
+      if (!count(d.epoch) || !d.epoch || !count(d.epochs) || d.epoch > d.epochs || !count(d.step)) return;
+      parts.push(`Epoch ${d.epoch} of ${d.epochs} planned`, `Logged step ${d.step}`);
+    }
+    text('wide-stage', `DGX · v21 · Stage ${d.stage}/${d.total} · ${wideStages[d.stage-1]}`);
+    text('wide-progress', parts.join(' · '));
+    text('wide-asof', `Snapshot · ${d.as_of.slice(0,16).replace('T',' ')} UTC · ${states[d.status]} · No live feed`);
+    text('wide-evidence', `The 45-stage campaign launched on 11 December 2026. `
+      + `${d.control_shifts.toLocaleString('en-US')} simulated control shifts completed. `
+      + `${d.images.toLocaleString('en-US')} images passed the dataset audit. `
+      + 'The public registry below tracks separate experiments.');
+    byId('wide-status').hidden = false;
+    sharedWide = true;
+    updateHeader();
+  }
+
   function paintSite(site) {
     const { run, state, version, progress, clock, source, snapshot, labels } = site;
     const v19 = version === 'v19';
@@ -56,6 +105,8 @@
       link.href = run ? '/hub/#/run/' + encodeURIComponent(run.id) : '/hub/#/runs';
       link.textContent = run ? (id === 'site-pill' ? state : 'Open training run →') : 'Browse runs';
     }
+    registryActive = state === 'Running' || state === 'Stalled';
+    updateHeader();
     const rail = byId('ob-rail');
     const spine = byId('ob-spine');
     rail.replaceChildren();
@@ -256,6 +307,7 @@
     drawMachine(obs);
   });
   FSPSite.development.then(paintDevelopment);
+  FSPSite.get('/sim/site-v21-progress.json').then(paintWide);
 
   const replay = byId('site-replay');
   const head = path => fetch(path, { method: 'HEAD', credentials: 'omit' });
