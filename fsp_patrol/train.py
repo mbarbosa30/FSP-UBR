@@ -133,13 +133,23 @@ def mics_from_audio(eval_path, budget="1.0"):
     if op.get("recall") is None:
         return {"mics.p": f"assumed (audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))} has no operating point at {budget} false alarms per hour)", "_audio_budget": PG.audio_budget_report(requested, None, {})}   # a folder name, never a path: summaries are public
     old = dict(E.CFG["sensors"]["mics"])
+    report = PG.audio_budget_report(requested, float(budget), op)
+    pointer = report.get("status") == "over_budget"
+    if pointer:
+        # The held-out rate is too high for a siren. The ear still points: a cue slews the camera, and the
+        # camera is what confirms. The measured false-cue rate is kept so those slews are paid for.
+        print("[patrol] ear installed as a pointer: held-out false cues are over the alert budget "
+              f"({report.get('heldout_raw_cues_per_h')} per hour). A cue slews the camera. An alert still needs the camera.", flush=True)
     E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
     if op.get("test_false_alarms_per_h") is not None:
         E.CFG["sensors"]["mics"]["fa_h"] = float(op["test_false_alarms_per_h"])
     tag = (f"SIM audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
            f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
-           + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background"))
+           + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background")
+           + ("; pointer: over the alert budget, a cue slews the camera and the camera confirms" if pointer else ""))
     A = E.CFG["audio"]; A["p"] = round(op["recall"], 4); E.SOURCES_AUDIO["p"] = tag
+    if pointer:
+        A["pointer"] = True
     if op.get("test_false_alarms_per_h") is not None:
         A["fa_h"] = float(op["test_false_alarms_per_h"]); E.SOURCES_AUDIO["fa_h"] = "SIM audio: false alarms per hour on background-only test audio at that threshold"
     med = (ev.get("doa") or {}).get("median_deg")
@@ -147,7 +157,7 @@ def mics_from_audio(eval_path, budget="1.0"):
         A["doa_sigma_deg"] = round(float(med) / 0.6745, 2); E.SOURCES_AUDIO["doa_sigma_deg"] = f"SIM audio: median direction error {med} deg / 0.6745"
     return {"mics.p_day": tag, "mics.p_night": tag + " (same as day: simulated scenes have no day/night difference)",
             "mics.fa_h": f"SIM audio: false alarms per hour on background-only test audio at that threshold ({op.get('test_false_alarms_per_h')})",
-            "mics.range": "assumed", "_audio_budget": PG.audio_budget_report(requested, float(budget), op), "_values_mics": {"p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
+            "mics.range": "assumed", "_audio_budget": report, "_values_mics": {"installed": "pointer" if pointer else True, "p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
 
 
 def episode(net, seed, rovers, mics, policy=None, scen=None):
@@ -612,6 +622,9 @@ def main():
                            "saved_iters": a.iters - 1 - it}
                 print(f"[patrol] no gain of {MIN_GAIN:.3f} on validation since iteration {sig[1]}: stopping at {it}, "
                       f"{stopped['saved_iters']} iterations left for the stages after", flush=True)
+            if not stopped and (time.time() - t0) >= 240 * 60 and it + 1 >= min_iters:
+                stopped = {"at_iter": it, "reason": "score_before_cap", "minutes": 240, "saved_iters": a.iters - 1 - it}
+                print("[patrol] 240 min reached; scoring the best checkpoint before the cap.", flush=True)
         if checked or (it + 1) % 5 == 0:   # a checkpoint to resume from, written atomically
             torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "best_mode": best_mode, "hist": hist, "last_significant_gain": sig,
                         "validation_schedule": schedule, "stopped_early": stopped}, ckpt + ".tmp")
@@ -708,9 +721,12 @@ def main():
         t0t = time.time(); site_, _, kit_ = TWIN
         pol_l = act(net, greedy=best_mode == "greedy", seed=13)
         pols = {"learned": pol_l, "ubr_loop": E.shielded(E.policy_loop), "ground_station_rule": E.shielded(E.policy_target)}
-        R_ = TW.race(pols, site_, a.kit, rovers=tuple(int(x) for x in os.environ.get("TWIN_ROVERS", "2,3,4,6").split(",")), seeds=int(os.environ.get("TWIN_SEEDS", "12")))
+        R_ = TW.race(pols, site_, a.kit, rovers=tuple(int(x) for x in os.environ.get("TWIN_ROVERS", "2,3,4,6").split(",")), seeds=int(os.environ.get("TWIN_SEEDS", "12")),
+                     stream_path=os.path.join(a.out, "twin_events.jsonl"), stream_rovers=a.rovers)
         twin_ev = {"label": "SIM on a site twin", "site": {k: v for k, v in (getattr(site_, "plan_meta", {}) or {}).items() if k != "sources"},
-                   "assumed": (getattr(site_, "plan_meta", {}) or {}).get("sources", {}), "race": R_, "verdict": TW.verdict(R_)}
+                   "assumed": (getattr(site_, "plan_meta", {}) or {}).get("sources", {}), "race": R_, "verdict": TW.verdict(R_),
+                   "events": {"schema": "fsp.patrol-events/0.1", "file": "twin_events.jsonl", "rovers": a.rovers,
+                              "note": "moves, arrivals, cues and detections for the learned policy and the loop, same seeds. Replay reads this file."}}
         ev["twin"] = twin_ev
         print(f"[patrol] twin race in {(time.time() - t0t) / 60:.1f} min: " + json.dumps({p: {n: v["detect_rate"] for n, v in R_[p].items()} for p in R_}), flush=True)
     try:   # scenario suite (learned vs ground-station rule on the same seeds), rover scaling, sensor range curves
