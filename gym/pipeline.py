@@ -569,7 +569,68 @@ def build_scorecard(st, runs_root):
     if pat:
         prov.append({"name": "patrol policy", "value": "signed" if os.path.exists(os.path.join(P["patrol_out"], "fsp-manifest-patrol.json.sig")) else "hashed" if os.path.exists(os.path.join(P["patrol_out"], "fsp-manifest-patrol.json")) else "none"})
     sc["layers"].append({"layer": "provenance", "rows": prov, "note": "the hub re-checks each ed25519 signature when it is posted"})
+    sc["layers"].extend(proof_layers(st))
     return sc
+
+
+def proof_layers(st):
+    """The held-out race, the worlds, the red team and the design sample. Counts only. No paths."""
+    P = st.get("paths") or {}
+    held = P.get("heldout_out") or ""
+    if not held and P.get("patrol_out"):
+        held = os.path.join(os.path.dirname(P["patrol_out"]), "heldout")
+    layers = []
+    race = load(os.path.join(held, "race.json")) if held else None
+    if race and race.get("bodies"):
+        rows = []
+        for name, cell in race["bodies"].items():
+            learned = (cell.get("race") or {}).get("learned") or {}
+            loop = (cell.get("race") or {}).get("ubr_loop") or {}
+            if not learned:
+                continue
+            key = next(iter(learned))
+            L, R = learned[key], loop.get(key) or {}
+            hours = (race.get("competence_hours") or {}).get(name)
+            rows.append({"name": name, "value": L.get("detect_rate"), "ci95": L.get("ci95_clopper"),
+                         "n": L.get("intruders"), "label": "SIM", "before": R.get("detect_rate"), "before_name": "loop",
+                         "note": "camera coverage %s cells; competence_hours %s" % (cell.get("camera_cells"), hours)})
+        layers.append({"layer": "held-out race", "rows": rows,
+                       "note": "Each body rebuilds that fence's coverage from its own sensor ranges. competence_hours is 0 when the learned interval already clears the loop."})
+    worlds = load(os.path.join(held, "worlds.json")) if held else None
+    if worlds and worlds.get("bodies"):
+        rows = []
+        for name, body in worlds["bodies"].items():
+            L, R = body.get("learned") or {}, body.get("ubr_loop") or {}
+            rows.append({"name": "worlds " + name, "value": L.get("detect_rate"), "ci95": L.get("ci95_clopper"),
+                         "n": L.get("intruders"), "label": "SIM", "before": R.get("detect_rate"), "before_name": "loop",
+                         "note": "competence_hours %s" % body.get("competence_hours")})
+        layers.append({"layer": "procedural worlds", "rows": rows,
+                       "note": "%s procedural sites. Each body is built with its own config." % worlds.get("worlds")})
+    red = load(os.path.join(held, "redteam.json")) if held else None
+    if red and red.get("rows"):
+        rows = []
+        for r in red["rows"]:
+            rows.append({"name": r.get("strategy"), "value": r.get("learned"), "ci95": r.get("learned_ci"),
+                         "n": r.get("intruders"), "label": "SIM", "before": r.get("loop"), "before_name": "loop"})
+        gate = red.get("gate") or {}
+        rows.append({"name": "gate holds", "value": gate.get("pass"), "label": "SIM",
+                     "before": gate.get("worst"), "before_name": "worst strategy", "note": gate.get("interval")})
+        layers.append({"layer": "red team", "rows": rows,
+                       "note": "Scripted arrivals only, %s seeds. A strategy fails when its whole interval sits below the loop." % red.get("seeds")})
+    designs = P.get("designs_out") or (os.path.join(os.path.dirname(held), "designs") if held else "")
+    pareto = load(os.path.join(designs, "pareto.json")) if designs else None
+    if pareto and pareto.get("rows") is not None:
+        front = set(pareto.get("pareto") or [])
+        on = [r for r in pareto["rows"] if r.get("name") in front and r.get("detect_rate") is not None]
+        best = max(on, key=lambda r: r["detect_rate"]) if on else None
+        rows = [{"name": "designs scored", "value": pareto.get("designs"), "label": "SIM"},
+                {"name": "designs on the front", "value": len(front), "label": "SIM"}]
+        if best:
+            rows.append({"name": "best find rate on the front", "value": best.get("detect_rate"), "label": "SIM",
+                         "note": "cost %s" % best.get("cost_units")})
+        layers.append({"layer": "designs", "rows": rows, "policy": pareto.get("policy"),
+                       "note": "Joint sample. The one-at-a-time sweep remains the rule's table."})
+    return layers
 
 
 def learnings(sc, prev_sc):

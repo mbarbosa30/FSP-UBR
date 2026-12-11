@@ -29,6 +29,32 @@ COCO_ROOT="${COCO_ROOT:-$HOME/fsp-coco-outputs}"
 export COCO_ROOT
 P() { python3 "$GYM/pipeline.py" "$@"; }
 say() { printf '\n\033[1m[full] %s\033[0m\n' "$*"; }
+hub_note() {
+  python3 -c '
+import json, sys
+kind, path = sys.argv[1], sys.argv[2]
+try:
+    d = json.load(open(path))
+except Exception:
+    print("scored")
+    raise SystemExit
+if kind == "race":
+    bits = []
+    for k, v in (d.get("competence_hours") or {}).items():
+        n = ((d.get("bodies") or {}).get(k) or {}).get("camera_cells")
+        bits.append("%s %s cells" % (k, n))
+    print("SIM " + ", ".join(bits))
+elif kind == "worlds":
+    print("SIM %s procedural sites" % d.get("worlds"))
+elif kind == "redteam":
+    g = d.get("gate") or {}
+    print("SIM scripted arrivals, worst %s, holds %s" % (g.get("worst"), g.get("pass")))
+elif kind == "designs":
+    print("SIM %s designs, %s on the front" % (d.get("designs"), len(d.get("pareto") or [])))
+else:
+    print("scored")
+' "$1" "$2" 2>/dev/null || echo scored
+}
 # Detached launches can inherit the temporary directory used to unpack a kit.
 # Recheck at late stage boundaries before Python resolves relative import paths.
 ensure_cwd() {
@@ -492,19 +518,20 @@ elif [ ! -f "$POUT/policy.pt" ]; then P stage "$FULL_DIR" heldout failed --note 
 else
   P stage "$FULL_DIR" heldout start
   say "held-out race: fielded body, camera, and walker against the loop, plus worlds and the red team (no training)"
-  RACE=(env FSP_BODY=1 FSP_WORLDS=1 "$PY" "$SRC/fsp_patrol/race_heldout.py" --site "$HELDOUT" --policy "$POUT/policy.pt" --out "$FULL_DIR/heldout" --seeds "${HELDOUT_SEEDS:-12}" --rovers "${ROVERS:-3}" --kit "${SENSORS:-camera,radar,lidar,mics}" --detector-eval "$DET/eval.json" --worlds "${WORLDS:-48}" --redteam)
+  RACE=(env FSP_BODY=1 FSP_WORLDS=1 "$PY" "$SRC/fsp_patrol/race_heldout.py" --site "$HELDOUT" --policy "$POUT/policy.pt" --out "$FULL_DIR/heldout" --seeds "${HELDOUT_SEEDS:-12}" --rovers "${ROVERS:-3}" --kit "${SENSORS:-camera,radar,lidar,mics}" --detector-eval "$DET/eval.json" --worlds "${WORLDS:-48}" --redteam --red-seeds "${RED_SEEDS:-12}")
   [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && RACE+=(--field "$FSP_FIELD")
   [ -n "${FSP_SITE:-}" ] && [ -d "${FSP_SITE}" ] && RACE+=(--train-site "$FSP_SITE")
   [ ${#AEV[@]} -gt 0 ] && RACE+=(--audio-eval "$AOUT/eval.json")
-  if "${RACE[@]}" > >(tee -a "$FULL_DIR/heldout.log") 2>&1; then P stage "$FULL_DIR" heldout done
+  if "${RACE[@]}" > >(tee -a "$FULL_DIR/heldout.log") 2>&1; then P stage "$FULL_DIR" heldout done --note "$(hub_note race "$FULL_DIR/heldout/race.json")"
   else P stage "$FULL_DIR" heldout failed --note "held-out race failed; see heldout.log. Nothing was trained on that site."; fi
 fi
 
 # Worlds and the red team are scored inside that race. They do not train.
-if [ -f "$FULL_DIR/heldout/worlds.json" ]; then P stage "$FULL_DIR" worlds done
+P link "$FULL_DIR" heldout_out "$FULL_DIR/heldout"
+if [ -f "$FULL_DIR/heldout/worlds.json" ]; then P stage "$FULL_DIR" worlds done --note "$(hub_note worlds "$FULL_DIR/heldout/worlds.json")"
 elif [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" worlds skipped --note "NO_PATROL set"
 else P stage "$FULL_DIR" worlds skipped --note "no worlds.json; the held-out race did not finish that sample"; fi
-if [ -f "$FULL_DIR/heldout/redteam.json" ]; then P stage "$FULL_DIR" redteam done
+if [ -f "$FULL_DIR/heldout/redteam.json" ]; then P stage "$FULL_DIR" redteam done --note "$(hub_note redteam "$FULL_DIR/heldout/redteam.json")"
 elif [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" redteam skipped --note "NO_PATROL set"
 else P stage "$FULL_DIR" redteam skipped --note "no redteam.json; the held-out race did not finish that sample"; fi
 
@@ -516,9 +543,11 @@ else
   P stage "$FULL_DIR" designs start
   say "design sample: ${PARETO_DESIGNS:-48} joint bodies, learned policy"
   if env FSP_BODY=1 "$PY" "$SRC/fsp_patrol/pareto.py" --policy "$POUT/policy.pt" --designs "${PARETO_DESIGNS:-48}" --sites "${PARETO_SITES:-8}" --out "$FULL_DIR/designs" --detector-eval "$DET/eval.json" > >(tee -a "$FULL_DIR/designs.log") 2>&1; then
-    P stage "$FULL_DIR" designs done
+    P link "$FULL_DIR" designs_out "$FULL_DIR/designs"
+    P stage "$FULL_DIR" designs done --note "$(hub_note designs "$FULL_DIR/designs/pareto.json")"
   else P stage "$FULL_DIR" designs failed --note "design sample failed; see designs.log"; fi
 fi
+[ -d "$FULL_DIR/designs" ] && P link "$FULL_DIR" designs_out "$FULL_DIR/designs"
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
 if [ -n "${FIELD_FA_DATA:-}" ] && ! done_ field_fa; then

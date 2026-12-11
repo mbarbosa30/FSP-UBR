@@ -59,5 +59,31 @@ def test_plan_without_key_spots_invents_none_and_still_runs():
     assert summ["hours"] > .9 and summ["stranded"] == 0 and summ["key_gap_max_s"] == 0
 
 
+def test_body_cfg_changes_camera_coverage():
+    import specs
+    plan = load_plan(FIX)
+    base = PlanSite.from_plan(plan, cfg=E.CFG)[0]
+    wcfg = specs.build({"platform": "go2"}, {})[0]
+    walker = PlanSite.from_plan(plan, cfg=wcfg)[0]
+    assert int(base.cover["camera"].sum()) != int(walker.cover["camera"].sum())
+
+
+def test_scripted_episode_has_no_background_arrivals():
+    import scenarios as SC
+    env = SC.build("crawl", 3, 2, ["camera", "radar", "lidar", "mics"])
+    for e in env.events:
+        if e.get("kind") == "intruder_at":
+            e["t0"] = 30.0
+    env.c = copy.deepcopy(env.c)
+    env.c["intruder_rate_per_h"] = 0.0
+    env.c["horizon_s"] = 400.0
+    env.rate_h = 0.0
+    env._next_intr = float("inf")
+    summ = E.run(env, E.policy_loop)[1]
+    assert summ["scripted_intruders"] == 1
+    assert summ["intruders"] == summ["scripted_intruders"]
+
+
 if __name__ == "__main__":
-    test_loads_and_runs(); test_sha_is_checked(); print("plan_site ok")
+    test_loads_and_runs(); test_sha_is_checked(); test_body_cfg_changes_camera_coverage()
+    test_scripted_episode_has_no_background_arrivals(); print("plan_site ok")
