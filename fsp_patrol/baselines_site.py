@@ -19,12 +19,14 @@ FAMILIES = ("drone_watch", "fence_walker", "noise_only")
 
 
 def run_one(arm, family, seed):
+    """Every arm has three rovers. The single-ear arm hears with one of them."""
     os.environ["FSP_SITEBRAIN"] = "0" if arm == "see" else "1"
-    rovers = {"one": 1, "hand": 3}.get(arm, 2)
     listen = arm in ("one", "hand")
     kit = ["camera", "radar", "lidar"] + (["mics"] if listen else [])
     audio = {"listen": True} if listen else None
-    env = SC.build(family, seed, rovers, kit, audio=audio, parked=listen)
+    env = SC.build(family, seed, 3, kit, audio=audio, parked=listen)
+    if arm == "one":
+        env.ear_rovers = {0}
     policy = E.shielded(E.policy_loop)
     summary = E.run(env, policy)[1]
     eyes = summary.get("scored_eyes_s") or []

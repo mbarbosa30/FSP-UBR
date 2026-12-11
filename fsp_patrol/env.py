@@ -103,6 +103,7 @@ CFG["audio"] = {
     "noise_range": {"rain": 0.7, "wind": 0.6, "generator": 0.8},
     "noise_fa": {"rain": 1.5, "wind": 2.0, "animals": 1.5, "generator": 2.0},   # combined additively: 1 + sum(m - 1)
     "false_cue_ttl_s": 180.0,                        # a transient noise is not heard again; a cue nobody re-hears fades
+    "tdoa_sigma_s": 0.005,                           # ASSUMED clock error on a fleet time-difference fix, seconds
     "cam_fov_deg": 110.0,                            # camera field of view in listening episodes (both arms of an ablation)
     "sentinel_w": 6.0,                               # a parked rover: drive off, compute low, mics on (both arms)
     "sentinel_cam_duty": 0.25,                       # its camera looks a quarter of the time
@@ -611,6 +612,9 @@ class Patrol:
         return e.get("p_stuck0", e.get("p_stuck", 0.0))
 
     def _ears(self, i):
+        only = getattr(self, "ear_rovers", None)
+        if only is not None and i not in only:
+            return False
         return self.listen and not self._on("mic_dead", i)
 
     def _fov(self):
@@ -842,7 +846,9 @@ class Patrol:
             xy = self.s.nodes[self.pos[i]].astype(float)
             bears.append({"by": i, "deg": float(est), "xy": [float(xy[0]), float(xy[1])], "parked": bool(self.parked[i]), "p": float(p)})
             xy_m = (float(xy[0]) * self.c["cell_m"], float(xy[1]) * self.c["cell_m"])
-            it.setdefault("toa", []).append((xy_m, float(it["t0"]) + float(dist_m) / 343.0))
+            # ASSUMED. A shared clock is not perfect; 5 ms is about 1.7 m at the speed of sound.
+            sigma_t = float(self.A.get("tdoa_sigma_s", 0.005))
+            it.setdefault("toa", []).append((xy_m, float(it["t0"]) + float(dist_m) / 343.0 + float(self.ra.normal(0, sigma_t))))
         delay = float(sent["arrive_s"])
         if len(it.get("toa") or []) >= 3 and it.get("tdoa") is None:
             fix_m = fusion.tdoa_fix([row[0] for row in it["toa"]], [row[1] for row in it["toa"]])
@@ -862,29 +868,35 @@ class Patrol:
         feat = [float(p), 1.0 if it.get("profile") == "drone" else 0.0, 1.0 if has_fix else 0.0, len(bears) / 3.0, bat,
                 1.0 if free_cam else 0.0, self.n / 3.0, delay, 1.0 if it.get("profile") != "drone" and "radar" in self.kit else 0.0,
                 0.0 if self.stranded.all() else 1.0,
-                1.0 if mode == "lte" else 0.0, 1.0 if mode == "subghz" else 0.0, 1.0 if mode == "down" else 0.0]
+                1.0 if mode == "lte" else 0.0, 1.0 if mode == "subghz" else 0.0, 1.0 if mode == "down" else 0.0,
+                1.0 if it.get("eyes_t") is not None else 0.0]
+        hand = response.choose(free_cam and has_fix, "radar" in self.kit and it.get("profile") != "drone",
+                               (not bool(self.stranded.all())) and not (free_cam and not has_fix),
+                               it.get("eyes_t") is not None, len(bears), bat)
         policy = getattr(self, "response_policy", None)
+        allowed = ("listen", "slew", "radar", "dispatch", "alert", "escalate")
         if policy is not None:
             act = policy(feat)
-            if act not in ("listen", "slew", "radar", "dispatch", "alert"):
+            if act not in allowed:
                 act = "listen"
+            self.stats["decisions"] = self.stats.get("decisions", 0) + 1
+            self.stats["agree_hand"] = self.stats.get("agree_hand", 0) + int(act == hand)
         else:
-            # A fixed camera is only aimed from a position. Until then the ears keep listening.
-            act = response.choose(free_cam and has_fix, "radar" in self.kit and it.get("profile") != "drone",
-                                  (not bool(self.stranded.all())) and not (free_cam and not has_fix),
-                                  it.get("eyes_t") is not None, len(bears), bat)
+            act = hand
         if RB.refuse(act, bat):
             act = "listen"
         it["response"] = act
         self.stats["responses"].append(act)
-        if it.get("fix_xy") is not None and it.get("alert_t") is None:
-            it["alert_t"] = self.t + delay
+        self.stats["response_cost"] = self.stats.get("response_cost", 0.0) + float(response.MENU.get(act, {}).get("cost") or 0.0)
+        if act in ("alert", "escalate") and it.get("alert_t") is None:
+            lag = float(response.MENU[act]["latency_s"] or 0.0)
+            it["alert_t"] = self.t + delay + lag
             self.stats["team_alerts"] += 1
             self.stats["alert_s"].append(it["alert_t"] - it["t0"])
             if it.get("profile") == "drone":
                 self.stats["moment_alert_s"].append(it["alert_t"] - it["t0"])
             self._t(t=it["alert_t"], r=i, ev="alert", seg=it["seg"], klass=it.get("profile") or "intruder", link=sent["link"])
-        if act == "slew":
+        elif act == "slew":
             self._slew_post(it, delay)
         elif act in ("dispatch", "radar"):
             self._task_eyes(it)
@@ -924,7 +936,10 @@ class Patrol:
         bearing, slew the camera to it, and look."""
         s, A = self.s, self.A; v = self.pos[i]; rf, _ = self._noise(); bias = (self._on("doa_bias", i) or {}).get("deg", 0.0)
         for it in self.intr:
-            if it.get("decoy") or it.get("false_audio"):
+            if it.get("decoy"):
+                continue
+            # A false cue stays out of the old patrol. On the site picture it is a sound the ears can cross.
+            if it.get("false_audio") and not sitebrain_enabled():
                 continue
             if not sitebrain_enabled():
                 if it.get("confirmed"):
@@ -1437,6 +1452,8 @@ class Patrol:
                 "scored_eyes_s": [None if x is None else round(float(x), 2) for x in st.get("scored_eyes") or []],
                 "team_alerts": int(st.get("team_alerts") or 0),
                 "team_alerts_per_h": round(int(st.get("team_alerts") or 0) / (T / 3600), 3),
+                "decisions": int(st.get("decisions") or 0),
+                "agree_hand": int(st.get("agree_hand") or 0),
                 "wh": round(st["wh"], 1), "key_gap_max_s": round(st["key_gap_max"], 0), "key_intruders": st["key_intruders"], "key_caught": st["key_caught"],
                 "decoys": st["decoys"], "decoys_cleared": st["decoys_cleared"], "ttd_s": [round(x, 0) for x in st["ttd"]],
                 "wh_per_km": round(st["wh"] / (st["m"] / 1000), 1) if st["m"] > 50 else None,

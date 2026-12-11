@@ -25,10 +25,12 @@ try:
 except Exception:
     hj = None
 
-ACTIONS = ("listen", "slew", "radar", "dispatch", "alert")
+ACTIONS = ("listen", "slew", "radar", "dispatch", "alert", "escalate")
 FAMILIES = ("drone_watch", "fence_walker", "comms_stress", "subghz")
-FEAT = 13
-VAL_SEEDS = range(400, 408)
+FEAT = 14
+# Selection and the final test are different seeds. Neither is the 300-399 hand-rule table.
+VAL_SEEDS = range(400, 500)
+TEST_SEEDS = range(600, 700)
 
 
 class Head(torch.nn.Module):
@@ -43,11 +45,11 @@ class Head(torch.nn.Module):
 
 def mask_of(feat, device):
     has_fix, free_cam, bat, radar, can_move = feat[2] > 0.5, feat[5] > 0.5, feat[4] > 0.2, feat[8] > 0.5, feat[9] > 0.5
-    ok = [True, bool(has_fix and free_cam), bool(radar), bool(can_move and bat), True]
+    ok = [True, bool(has_fix and free_cam), bool(radar), bool(can_move and bat), True, True]
     return torch.tensor(ok, dtype=torch.bool, device=device)
 
 
-def episode(head, device, seed, family, train):
+def episode(head, device, seed, family, train, hand=False):
     env = SC.build(family, seed, 3, ["camera", "radar", "lidar", "mics"], audio={"listen": True}, parked=True)
     logps, ents = [], []
 
@@ -65,31 +67,40 @@ def episode(head, device, seed, family, train):
             act = torch.argmax(logits)
         return ACTIONS[int(act)]
 
-    env.response_policy = policy
+    if not hand:
+        env.response_policy = policy
     summary = E.run(env, E.shielded(E.policy_loop))[1]
     eyes = summary.get("scored_eyes_s") or []
     alerts = summary.get("team_alerts") or 0
-    if eyes:
-        hit = PG.eyes_within_share(eyes, 30)
-    else:
-        hit = 1.0 if alerts == 0 else 0.0
-    return hit, logps, ents, alerts
+    # One true page is allowed on a night with a target. A second page, or any page on an empty night, fails it.
+    budget = 1 if eyes else 0
+    raw = PG.eyes_within_share(eyes, 30) if eyes else None
+    hit = (raw if raw is not None else 1.0) if alerts <= budget else 0.0
+    decisions = summary.get("decisions") or 0
+    agree = (summary.get("agree_hand") or 0) / decisions if decisions else None
+    return hit, logps, ents, alerts, raw, agree
 
 
-def validate(head, device):
-    scores = {name: [] for name in FAMILIES}
-    quiet = []
+def _mean(rows):
+    return sum(rows) / len(rows) if rows else None
+
+
+def split_score(head, device, seeds, hand=False):
+    """Raw eyes-within-30s, the budgeted score, quiet nights, and agreement with the hand rule."""
+    raw, budgeted, quiet, agree = {name: [] for name in FAMILIES}, [], [], []
     with torch.no_grad():
-        for seed in VAL_SEEDS:
+        for seed in seeds:
             for family in FAMILIES:
-                hit, _lp, _ent, _al = episode(head, device, seed, family, False)
-                scores[family].append(hit)
-            hit, _lp, _ent, _al = episode(head, device, seed, "noise_only", False)
+                hit, _lp, _ent, _al, eyes, ag = episode(head, device, seed, family, False, hand=hand)
+                raw[family].append(eyes)
+                budgeted.append(hit)
+                if ag is not None:
+                    agree.append(ag)
+            hit, _lp, _ent, _al, _eyes, ag = episode(head, device, seed, "noise_only", False, hand=hand)
             quiet.append(hit)
-    means = {name: sum(rows) / len(rows) for name, rows in scores.items()}
-    eyes = sum(means.values()) / len(means)
-    noise = sum(quiet) / len(quiet)
-    return eyes, means, noise
+            if ag is not None:
+                agree.append(ag)
+    return {name: _mean(rows) for name, rows in raw.items()}, _mean(budgeted), _mean(quiet), _mean(agree)
 
 
 def run_seed(head, opt, device, train_seed, iters, eps, out, run):
@@ -102,7 +113,7 @@ def run_seed(head, opt, device, train_seed, iters, eps, out, run):
             n = it * eps + ep
             family = "noise_only" if n % 8 == 0 else FAMILIES[n % 4]
             seed = 8000 + train_seed * 100000 + it * 100 + ep
-            hit, logps, ents, _alerts = episode(head, device, seed, family, True)
+            hit, logps, ents, _alerts, _raw, _agree = episode(head, device, seed, family, True)
             returns.append(hit)
             if logps:
                 adv = hit - baseline
@@ -121,22 +132,24 @@ def run_seed(head, opt, device, train_seed, iters, eps, out, run):
         baseline = 0.9 * baseline + 0.1 * (sum(returns) / max(1, len(returns)))
         row = {"iter": it, "return": round(sum(returns) / max(1, len(returns)), 3), "loss": round(loss_v, 4),
                "roll_s": round(roll_s, 2), "update_s": round(update_s, 2)}
-        if it % 10 == 0 or it == iters - 1:
-            eyes, means, noise = validate(head, device)
-            row["val_eyes30"] = round(eyes, 3)
+        if it % 40 == 0 or it == iters - 1:
+            means, budgeted, noise, agree = split_score(head, device, VAL_SEEDS)
+            row["val_eyes30"] = round(sum(means.values()) / len(means), 3)
+            row["val_budgeted"] = round(budgeted, 3)
             row["val_by_radio"] = {k: round(v, 3) for k, v in means.items()}
             row["val_quiet"] = round(noise, 3)
-            score = 0.75 * eyes + 0.25 * noise
-            if best is None or score >= best[0]:
-                best = (score, row["val_eyes30"], row["val_quiet"])
-                torch.save({"state": head.state_dict(), "val_eyes30": row["val_eyes30"], "val_quiet": row["val_quiet"],
-                            "iter": it, "feat": FEAT}, os.path.join(out, "policy.pt"))
+            row["val_agree"] = None if agree is None else round(agree, 3)
+            # Eyes within 30s only count inside the false-alert budget. Quiet is reported, not averaged in.
+            if noise >= 0.9 and (best is None or budgeted >= best[0]):
+                best = (budgeted, row["val_eyes30"], row["val_quiet"], row["val_agree"])
+                torch.save({"state": head.state_dict(), "val_eyes30": row["val_eyes30"], "val_budgeted": row["val_budgeted"],
+                            "val_quiet": row["val_quiet"], "iter": it, "feat": FEAT}, os.path.join(out, "policy.pt"))
         hist.append(row)
         extra = ""
         if "val_eyes30" in row:
-            extra = " eyes30 %.3f lte %.3f fence %.3f down %.3f sub %.3f quiet %.3f" % (
-                row["val_eyes30"], row["val_by_radio"]["drone_watch"], row["val_by_radio"]["fence_walker"],
-                row["val_by_radio"]["comms_stress"], row["val_by_radio"]["subghz"], row["val_quiet"])
+            extra = " eyes30 %.3f budgeted %.3f lte %.3f fence %.3f down %.3f sub %.3f quiet %.3f agree %s" % (
+                row["val_eyes30"], row["val_budgeted"], row["val_by_radio"]["drone_watch"], row["val_by_radio"]["fence_walker"],
+                row["val_by_radio"]["comms_stress"], row["val_by_radio"]["subghz"], row["val_quiet"], row["val_agree"])
         print("[site] seed %d iter %d return %.3f%s roll_s %.2f update_s %.2f" % (
             train_seed, it, row["return"], extra, roll_s, update_s), flush=True)
         if run is not None and (it % 10 == 0 or it == iters - 1):
@@ -144,21 +157,37 @@ def run_seed(head, opt, device, train_seed, iters, eps, out, run):
                 step = train_seed * iters + it
                 metrics = {"return": row["return"]}
                 if "val_eyes30" in row:
-                    metrics.update({"val_eyes30": row["val_eyes30"], "val_quiet": row["val_quiet"],
-                                    "val_lte": row["val_by_radio"]["drone_watch"],
+                    metrics.update({"val_eyes30": row["val_eyes30"], "val_budgeted": row["val_budgeted"],
+                                    "val_quiet": row["val_quiet"], "val_lte": row["val_by_radio"]["drone_watch"],
                                     "val_down": row["val_by_radio"]["comms_stress"],
                                     "val_subghz": row["val_by_radio"]["subghz"]})
+                    if row["val_agree"] is not None:
+                        metrics["val_agree"] = row["val_agree"]
                 run.log(step, metrics)
                 run.heartbeat(stage="site", iter=step, iters_total=3 * iters, metrics=metrics,
                               log_tail="seed %d iter %d%s" % (train_seed, it, extra))
             except Exception as exc:
                 print("[site] hub beat dropped: %s" % exc, flush=True)
     with open(os.path.join(out, "train.json"), "w") as f:
+        ckpt = os.path.join(out, "policy.pt")
+        if os.path.isfile(ckpt):
+            head.load_state_dict(torch.load(ckpt, map_location=device)["state"])
+        test_head = split_score(head, device, TEST_SEEDS)
+        test_hand = split_score(head, device, TEST_SEEDS, hand=True)
+        test = {"head_eyes30": {k: round(v, 3) for k, v in test_head[0].items()},
+                "hand_eyes30": {k: round(v, 3) for k, v in test_hand[0].items()},
+                "head_budgeted": round(test_head[1], 3), "hand_budgeted": round(test_hand[1], 3),
+                "head_quiet": round(test_head[2], 3), "hand_quiet": round(test_hand[2], 3),
+                "agree": None if test_head[3] is None else round(test_head[3], 3),
+                "seeds": "600-699", "n": 100, "label": "SIM"}
+        print("[site] test seed %d head %s hand %s quiet %.3f agree %s" % (
+            train_seed, test["head_eyes30"], test["hand_eyes30"], test["head_quiet"], test["agree"]), flush=True)
         json.dump({"label": "SIM", "best_val_eyes30": None if best is None else best[1],
-                   "best_val_quiet": None if best is None else best[2], "hist": hist, "device": str(device),
+                   "best_val_quiet": None if best is None else best[2], "best_val_agree": None if best is None else best[3],
+                   "test": test, "hist": hist, "device": str(device),
                    "families": list(FAMILIES) + ["noise_only"],
-                   "note": "validation seeds 400-407. Training seeds from 8000. Held-out site not used. Movement is the loop."}, f, indent=2)
-    return None if best is None else best[1]
+                   "note": "Selection seeds 400-499. Final test seeds 600-699, not used to pick the checkpoint. Training seeds from 8000. Held-out site not used. Movement is the loop. A night fails when team alerts exceed one on a target night or any on an empty night."}, f, indent=2)
+    return test
 
 
 def main():
