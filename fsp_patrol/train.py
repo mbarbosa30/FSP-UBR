@@ -17,6 +17,7 @@ import torch.nn as nn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import env as E
+import body as BODY
 import zoo_job
 import patrol_gates as PG   # pure early-stop / ships / mean predicates, testable without torch
 
@@ -26,9 +27,15 @@ except Exception:
     hj = None
 
 
+def obs_width():
+    """Feature width the policy is built for. Body columns are on only when FSP_BODY=1."""
+    return (E.Patrol.NF + (E.AUDIO_NF if E.AUDIO_DEFAULT else 0) + (1 if E.PRIOR else 0)
+            + (E.BODY_NF if E.body_enabled() else 0))
+
+
 class Net(nn.Module):
     def __init__(self, nf=None, h=64):
-        nf = nf or (E.Patrol.NF + (E.AUDIO_NF if E.AUDIO_DEFAULT else 0) + (1 if E.PRIOR else 0))
+        nf = nf or obs_width()
         super().__init__()
         self.pi = nn.Sequential(nn.Linear(nf, h), nn.Tanh(), nn.Linear(h, h), nn.Tanh(), nn.Linear(h, 1))
         self.v = nn.Sequential(nn.Linear(2 * nf, h), nn.Tanh(), nn.Linear(h, h), nn.Tanh(), nn.Linear(h, 1))
@@ -160,21 +167,34 @@ def mics_from_audio(eval_path, budget="1.0"):
             "mics.range": "assumed", "_audio_budget": report, "_values_mics": {"installed": "pointer" if pointer else True, "p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
 
 
+def write_resume(path, payload):
+    """Atomic resume checkpoint. A SIGTERM during PPO must leave this file, or the race is lost with the process."""
+    torch.save(payload, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
 def episode(net, seed, rovers, mics, policy=None, scen=None):
     """scen=(family, seed, gen): a scenario episode on a fresh procedural layout (fsp_patrol/scenarios.py)."""
+    drawn = BODY.draw(seed, E.CFG) if E.body_enabled() else None
+    if drawn:
+        E._merge(E.CFG, BODY.overlay(E.CFG, drawn))
+        rovers = drawn["fleet"]
+    sensors = drawn["kit"] if drawn else KIT
     if scen:
         source = "scenario/" + scen[0]
         import scenarios as SC
-        env = SC.build(scen[0], scen[1], rovers, KIT or (["camera", "radar", "lidar"] + (["mics"] if mics else [])), gen=scen[2])
+        env = SC.build(scen[0], scen[1], rovers, sensors or (["camera", "radar", "lidar"] + (["mics"] if mics else [])), gen=scen[2])
     elif TWIN and np.random.default_rng(int(seed) + 777).random() < TWIN_P:   # the real site, new intruders each seed
         source = "site_twin"
-        env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=KIT)
+        env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=sensors)
     else:
         source = "procedural_site"
-        env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=KIT)
+        env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=sensors)
     tr = []
     tot, summ = E.run(env, policy or act(net), trace=tr)
     summ["site_source"] = source
+    if drawn:
+        summ["body"] = {"name": drawn["name"], "kit": drawn["kit"], "fleet": drawn["fleet"], "platform": drawn["platform"]}
     return tr, summ
 
 
@@ -375,8 +395,16 @@ def main():
     _PIPE = {"mod": None, "dir": os.environ.get("FSP_PIPELINE")}
     _HB_STATE = {"stage": "patrol", "metrics": {}, "log_tail": "patrol process active"}
 
+    hold = {"path": None, "payload": None}
+
     def _on_term(signum, _frame):
         shutdown_pool()
+        if hold["path"] and hold["payload"]:
+            try:
+                write_resume(hold["path"], hold["payload"])
+                print("[patrol] saved resume.pt on SIGTERM", flush=True)
+            except Exception as e:
+                print("[patrol] resume.pt was not saved on SIGTERM:", e, flush=True)
         if hub and run:
             try:
                 hub.ingest({"kind": "run_end", "run_id": run.id, "status": "cancelled",
@@ -509,6 +537,7 @@ def main():
     cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
     # resume: a patrol stage that was stopped (closed terminal, shared machine) continues from its last checkpoint
     ckpt = os.path.join(a.out, "resume.pt"); start = 0
+    hold["path"] = ckpt
     previous_gain = None
     stopped = None
     if os.path.exists(ckpt) and not os.environ.get("NO_RESUME"):
@@ -625,10 +654,10 @@ def main():
             if not stopped and (time.time() - t0) >= 240 * 60 and it + 1 >= min_iters:
                 stopped = {"at_iter": it, "reason": "score_before_cap", "minutes": 240, "saved_iters": a.iters - 1 - it}
                 print("[patrol] 240 min reached; scoring the best checkpoint before the cap.", flush=True)
+        hold["payload"] = {"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "best_mode": best_mode, "hist": hist, "last_significant_gain": sig,
+                           "validation_schedule": schedule, "stopped_early": stopped}
         if checked or (it + 1) % 5 == 0:   # a checkpoint to resume from, written atomically
-            torch.save({"it": it, "net": net.state_dict(), "opt": opt.state_dict(), "v_scale": v_scale, "best_score": best[0], "best_it": best[1], "best_sd": best[2], "best_mode": best_mode, "hist": hist, "last_significant_gain": sig,
-                        "validation_schedule": schedule, "stopped_early": stopped}, ckpt + ".tmp")
-            os.replace(ckpt + ".tmp", ckpt)
+            write_resume(ckpt, hold["payload"])
         if stopped:
             break
     if best is not None:

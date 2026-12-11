@@ -109,6 +109,29 @@ CFG["audio"] = {
     "fog": {"camera": 0.5, "lidar": 0.6},
 }
 AUDIO_NF = 5          # extra per-candidate features in listening episodes
+BODY_SENSORS = ("camera", "radar", "lidar", "mics", "mic1")
+BODY_NF = 11          # five sensors, then fov, eye height, top speed, mic count, battery, fleet
+
+
+def body_enabled():
+    """The next run tells the policy which body it is steering. Off, the observation stays the old width."""
+    return os.environ.get("FSP_BODY", "") == "1"
+
+
+def body_vector(env):
+    """Fixed record of the body this episode is. Missing sensors are zeros. Appended to every candidate."""
+    c = env.c
+    kit = set(env.kit)
+    present = [1.0 if s in kit else 0.0 for s in BODY_SENSORS]
+    fov = float(env._fov()) / 180.0
+    eye = float((c.get("relief") or {}).get("eye_m", 1.0)) / 2.0
+    speeds = [v[0] for v in (c.get("surfaces") or {}).values() if v]
+    cap = c.get("v_cap")
+    top = float(cap if cap else (max(speeds) if speeds else 0.5)) / 2.0
+    mic_n = 4.0 if "mics" in kit else (1.0 if "mic1" in kit else 0.0)
+    wh = float(c.get("battery_wh", 133.0)) / 300.0
+    fleet = float(env.n) / 6.0
+    return np.asarray(present + [fov, eye, top, mic_n / 4.0, wh, fleet], np.float32)
 REFRESH_S = 120.0     # a fence point watched less than this long ago is still fresh: looking again is a re-watch, not new watching
 WATCH_P = 0.4         # coverage refresh is gradual in P(detect); this only marks when a point counts as watched in the gap log
 REF_FENCE_M = 11 * 4 * 4 * 5.0   # fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence
@@ -733,6 +756,9 @@ class Patrol:
             F = np.concatenate([F, self._audio_obs(i, cand)], 1)
         if self.prior:   # residual learning: the ground-station rule's own pick as one more input (1 on that candidate)
             col = np.zeros((len(cand), 1), np.float32); col[self.rule_choice(i, F), 0] = 1.0; F = np.concatenate([F, col], 1)
+        if body_enabled():
+            b = body_vector(self)
+            F = np.concatenate([F, np.repeat(b[None, :], len(F), axis=0)], 1)
         return F
 
     def rule_choice(self, i, F):
