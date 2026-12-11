@@ -39,6 +39,16 @@ class T(unittest.TestCase):
         self.assertEqual(report["requested_raw_cues_per_h"], 1.0)
         self.assertEqual(report["heldout_raw_cues_per_h"], 6.125)
         self.assertEqual(PG.audio_budget_report(1, None, {})["status"], "unverified")
+        crossing = {"resolvable": True, "test_false_alarms_per_h": 1.75, "test_false_alarms_per_h_ci95": [0.96, 2.94]}
+        self.assertEqual(PG.audio_budget_report(2.0, 1.0, crossing)["status"], "over_budget")
+        inside = {"resolvable": True, "test_false_alarms_per_h": 1.2, "test_false_alarms_per_h_ci95": [0.8, 1.6]}
+        self.assertEqual(PG.audio_budget_report(2.0, 1.0, inside)["status"], "within_budget")
+        wall = {"intruders": 13, "audio_led": 0, "audio_led_occluded": 0, "audio_led_out_of_fov": 0}
+        self.assertEqual(PG.listening_question_hits("behind_wall", wall), 0)
+        led = {"audio_led_occluded": 0, "audio_led_out_of_fov": 2, "audio_led_beyond_camera": 4}
+        self.assertEqual(PG.listening_question_hits("behind_wall", led), 2)
+        self.assertEqual(PG.listening_question_hits("far_hearing", led), 4)
+        self.assertIsNone(PG.listening_question_hits("mic_fault", led))
 
     def test_early_stop_gain_resets_the_clock(self):
         self.assertFalse(PG.should_stop_early(99, 24, 300))    # gain at 24: only 75 iters since

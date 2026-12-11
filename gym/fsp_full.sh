@@ -290,14 +290,14 @@ if [ -n "${FIELD_SIG:-}" ] && [ -f "$FIELD_SIG" ]; then
   else say "sim-to-real gap skipped (needs OpenCV in the gym venv: pip install opencv-python-headless)"; fi
 fi
 
-# ---- 2. export: ONNX and TensorRT FP16 at 512 and 640, latency on this machine (DGX GPU, not the robot computer)
+# ---- 2. export: ONNX and TensorRT FP16 at 512, 640 and 768, latency on this machine (DGX GPU, not the robot computer)
 hb_start   # export + parity + deploy: long foreground steps with no heartbeat between stage boundaries
 if done_ export; then say "export already done (skipping)"; else
   P stage "$FULL_DIR" export start
   # the ONNX exporter's dependencies: until 8 Dec this asked for a package option that does not exist (rfdetr[onnxexport]) and hid the
   # error, so no run ever wrote an ONNX file. Now installed visibly, and the stage fails unless the ONNX files exist.
   "$PY" -c "import onnx, onnxruntime" 2>/dev/null || { say "installing the ONNX exporter (rfdetr[onnx], onnx, onnxsim, onnxruntime)"; "$PY" -m pip install -q "rfdetr[onnx]" onnx onnxsim onnxruntime || "$PY" -m pip install -q onnx onnxsim onnxruntime || say "ONNX install failed: see above"; }
-  if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640}" && ls "$DET"/export/model-*.onnx >/dev/null 2>&1; then P stage "$FULL_DIR" export done
+  if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640,768}" && ls "$DET"/export/model-*.onnx >/dev/null 2>&1; then P stage "$FULL_DIR" export done
   else P stage "$FULL_DIR" export failed --note "no ONNX file written: see the terminal log"; fi
   # accuracy parity: PyTorch vs ONNX vs TensorRT FP16 on the same test frames (an export that loses accuracy is flagged)
   # The release parity gate runs below on every invocation, including resumed runs.
@@ -308,7 +308,7 @@ fi
 # Always recompute parity when resuming. ONNX is required for a shadow package.
 # PARITY_N=0 runs the whole frozen test split; a smaller N only samples its first images and can hide a regression.
 PARITY_OK=0
-PARITY_RESOLVED="${PARITY_RES:-${DEPLOY_SIZE:-512}}"
+PARITY_RESOLVED="${PARITY_RES:-${DEPLOY_SIZE:-768}}"
 if "$PY" "$GYM/parity.py" --run "$DET" --data "$COCO" --res "$PARITY_RESOLVED" --limit "${PARITY_N:-0}" --require-backend onnx \
    && python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if p.get("verdict")=="PASS" and p.get("complete") is True else 1)' "$DET/export/parity.json"; then
   PARITY_OK=1
@@ -376,7 +376,7 @@ esac
 if [ "$PARITY_OK" = "1" ]; then
   if ! done_ deploy; then
     P stage "$FULL_DIR" deploy start
-    if "$PY" "$GYM/deploy_package.py" --run "$DET" --size "${DEPLOY_SIZE:-512}" --out "${DEPLOY_OUT:-/data/shared/field/models}"; then
+    if "$PY" "$GYM/deploy_package.py" --run "$DET" --size "${DEPLOY_SIZE:-768}" --out "${DEPLOY_OUT:-/data/shared/field/models}"; then
       P stage "$FULL_DIR" deploy done
     else
       P stage "$FULL_DIR" deploy failed --note "release package rejected; see the terminal log"
@@ -427,12 +427,12 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   # race (learned, UBR loop, old rule; 2 to 6 rovers) is on it. NO_TWIN=1 leaves it out. The patrol run is then members-only.
   TW="${FSP_SITE:-}"   # resolved before the lineage check
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
-  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-7200}s)"
+  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-21600}s)"
   PATROL_CMD=(env FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
   [ -n "$DRUN" ] && PATROL_CMD+=(--parent-run "$DRUN")
   [ ${#AEV[@]} -gt 0 ] && PATROL_CMD+=("${AEV[@]}")
-  if command -v timeout >/dev/null 2>&1 && [ "${PATROL_TIMEOUT_S:-7200}" -gt 0 ] 2>/dev/null; then
-    PATROL_RUN=(timeout --signal=TERM --kill-after=60 "${PATROL_TIMEOUT_S:-7200}" "${PATROL_CMD[@]}")
+  if command -v timeout >/dev/null 2>&1 && [ "${PATROL_TIMEOUT_S:-21600}" -gt 0 ] 2>/dev/null; then
+    PATROL_RUN=(timeout --signal=TERM --kill-after=60 "${PATROL_TIMEOUT_S:-21600}" "${PATROL_CMD[@]}")
   else
     PATROL_RUN=("${PATROL_CMD[@]}")
   fi
@@ -441,8 +441,8 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   else
     PATROL_EXIT=$?
     if [ "$PATROL_EXIT" = "124" ]; then
-      say "patrol timed out after ${PATROL_TIMEOUT_S:-7200}s; inspect $POUT/stage.log. Completed stages will be preserved."
-      P stage "$FULL_DIR" patrol failed --note "Patrol trainer hit ${PATROL_TIMEOUT_S:-7200}s wall-clock timeout; completed stage results were preserved."
+      say "patrol timed out after ${PATROL_TIMEOUT_S:-21600}s; inspect $POUT/stage.log. Completed stages will be preserved."
+      P stage "$FULL_DIR" patrol failed --note "Patrol trainer hit ${PATROL_TIMEOUT_S:-21600}s wall-clock timeout; completed stage results were preserved."
     else
       say "patrol exited $PATROL_EXIT; inspect $POUT/stage.log. Completed stages will be preserved."
       P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."

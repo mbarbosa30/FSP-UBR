@@ -93,7 +93,7 @@ def settings(env):
         "COCO_REHEARSAL_TRAIN": 1400, "COCO_REHEARSAL_VALID": 150, "COCO_SUB_SRC": home / "fsp-v6/work/coco-sub",
         "REAL_VAL_SRC": home / "fsp-v6/work/coco-val", "CORRUPT": "fog,rain,glare", "CORRUPT_N": 300,
         "NAME": f"det-B {get('RES', 768)} v10", "MODEL_ID": "hj/patrol-det-b-full", "DATASET_ID": "fsp/patrol-synth-cams-v2",
-        "EXPORT_SIZES": "512,640", "DEPLOY_SIZE": 512, "PARITY_RES": get("DEPLOY_SIZE", 512), "PARITY_N": 0,
+        "EXPORT_SIZES": "512,640,768", "DEPLOY_SIZE": 768, "PARITY_RES": get("DEPLOY_SIZE", 768), "PARITY_N": 0,
         "PARITY_TOL": 0.01, "GAP_FRAMES": 1500, "MUSAN_DIR": home / "fsp-musan", "MUSAN_HOURS": 2,
         "ALARM_MIN_FRAMES": 3, "ALARM_GAP": 3,
         "AUDIO_HARD_NEG": 0.5, "PER_NEG": 40, "PER_CLASS": 60, "PER_BED": 30, "AUDIO_MAX_MIN": 25,
@@ -101,7 +101,7 @@ def settings(env):
         "AUDIO_BANK": home / "fsp-data-audio-bank", "FIELD_NAME": "field", "FIELD_MIX_P": 0.5,
         "FIELD_SITES": 25, "FIELD_EPS": 2, "FIELD_CELL": 2.5, "FSP_LAP_INPUTS": home / "fsp-private/lab-laps.json",
         "ITERS": 120, "EPS": 24, "ROVERS": 3, "SENSORS": "camera,radar,lidar,mics", "TEACHER": "loop",
-        "BC_EPS": 40, "FP_BUDGET": 5, "PATROL_TIMEOUT_S": 7200, "ZOO": 0, "ZOO_TIMEOUT_S": 900,
+        "BC_EPS": 40, "FP_BUDGET": 5, "PATROL_TIMEOUT_S": 21600, "ZOO": 0, "ZOO_TIMEOUT_S": 900,
         "SPECS_WORKERS": 8, "SPECS_SITES": 40, "SPECS_HARD_SITES": 12, "SPECS_EPS": 3,
     }
     # Never capture arbitrary environment values (hub credentials, cloud API keys, etc.).
