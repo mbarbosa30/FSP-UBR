@@ -36,7 +36,7 @@ jobs:
         run: |
           python -m pytest -q -rs fsp_patrol/test_site_metrics.py fsp_patrol/test_site_runtime.py \
             fsp_patrol/test_site_engram.py fsp_patrol/test_site_platform.py fsp_patrol/test_shift.py fsp_patrol/test_transfer.py \
-            fsp_patrol/test_wide_runtime.py \
+            fsp_patrol/test_wide_runtime.py fsp_patrol/test_living_site.py \
             fsp_audio/tests/test_site_replay.py fsp_audio/tests/test_inspection_replay.py
       - name: Shell syntax
         run: |
@@ -105,7 +105,7 @@ jobs:
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
       - name: Site run reporting and replay
-        run: node --test web/assets/site-run.test.mjs web/assets/transfer.test.mjs && node --check web/sim/site-replay.js
+        run: node --test web/assets/site-run.test.mjs web/assets/transfer.test.mjs web/assets/living-site.test.mjs && node --check web/sim/site-replay.js
       - name: Paired replay unit and browser tests
         run: node --test gym/tests/test_paired_replay*.cjs
       - name: Browser evidence journeys

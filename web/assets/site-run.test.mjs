@@ -263,7 +263,14 @@ test('missing, malformed, stale or private reports leave the public v19 trace in
 });
 
 const widePath = '/sim/site-v21-progress.json';
-const snapshot = JSON.parse(read('../sim/site-v21-progress.json'));
+const snapshot = { ...JSON.parse(read('../sim/site-v21-progress.json')), status:'running',
+  stage:4, completed:3, epoch:3, epochs:30, step:349 };
+
+test('the hearing stage does not display the previous detector epoch', async () => {
+  const {nodes} = await page({[widePath]:{...snapshot,stage:8,completed:7}});
+  assert.match(nodes['wide-stage'].textContent,/Stage 8\/45 · Hearing training/);
+  assert.equal(nodes['wide-progress'].textContent,'7 of 45 stages complete');
+});
 
 test('v21 progress has a UTC snapshot time and stays separate from the public heartbeat', async () => {
   const old = { ...run, status: 'done', config: { ...config, benchmark: 'site-v17' } };
