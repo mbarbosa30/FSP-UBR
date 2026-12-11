@@ -173,7 +173,7 @@ function rnResult(r) {   // the headline number with its interval and baseline, 
   return typeof runResult === 'function' ? runResult(r) : '–';
 }
 const RUNS_F = { status: '', part: '', q: '', page: 0, a: '', b: '', cmp: '' };   // Runs filters, page and the last compare result, kept across the 20 s refresh
-const RUNS_PAGE = 10;   // the archive is one flat list, ten runs a page — no per-part groups, no endless scroll
+const RUNS_PAGE = 10;   // when one part is open, ten runs a page
 async function nxRuns() {
   const d = await api('/summary'); setMode(d);
   const allRuns = ((await api('/runs').catch(() => ({ runs: [] }))).runs || []).sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
@@ -218,20 +218,33 @@ async function nxRuns() {
   const durBars = typeof barsH === 'function' ? barsH(buckets.filter(([, v]) => v).map(([k, v]) => [k, v, k === 'stalled' ? '#f2b04d' : k === 'active now' ? '#9fd8b8' : '#ff6a2b']), { fmt: v => String(v) }) : '';
   const runsAnalytics = `<section class="v4-sec"><div class="v4-sh"><h2>The archive, at a glance</h2><p>${runs.length} runs shown (${allRuns.length} total in registry${hiddenCancelled ? `, ${hiddenCancelled} cancelled sub-runs folded` : ''}), using live heartbeat status so stalled jobs never masquerade as active.</p></div><div class="grid g12">${panel('s6', 'Runs by status', 'Uses live heartbeat status — stalled means no heartbeat for >5 min while still open.', statusBars || '<div class="empty">No runs yet</div>')}${panel('s6', 'Runs by duration', 'Wall-clock time from start to end; active and stalled runs are separated.', durBars || '<div class="empty">No finished runs yet</div>')}</div></section>`;
   const mapChart = scoredAsc.length >= 2 && typeof lineChart === 'function' ? `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>Detector scores by frozen test set</h2><p>Test mAP50 grouped by test-set SHA-256 fingerprint (${setSeries.length} test sets). Lines join runs ONLY when scored on identical images—never compare across sets.</p></div>${lineChart({ series: setSeries, h: 220, w: 1160, ylo: 0.65, yhi: 1, yfmt: v => Math.round(v * 100) + '%', xfmt: v => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) })}</section>` : '';
-  // One flat archive, ten to a page. The old per-part groups each capped at 6–8, with one
-  // "Show more" lifting every cap at once, showed up to ~44 rows and still felt endless;
-  // the current run lives on the home page, this page is the archive. The node filter is
-  // gone too: every run here is on gym-node-1, so it filtered nothing.
-  const pages = Math.max(1, Math.ceil(fr.length / RUNS_PAGE));
+  // Each run sits in one part of the night. Four latest rows per part; the rest open on that part.
+  const roles = [
+    ['full', 'The night', 'The pipeline', 'The chapters on the front page are this run, in order.'],
+    ['eyes', 'Eyes', 'The camera', 'Scored on photographs that were not drawn for the night.'],
+    ['ears', 'Ears', 'Hearing', 'Each intrusion at one false alarm an hour. The classification score is a different question.'],
+    ['ground', 'Ground', 'The route', 'The cost of a path on sites the model has not driven.'],
+    ['patrol', 'Patrol', 'Where to look', 'The check is finds against the loop, on the same sites.'],
+    ['specs', 'Hardware', 'What it carries', 'A sweep of kits, not a policy.'],
+    ['other', 'Other', 'Outside those parts', 'A run that does not sit in the night, the eyes, the ears, the route, or the patrol.'],
+  ];
+  const openList = RUNS_F.part ? fr.filter(r => rnPart(r)[1] === RUNS_F.part) : [];
+  const pages = Math.max(1, Math.ceil((openList.length || 1) / RUNS_PAGE));
   const page = Math.min(RUNS_F.page || 0, pages - 1);
-  const shown = fr.slice(page * RUNS_PAGE, page * RUNS_PAGE + RUNS_PAGE);
-  const list = `<section class="v4-sec" style="padding-top:20px;padding-bottom:20px"><div class="v4-sh"><h2>The archive</h2><p>${fr.length} run${fr.length === 1 ? '' : 's'}${fr.length !== runs.length ? ` matching the filters, of ${runs.length}` : ''} · page ${page + 1} of ${pages}. Open one for its curves, settings, data and lineage.</p></div><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result, 95% interval, baseline</span><span>started</span><span>took</span></div>${shown.map(row).join('') || '<div class="v4-empty">No runs match these filters.</div>'}</div>
-    <div class="rn-pager"><button class="btn" id="rf-prev" type="button"${page === 0 ? ' disabled' : ''}>← Newer</button><span class="dim">Page ${page + 1} of ${pages}</span><button class="btn" id="rf-next" type="button"${page >= pages - 1 ? ' disabled' : ''}>Older →</button></div></section>`;
+  const groups = roles.map(([key, title, heading, why]) => {
+    const list = fr.filter(r => rnPart(r)[1] === key);
+    if (!list.length) return '';
+    const open = RUNS_F.part === key;
+    const shown = open ? list.slice(page * RUNS_PAGE, page * RUNS_PAGE + RUNS_PAGE) : list.slice(0, 4);
+    const more = !open && list.length > 4 ? `<button class="btn rn-more" type="button" data-part="${v4Esc(key)}">All ${list.length}</button>` : '';
+    return `<section class="rn-part"><header class="rn-part-h"><p class="lab">${v4Esc(title)}</p><h2>${v4Esc(heading)}</h2><p>${v4Esc(why)}</p><p class="rn-latest">${rnResult(list[0])}</p></header><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div>${more}</section>`;
+  }).join('');
+  const pager = RUNS_F.part && openList.length > RUNS_PAGE ? `<div class="rn-pager"><button class="btn" id="rf-prev" type="button"${page === 0 ? ' disabled' : ''}>← Newer</button><span class="dim">Page ${page + 1} of ${pages}</span><button class="btn" id="rf-next" type="button"${page >= pages - 1 ? ' disabled' : ''}>Older →</button></div>` : '';
   const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
   const filters = `<section class="v4-sec"><input class="q" id="rf-q" type="search" placeholder="Search runs by name or id…" value="${v4Esc(RUNS_F.q)}" aria-label="Search runs by name or id">
     <div class="flt" role="search" aria-label="Filter runs">
     <label>Status <select id="rf-status" aria-label="Filter by status"><option value="">all statuses</option>${statuses.map(s => opt(s, RUNS_F.status)).join('')}</select></label>
-    <label>Part <select id="rf-part" aria-label="Filter by part of the robot"><option value="">all parts</option>${parts.map(k => opt(k, RUNS_F.part)).join('')}</select></label>
+    <label>Part <select id="rf-part" aria-label="Filter by part of the robot"><option value="">all parts</option>${roles.filter(([k]) => k !== 'other').map(([k, name]) => `<option value="${v4Esc(k)}"${k === RUNS_F.part ? ' selected' : ''}>${v4Esc(name)}</option>`).join('')}</select></label>
     <button class="btn" id="rf-clear" type="button">Clear filters</button>
     <span class="dim">${fr.length} of ${runs.length} runs</span></div></section>`;
   const compare = `<section class="v4-sec"><div class="cmp"><h2>Compare two detector runs</h2><p class="how">Only runs with a posted test score can be compared, and only on the same test set, scorer version and class map. Anything else is a warning, not a comparison.</p>
@@ -239,7 +252,7 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Experiment archive</p><h1>Runs</h1><p class="v4-lede">${runs.length} visible attempts. <a href="#/">Open current pipeline</a>. <a href="#/start">Start a run →</a></p></section>${mapChart}${runsAnalytics}${filters}${list}${compare}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">One brain</p><h1>Where each run sits</h1><p class="v4-lede">Eyes, ears, ground, and the patrol are different measurements. A run belongs to one of them. The night is the pipeline that runs them in that order. <a href="#/">Open the current night</a>.</p></section>${groups || '<p class="v4-empty">No runs match these filters.</p>'}${pager}${filters}${mapChart}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
@@ -249,6 +262,7 @@ function runsBind() {
   const prev = q('#rf-prev'); if (prev) prev.onclick = () => { RUNS_F.page = Math.max(0, (RUNS_F.page || 0) - 1); render(false); };
   const next = q('#rf-next'); if (next) next.onclick = () => { RUNS_F.page = (RUNS_F.page || 0) + 1; render(false); };
   const clr = q('#rf-clear'); if (clr) clr.onclick = () => { RUNS_F.status = RUNS_F.part = ''; RUNS_F.q = ''; RUNS_F.page = 0; render(false); };
+  document.querySelectorAll('.rn-more').forEach(b => { b.onclick = () => { RUNS_F.part = b.dataset.part; RUNS_F.page = 0; render(false); }; });
   const ca = q('#cmp-a'), cb = q('#cmp-b');
   if (ca) ca.onchange = e => { RUNS_F.a = e.target.value; if (RUNS_F.a && RUNS_F.b) runsCompare(); };   // picking both runs draws the compare charts at once; the button still works
   if (cb) cb.onchange = e => { RUNS_F.b = e.target.value; if (RUNS_F.a && RUNS_F.b) runsCompare(); };

@@ -1198,6 +1198,13 @@ nav.tabs{margin-left:auto}nav.tabs a.ext{color:var(--mut)}
 .v4-key i.nv-k-best,.v4-key i.nv-k-learn,.v4-key i.nv-k-map,.v4-key i.nv-k-short{display:inline-block;width:16px;height:3px;margin-right:6px;vertical-align:middle}
 .nv-k-best{background:var(--ok)}.nv-k-learn{background:var(--sig)}.nv-k-map{background:var(--ink)}.nv-k-short{background:color-mix(in srgb,var(--ink) 50%,transparent)}
 /* runs table */
+.rn-part{padding:32px 0;border-top:1px solid var(--line)}
+.rn-part-h{margin-bottom:18px}
+.rn-part-h h2{font-size:clamp(26px,2.4vw,34px);font-weight:450;letter-spacing:-.03em;line-height:1.15;margin:6px 0 8px}
+.rn-part-h p{max-width:62ch;color:var(--body);font-size:16px;line-height:1.5}
+.rn-part-h .rn-latest{margin-top:12px;font-size:16px;color:var(--ink);max-width:62ch}
+.rn-latest small{display:block;margin-top:4px;font-size:13px;color:var(--mut)}
+.rn-part .btn{margin-top:14px}
 .rn-list{display:flex;flex-direction:column}
 .rn-head,.rn-row{display:grid;grid-template-columns:minmax(220px,1.4fr) 90px minmax(260px,2fr) 130px 70px;gap:16px;align-items:center}
 .rn-head{font-size:11px;color:color-mix(in srgb,var(--ink) 50%,transparent);padding-bottom:8px;border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
