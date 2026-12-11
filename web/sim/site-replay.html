@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Site inspection replay · FSP SIM</title>
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/fsp.css">
+  <link rel="stylesheet" href="./site-replay.css">
+  <script defer src="./site-replay.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to replay</a>
+  <header class="in">
+    <a class="mark" href="/" aria-label="FSP home"><img src="/img/favicon.svg" width="24" height="24" alt="">FSP</a>
+    <nav aria-label="Simulation">
+      <a href="/sim/">Twin</a>
+      <a href="/#analysis">Benchmarks</a>
+    </nav>
+  </header>
+  <main class="in" id="main">
+    <p class="lab"><strong>SIM</strong> / <span id="run">Recorded simulation</span></p>
+    <h1 class="h1">Site inspection replay</h1>
+    <p class="intro">One simulated test, two policies: a written rule and a silent listen/slew control. Neither is learned.</p>
+    <p class="small">Visual evidence alone doesn’t notify anyone. A review sent is a request; an acknowledgement confirms receipt in the simulation. Only event summaries are shown, without raw sensor data.</p>
+    <noscript>Enable JavaScript to compare the two recorded event logs.</noscript>
+    <p id="status" role="status"></p>
+
+    <div id="replay" hidden>
+      <section class="player" aria-label="Synchronized playback">
+        <div class="transport">
+          <div class="buttons">
+            <button id="play">Play</button>
+            <button id="prev" aria-label="Previous event time">← Prev</button>
+            <button id="next" aria-label="Next event time">Next →</button>
+            <select id="rate" aria-label="Playback speed">
+              <option value="1">1×</option>
+              <option value="4">4×</option>
+              <option value="16">16×</option>
+            </select>
+          </div>
+          <label for="seek">Time from first onset <span id="clock" aria-hidden="true"></span></label>
+        </div>
+        <div class="timeline">
+          <div id="tracks" aria-hidden="true"></div>
+          <input id="seek" type="range" step="any" aria-describedby="keys">
+          <div class="limits" aria-hidden="true"><span id="start"></span><span id="end"></span></div>
+        </div>
+        <div class="key small">
+          <span><i></i>Other event</span><span><i class="eyes"></i>Evidence</span>
+          <span><i class="page"></i>Review sent</span><span><i class="ack"></i>Acknowledged</span>
+        </div>
+        <p class="foot" id="keys">On the slider: arrow keys step through events, Home and End jump to the limits, Space plays or pauses. Events at the same time appear together.</p>
+      </section>
+
+      <section aria-labelledby="current">
+        <h2 class="h3" id="current">At the cursor</h2>
+        <div id="policies"></div>
+      </section>
+      <section aria-labelledby="ledger">
+        <h2 class="h3" id="ledger">Event ledger</h2>
+        <p class="small">Select a time to move both policies. Negative times precede the first onset. Noise is not a required case.</p>
+        <a class="skip" href="#results">Skip ledger and compare results</a>
+        <div class="scroll" tabindex="0" role="region" aria-label="Event ledger, scroll for more times">
+          <table aria-labelledby="ledger">
+            <thead><tr id="event-head"><th scope="col">Time (s)</th></tr></thead>
+            <tbody id="events"></tbody>
+          </table>
+        </div>
+      </section>
+      <section aria-labelledby="results">
+        <h2 class="h3" id="results" tabindex="-1">Full test results</h2>
+        <p class="small">Delays are measured from each required case’s own onset. Misses and costs are for the entire test, regardless of cursor position.</p>
+        <table aria-labelledby="results" class="results">
+          <thead><tr id="result-head"><th scope="col">Measure</th></tr></thead>
+          <tbody id="totals"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
