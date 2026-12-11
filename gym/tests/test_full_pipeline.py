@@ -57,6 +57,7 @@ def _prepared(tmp_path, url, **settings):   # a detector trained and scored by h
     env.update(FSP_SKIP_CUDA_CHECK="1", FSP_FIELD=str(tmp_path / "field.json"), FIELD_SITES="1", FIELD_EPS="1", FIELD_CELL="5")
     from run_lineage import bind, dataset_receipt, RECIPE
     env.update(FULL_RECIPE=RECIPE, INIT="coco", BASELINE="none", EPOCHS="2", REAL_REHEARSAL="0", NO_TWIN="1",
+               MODEL_ID="hj/patrol-det-b-pipeline-test", TRAIN_SEEDS="0",
                PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", ROLL_WORKERS="1",
                OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", **settings)
     if env.get("DETECTOR_ONLY"):

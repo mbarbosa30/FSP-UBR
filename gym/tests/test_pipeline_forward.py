@@ -29,19 +29,20 @@ def _state(tmp_path, run_id="run-parent", stages=None):
 
 
 def test_stage_progress_counts_finished_stages_before_the_stage():
+    n = len(pipeline.STAGES)
     st = {"stages": {"render": {"status": "done"}, "train": {"status": "running"}, "eval": {"status": "waiting"}}}
-    assert pipeline.stage_progress(st, "train", 0.5) == (1 + 0.5) / 10
-    assert pipeline.stage_progress(st, "train", 0.0) == 1 / 10
-    assert pipeline.stage_progress(st, "train", 1.0) == 2 / 10
-    assert pipeline.stage_progress(st, "train", None) == 1 / 10
-    assert pipeline.stage_progress(st, "patrol", 0.0) == 1 / 10   # only render is done; train is still running
+    assert pipeline.stage_progress(st, "train", 0.5) == (1 + 0.5) / n
+    assert pipeline.stage_progress(st, "train", 0.0) == 1 / n
+    assert pipeline.stage_progress(st, "train", 1.0) == 2 / n
+    assert pipeline.stage_progress(st, "train", None) == 1 / n
+    assert pipeline.stage_progress(st, "patrol", 0.0) == 1 / n   # only render is done; train is still running
     st2 = {"stages": {"render": {"status": "done"}, "train": {"status": "done"}, "eval": {"status": "done"}}}
-    assert pipeline.stage_progress(st2, "patrol", 0.0) == 3 / 10   # render + train + eval done before patrol
-    assert pipeline.stage_progress({"stages": {}}, "train", 0.5) == 0.5 / 10
+    assert pipeline.stage_progress(st2, "patrol", 0.0) == 3 / n   # render + train + eval done before patrol
+    assert pipeline.stage_progress({"stages": {}}, "train", 0.5) == 0.5 / n
     st["stages"]["native_motion"] = {"status": "done"}
-    assert pipeline.stage_progress(st, "train", 0.5) == (2 + 0.5) / 11
+    assert pipeline.stage_progress(st, "train", 0.5) == (2 + 0.5) / (n + 1)
     st["stages"]["native_motion"] = {"status": "skipped"}
-    assert pipeline.stage_progress(st, "train", 0.5) == (1 + 0.5) / 10
+    assert pipeline.stage_progress(st, "train", 0.5) == (1 + 0.5) / n
 
 
 def test_forward_posts_parent_epoch_metrics_log_tail(monkeypatch, tmp_path):
@@ -53,7 +54,7 @@ def test_forward_posts_parent_epoch_metrics_log_tail(monkeypatch, tmp_path):
     assert len(hub.beats) == 1
     b = hub.beats[0]
     assert b["run_id"] == "run-parent" and b["stage"] == "train" and b["epoch"] == 2
-    assert b["progress"] == (1 + 3 / 27) / 10
+    assert b["progress"] == (1 + 3 / 27) / len(pipeline.STAGES)
     assert b["metrics"] == {"val/map50": 0.935, "best_map50": 0.944}
     assert b["log_tail"] == "epoch 2: map50 0.9354 loss 3.2144"
 
