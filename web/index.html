@@ -70,7 +70,7 @@
     </div>
     <ol class="ob-spine" id="ob-spine" aria-label="Chapters"></ol>
   </div>
-  <p class="in ob-foot">A hand-written rule, in simulation on 100 sites, got eyes on within 30 seconds for 93 drones and 93 people on the fence. Seeing alone did that for 2 and 4. The learned head is the run in progress, and it is not that figure. Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. A number on this page is SIM unless its row says otherwise.</p>
+  <p class="in ob-foot">A hand-written rule, in simulation on 100 sites, got eyes on within 30 seconds for 93 drones and 93 people on the fence. Seeing alone did that for 2 and 4. The learned head is the run in progress, and it is not that figure. One simulated night of that rule heard the drone as it appeared and had eyes 3 seconds later. The clock starts at the first sound. Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. A number on this page is SIM unless its row says otherwise.</p>
   <p class="in ob-records"><a class="btn" href="/#trace">The check</a></p>
 </section>
 <section class="sec" id="atlas" aria-labelledby="atlas-title">
@@ -127,9 +127,9 @@
 <section class="sec" id="trace" aria-labelledby="trace-title">
   <span class="vl">Trace</span>
   <div class="in">
-    <span class="kick">SIM · the policy</span>
-    <h2 class="h2" id="trace-title">The check against the loop.</h2>
-    <p class="lede">Orange is the policy. The dashed line is the loop. The scale runs from none found to all found. Each point is a validation check on the same sites. The training mix is not on this chart.</p>
+    <span class="kick">SIM · the site response</span>
+    <h2 class="h2" id="trace-title">Eyes within 30 seconds, beside quiet nights.</h2>
+    <p class="lede">Orange is the share with eyes on within 30 seconds. The dashed line is quiet nights. Both are selection checks on the same 100 sites. A checkpoint is kept only when quiet stays at least 0.90. The training return is not on this chart.</p>
     <div class="ds-kpi" id="ob-kpi"></div>
     <svg class="ds-ch" id="ob-trace" viewBox="0 0 760 300" role="img" aria-label="Policy trace"></svg>
     <p class="small" id="ob-rule"></p>
@@ -139,7 +139,7 @@
   <span class="vl">Machine</span>
   <div class="in">
     <span class="kick">DGX · 0 to 100</span>
-    <h2 class="h2" id="machine-title">GPU busy.</h2>
+    <h2 class="h2" id="machine-title">Where it is running.</h2>
     <p class="lede" id="ob-machine-note"></p>
     <svg class="ds-ch" id="ob-machine" viewBox="0 0 760 220" role="img" aria-label="GPU utilisation from 0 to 100"></svg>
   </div>
@@ -147,9 +147,9 @@
 <section data-workspace="overview">
 <div class="brief-hero">
   <div class="brief-intro">
-    <p class="brief-kicker">Release testing for industrial robots</p>
-    <h1>Know what<br>changed before<br>the next shift<span>.</span></h1>
-    <p class="brief-lede">FSP helps robotics teams compare software versions, investigate failures, and decide what to test before a robot goes back into service.</p>
+    <p class="brief-kicker">Earlier records</p>
+    <h1>Posted before<br>this night<span>.</span></h1>
+    <p class="brief-lede">The live night is the site response above: eyes within 30 seconds, beside quiet nights. The cases below are older posted records. They are not that score.</p>
     <div class="brief-actions">
       <a class="brief-action" href="#comparison">Explore the evidence <span aria-hidden="true">↓</span></a>
       <a class="brief-text-link" href="/system/">How FSP works</a>
@@ -233,8 +233,8 @@
     <article class="brief-case brief-case-patrol" aria-labelledby="brief-patrol-title">
       <div class="brief-case-story">
         <p class="brief-type">Simulation · not a release</p>
-        <h3 id="brief-patrol-title">Patrol has no held-out score yet.</h3>
-        <p id="patrol-live">The patrol stage is still training. A training trace is not a result.</p>
+        <h3 id="brief-patrol-title">The site response is the live run.</h3>
+        <p id="patrol-live">The head is learning when to listen, look, or tell the team. A selection check is not the final test against the hand rule.</p>
         <div class="brief-case-links"><a id="patrol-link" href="/hub/#/run/run-a87a377e">Active pipeline</a></div>
       </div>
       <div class="brief-decision"><span>Next decision</span><p>Wait for the held-out patrol evaluation. Do not advance a training trace.</p></div>
@@ -395,5 +395,5 @@
 <p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
 <div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer class="ff"><div class="in"><p>One brain, any robot, every site. A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. Raw recordings stay on their own machine. <span id="connection" role="status"></span> <span id="updated"></span></p><nav aria-label="More"><a href="/#trace">The check</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=5"></script><script defer src="/assets/landing.js?v=7"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=6"></script><script defer src="/assets/landing.js?v=7"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js?v=3"></script>
 </body></html>

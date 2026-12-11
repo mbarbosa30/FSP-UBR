@@ -26,7 +26,7 @@ except Exception:
     hj = None
 
 ACTIONS = ("listen", "slew", "radar", "dispatch", "alert", "escalate")
-FAMILIES = ("drone_watch", "fence_walker", "comms_stress", "subghz")
+FAMILIES = ("drone_watch", "fence_walker", "comms_stress", "subghz", "two_at_once")
 FEAT = 14
 # Selection and the final test are different seeds. Neither is the 300-399 hand-rule table.
 VAL_SEEDS = range(400, 500)
@@ -36,11 +36,13 @@ TEST_SEEDS = range(600, 700)
 class Head(torch.nn.Module):
     def __init__(self):
         super().__init__()
-        self.net = torch.nn.Sequential(
-            torch.nn.Linear(FEAT, 64), torch.nn.Tanh(), torch.nn.Linear(64, len(ACTIONS)))
+        self.body = torch.nn.Sequential(torch.nn.Linear(FEAT, 64), torch.nn.Tanh())
+        self.actor = torch.nn.Linear(64, len(ACTIONS))
+        self.critic = torch.nn.Linear(64, 1)
 
     def forward(self, x):
-        return self.net(x)
+        hidden = self.body(x)
+        return self.actor(hidden), self.critic(hidden).squeeze(-1)
 
 
 def mask_of(feat, device):
@@ -51,18 +53,21 @@ def mask_of(feat, device):
 
 def episode(head, device, seed, family, train, hand=False):
     env = SC.build(family, seed, 3, ["camera", "radar", "lidar", "mics"], audio={"listen": True}, parked=True)
-    logps, ents = [], []
+    logps, ents, values, chosen = [], [], [], []
 
     def policy(feat):
         if len(feat) != FEAT:
             raise RuntimeError("response vector is %d numbers, the head expects %d" % (len(feat), FEAT))
         x = torch.tensor(feat, dtype=torch.float32, device=device)
-        logits = head(x).masked_fill(~mask_of(feat, device), -1e9)
+        logits, value = head(x)
+        logits = logits.masked_fill(~mask_of(feat, device), -1e9)
         dist = Categorical(logits=logits)
         if train:
             act = dist.sample()
             logps.append(dist.log_prob(act))
             ents.append(dist.entropy())
+            values.append(value)
+            chosen.append(ACTIONS[int(act)])
         else:
             act = torch.argmax(logits)
         return ACTIONS[int(act)]
@@ -71,14 +76,24 @@ def episode(head, device, seed, family, train, hand=False):
         env.response_policy = policy
     summary = E.run(env, E.shielded(E.policy_loop))[1]
     eyes = summary.get("scored_eyes_s") or []
-    alerts = summary.get("team_alerts") or 0
+    alerts = (summary.get("team_alerts") or 0) + (summary.get("alerts_busy") or 0)
     # One true page is allowed on a night with a target. A second page, or any page on an empty night, fails it.
     budget = 1 if eyes else 0
     raw = PG.eyes_within_share(eyes, 30) if eyes else None
     hit = (raw if raw is not None else 1.0) if alerts <= budget else 0.0
+    lats = [t for t in eyes if t is not None and t <= 30]
+    saved = None if not lats else (30.0 - min(lats)) / 30.0
+    shaped = []
+    for act in chosen:
+        if act in ("slew", "radar", "dispatch"):
+            shaped.append(0.0 if saved is None else saved)
+        elif act in ("alert", "escalate"):
+            shaped.append(-1.0 if alerts > budget else (0.0 if saved is None else 0.25))
+        else:
+            shaped.append(0.0)
     decisions = summary.get("decisions") or 0
     agree = (summary.get("agree_hand") or 0) / decisions if decisions else None
-    return hit, logps, ents, alerts, raw, agree
+    return hit, logps, ents, values, shaped, alerts, raw, agree
 
 
 def _mean(rows):
@@ -91,12 +106,12 @@ def split_score(head, device, seeds, hand=False):
     with torch.no_grad():
         for seed in seeds:
             for family in FAMILIES:
-                hit, _lp, _ent, _al, eyes, ag = episode(head, device, seed, family, False, hand=hand)
+                hit, _lp, _ent, _val, _sh, _al, eyes, ag = episode(head, device, seed, family, False, hand=hand)
                 raw[family].append(eyes)
                 budgeted.append(hit)
                 if ag is not None:
                     agree.append(ag)
-            hit, _lp, _ent, _al, _eyes, ag = episode(head, device, seed, "noise_only", False, hand=hand)
+            hit, _lp, _ent, _val, _sh, _al, _eyes, ag = episode(head, device, seed, "noise_only", False, hand=hand)
             quiet.append(hit)
             if ag is not None:
                 agree.append(ag)
@@ -105,19 +120,20 @@ def split_score(head, device, seeds, hand=False):
 
 def run_seed(head, opt, device, train_seed, iters, eps, out, run):
     os.makedirs(out, exist_ok=True)
-    best, baseline, hist = None, 0.0, []
+    best, baseline, hist, last_val = None, 0.0, [], {}
     for it in range(iters):
         t_roll = time.time()
         losses, returns = [], []
         for ep in range(eps):
             n = it * eps + ep
-            family = "noise_only" if n % 8 == 0 else FAMILIES[n % 4]
+            family = "noise_only" if n % 8 == 0 else FAMILIES[n % len(FAMILIES)]
             seed = 8000 + train_seed * 100000 + it * 100 + ep
-            hit, logps, ents, _alerts, _raw, _agree = episode(head, device, seed, family, True)
+            hit, logps, ents, values, shaped, _alerts, _raw, _agree = episode(head, device, seed, family, True)
             returns.append(hit)
-            if logps:
-                adv = hit - baseline
-                losses.append(-torch.stack(logps).mean() * adv - 0.05 * torch.stack(ents).mean())
+            if logps and values and len(values) == len(shaped):
+                target = torch.tensor(shaped, dtype=torch.float32, device=device)
+                adv = target - torch.stack(values).detach()
+                losses.append(-(torch.stack(logps) * adv).mean() + 0.5 * (torch.stack(values) - target).pow(2).mean() - 0.01 * torch.stack(ents).mean())
         roll_s = time.time() - t_roll
         t_up = time.time()
         opt.zero_grad()
@@ -147,22 +163,25 @@ def run_seed(head, opt, device, train_seed, iters, eps, out, run):
         hist.append(row)
         extra = ""
         if "val_eyes30" in row:
-            extra = " eyes30 %.3f budgeted %.3f lte %.3f fence %.3f down %.3f sub %.3f quiet %.3f agree %s" % (
-                row["val_eyes30"], row["val_budgeted"], row["val_by_radio"]["drone_watch"], row["val_by_radio"]["fence_walker"],
-                row["val_by_radio"]["comms_stress"], row["val_by_radio"]["subghz"], row["val_quiet"], row["val_agree"])
+            radios = row["val_by_radio"]
+            extra = " eyes30 %.3f budgeted %.3f lte %.3f fence %.3f down %.3f sub %.3f two %.3f quiet %.3f agree %s" % (
+                row["val_eyes30"], row["val_budgeted"], radios["drone_watch"], radios["fence_walker"],
+                radios["comms_stress"], radios["subghz"], radios["two_at_once"], row["val_quiet"], row["val_agree"])
         print("[site] seed %d iter %d return %.3f%s roll_s %.2f update_s %.2f" % (
             train_seed, it, row["return"], extra, roll_s, update_s), flush=True)
         if run is not None and (it % 10 == 0 or it == iters - 1):
             try:
                 step = train_seed * iters + it
-                metrics = {"return": row["return"]}
                 if "val_eyes30" in row:
-                    metrics.update({"val_eyes30": row["val_eyes30"], "val_budgeted": row["val_budgeted"],
-                                    "val_quiet": row["val_quiet"], "val_lte": row["val_by_radio"]["drone_watch"],
-                                    "val_down": row["val_by_radio"]["comms_stress"],
-                                    "val_subghz": row["val_by_radio"]["subghz"]})
+                    radios = row["val_by_radio"]
+                    last_val = {"val_eyes30": row["val_eyes30"], "val_budgeted": row["val_budgeted"],
+                                "val_quiet": row["val_quiet"], "val_lte": radios["drone_watch"],
+                                "val_down": radios["comms_stress"], "val_subghz": radios["subghz"],
+                                "val_two": radios["two_at_once"]}
                     if row["val_agree"] is not None:
-                        metrics["val_agree"] = row["val_agree"]
+                        last_val["val_agree"] = row["val_agree"]
+                metrics = {"return": row["return"]}
+                metrics.update(last_val)
                 run.log(step, metrics)
                 run.heartbeat(stage="site", iter=step, iters_total=3 * iters, metrics=metrics,
                               log_tail="seed %d iter %d%s" % (train_seed, it, extra))

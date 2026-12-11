@@ -137,6 +137,78 @@
     }
   }
 
+  const lastSeries = (run, key) => lastOf(run && run.series && run.series[key]);
+  function paintSite(run) {
+    const rail = document.getElementById('ob-rail');
+    const spine = document.getElementById('ob-spine');
+    const meters = document.getElementById('ob-meters');
+    if (rail) rail.replaceChildren();
+    if (spine) spine.replaceChildren();
+    if (meters) meters.replaceChildren();
+    const quietBeat = run.live_status === 'stalled' || (num(run.heartbeat_age_s) != null && run.heartbeat_age_s > 300 && run.status === 'running');
+    const eyes = lastSeries(run, 'val_eyes30');
+    const quietNights = lastSeries(run, 'val_quiet');
+    const down = lastSeries(run, 'val_down');
+    const agree = lastSeries(run, 'val_agree');
+    const shown = v => v == null ? '—' : v.toFixed(3);
+    text('ob-kicker', quietBeat ? 'Quiet' : 'Now');
+    text('ob-chapter', 'The site response');
+    text('ob-why', 'The head is learning when to listen, look, or tell the team. Movement stays the loop. A checkpoint is kept only when quiet nights stay at least 0.90. These checks pick the checkpoint. They are not the final test against the hand rule.');
+    const bits = [run.name || run.id];
+    if (num(run.live_iter) != null) bits.push('Step ' + run.live_iter + '.');
+    bits.push(quietBeat ? 'The heartbeat is late.' : ago(run.heartbeat_age_s) + '.');
+    if (eyes != null) bits.push('Eyes within 30s ' + shown(eyes) + '.');
+    if (quietNights != null) bits.push('Quiet ' + shown(quietNights) + '.');
+    text('ob-now', bits.join(' '));
+    const link = document.getElementById('ob-run');
+    if (link) {
+      link.href = '/hub/#/run/' + encodeURIComponent(run.id);
+      link.textContent = 'Open the run';
+    }
+    const rows = [
+      ['Eyes within 30s', shown(eyes)],
+      ['Quiet nights', shown(quietNights)],
+      ['Radios down', shown(down)],
+      ['Agrees with the hand rule', shown(agree)],
+    ];
+    if (rail) {
+      rail.setAttribute('aria-label', rows.map(row => row[0] + ' ' + row[1]).join(', '));
+      for (const row of rows) {
+        const seg = document.createElement('i');
+        seg.dataset.state = row[1] === '—' ? 'pending' : 'running';
+        seg.title = row[0] + ' ' + row[1];
+        rail.append(seg);
+      }
+    }
+    if (spine) {
+      rows.forEach((row, i) => {
+        const li = document.createElement('li');
+        li.dataset.state = row[1] === '—' ? 'pending' : 'running';
+        const dot = document.createElement('i');
+        dot.className = 'mark';
+        const name = document.createElement('span');
+        name.textContent = (i + 1).toString().padStart(2, '0') + '  ' + row[0];
+        const em = document.createElement('em');
+        em.textContent = row[1];
+        li.append(dot, name, em);
+        spine.append(li);
+      });
+    }
+    if (meters) {
+      const add = (value, labelText) => {
+        const box = document.createElement('div');
+        const b = document.createElement('b');
+        b.textContent = value;
+        const s = document.createElement('span');
+        s.textContent = labelText;
+        box.append(b, s);
+        meters.append(box);
+      };
+      for (const row of rows) add(row[1], row[0]);
+      add(quietBeat ? 'late' : ago(run.heartbeat_age_s).replace('spoke ', ''), 'heartbeat');
+    }
+  }
+
   const ns = 'http://www.w3.org/2000/svg';
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const el = (name, attrs) => { const node = document.createElementNS(ns, name); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); return node; };
@@ -283,26 +355,65 @@
         + (peak == null ? '' : ' Peak in the window ' + Math.round(peak) + '%' + (peakT == null ? '' : ' and ' + Math.round(peakT) + '°C') + '.')
         + (gpu === 0 ? ' Patrol runs on the CPU, so an idle GPU is expected.' : ''));
   }
+  function drawSite(run) {
+    const series = (run && run.series) || {};
+    const eyes = (series.val_eyes30 || []).map(p => +p[1]);
+    const quietNights = (series.val_quiet || []).map(p => +p[1]);
+    const trace = document.getElementById('ob-trace');
+    if (trace) {
+      drawCompare(trace, eyes, quietNights);
+      trace.setAttribute('aria-label', 'Eyes within 30 seconds and quiet nights, from 0 to 1');
+    }
+    const e = lastOf(series.val_eyes30), q = lastOf(series.val_quiet), d = lastOf(series.val_down);
+    kpi(document.getElementById('ob-kpi'), [
+      [e == null ? '—' : e.toFixed(3), 'Eyes within 30s'],
+      [q == null ? '—' : q.toFixed(3), 'Quiet nights'],
+      [d == null ? '—' : d.toFixed(3), 'Radios down'],
+    ]);
+    text('ob-rule', e == null
+      ? 'No selection check is posted yet. The training return is not this score.'
+      : 'Selection check, SIM, 100 sites. Eyes within 30s ' + e.toFixed(3) + ', quiet ' + (q == null ? '—' : q.toFixed(3)) + ', radios down ' + (d == null ? '—' : d.toFixed(3)) + '. A checkpoint is kept only when quiet is at least 0.90. The hand-rule comparison uses a different 100 sites and is posted when the seed finishes.');
+    text('ob-machine-note', 'This head is a small network. The episodes run on the CPU, so an idle GPU during this run is expected.');
+  }
   let drawn = null;
   async function load() {
     try {
-      const response = await fetch('/api/observatory', { cache: 'no-store' });
-      if (!response.ok) throw new Error('registry');
-      const obs = await response.json();
+      const [obsRes, runsRes] = await Promise.all([
+        fetch('/api/observatory', { cache: 'no-store' }),
+        fetch('/api/runs', { cache: 'no-store' }),
+      ]);
+      if (!obsRes.ok) throw new Error('registry');
+      const obs = await obsRes.json();
+      const listed = runsRes.ok ? ((await runsRes.json()).runs || []) : [];
+      const siteRow = listed.find(r => r.status === 'running' && /site response/i.test(r.name || ''))
+        || listed.find(r => /site response/i.test(r.name || ''));
+      if (siteRow) {
+        const body = await fetch('/api/runs/' + encodeURIComponent(siteRow.id), { cache: 'no-store' });
+        if (!body.ok) throw new Error('run');
+        const run = (await body.json()).run;
+        paintSite(run);
+        drawn = [obs, run, 'site'];
+        drawSite(run);
+        return;
+      }
       paint(obs);
       let run = null;
       if (obs.pipeline && obs.pipeline.id) {
         const body = await fetch('/api/runs/' + encodeURIComponent(obs.pipeline.id), { cache: 'no-store' });
         if (body.ok) run = (await body.json()).run || null;
       }
-      drawn = [obs, run];
+      drawn = [obs, run, 'pipe'];
       drawInstruments(obs, run);
     } catch (e) {
       text('ob-chapter', 'The registry did not answer.');
       text('ob-why', 'The night is still on the machine. This page will try again.');
     }
   }
-  addEventListener('fsp-theme', () => { if (drawn) drawInstruments(drawn[0], drawn[1]); });
+  addEventListener('fsp-theme', () => {
+    if (!drawn) return;
+    if (drawn[2] === 'site') drawSite(drawn[1]);
+    else drawInstruments(drawn[0], drawn[1]);
+  });
   load();
   setInterval(load, 8000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });

@@ -97,16 +97,45 @@
       text('run-board-status', 'No public pipeline is visible.');
       return;
     }
+    const listed = await fetch('/api/runs', { cache: 'no-store' }).then(r => r.ok ? r.json() : { runs: [] }).catch(() => ({ runs: [] }));
+    const site = (listed.runs || []).find(r => r.status === 'running' && /site response/i.test(r.name || ''));
     const status = document.getElementById('run-board-status');
     if (status) {
+      const shown = site || pipe;
       status.replaceChildren();
-      anchor(status, '/hub/#/run/' + encodeURIComponent(pipe.id), pipe.name || pipe.id);
-      status.append(' · ' + (pipe.live_status || pipe.status || 'unreported'));
-      if (pipe.live_stage) status.append(' · ' + pipe.live_stage);
-      if (Number.isFinite(pipe.live_iter)) status.append(' · iteration ' + pipe.live_iter);
+      anchor(status, '/hub/#/run/' + encodeURIComponent(shown.id), shown.name || shown.id);
+      status.append(' · ' + (shown.live_status || shown.status || 'unreported'));
+      if (!site && pipe.live_stage) status.append(' · ' + pipe.live_stage);
+      if (Number.isFinite(shown.live_iter)) status.append(' · step ' + shown.live_iter);
     }
     const patrolLink = document.getElementById('patrol-link');
-    if (patrolLink) patrolLink.href = '/hub/#/run/' + encodeURIComponent(pipe.id);
+    if (patrolLink) {
+      patrolLink.href = '/hub/#/run/' + encodeURIComponent((site || pipe).id);
+      if (site) patrolLink.textContent = 'Site response';
+    }
+    if (site) {
+      text('patrol-live', 'The site response head is training. A selection check is not the final test against the hand rule.');
+      const full = await fetch('/api/runs/' + encodeURIComponent(site.id), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const series = (full && full.run && full.run.series) || {};
+      const last = key => {
+        const pts = series[key] || [];
+        const row = pts.filter(p => Number.isFinite(+p[1]));
+        return row.length ? (+row[row.length - 1][1]).toFixed(3) : '—';
+      };
+      const labels = [
+        ['train', 'Eyes within 30s', last('val_eyes30')],
+        ['eval', 'Quiet nights', last('val_quiet')],
+        ['audio', 'Radios down', last('val_down')],
+        ['musan', 'Agrees with the rule', last('val_agree')],
+        ['nav', 'Two at once', last('val_two')],
+        ['patrol', 'Hand-rule test', 'at seed end'],
+      ];
+      for (const [stage, name, value] of labels) {
+        const item = rail.querySelector('[data-stage="' + stage + '"]');
+        if (!item) continue;
+        item.replaceChildren(document.createTextNode(name + ' '), Object.assign(document.createElement('b'), { textContent: value }));
+      }
+    }
     const stages = pipe.summary?.stages || {};
     for (const item of rail.querySelectorAll('[data-stage]')) {
       const stage = stages[item.dataset.stage];
@@ -122,13 +151,15 @@
     if (stages.real_photo?.status === 'done' && !pipe.checks?.photos) gaps.push('The public-photo stage finished without a matched score.');
     text('run-gaps', gaps.join(' '));
 
-    const patrol = stages.patrol?.status;
-    const iter = pipe.live_stage === 'patrol' && Number.isFinite(pipe.live_iter) ? 'Iteration ' + pipe.live_iter + ' on the training trace. ' : '';
-    text('patrol-live', patrol === 'running'
-      ? iter + 'Patrol is still training. A training trace is not a result.'
-      : patrol === 'done'
-        ? 'The patrol stage is marked complete. Open the run before treating any rate as a release score.'
-        : (states[patrol] || 'Unreported') + '. No held-out patrol score is attached.');
+    if (!site) {
+      const patrol = stages.patrol?.status;
+      const iter = pipe.live_stage === 'patrol' && Number.isFinite(pipe.live_iter) ? 'Iteration ' + pipe.live_iter + ' on the training trace. ' : '';
+      text('patrol-live', patrol === 'running'
+        ? iter + 'Patrol is still training. A training trace is not a result.'
+        : patrol === 'done'
+          ? 'The patrol stage is marked complete. Open the run before treating any rate as a release score.'
+          : (states[patrol] || 'Unreported') + '. No held-out patrol score is attached.');
+    }
 
     const detId = pipe.summary?.links?.detector_run;
     const audioId = pipe.summary?.links?.audio_run;
