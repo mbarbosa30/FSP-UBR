@@ -35,8 +35,11 @@
 .brief-hero,.brief-evidence,.brief-loop{display:none!important}
 html:not(.ob-records) .workspace-nav,
 html:not(.ob-records) [data-workspace]{display:none!important}
+.ob-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.75fr);gap:clamp(28px,4vw,64px);align-items:start}
+#ob-kpi,#ob-counts{margin:28px 0 18px}
+#ob-trace,#ob-machine,#ob-ear{margin-top:8px}
 @media (max-width:860px){
-  .ob-promises,.ob-live{grid-template-columns:1fr}
+  .ob-promises,.ob-live,.ob-split{grid-template-columns:1fr}
   .ob-spine{order:3}
 }
 @media (prefers-reduced-motion:reduce){.ob-spine li[data-state="running"] .mark{animation:none}}

@@ -143,16 +143,145 @@
     }
   }
 
+  const ns = 'http://www.w3.org/2000/svg';
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const el = (name, attrs) => { const node = document.createElementNS(ns, name); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); return node; };
+  const lastOf = rows => { const row = (rows || []).filter(p => Number.isFinite(+p[1])); return row.length ? +row[row.length - 1][1] : null; };
+  const fmt = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(3);
+  function kpi(host, rows) {
+    if (!host) return;
+    host.replaceChildren();
+    for (const [value, label] of rows) {
+      const box = document.createElement('div');
+      const strong = document.createElement('b');
+      strong.textContent = value;
+      const span = document.createElement('span');
+      span.textContent = label;
+      box.append(strong, span);
+      host.append(box);
+    }
+  }
+  function seriesPath(values, x, y, w, h) {
+    if (!values.length) return '';
+    const lo = Math.min(...values), hi = Math.max(...values), span = (hi - lo) || 1;
+    return values.map((v, i) => {
+      const px = x + (values.length === 1 ? w / 2 : (i / (values.length - 1)) * w);
+      const py = y + h - ((v - lo) / span) * h;
+      return (i ? 'L' : 'M') + px.toFixed(1) + ',' + py.toFixed(1);
+    }).join(' ');
+  }
+  function drawLanes(svg, lanes) {
+    svg.replaceChildren();
+    const W = 760, laneH = 64, gap = 10, left = 132;
+    lanes.forEach((lane, i) => {
+      const y = 16 + i * (laneH + gap);
+      svg.append(el('line', { x1: left, y1: y + laneH - 8, x2: W - 16, y2: y + laneH - 8, class: 'ax' }));
+      const name = el('text', { x: 8, y: y + 28 });
+      name.textContent = lane.label;
+      svg.append(name);
+      const values = lane.values.filter(v => Number.isFinite(v));
+      if (!values.length) {
+        const missing = el('text', { x: left, y: y + 28 });
+        missing.textContent = 'not posted';
+        svg.append(missing);
+        return;
+      }
+      const d = seriesPath(values, left, y, W - left - 28, laneH - 20);
+      svg.append(el('path', { d, fill: 'none', stroke: css('--ink') || '#eceee9', 'stroke-width': '1.6' }));
+      const lo = Math.min(...values), hi = Math.max(...values), span = (hi - lo) || 1;
+      const px = left + (values.length === 1 ? (W - left - 28) / 2 : W - left - 28);
+      const py = y + (laneH - 20) - ((values[values.length - 1] - lo) / span) * (laneH - 20);
+      svg.append(el('circle', { cx: px.toFixed(1), cy: py.toFixed(1), r: '4.5', fill: css('--sig') || '#ff6a2b' }));
+      const reading = el('text', { x: W - 8, y: y + 16, 'text-anchor': 'end' });
+      reading.textContent = fmt(values[values.length - 1]);
+      svg.append(reading);
+    });
+    svg.setAttribute('viewBox', '0 0 760 ' + (24 + lanes.length * (laneH + gap)));
+    svg.setAttribute('aria-label', lanes.map(lane => lane.label + ' ' + (lane.values.length ? fmt(lane.values[lane.values.length - 1]) : 'not posted')).join(', '));
+  }
+  function drawLine(svg, values, color) {
+    svg.replaceChildren();
+    if (!values.length) return;
+    const W = +svg.viewBox.baseVal.width || 760, H = +svg.viewBox.baseVal.height || 180;
+    svg.append(el('line', { x1: 8, y1: H - 22, x2: W - 8, y2: H - 22, class: 'ax' }));
+    svg.append(el('path', { d: seriesPath(values, 8, 12, W - 24, H - 40), fill: 'none', stroke: color, 'stroke-width': '1.6' }));
+    const lo = Math.min(...values), hi = Math.max(...values), span = (hi - lo) || 1;
+    const px = values.length === 1 ? W / 2 : W - 16;
+    const py = 12 + (H - 40) - ((values[values.length - 1] - lo) / span) * (H - 40);
+    svg.append(el('circle', { cx: px.toFixed(1), cy: py.toFixed(1), r: '4.5', fill: css('--sig') || '#ff6a2b' }));
+  }
+  function drawInstruments(obs, run) {
+    const series = (run && run.series) || {};
+    const lanes = [
+      ['detect_rate', 'Finds'],
+      ['stale_share', 'Unwatched'],
+      ['false_alerts_per_h', 'False alerts / h'],
+      ['ttd_median_s', 'Notice, s'],
+    ].map(([key, label]) => ({ label, values: (series[key] || []).map(p => +p[1]).filter(Number.isFinite) }));
+    const trace = document.getElementById('ob-trace');
+    if (trace) drawLanes(trace, lanes);
+    const live = (obs && obs.pipeline && obs.pipeline.live_metrics) || {};
+    kpi(document.getElementById('ob-kpi'), [
+      [num(live.detect_rate) == null ? '—' : fmt(live.detect_rate), 'Finds, latest'],
+      [num(live.stale_share) == null ? '—' : fmt(live.stale_share), 'Unwatched'],
+      [num(live.false_alerts_per_h) == null ? '—' : fmt(live.false_alerts_per_h), 'False alerts / h'],
+      [num(live.ttd_median_s) == null ? '—' : Math.round(live.ttd_median_s) + 's', 'Notice'],
+    ]);
+    const learned = lastOf(series['val/learned']), rule = lastOf(series['val/rule']);
+    text('ob-rule', learned == null || rule == null
+      ? 'The loop comparison has not been posted on this check yet.'
+      : 'Against the loop, on the posted check: finds ' + learned.toFixed(3) + ', the loop ' + rule.toFixed(3) + '. SIM.');
+    const samples = (obs && obs.telemetry) || [];
+    const util = samples.map(s => num(s.gpu_util)).filter(v => v != null);
+    const machine = document.getElementById('ob-machine');
+    if (machine) drawLine(machine, util, css('--ink') || '#eceee9');
+    const stats = (obs && obs.telemetry_stats) || {};
+    const latest = samples.length ? samples[samples.length - 1] : null;
+    const gpu = latest ? num(latest.gpu_util) : null;
+    const temp = latest ? num(latest.temp_c) : null;
+    const peak = num(stats.peak_gpu), peakT = num(stats.peak_temp);
+    text('ob-machine-note', gpu == null
+      ? 'No public telemetry in this window.'
+      : 'GPU ' + Math.round(gpu) + '%' + (temp == null ? '' : ', ' + Math.round(temp) + '°C') + ' just now.'
+        + (peak == null ? '' : ' Peak in the window ' + Math.round(peak) + '%' + (peakT == null ? '' : ' and ' + Math.round(peakT) + '°C') + '.')
+        + (gpu === 0 ? ' Patrol runs on the CPU, so an idle GPU is expected.' : ''));
+    const counts = (obs && obs.counts) || {};
+    kpi(document.getElementById('ob-counts'), [
+      [counts.dataset == null ? '—' : String(counts.dataset), 'Datasets'],
+      [counts.model == null ? '—' : String(counts.model), 'Models'],
+      [obs && obs.run_count != null ? String(obs.run_count) : '—', 'Runs'],
+      [obs && obs.metric_count != null ? String(obs.metric_count) : '—', 'Measurements'],
+    ]);
+    let loss = [];
+    for (const bucket of Object.values((obs && obs.metrics) || {})) {
+      if (bucket && bucket['train/loss']) loss = bucket['train/loss'].map(p => +p[1]).filter(Number.isFinite);
+    }
+    const ear = document.getElementById('ob-ear');
+    if (ear) drawLine(ear, loss, css('--ink') || '#eceee9');
+    text('ob-ear-note', loss.length
+      ? 'Hearing loss across the epochs that were posted. SIM. Last ' + loss[loss.length - 1].toFixed(4) + '.'
+      : 'No hearing-loss series is on the public record yet.');
+  }
+  let drawn = null;
   async function load() {
     try {
       const response = await fetch('/api/observatory', { cache: 'no-store' });
       if (!response.ok) throw new Error('registry');
-      paint(await response.json());
+      const obs = await response.json();
+      paint(obs);
+      let run = null;
+      if (obs.pipeline && obs.pipeline.id) {
+        const body = await fetch('/api/runs/' + encodeURIComponent(obs.pipeline.id), { cache: 'no-store' });
+        if (body.ok) run = (await body.json()).run || null;
+      }
+      drawn = [obs, run];
+      drawInstruments(obs, run);
     } catch (e) {
       text('ob-chapter', 'The registry did not answer.');
       text('ob-why', 'The night is still on the machine. This page will try again.');
     }
   }
+  addEventListener('fsp-theme', () => { if (drawn) drawInstruments(drawn[0], drawn[1]); });
   load();
   setInterval(load, 8000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
