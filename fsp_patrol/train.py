@@ -189,7 +189,11 @@ def episode(net, seed, rovers, mics, policy=None, scen=None):
         env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=sensors)
     else:
         source = "procedural_site"
-        env = E.Patrol(E.Site(1000 + seed % 400), rovers, seed=seed, mics=mics, sensors=sensors)
+        ground = season = None
+        if os.environ.get("FSP_WORLDS") == "1":
+            ground = ("sand", "mud", "snow", None)[int(seed) % 4]
+            season = "winter" if ground == "snow" else None
+        env = E.Patrol(E.Site(1000 + seed % 400, layout="v2", ground=ground, season=season), rovers, seed=seed, mics=mics, sensors=sensors)
     tr = []
     tot, summ = E.run(env, policy or act(net), trace=tr)
     summ["site_source"] = source
@@ -249,13 +253,13 @@ def _w_episode(args):
 
 
 def _w_eval(args):
-    sd, sd_seed, greedy, rule, site, rovers, mics, layout, field = args
+    sd, sd_seed, greedy, rule, site, rovers, mics, layout, field, kit = args
     _as(site if field else None)
     if rule:
         pol = RULE
     else:
         net = Net(); net.load_state_dict(sd); net.eval(); pol = act(net, greedy=greedy, seed=sd_seed)
-    env = E.Patrol(E.Site(site, layout=layout), rovers, seed=site, mics=mics, sensors=KIT); out = E.run(env, pol)[1]
+    env = E.Patrol(E.Site(site, layout=layout), rovers, seed=site, mics=mics, sensors=kit or KIT); out = E.run(env, pol)[1]
     if field:
         _as(None)
     return out
@@ -301,20 +305,20 @@ def wilson(k, n):
 HEAD_SITES, HEAD_LAYOUT = range(100, 140), "v2"   # headline: 40 held-out sites on the layout the curriculum trains on
 
 
-def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False, field=False):
+def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False, field=False, sensors=None):
     """Held-out sites, same intruder arrivals for every policy (paired by site). Keeps the per-site summaries in "_S".
     With net= (or the rule) the sites run in parallel; a plain policy function runs here."""
     S = []; sites = HEAD_SITES if sites is None else sites; layout = layout or HEAD_LAYOUT
     P = pool() if (net is not None or policy_fn is RULE) else None
     if net is not None or policy_fn is RULE:   # in the worker pool when there is one, else here, one site after another
         sd = {k: v.detach().cpu() for k, v in net.state_dict().items()} if net is not None else None
-        args = [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout, field) for x in sites]
+        args = [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout, field, sensors) for x in sites]
         S = list(P.map(_w_eval, args)) if P is not None else [_w_eval(x) for x in args]
     else:
         if field:
             raise SystemExit("field evaluation takes the trained net or the rule")
         for sd in sites:
-            env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=KIT); S.append(E.run(env, policy_fn)[1])
+            env = E.Patrol(E.Site(sd, layout=layout), rovers, seed=sd, mics=mics, sensors=sensors or KIT); S.append(E.run(env, policy_fn)[1])
     k = sum(s["detected"] for s in S); n = sum(s["intruders"] for s in S)
     m = lambda key: PG.mean_or_none([s[key] for s in S if s[key] is not None])   # None, not nan, when no site has a value
     return {"detect_rate": round(k / n, 3) if n else None, "detect_ci95": wilson(k, n), "intruders": n, "ttd_median_s": m("ttd_median_s"),
@@ -466,7 +470,16 @@ def main():
 
     # 1. behaviour cloning from the ground-station baseline
     data = []; trs = []; clone_sources = Counter()
-    for tr, summary in rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE):
+    def _note_adv(rows):
+        path = os.environ.get("FSP_ADVERSARY", "")
+        if not path:
+            return
+        import redteam as RT
+        for _tr, summ in rows:
+            RT.note(path, (summ or {}).get("detect_rate"))
+    bc_rows = rollouts(None, [(a.seed * 100000 + k, None) for k in range(a.bc_eps)], a.rovers, a.mics, policy=RULE)
+    _note_adv(bc_rows)
+    for tr, summary in bc_rows:
         clone_sources[summary["site_source"]] += 1
         data += [(F, act_) for F, act_, _, _ in tr]; trs.append(tr)
     for ep in range(4):
@@ -509,16 +522,37 @@ def main():
     del trs, VR
     for g_ in opt.param_groups:   # PPO fine-tunes the cloned policy: a smaller step than behaviour cloning
         g_["lr"] = a.ppo_lr
+    def _sel(v):
+        base = PG.found_at_budget(v.get("detect_rate"), v.get("fleet_false_alerts_per_h")) or 0
+        if "_field" in v:
+            base = (base + (PG.found_at_budget(v.get("_field"), v.get("_field_fa")) or 0)) / 2
+        if v.get("system_score") is not None:
+            base = v["system_score"]
+        return base - 0.05 * (v["stranded_per_6h"] or 0)
+    def _system(v, greedy):
+        """Finds at one false-alert budget, averaged over bodies the training draw can produce. The walker and Sines are not in this."""
+        if not E.body_enabled():
+            return
+        launch = [s for s in (a.sensors or "camera,radar,lidar,mics").split(",") if s]
+        kits = [launch, ["camera"], [s for s in launch if s != "mics"] or ["camera"]]
+        fleets = [a.rovers, max(1, a.rovers - 1), min(6, a.rovers + 1)]
+        parts = []
+        for kit, nrov in zip(kits, fleets):
+            ev = evaluate(None, nrov, a.mics, sites=VAL_SITES, net=net, seed=7, greedy=greedy, sensors=kit)
+            ev.pop("_S", None)
+            parts.append(PG.found_at_budget(ev.get("detect_rate"), ev.get("fleet_false_alerts_per_h")) or 0)
+        v["system_score"] = sum(parts) / len(parts)
     def val_both():   # sampled (seeded) and greedy (top candidate) on the validation sites; the better one counts
         vs_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); vs_.pop("_S", None)
         vg_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, greedy=True); vg_.pop("_S", None)
         if FIELD_MIX:   # the calibrated robot too: the score is the mean of the two (its own number is kept off the hub)
             for v_, g_ in ((vs_, False), (vg_, True)):
                 f_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7, greedy=g_, field=True); f_.pop("_S", None)
-                v_["_field"] = f_["detect_rate"]; v_["_field_stranded"] = f_["stranded_per_6h"]
-        sc = lambda v: (((v["detect_rate"] or 0) + (v["_field"] or 0)) / 2 if "_field" in v else (v["detect_rate"] or 0)) - 0.05 * (v["stranded_per_6h"] or 0)
-        return (vg_, "greedy", vs_) if sc(vg_) >= sc(vs_) else (vs_, "sampled", vg_)
-    v0, mode0, _ = val_both(); SC_ = lambda v: (((v["detect_rate"] or 0) + (v["_field"] or 0)) / 2 if "_field" in v else (v["detect_rate"] or 0)) - 0.05 * (v["stranded_per_6h"] or 0)
+                v_["_field"] = f_["detect_rate"]; v_["_field_fa"] = f_.get("fleet_false_alerts_per_h"); v_["_field_stranded"] = f_["stranded_per_6h"]
+        pick = (vg_, "greedy", vs_) if _sel(vg_) >= _sel(vs_) else (vs_, "sampled", vg_)
+        _system(pick[0], pick[1] == "greedy")
+        return pick
+    v0, mode0, _ = val_both(); SC_ = _sel
     vr = evaluate(RULE, a.rovers, a.mics, sites=VAL_SITES); vr.pop("_S", None)   # the rule on the same held-out sites and intruders: the live race posts both
     def post_val(step, v):
         if run is None:
@@ -534,7 +568,9 @@ def main():
     print(f"[patrol] validation of the clone (before PPO): detect {v0['detect_rate']} stranded {v0['stranded_per_6h']}", flush=True)
     last_post = 0.0
     import scenarios as SC
-    cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else [])) if a.curriculum else None; live_suite = {}
+    import redteam as RT
+    red_names = RT.NAMES if os.environ.get("FSP_RED") == "1" else []
+    cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else []) + red_names) if a.curriculum else None; live_suite = {}
     # resume: a patrol stage that was stopped (closed terminal, shared machine) continues from its last checkpoint
     ckpt = os.path.join(a.out, "resume.pt"); start = 0
     hold["path"] = ckpt
@@ -556,6 +592,7 @@ def main():
         draws = [cur.draw() for _ in range(a.eps)] if cur else []
         jobs = [(sd, (f, sd, g)) for f, sd, g, _ in draws] if cur else [(a.seed * 100000 + 10000 + it * a.eps + k, None) for k in range(a.eps)]
         res = rollouts(net, jobs, a.rovers, a.mics)
+        _note_adv(res)
         for k, (tr, summ) in enumerate(res):
             if cur:
                 f, sd, g, replay = draws[k]; outcomes.append((f, cur.report(f, sd, g, summ)))

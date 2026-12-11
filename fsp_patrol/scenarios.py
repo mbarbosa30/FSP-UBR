@@ -7,6 +7,7 @@ choke points move every episode) and adds events mid-episode. Effect sizes live 
 Protection framing only: rovers watch fences and key spots, confirm alerts, keep coverage and come home to charge.
 """
 import math
+import os
 
 import numpy as np
 
@@ -81,9 +82,18 @@ EVAL_BASE, TRAIN_BASE = 20000, 200000   # eval seeds never overlap training seed
 
 def make(family, seed, gen=0):
     """-> (site kwargs, patrol kwargs). gen > 0 is a mutation of the same seed: same layout, jittered events."""
+    import redteam as RT
+    if family in RT.NAMES:
+        return RT.make(family, seed, gen)
     r = np.random.default_rng([seed, gen, (NAMES + AUDIO_NAMES).index(family)])
     site = {"seed": seed, "layout": "v2", "n_chargers": int(r.integers(1, 4)), "n_keys": int(r.integers(2, 5)),
             "terrain": int(np.random.default_rng([seed, gen, 9091]).choice([0, 0, 1, 1, 2]))}   # wild ground: gentle, rough or very rough, own stream
+    if os.environ.get("FSP_WORLDS") == "1":
+        ground = ("sand", "mud", "snow", None)[int(seed) % 4]
+        if ground:
+            site["ground"] = ground
+            if ground == "snow":
+                site["season"] = "winter"
     pk = {"events": [], "start_bat": 1.0}
     hz = E.CFG["horizon_s"]; t0 = float(r.uniform(0.5, 3.5)) * H
     if family == "weather":
@@ -124,7 +134,7 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
     sk, pk = make(family, seed, gen); s = E.Site(sk.pop("seed"), **sk)
     rr = np.random.default_rng([seed, gen, 4242]); camv = s.cover["camera"].sum(0); first = None
     for e in pk["events"]:   # listening families: resolve fence points on the built layout
-        if isinstance(e.get("seg"), str):
+        if isinstance(e.get("seg"), str) and e.get("kind") not in ("charge_window", "gap_wait"):
             if e["seg"] in ("hidden", "hidden2"):
                 order = np.argsort(camv, kind="stable"); e["seg"] = int(order[0 if e["seg"] == "hidden" else min(1, len(order) - 1)])
             elif e["seg"] == "far":

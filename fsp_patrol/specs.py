@@ -58,7 +58,9 @@ OPTIONS = {   # spec -> option -> (label, cost units per rover (or per fleet for
     # The rover as fielded hears with the 4-mic array. "off" and "mic1" are the removals. Beamforming is software on that array.
     "hearing":  {"now": ("4-mic array, as the rover", 0), "off": ("No microphones", -3),
                  "mic1": ("1 basic microphone instead of the array", -2),
-                 "dsp": ("4-mic array + beamforming and noise suppression", 0)},
+                 "dsp": ("4-mic array + beamforming and noise suppression", 0),
+                 "array8": ("8-mic array (assumed)", 6),
+                 "array_adv": ("8-mic array + stronger beamforming (assumed)", 8)},
     "rovers":   {"2": ("2 rovers", -100), "now": ("3 rovers (as now)", 0), "4": ("4 rovers", 100), "6": ("6 rovers", 300)},
     "charger":  {"slow": ("Charger 100 W", -2), "now": ("Charger 150 W on mains (as now)", 0), "fast": ("Fast charger 300 W", 5),
                  "station": ("Off-grid 1 kWh power station, no mains", 6), "station_solar": ("1 kWh power station + 400 W solar panel", 10)},
@@ -135,7 +137,8 @@ SPEC_TITLES = {"camera": "Camera setting", "compute": "Computer power mode", "ba
                "rovers": "Fleet size", "charger": "Charging", "traction": "Traction", "habits": "Look and listen habit", "terrain": "Terrain knowledge",
                "night": "Night vision", "hearing": "Hearing", "platform": "Other robots"}
 NIGHT = {"filter": (1.0, 1.15, 1.0), "ir": (1.0, 1.45, 4.0), "thermal": (1.0, 1.6, 3.0), "ir_filter": (1.0, 1.55, 5.0)}   # day factor, night factor, extra W (A)
-HEARING = {"off": None, "mic1": ("mic1", 1.0, 1.0), "now": ("mics", 1.0, 1.0), "array": ("mics", 1.0, 1.0), "dsp": ("mics", 1.3, 0.5)}   # sensor, range factor, false-alarm factor (A)
+HEARING = {"off": None, "mic1": ("mic1", 1.0, 1.0), "now": ("mics", 1.0, 1.0), "array": ("mics", 1.0, 1.0), "dsp": ("mics", 1.3, 0.5),
+           "array8": ("mics", 1.5, 0.7), "array_adv": ("mics", 1.6, 0.35)}   # sensor, range factor, false-alarm factor (A)
 # per-option effects not covered by CAMERAS, all A
 COMPUTE = {"low": (-4.0, 0.96), "now": (0.0, 1.0), "max": (6.0, 1.02), "bigger": (4.0, 1.04)}   # extra W, detection factor
 SPEED = {"slow": 0.8, "now": 1.0, "fast": 1.25}
@@ -224,6 +227,8 @@ def build(choice, meas):
             c["audio"] = dict(c["audio"])
             c["audio"]["range_m"] = {k: v * rf for k, v in c["audio"]["range_m"].items()}
             c["audio"]["fa_h"] = c["audio"]["fa_h"] * ff
+        if hr in ("array8", "array_adv"):
+            c["mic_count"] = 8
     rovers = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
     if pf and pf.get("rovers"):
         rovers = int(pf["rovers"])

@@ -10,6 +10,23 @@ import patrol_gates as PG
 
 
 class T(unittest.TestCase):
+    def test_found_at_budget_scales_once_the_fleet_is_over(self):
+        self.assertEqual(PG.found_at_budget(0.5, 1.0), 0.5)
+        self.assertEqual(PG.found_at_budget(0.5, 6.0, budget=3.0), 0.25)
+        self.assertIsNone(PG.found_at_budget(None, 1.0))
+
+    def test_competence_is_zero_only_when_the_interval_clears_the_loop(self):
+        self.assertEqual(PG.competence_hours(0.4, 0.3), 0.0)
+        self.assertIsNone(PG.competence_hours(0.2, 0.3))
+        self.assertIsNone(PG.competence_hours(None, 0.3))
+
+    def test_redteam_gate_is_the_worst_strategy(self):
+        rows = [{"strategy": "crawl", "learned": 0.4, "loop": 0.3}, {"strategy": "drone", "learned": 0.1, "loop": 0.2}]
+        gate = PG.redteam_gate(rows)
+        self.assertFalse(gate["pass"])
+        self.assertEqual(gate["worst"], "drone")
+        self.assertTrue(PG.redteam_gate([{"strategy": "crawl", "learned": 0.4, "loop": 0.3}])["pass"])
+
     def test_mean_or_none(self):
         self.assertIsNone(PG.mean_or_none([]))
         self.assertIsNone(PG.mean_or_none([None, None]))
