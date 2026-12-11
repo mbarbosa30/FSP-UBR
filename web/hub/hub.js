@@ -448,7 +448,7 @@ async function nxGym() {
   const iter = run && run.live_iter != null ? run.live_iter : '–';
   const total = run && run.live_iters_total != null ? run.live_iters_total : '–';
   const ready = RECIPES.filter(r => r.status === 'ready').length;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Gym · SIM</p><h1>${iter}<span style="font-size:.4em;color:var(--mut)"> / ${total}</span></h1><p class="v4-lede">${run ? esc(run.name || run.id) : 'No run'} · the score that matters is time to hear, time to eyes, time to land on a new site. The flat pair below is the old check.</p></section>
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Gym · SIM</p><h1>${iter}<span style="font-size:.4em;color:var(--mut)"> / ${total}</span></h1><p class="v4-lede">${run ? esc(run.name || run.id) : 'No run'} · this night trains the response head. Movement stays the loop. The score is eyes within 30 seconds, then how fast that brain lands on the next site. The flat pair below is the old check.</p></section>
     <section class="v4-sec v4-split"><div><h2>The check</h2>${learned || '<p class="v4-empty">No validation series yet.</p>'}</div><div><h2>The loop</h2>${rule || ''}</div></section>
     <section class="v4-sec"><h2>Training mix</h2><p class="v4-foot">Finds inside the changing training scenarios. Not a result.</p>${mix || '<p class="v4-empty">No training series yet.</p>'}</section>
     <section class="v4-sec"><h2>${ready} recipes ready</h2><div class="grid g12" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${RECIPES.map(recipeCard).join('')}</div></section>`;

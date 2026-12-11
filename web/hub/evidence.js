@@ -113,7 +113,7 @@ async function nxEvidence() {
   const headline = '30s';
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Site brain</p>
       <h1>${headline}</h1>
-      <p class="v4-lede">Eyes on a drone or a person within 30 seconds of the first sound, shown beside false alerts an hour. The site brain calls the response. Each robot carries it out, and can refuse. The posted route is below.</p>
+      <p class="v4-lede">Eyes on a drone or a person within 30 seconds of the first sound, beside false alerts an hour. The site brain decides, the robot carries it out, and a cue rides whichever radio is up. The posted route is below. A hand-written rule, SIM, 100 sites: 93 of 100. Seeing alone: 2 drones and 4 people. The learned head is not that figure.</p>
       ${stalePipe ? `<p class="v4-lede">Last scored run. <a href="#/run/${v4Esc(latestPipe.id)}">${v4Esc(latestPipe.name)}</a> has no scorecard yet.</p>` : ''}
       ${fig}</section>
     ${typeof resultsSubNav === 'function' ? resultsSubNav('evidence') : ''}
