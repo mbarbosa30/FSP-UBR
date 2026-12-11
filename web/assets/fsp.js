@@ -14,7 +14,7 @@
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
     ['tonight', 'Tonight', '/', '/'],
-    ['results', 'Records', '/#analysis', '/#analysis'],
+    ['results', 'The check', '/#trace', '/#trace'],
     ['runs', 'Runs', '#/runs', '/hub/#/runs'],
     ['field', 'Field', '/field/', '/field/'],
     ['system', 'System', '/system/', '/system/'],

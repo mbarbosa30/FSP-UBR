@@ -37,12 +37,6 @@
     });
     return later ? 'unreported' : 'pending';
   };
-  const views = new Set(['overview', 'learning', 'analysis', 'perception', 'fleet', 'registry', 'evidence']);
-  const root = document.documentElement;
-  const syncRecords = () => { if (views.has(location.hash.slice(1))) root.classList.add('ob-records'); };
-  syncRecords();
-  addEventListener('hashchange', syncRecords);
-
   const text = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
   const num = v => Number.isFinite(+v) ? +v : null;
   const pct = v => { const n = num(v); return n == null ? null : Math.round(Math.max(0, Math.min(1, n)) * 100); };
