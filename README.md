@@ -22,6 +22,8 @@ Install the receiver and rover kit once. During the pilot, record through human 
 
 Start with the [v21 wide training runbook](docs/wide-training.md). `gym/wide.py` checks readiness by default. The local CPU smoke and wide GPU campaign are separate profiles. Training, independent acceptance and robot release are separate decisions.
 
+For the 11 December launch check, use the [pinned v21 archive](https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/60b3785f05224606021ce95da69f62174d37ce9f/web/get/fsp-gym.tar.gz) and its [matching checksum](https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/60b3785f05224606021ce95da69f62174d37ce9f/web/get/fsp-gym.tar.gz.sha256). Verify the hash and unpack into a new directory. Do not start a different recipe through a previously cached installer.
+
 The [v20 robot handoff experiment](docs/site-v20.md) measures how much driving a second robot needs to forecast travel time and energy with and without the first robot's history. It separates reused history from the cost of a dedicated survey. The local observatory shows both synthetic cohorts under `/#site-v20`.
 
 The [v19 site and robot study](docs/site-v19.md) trains two policies on matched synthetic shifts. It compares joint learning with controls, each layer separately and a memory ablation. Use `fsp_patrol/train_shift.py` for this experiment. The [synchronized vehicle replay](docs/inspection-replay.md) checks frozen vision and hearing separately from policy training. Neither path controls hardware.
