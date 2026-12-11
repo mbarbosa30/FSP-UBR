@@ -16,7 +16,7 @@ import argparse, datetime, glob, json, os, socket, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
-STAGES = ["render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "heldout", "field_fa", "posted"]
+STAGES = ["render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "heldout", "worlds", "redteam", "designs", "field_fa", "posted"]
 
 
 def now():

@@ -396,6 +396,14 @@ case "$MUSAN_RC:$MUSAN_RESULT" in
   *) P stage "$FULL_DIR" musan failed --note "Held-out MUSAN noise failed its budget or lacks usable evidence; see scorecard.";;
 esac
 
+# Person-free frames for the recall gate. This writes a manifest. It does not score and it does not train.
+if [ -f "$COCO/test/_annotations.coco.json" ]; then
+  POOL=( "$PY" "$GYM/person_free_pool.py" --coco "$COCO" --split test --out "$FULL_DIR/person-free.json" )
+  [ -f "$COCO/valid/_annotations.coco.json" ] && POOL+=(--also valid)
+  "${POOL[@]}" || true
+  export PERSON_FREE_POOL="$FULL_DIR/person-free.json"
+fi
+
 # ---- 2a. deploy: package only when the explicit ONNX parity release gate passed.
 if [ "$PARITY_OK" = "1" ]; then
   if ! done_ deploy; then
@@ -452,7 +460,7 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   TW="${FSP_SITE:-}"   # resolved before the lineage check
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
   say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-21600}s)"
-  PATROL_CMD=(env FSP_SITE="$TW" FSP_BODY=1 TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
+  PATROL_CMD=(env FSP_SITE="$TW" FSP_BODY=1 FSP_RED=1 FSP_WORLDS=1 FSP_ADVERSARY="$POUT/adversary.json" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
   [ -n "$DRUN" ] && PATROL_CMD+=(--parent-run "$DRUN")
   [ ${#AEV[@]} -gt 0 ] && PATROL_CMD+=("${AEV[@]}")
   if command -v timeout >/dev/null 2>&1 && [ "${PATROL_TIMEOUT_S:-21600}" -gt 0 ] 2>/dev/null; then
@@ -483,12 +491,33 @@ elif [ ! -d "$HELDOUT" ]; then P stage "$FULL_DIR" heldout skipped --note "no he
 elif [ ! -f "$POUT/policy.pt" ]; then P stage "$FULL_DIR" heldout failed --note "no policy.pt; the held-out race does not train"
 else
   P stage "$FULL_DIR" heldout start
-  say "held-out race: fielded body and walker against the loop (no training)"
-  RACE=(env FSP_BODY=1 "$PY" "$SRC/fsp_patrol/race_heldout.py" --site "$HELDOUT" --policy "$POUT/policy.pt" --out "$FULL_DIR/heldout" --seeds "${HELDOUT_SEEDS:-12}" --rovers "${ROVERS:-3}" --kit "${SENSORS:-camera,radar,lidar,mics}" --detector-eval "$DET/eval.json")
+  say "held-out race: fielded body, camera, and walker against the loop, plus worlds and the red team (no training)"
+  RACE=(env FSP_BODY=1 FSP_WORLDS=1 "$PY" "$SRC/fsp_patrol/race_heldout.py" --site "$HELDOUT" --policy "$POUT/policy.pt" --out "$FULL_DIR/heldout" --seeds "${HELDOUT_SEEDS:-12}" --rovers "${ROVERS:-3}" --kit "${SENSORS:-camera,radar,lidar,mics}" --detector-eval "$DET/eval.json" --worlds "${WORLDS:-48}" --redteam)
   [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && RACE+=(--field "$FSP_FIELD")
+  [ -n "${FSP_SITE:-}" ] && [ -d "${FSP_SITE}" ] && RACE+=(--train-site "$FSP_SITE")
   [ ${#AEV[@]} -gt 0 ] && RACE+=(--audio-eval "$AOUT/eval.json")
   if "${RACE[@]}" > >(tee -a "$FULL_DIR/heldout.log") 2>&1; then P stage "$FULL_DIR" heldout done
   else P stage "$FULL_DIR" heldout failed --note "held-out race failed; see heldout.log. Nothing was trained on that site."; fi
+fi
+
+# Worlds and the red team are scored inside that race. They do not train.
+if [ -f "$FULL_DIR/heldout/worlds.json" ]; then P stage "$FULL_DIR" worlds done
+elif [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" worlds skipped --note "NO_PATROL set"
+else P stage "$FULL_DIR" worlds skipped --note "no worlds.json; the held-out race did not finish that sample"; fi
+if [ -f "$FULL_DIR/heldout/redteam.json" ]; then P stage "$FULL_DIR" redteam done
+elif [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" redteam skipped --note "NO_PATROL set"
+else P stage "$FULL_DIR" redteam skipped --note "no redteam.json; the held-out race did not finish that sample"; fi
+
+# Joint hardware sample. The one-at-a-time sweep still drives the rule. This one drives the learned policy.
+if [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" designs skipped --note "NO_PATROL set"
+elif [ ! -f "$POUT/policy.pt" ]; then P stage "$FULL_DIR" designs skipped --note "no policy.pt"
+elif P 'succeeded?' "$FULL_DIR" designs && [ -f "$FULL_DIR/designs/pareto.json" ]; then say "design sample already scored (skipping)"
+else
+  P stage "$FULL_DIR" designs start
+  say "design sample: ${PARETO_DESIGNS:-48} joint bodies, learned policy"
+  if env FSP_BODY=1 "$PY" "$SRC/fsp_patrol/pareto.py" --policy "$POUT/policy.pt" --designs "${PARETO_DESIGNS:-48}" --sites "${PARETO_SITES:-8}" --out "$FULL_DIR/designs" --detector-eval "$DET/eval.json" > >(tee -a "$FULL_DIR/designs.log") 2>&1; then
+    P stage "$FULL_DIR" designs done
+  else P stage "$FULL_DIR" designs failed --note "design sample failed; see designs.log"; fi
 fi
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)
