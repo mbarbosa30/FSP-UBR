@@ -1,13 +1,12 @@
-"""Train the site response head. Movement stays the loop.
-
-The head picks listen, slew, radar, dispatch, or alert. The return is eyes within
-30 seconds of the first sound. LTE, the long radios, and radios-down are in the
-same mix. An empty night scores 1 only when the team is not paged. The held-out
-site is not a training site and is not in the validation seeds. SIM.
+"""SIM site-v18. Train on completed actions; select on evidence and notification.
+Synthetic sites only. Movement stays the shielded loop. No deployment authorization.
 """
 import argparse
+import hashlib
 import json
 import os
+from pathlib import Path
+import signal
 import sys
 import time
 
@@ -15,9 +14,9 @@ import torch
 from torch.distributions import Categorical
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import env as E
-import patrol_gates as PG
-import scenarios as SC
+from site_eval import BENCHMARK, FAMILIES, VAL_SEEDS, episode, panel
+from site_runtime import ACTIONS, FEATURES, permitted
+import site_metrics
 
 try:
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runner"))
@@ -25,12 +24,20 @@ try:
 except Exception:
     hj = None
 
-ACTIONS = ("listen", "slew", "radar", "dispatch", "alert", "escalate")
-FAMILIES = ("drone_watch", "fence_walker", "comms_stress", "subghz", "two_at_once")
-FEAT = 14
-# Selection and the final test are different seeds. Neither is the 300-399 hand-rule table.
-VAL_SEEDS = range(400, 500)
-TEST_SEEDS = range(600, 700)
+FEAT = len(FEATURES)
+TEST_SEEDS = range(7100, 7200)  # fresh synthetic panel; never used in development controls
+CHECK_EVERY = 40
+BASELINES = ("hand", "scheduler", "silent", "see", "no_audio", "one")
+
+
+def write_json(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, allow_nan=False))
+    tmp.replace(path)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class Head(torch.nn.Module):
@@ -46,167 +53,159 @@ class Head(torch.nn.Module):
 
 
 def mask_of(feat, device):
-    has_fix, free_cam, bat, radar, can_move = feat[2] > 0.5, feat[5] > 0.5, feat[4] > 0.2, feat[8] > 0.5, feat[9] > 0.5
-    ok = [True, bool(has_fix and free_cam), bool(radar), bool(can_move and bat), True, True]
-    return torch.tensor(ok, dtype=torch.bool, device=device)
+    return torch.tensor(permitted(feat), dtype=torch.bool, device=device)
 
 
-def episode(head, device, seed, family, train, hand=False):
-    env = SC.build(family, seed, 3, ["camera", "radar", "lidar", "mics"], audio={"listen": True}, parked=True)
-    logps, ents, values, chosen = [], [], [], []
-
+def actor(head, device, trace=None):
     def policy(feat):
         if len(feat) != FEAT:
             raise RuntimeError("response vector is %d numbers, the head expects %d" % (len(feat), FEAT))
         x = torch.tensor(feat, dtype=torch.float32, device=device)
         logits, value = head(x)
         logits = logits.masked_fill(~mask_of(feat, device), -1e9)
-        dist = Categorical(logits=logits)
-        if train:
+        if trace is not None:
+            dist = Categorical(logits=logits)
             act = dist.sample()
-            logps.append(dist.log_prob(act))
-            ents.append(dist.entropy())
-            values.append(value)
-            chosen.append(ACTIONS[int(act)])
+            trace.append((dist.log_prob(act), dist.entropy(), value))
         else:
             act = torch.argmax(logits)
         return ACTIONS[int(act)]
+    return policy
 
-    if not hand:
-        env.response_policy = policy
-    summary = E.run(env, E.shielded(E.policy_loop))[1]
-    eyes = summary.get("scored_eyes_s") or []
-    alerts = (summary.get("team_alerts") or 0) + (summary.get("alerts_busy") or 0)
-    # One true page is allowed on a night with a target. A second page, or any page on an empty night, fails it.
-    budget = 1 if eyes else 0
-    raw = PG.eyes_within_share(eyes, 30) if eyes else None
-    hit = (raw if raw is not None else 1.0) if alerts <= budget else 0.0
-    lats = [t for t in eyes if t is not None and t <= 30]
-    saved = None if not lats else (30.0 - min(lats)) / 30.0
-    shaped = []
-    for act in chosen:
-        if act in ("slew", "radar", "dispatch"):
-            shaped.append(0.0 if saved is None else saved)
-        elif act in ("alert", "escalate"):
-            shaped.append(-1.0 if alerts > budget else (0.0 if saved is None else 0.25))
-        else:
-            shaped.append(0.0)
-    decisions = summary.get("decisions") or 0
-    agree = (summary.get("agree_hand") or 0) / decisions if decisions else None
-    return hit, logps, ents, values, shaped, alerts, raw, agree
+def evaluate(head, device, seeds):
+    with torch.inference_mode():
+        return panel("learned", seeds, actor(head, device))
 
 
-def _mean(rows):
-    return sum(rows) / len(rows) if rows else None
+def validation_fields(values):
+    return {"val_" + k: v for k, v in values.items() if type(v) in (int, float, bool)}
 
 
-def split_score(head, device, seeds, hand=False):
-    """Raw eyes-within-30s, the budgeted score, quiet nights, and agreement with the hand rule."""
-    raw, budgeted, quiet, agree = {name: [] for name in FAMILIES}, [], [], []
-    with torch.no_grad():
-        for seed in seeds:
-            for family in FAMILIES:
-                hit, _lp, _ent, _val, _sh, _al, eyes, ag = episode(head, device, seed, family, False, hand=hand)
-                raw[family].append(eyes)
-                budgeted.append(hit)
-                if ag is not None:
-                    agree.append(ag)
-            hit, _lp, _ent, _val, _sh, _al, _eyes, ag = episode(head, device, seed, "noise_only", False, hand=hand)
-            quiet.append(hit)
-            if ag is not None:
-                agree.append(ag)
-    return {name: _mean(rows) for name, rows in raw.items()}, _mean(budgeted), _mean(quiet), _mean(agree)
+def checkpoint_rank(metrics):
+    if not metrics["qualified"] or metrics["sites"] != len(VAL_SEEDS) or metrics["sites"] < 100:
+        return None
+    return metrics["eyes30"], metrics["review"], metrics["both"], -metrics["cost_per_h"]
 
 
-def run_seed(head, opt, device, train_seed, iters, eps, out, run):
-    os.makedirs(out, exist_ok=True)
-    best, baseline, hist, last_val = None, 0.0, [], {}
+def report_progress(run, step, total, stage, metrics, log=False):
+    if not run:
+        return
+    try:
+        if log:
+            run.log(step, metrics)
+        run.heartbeat(stage=stage, iter=step, iters_total=total, progress=(step+1)/total, metrics=metrics)
+    except Exception:
+        print("[site] reporting failed; local result retained", flush=True)
+
+
+def run_seed(head, opt, device, train_seed, iters, eps, out, run, ordinal, total):
+    out.mkdir(exist_ok=False)
+    best, hist = None, []
+    ckpt = out / "policy.pt"
     for it in range(iters):
         t_roll = time.time()
         losses, returns = [], []
         for ep in range(eps):
             n = it * eps + ep
-            family = "noise_only" if n % 8 == 0 else FAMILIES[n % len(FAMILIES)]
-            seed = 8000 + train_seed * 100000 + it * 100 + ep
-            hit, logps, ents, values, shaped, _alerts, _raw, _agree = episode(head, device, seed, family, True)
-            returns.append(hit)
-            if logps and values and len(values) == len(shaped):
-                target = torch.tensor(shaped, dtype=torch.float32, device=device)
-                adv = target - torch.stack(values).detach()
-                losses.append(-(torch.stack(logps) * adv).mean() + 0.5 * (torch.stack(values) - target).pow(2).mean() - 0.01 * torch.stack(ents).mean())
+            family = FAMILIES[n % len(FAMILIES)]
+            seed = 8000 + train_seed * 1000000 + n
+            trace = []
+            _, rewards = episode(seed, family, "learned", actor(head, device, trace))
+            if len(trace) != len(rewards):
+                raise RuntimeError("decision and outcome counts differ")
+            returns.append(sum(rewards))
+            if trace:
+                lp, ent, value = [torch.stack(x) for x in zip(*trace)]
+                target = torch.tensor(rewards, dtype=torch.float32, device=device)
+                losses.append((-(lp * (target-value.detach())) + .5*(value-target).square() - .01*ent).mean())
         roll_s = time.time() - t_roll
         t_up = time.time()
         opt.zero_grad()
         if losses:
             loss = torch.stack(losses).mean()
             loss.backward()
+            torch.nn.utils.clip_grad_norm_(head.parameters(), 1., error_if_nonfinite=True)
             opt.step()
             loss_v = float(loss.detach())
         else:
             loss_v = 0.0
         update_s = time.time() - t_up
-        baseline = 0.9 * baseline + 0.1 * (sum(returns) / max(1, len(returns)))
         row = {"iter": it, "return": round(sum(returns) / max(1, len(returns)), 3), "loss": round(loss_v, 4),
                "roll_s": round(roll_s, 2), "update_s": round(update_s, 2)}
-        if it % 40 == 0 or it == iters - 1:
-            means, budgeted, noise, agree = split_score(head, device, VAL_SEEDS)
-            row["val_eyes30"] = round(sum(means.values()) / len(means), 3)
-            row["val_budgeted"] = round(budgeted, 3)
-            row["val_by_radio"] = {k: round(v, 3) for k, v in means.items()}
-            row["val_quiet"] = round(noise, 3)
-            row["val_agree"] = None if agree is None else round(agree, 3)
-            # Eyes within 30s only count inside the false-alert budget. Quiet is reported, not averaged in.
-            if noise >= 0.9 and (best is None or budgeted >= best[0]):
-                best = (budgeted, row["val_eyes30"], row["val_quiet"], row["val_agree"])
-                torch.save({"state": head.state_dict(), "val_eyes30": row["val_eyes30"], "val_budgeted": row["val_budgeted"],
-                            "val_quiet": row["val_quiet"], "iter": it, "feat": FEAT}, os.path.join(out, "policy.pt"))
+        step = ordinal * iters + it
+        metrics = {"return": row["return"], "loss": row["loss"], "train_seed": train_seed}
+        if it % CHECK_EVERY == 0 or it == iters - 1:
+            report_progress(run, step, total, "selection", metrics)
+            val, rows = evaluate(head, device, VAL_SEEDS)
+            write_json(out / ("selection-%d.json" % it), rows)
+            row["validation"] = val
+            metrics.update(validation_fields(val))
+            rank = checkpoint_rank(val)
+            if rank is not None and (best is None or rank > best["rank"]):
+                tmp = out / "policy.tmp"
+                torch.save(dict(state=head.state_dict(), benchmark=BENCHMARK, iter=it, seed=train_seed,
+                                features=FEATURES, actions=ACTIONS, validation=val), tmp)
+                tmp.replace(ckpt)
+                best = dict(rank=rank, iteration=it, sha256=digest(ckpt), validation=val)
         hist.append(row)
-        extra = ""
-        if "val_eyes30" in row:
-            radios = row["val_by_radio"]
-            extra = " eyes30 %.3f budgeted %.3f lte %.3f fence %.3f down %.3f sub %.3f two %.3f quiet %.3f agree %s" % (
-                row["val_eyes30"], row["val_budgeted"], radios["drone_watch"], radios["fence_walker"],
-                radios["comms_stress"], radios["subghz"], radios["two_at_once"], row["val_quiet"], row["val_agree"])
-        print("[site] seed %d iter %d return %.3f%s roll_s %.2f update_s %.2f" % (
-            train_seed, it, row["return"], extra, roll_s, update_s), flush=True)
-        if run is not None and (it % 10 == 0 or it == iters - 1):
-            try:
-                step = train_seed * iters + it
-                if "val_eyes30" in row:
-                    radios = row["val_by_radio"]
-                    last_val = {"val_eyes30": row["val_eyes30"], "val_budgeted": row["val_budgeted"],
-                                "val_quiet": row["val_quiet"], "val_lte": radios["drone_watch"],
-                                "val_down": radios["comms_stress"], "val_subghz": radios["subghz"],
-                                "val_two": radios["two_at_once"]}
-                    if row["val_agree"] is not None:
-                        last_val["val_agree"] = row["val_agree"]
-                metrics = {"return": row["return"]}
-                metrics.update(last_val)
-                run.log(step, metrics)
-                run.heartbeat(stage="site", iter=step, iters_total=3 * iters, metrics=metrics,
-                              log_tail="seed %d iter %d%s" % (train_seed, it, extra))
-            except Exception as exc:
-                print("[site] hub beat dropped: %s" % exc, flush=True)
-    with open(os.path.join(out, "train.json"), "w") as f:
-        ckpt = os.path.join(out, "policy.pt")
-        if os.path.isfile(ckpt):
-            head.load_state_dict(torch.load(ckpt, map_location=device)["state"])
-        test_head = split_score(head, device, TEST_SEEDS)
-        test_hand = split_score(head, device, TEST_SEEDS, hand=True)
-        test = {"head_eyes30": {k: round(v, 3) for k, v in test_head[0].items()},
-                "hand_eyes30": {k: round(v, 3) for k, v in test_hand[0].items()},
-                "head_budgeted": round(test_head[1], 3), "hand_budgeted": round(test_hand[1], 3),
-                "head_quiet": round(test_head[2], 3), "hand_quiet": round(test_hand[2], 3),
-                "agree": None if test_head[3] is None else round(test_head[3], 3),
-                "seeds": "600-699", "n": 100, "label": "SIM"}
-        print("[site] test seed %d head %s hand %s quiet %.3f agree %s" % (
-            train_seed, test["head_eyes30"], test["hand_eyes30"], test["head_quiet"], test["agree"]), flush=True)
-        json.dump({"label": "SIM", "best_val_eyes30": None if best is None else best[1],
-                   "best_val_quiet": None if best is None else best[2], "best_val_agree": None if best is None else best[3],
-                   "test": test, "hist": hist, "device": str(device),
-                   "families": list(FAMILIES) + ["noise_only"],
-                   "note": "Selection seeds 400-499. Final test seeds 600-699, not used to pick the checkpoint. Training seeds from 8000. Held-out site not used. Movement is the loop. A night fails when team alerts exceed one on a target night or any on an empty night."}, f, indent=2)
-    return test
+        print("[site] SIM seed", train_seed, "iter", it, json.dumps(metrics), flush=True)
+        if it % 10 == 0 or it == iters-1:
+            report_progress(run, step, total, "site", metrics, log=True)
+        write_json(out/"train.json", dict(label="SIM", seed=train_seed, best=best, hist=hist))
+    return dict(seed=train_seed, best=best, test=None,
+                status="selected" if best else "no-qualified-checkpoint")
+
+
+def frozen_head(item, out, device):
+    ckpt = out/("seed-%d" % item["seed"])/"policy.pt"
+    best = item["best"]
+    if digest(ckpt) != best["sha256"]:
+        raise ValueError("selected checkpoint changed")
+    data = torch.load(ckpt, map_location=device, weights_only=True)
+    if (data["seed"], data["iter"], data["benchmark"], data["features"], data["actions"]) != (
+            item["seed"], best["iteration"], BENCHMARK, FEATURES, ACTIONS):
+        raise ValueError("checkpoint identity mismatch")
+    if data["validation"] != best["validation"] or checkpoint_rank(data["validation"]) is None:
+        raise ValueError("checkpoint failed selection")
+    head = Head().to(device)
+    head.load_state_dict(data["state"])
+    return head.eval()
+
+
+def final_tests(results, out, device, run, total):
+    """Verify all selected checkpoints before any access to the independent panel."""
+    frozen = [(r, frozen_head(r, out, device)) for r in results if r["best"] is not None]
+    if not frozen:
+        return {}
+    refs = {}
+    for arm in BASELINES:
+        report_progress(run, total-1, total, "baselines", {})
+        refs[arm] = panel(arm, TEST_SEEDS)
+        write_json(out/("test-%s.json" % arm), refs[arm][1])
+    for item, head in frozen:
+        directory = out/("seed-%d" % item["seed"])
+        report_progress(run, total-1, total, "independent-test", {"train_seed": item["seed"]})
+        score, rows = evaluate(head, device, TEST_SEEDS)
+        write_json(directory/"test.json", rows)
+        item["test"] = score
+        item["paired"] = {name: site_metrics.paired(rows, ref[1]) for name, ref in refs.items()}
+        item["status"] = "evaluated" if score["qualified"] else "test-gate-failed"
+        item["clear_eyes30_gain_vs_hand"] = score["qualified"] and item["paired"]["hand"]["eyes30"]["ci95"][0] > 0
+        print("[site] SIM test seed", item["seed"], json.dumps(score), flush=True)
+    return {name: ref[0] for name, ref in refs.items()}
+
+
+def verdict(results):
+    if not any(r["test"] is not None for r in results):
+        return "no-qualified-checkpoint"
+    passed = sum(r["status"] == "evaluated" for r in results)
+    if not passed:
+        return "test-gate-failed"
+    return "evaluated" if passed == len(results) else "partial-qualification"
+
+
+def terminate(signum, frame):
+    raise SystemExit(128 + signum)
 
 
 def main():
@@ -215,47 +214,81 @@ def main():
     ap.add_argument("--iters", type=int, default=120)
     ap.add_argument("--eps", type=int, default=16)
     ap.add_argument("--seeds", default="0,1,2")
+    ap.add_argument("--publish", action="store_true", help="Post public SIM aggregates and heartbeat")
+    ap.add_argument("--attest", action="store_true", help="Use existing gym provenance and signing configuration")
     a = ap.parse_args()
+    seeds = [int(s) for s in a.seeds.split(",")]
+    if min(seeds) < 0 or len(set(seeds)) != len(seeds) or min(a.iters, a.eps) <= 0 or a.iters*a.eps > 1000000:
+        ap.error("use unique nonnegative seeds and 1–1000000 episodes per seed")
+    total = len(seeds)*a.iters
+    out = Path(a.out)
+    out.mkdir(exist_ok=True, parents=True)
+    if any(out.iterdir()):
+        ap.error("fresh output directory required")
     os.environ["FSP_SITEBRAIN"] = "1"
     os.environ["RESIDUAL"] = "0"
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    root = Path(__file__).resolve().parent
+    sources = {name: digest(root/(name+".py")) for name in
+               ("env", "train_site", "site_runtime", "site_eval", "site_metrics", "comms",
+                "fusion", "scenarios", "robot_brain", "response", "redteam")}
+    config = dict(label="SIM", benchmark=BENCHMARK, recipe="site-response", families=list(FAMILIES),
+                  iters=a.iters, eps=a.eps, seeds=a.seeds, validation_every=CHECK_EVERY,
+                  score="event_onset_eyes30_and_review60", movement="shielded loop",
+                  perception="assumed probabilities", held_out_site=False, selection=[400,499],
+                  independent_test=[7100,7199], features=FEATURES, actions=ACTIONS, sources=sources,
+                  torch=str(torch.__version__), device=str(device))
+    write_json(out/"recipe.json", config)
     print("[site] device", device, "iters", a.iters, "eps", a.eps, "seeds", a.seeds, flush=True)
-    print("[site] families", ",".join(FAMILIES), "+ noise_only. score is eyes within 30s. movement is the loop.", flush=True)
+    print("[site] SIM", BENCHMARK, ",".join(FAMILIES), "event onset; evidence by 30s, notification by 60s", flush=True)
     run = None
-    if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
-        try:
-            hub = hj.Hub()
-            # An unknown model id makes the hub store the run as private, so the card is published first.
-            hub.publish("model", "hj/fsp-site-response", "Site response head",
-                        {"label": "SIM", "source": "sim", "recipe": "site-response",
-                         "actions": list(ACTIONS), "score": "eyes within 30 seconds", "movement": "loop"},
-                        summary="Picks listen, slew, radar, dispatch, or alert. Movement stays the loop.",
-                        visibility="public")
-            run = hub.start_run("Site response: eyes within 30s, radios in the mix", kind="train", visibility="public",
-                                model_id="hj/fsp-site-response", source="sim",
-                                config={"label": "SIM", "recipe": "site-response", "families": list(FAMILIES) + ["noise_only"],
-                                        "iters": a.iters, "eps": a.eps, "seeds": a.seeds, "movement": "loop",
-                                        "score": "eyes_within_30s", "held_out_site": False})
-            print("[site] hub", run.id, flush=True)
-        except Exception as exc:
-            print("[site] hub start failed: %s" % exc, flush=True)
-            run = None
+    if a.publish:
+        if not hj or not os.environ.get("HJ_URL") or not os.environ.get("HJ_RUNNER_TOKEN"):
+            raise RuntimeError("public reporting unavailable")
+        hub = hj.Hub()
+        hub.publish("model", "hj/fsp-site-response", "Site response head",
+                    dict(config, source="sim"), summary="SIM inspection decisions and evidence-backed notification.",
+                    visibility="public")
+        run = hub.start_run("Site response v18: evidence and notification", kind="train", visibility="public",
+                            model_id="hj/fsp-site-response", source="sim", config=config)
+        print("[site] hub", run.id, flush=True)
     bests = []
+    previous = signal.signal(signal.SIGTERM, terminate)
     try:
-        for train_seed in [int(s) for s in a.seeds.split(",") if s != ""]:
+        for ordinal, train_seed in enumerate(seeds):
             torch.manual_seed(train_seed)
             head = Head().to(device)
             opt = torch.optim.Adam(head.parameters(), lr=3e-4)
-            bests.append(run_seed(head, opt, device, train_seed, a.iters, a.eps, os.path.join(a.out, "seed-%d" % train_seed), run))
+            bests.append(run_seed(head, opt, device, train_seed, a.iters, a.eps,
+                                  out/("seed-%d" % train_seed), run, ordinal, total))
+            write_json(out/"selection.json", bests)
+        baselines = final_tests(bests, out, device, run, total)
+        summary = dict(label="SIM", benchmark=BENCHMARK, seeds=bests, baselines=baselines,
+                       recipe_sha256=digest(out/"recipe.json"), release=False,
+                       completed_seeds=len(bests), verdict=verdict(bests))
+        write_json(out/"results.json", summary)
+        if a.attest:
+            sys.path.insert(0, str(root.parent/"gym"))
+            import provenance
+            files = [str(p) for p in sorted(out.rglob("*")) if p.is_file() and p.name != "recipe.json"]
+            summary["attestation"] = provenance.attest(str(out), "site", files, [str(out/"recipe.json")],
+                                                       label="SIM", command=["train_site.py"])
+            print("[site] signed", summary["attestation"]["signed"], flush=True)
+        print("[site] SIM", summary["verdict"], flush=True)
         if run is not None:
-            run.finish("done", {"label": "SIM", "val_eyes30": bests, "movement": "loop"})
-    except Exception:
+            run.finish("done", summary)
+    except BaseException as exc:
+        status = "cancelled" if isinstance(exc, (KeyboardInterrupt, SystemExit)) else "failed"
+        partial = dict(label="SIM", benchmark=BENCHMARK, completed_seeds=len(bests), status=status, release=False)
+        write_json(out/"interrupted.json", partial)
         if run is not None:
             try:
-                run.finish("failed", {"label": "SIM"})
+                run.finish(status, partial)
             except Exception:
                 pass
         raise
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 if __name__ == "__main__":
