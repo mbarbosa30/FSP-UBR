@@ -6,8 +6,8 @@
     const el = document.getElementById(id);
     if (el) el.textContent = value;
   };
-  const num = (value, digits = 3) => Number.isFinite(+value) ? (+value).toFixed(digits) : null;
-  const states = { done: 'Complete', failed: 'Failed', skipped: 'Skipped', running: 'Running', pending: 'Pending', cancelled: 'Cancelled' };
+  const num = (value, digits = 3) => Number.isFinite(value) ? value.toFixed(digits) : null;
+  const interval = row => Array.isArray(row) && row.length === 2 && row.every(Number.isFinite) ? row : null;
   const clear = id => { const el = document.getElementById(id); if (el) el.replaceChildren(); };
 
   const place = (value, lo, hi) => Math.max(0, Math.min(100, ((value - lo) / ((hi - lo) || 1)) * 100));
@@ -73,10 +73,10 @@
 
   async function splitEval(runId, sha) {
     if (!runId || !sha) return null;
-    const data = await fetch('/api/evals?run=' + encodeURIComponent(runId)).then(r => r.ok ? r.json() : null);
+    const data = await FSPSite.get('/api/evals?run=' + encodeURIComponent(runId));
     for (const row of data?.evals || []) {
       const ev = row.eval || row;
-      if (ev && ev.test_set_sha256 === sha && Number.isFinite(+ev.map50)) return ev;
+      if (ev && ev.test_set_sha256 === sha && Number.isFinite(ev.map50)) return ev;
     }
     return null;
   }
@@ -88,79 +88,33 @@
     parent.append(a);
   }
 
-  async function load() {
-    const response = await fetch('/api/observatory');
-    if (!response.ok) throw new Error('registry');
-    const obs = await response.json();
-    const pipe = obs.pipeline;
-    if (!pipe?.id) {
-      text('run-board-status', 'No public pipeline is visible.');
-      return;
-    }
-    const listed = await fetch('/api/runs', { cache: 'no-store' }).then(r => r.ok ? r.json() : { runs: [] }).catch(() => ({ runs: [] }));
-    const site = (listed.runs || []).find(r => r.status === 'running' && /site response/i.test(r.name || ''));
+  FSPSite.watch(({ site }) => {
+    const { run, state, source, snapshot, clock } = site;
     const status = document.getElementById('run-board-status');
-    if (status) {
-      const shown = site || pipe;
-      status.replaceChildren();
-      anchor(status, '/hub/#/run/' + encodeURIComponent(shown.id), shown.name || shown.id);
-      status.append(' · ' + (shown.live_status || shown.status || 'unreported'));
-      if (!site && pipe.live_stage) status.append(' · ' + pipe.live_stage);
-      if (Number.isFinite(shown.live_iter)) status.append(' · step ' + shown.live_iter);
-    }
     const patrolLink = document.getElementById('patrol-link');
-    if (patrolLink) {
-      patrolLink.href = '/hub/#/run/' + encodeURIComponent((site || pipe).id);
-      if (site) patrolLink.textContent = 'Site response';
+    patrolLink.href = run ? '/hub/#/run/' + encodeURIComponent(run.id) : '/hub/#/runs';
+    patrolLink.textContent = run ? 'Open training run' : 'Browse runs';
+    status.replaceChildren();
+    if (run) anchor(status, patrolLink.href, run.id);
+    status.append((run ? ' · ' : '') + state + (site.partial ? ' · Details unavailable' : ''));
+    text('run-gaps', run ? source : '');
+    text('patrol-live', run ? clock + ' Selection checks do not prove held-out transfer.' : state + '.');
+    rail.replaceChildren();
+    if (!run) return;
+    for (const [key, name] of Object.entries(FSPSite.metrics)) {
+      const item = document.createElement('li');
+      const value = document.createElement('b');
+      value.textContent = FSPSite.shown(snapshot[key]);
+      item.append(name + ' ', value);
+      rail.append(item);
     }
-    if (site) {
-      text('patrol-live', 'The site response head is training. A selection check is not the final test against the hand rule.');
-      const full = await fetch('/api/runs/' + encodeURIComponent(site.id), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
-      const series = (full && full.run && full.run.series) || {};
-      const last = key => {
-        const pts = series[key] || [];
-        const row = pts.filter(p => Number.isFinite(+p[1]));
-        return row.length ? (+row[row.length - 1][1]).toFixed(3) : '—';
-      };
-      const labels = [
-        ['train', 'Eyes within 30s', last('val_eyes30')],
-        ['eval', 'Quiet nights', last('val_quiet')],
-        ['audio', 'Radios down', last('val_down')],
-        ['musan', 'Agrees with the rule', last('val_agree')],
-        ['nav', 'Two at once', last('val_two')],
-        ['patrol', 'Hand-rule test', 'at seed end'],
-      ];
-      for (const [stage, name, value] of labels) {
-        const item = rail.querySelector('[data-stage="' + stage + '"]');
-        if (!item) continue;
-        item.replaceChildren(document.createTextNode(name + ' '), Object.assign(document.createElement('b'), { textContent: value }));
-      }
-    }
-    const stages = pipe.summary?.stages || {};
-    for (const item of rail.querySelectorAll('[data-stage]')) {
-      const stage = stages[item.dataset.stage];
-      const label = item.querySelector('b');
-      if (label) label.textContent = states[stage?.status] || 'Unreported';
-      if (stage?.status) item.dataset.state = stage.status;
-      else item.removeAttribute('data-state');
-    }
-    const gaps = [];
-    if (stages.musan?.status === 'failed') gaps.push('The background-noise gate failed. Its rate was not attached to this record.');
-    const navPosted = (obs.children || []).some(child => child.summary?.navigation?.planners);
-    if (stages.nav?.status === 'done' && !navPosted) gaps.push('Navigation finished without a public route score.');
-    if (stages.real_photo?.status === 'done' && !pipe.checks?.photos) gaps.push('The public-photo stage finished without a matched score.');
-    text('run-gaps', gaps.join(' '));
+  });
 
-    if (!site) {
-      const patrol = stages.patrol?.status;
-      const iter = pipe.live_stage === 'patrol' && Number.isFinite(pipe.live_iter) ? 'Iteration ' + pipe.live_iter + ' on the training trace. ' : '';
-      text('patrol-live', patrol === 'running'
-        ? iter + 'Patrol is still training. A training trace is not a result.'
-        : patrol === 'done'
-          ? 'The patrol stage is marked complete. Open the run before treating any rate as a release score.'
-          : (states[patrol] || 'Unreported') + '. No held-out patrol score is attached.');
-    }
-
+  // Only the historical detector and hearing cases belong to the pipeline.
+  async function load() {
+    const obs = await FSPSite.observatory;
+    const pipe = obs?.pipeline;
+    if (!pipe?.id) return;
     const detId = pipe.summary?.links?.detector_run;
     const audioId = pipe.summary?.links?.audio_run;
     if (!detId) {
@@ -179,8 +133,8 @@
     }
 
     if (detId) {
-      const det = await fetch('/api/runs/' + encodeURIComponent(detId)).then(r => r.ok ? r.json() : null);
-      const summary = det?.run?.summary || {};
+      const det = await FSPSite.detail(detId);
+      const summary = det?.summary || {};
       const now = num(summary.test_map50);
       const before = num(summary.baseline_map50);
       if (now && before) {
@@ -190,9 +144,8 @@
           splitEval(detId, sha),
           splitEval(summary.baseline_run, sha),
         ]);
-        const ciOf = ev => Array.isArray(ev?.map50_ci95) && ev.map50_ci95.length === 2 && ev.map50_ci95.every(v => Number.isFinite(+v)) ? ev.map50_ci95.map(Number) : null;
-        const nowCi = ciOf(nowEv);
-        const thenCi = ciOf(thenEv);
+        const nowCi = interval(nowEv?.map50_ci95);
+        const thenCi = interval(thenEv?.map50_ci95);
         const rows = [
           { name: 'Start', value: +summary.baseline_map50, ci: thenCi, active: false },
           { name: 'This run', value: +summary.test_map50, ci: nowCi, active: true },
@@ -232,13 +185,13 @@
     }
 
     if (audioId) {
-      const audio = await fetch('/api/runs/' + encodeURIComponent(audioId)).then(r => r.ok ? r.json() : null);
-      const hearing = audio?.run?.summary?.audio;
+      const audio = await FSPSite.detail(audioId);
+      const hearing = audio?.summary?.audio;
       const raw = hearing?.false_alarms?.per_hour;
       const point = hearing?.operating_points?.intrusion_cues?.['1.0'];
-      const rate = +point?.test_false_alarms_per_h;
-      const ci = Array.isArray(point?.test_false_alarms_per_h_ci95) && point.test_false_alarms_per_h_ci95.length === 2 ? point.test_false_alarms_per_h_ci95.map(Number) : null;
-      if (point && Number.isFinite(+point.recall) && Number.isFinite(rate)) {
+      const rate = point?.test_false_alarms_per_h;
+      const ci = interval(point?.test_false_alarms_per_h_ci95);
+      if (point && Number.isFinite(point.recall) && Number.isFinite(rate)) {
         const limit = 2;
         const top = Math.max(limit, rate, ci ? ci[1] : rate);
         const axisHi = Math.max(4, Math.ceil(top));
@@ -259,8 +212,8 @@
           links.replaceChildren();
           anchor(links, '/hub/#/run/' + encodeURIComponent(audioId), 'This hearing run');
         }
-        if (Number.isFinite(+raw)) {
-          const rawDigits = Number.isInteger(+raw) ? 0 : 2;
+        if (Number.isFinite(raw)) {
+          const rawDigits = Number.isInteger(raw) ? 0 : 2;
           text('hearing-this-copy', 'At the posted threshold this run is ' + num(raw, rawDigits) + ' false alarms per hour' + (hearing.false_alarms.hours ? ', over ' + hearing.false_alarms.hours + ' h' : '') + '. That is a different operating point from the chart.');
         }
       } else {
@@ -272,5 +225,5 @@
     }
   }
 
-  load().catch(() => text('run-board-status', 'The registry did not answer.'));
+  load().catch(() => text('detection-note', 'Historical comparison unavailable.'));
 })();

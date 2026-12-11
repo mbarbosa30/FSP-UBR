@@ -2,20 +2,23 @@
 <html lang="en" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FSP · One brain, any robot, every site</title>
-<meta name="description" content="A site brain, a robot brain, and the radios between them. Eyes on a drone within 30 seconds of the first sound.">
+<meta name="description" content="Can one robot learn from another’s site history? Compare travel-time and energy forecasts, operator workload and training evidence in simulation.">
 <link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
 <link rel="stylesheet" href="/assets/fsp.css">
-<link rel="stylesheet" href="/assets/one-brain.css">
+<link rel="stylesheet" href="/assets/one-brain.css?v=21">
 <link rel="stylesheet" href="/assets/observatory.css">
 <link rel="stylesheet" href="/assets/observatory-brief.css">
+<link rel="stylesheet" href="/assets/site-run.css?v=21">
+<link rel="stylesheet" href="/assets/transfer.css?v=21">
+<script defer src="/assets/transfer.js?v=21"></script>
 </head><body>
 <noscript><p>This observatory reads the public run registry. With scripts disabled, the figures stay empty; the same records are at /api/observatory and /api/analysis.</p></noscript>
 <a class="skip" href="#main">Skip to workspace</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>one brain</small></a>
   <nav aria-label="Sections" data-fsp-nav data-nav-active="tonight"></nav>
-  <a class="live-pill" href="#tonight-live"><i aria-hidden="true"></i>Hub</a>
+  <a id="site-pill" href="#tonight-live">Training</a>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 <nav class="workspace-nav in" aria-label="Observatory workspaces">
@@ -34,44 +37,104 @@
 </nav>
 <main id="main">
 <section class="ob" id="tonight" aria-labelledby="ob-title">
+  <div class="in">
+    <div class="site-strip">
+      <div><strong id="site-status" role="status">SIM · Checking public site training…</strong>
+        <p id="site-registry"></p>
+        <p id="site-progress"></p></div>
+      <a class="btn" id="site-link" href="/hub/#/runs">Browse runs →</a>
+    </div>
+  </div>
   <div class="ob-hero in ob-stage">
     <div>
-      <p class="lab">Site brain</p>
-      <h1 class="disp" id="ob-title">Heard.<br>Placed. Eyes on it.</h1>
-      <p class="lede">A parked rover hears a drone. A second robot places it. Eyes go to it. The team is told.</p>
-      <p class="ob-hero-k" id="ob-hero-k">The score</p>
-      <p class="ob-hero-v" id="ob-hero-v">30s</p>
-      <p class="ob-hero-s" id="ob-hero-s">Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain decides. The robot carries it out and can refuse. A cue is a few bytes, on whichever radio is up.</p>
+      <p class="lab">Latest measured study · v20 · SIM</p>
+      <h1 class="disp" id="ob-title">New robot.<br>Same site.</h1>
+      <p class="lede">Can the next rover learn from the last one? We gave Robot B the time and energy Robot A used on each stretch of road, then tested B’s forecasts on fresh laps.</p>
+      <p class="ob-hero-k" id="ob-hero-k">Mean simulated driving saved by B · vs fleet knowledge alone</p>
+      <p class="ob-hero-v" id="ob-hero-v">—</p>
+      <p class="ob-hero-s" id="transfer-limit">Forecast benchmark only. Physical setup time has not been measured.</p>
       <div class="acts">
-        <a class="btn solid" href="#tonight-live"><span class="dot" aria-hidden="true"></span>Follow the night</a>
-        <a class="btn" href="#atlas">The record</a>
+        <a class="btn solid" href="#site-v20">Compare handoffs</a>
+        <a class="btn" href="#campaign">Training plan</a>
+        <a class="btn" href="#site-v19">v19 response</a>
+        <a class="btn" id="site-replay" href="/sim/site-replay.html" hidden>Rule replay · SIM v18</a>
       </div>
     </div>
-    <figure class="ob-stage-fig">
-      <svg class="ob-map" id="ob-map" viewBox="0 0 480 480" role="img" aria-label="Simulated site, learned cost and route"></svg>
-      <figcaption id="ob-map-cap">Loading a simulated site from the public route run.</figcaption>
-      <button class="btn" id="ob-replay" type="button">Replay the route</button>
+    <figure class="ob-stage-fig" id="transfer-figure" hidden>
+      <h2 class="h3">Sites meeting both forecast targets</h2>
+      <p class="small">100 simulated sites · errors of 15% or less for time and energy</p>
+      <svg id="transfer-curve" viewBox="0 0 412 261" role="img" aria-label="Sites meeting both forecast targets by Robot B driving time"></svg>
+      <figcaption id="transfer-legend"></figcaption>
     </figure>
   </div>
-  <div class="in ob-promises">
-    <article><span class="lab">01</span><h2 class="h3">How early it knows</h2><p>Every robot, parked or moving, feeds one picture. A cue is class, bearing, confidence, and time. A clip moves only when the site asks.</p></article>
-    <article><span class="lab">02</span><h2 class="h3">How fast help arrives</h2><p>Two bearings, or a time difference across the fleet, become a position. The site slews a fixed camera, tasks a radar, sends a robot, or tells the team. A person decides anything further.</p></article>
-    <article><span class="lab">03</span><h2 class="h3">How fast it lands</h2><p>What one site learns is the start for the next site and the next body. That clock starts after the checkpoint, on a site that did not choose it.</p></article>
+  <section class="in" id="site-v20" aria-labelledby="transfer-title">
+    <p class="lab">SIM · v20 · Development study</p>
+    <h2 class="h2" id="transfer-title">What carries over?</h2>
+    <p id="transfer-status" role="status">Checking the local transfer study…</p>
+    <div id="transfer-results" hidden>
+      <div>
+        <label for="transfer-panel">Experiment</label>
+        <select id="transfer-panel">
+          <option value="followup">Fresh sites · separate map estimates</option>
+          <option value="original">Original sites · shared map estimate</option>
+        </select>
+        <p id="transfer-method"></p>
+        <p id="transfer-gain"></p>
+        <p id="transfer-cost"></p>
+        <p id="transfer-overlap"></p>
+      </div>
+      <div>
+        <h3>Sites meeting the forecast target</h3>
+        <label for="transfer-budget">Robot B’s prior driving</label>
+        <select id="transfer-budget">
+          <option value="0">No prior driving</option>
+          <option value="1">30 minutes</option>
+          <option value="2">1 hour</option>
+          <option value="3">2 hours</option>
+          <option value="4">4 hours</option>
+        </select>
+        <ol id="transfer-bars" aria-live="polite"></ol>
+        <p class="small" id="transfer-error"></p>
+      </div>
+    </div>
+    <p class="small">Target: at most 15% error for both time and energy on each of two fresh laps, sustained at all later checks. Each site counts once. Hours are capped at four, including sites still below target. This tests forecasting, not physical autonomy.</p>
+  </section>
+  <div class="in ob-promises" id="campaign">
+    <article><span class="lab">v21 · Training plan</span><h2 class="h3">What runs together</h2><p>Vision, hearing, navigation, site decisions and robot movement have separate checks. A successful preflight only means the inputs and compute passed those checks.</p><a class="btn" href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/wide-training.md">Open the runbook</a></article>
+    <article><span class="lab">v19 · SIM · 0 of 3 qualified</span><h2 class="h3">What failed</h2><p>The joint policies sent no notifications in the final evaluation. The memory study measures forecasting. It does not resolve that failure.</p><a class="btn" href="#site-v19">Compare policies</a></article>
+    <article><span class="lab">Field · Unmeasured</span><h2 class="h3">What still needs proof</h2><p>How much setup time and operator work does a new robot actually save? That needs a separate, owner-approved trial on real devices.</p><a class="btn" href="#evidence">Readiness checks</a></article>
   </div>
   <div class="in ob-live" id="tonight-live">
     <div class="ob-now">
-      <p class="lab" id="ob-kicker">Tonight</p>
-      <h2 class="h2" id="ob-chapter">Reading the night…</h2>
+      <p class="lab" id="ob-kicker">SIM · Training</p>
+      <h2 class="h2" id="ob-chapter">Site response</h2>
+      <p class="ob-hero-s" id="ob-hero-s">The clock depends on the response benchmark.</p>
       <p class="lede" id="ob-why"></p>
       <p class="ob-happening" id="ob-now"></p>
-      <div class="ob-rail" id="ob-rail" role="img" aria-label="Chapters of the night"></div>
+      <div class="ob-rail" id="ob-rail" role="img" aria-label="Posted site metrics"></div>
       <div class="ob-meters" id="ob-meters"></div>
-      <a class="btn" id="ob-run" href="/hub/#/runs">Open the run</a>
+      <a class="btn" id="ob-run" href="/hub/#/runs">Browse runs</a>
     </div>
-    <ol class="ob-spine" id="ob-spine" aria-label="Chapters"></ol>
+    <ol class="ob-spine" id="ob-spine" aria-label="Reported site metrics"></ol>
   </div>
-  <p class="in ob-foot">A hand-written rule, in simulation on 100 sites, got eyes on within 30 seconds for 93 drones and 93 people on the fence. Seeing alone did that for 2 and 4. The learned head is the run in progress, and it is not that figure. One simulated night of that rule heard the drone as it appeared and had eyes 3 seconds later. The clock starts at the first sound. Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. A number on this page is SIM unless its row says otherwise.</p>
-  <p class="in ob-records"><a class="btn" href="/#trace">The check</a></p>
+  <p class="in ob-foot">SIM · Site response uses detection probabilities. A dash means the measurement was not posted, not zero.</p>
+  <p class="in ob-records"><a class="btn" href="/#trace">Selection history</a> <a class="btn" href="#atlas">Research record</a> <a class="btn" href="#intel-workbench">Engineering workspace</a></p>
+  <section class="in" id="site-v19" aria-labelledby="site-report-title">
+    <p class="lab">SIM · v19 · Static development report</p>
+    <h2 class="h2" id="site-report-title">What reaches an operator?</h2>
+    <p class="lede">Delivery requires visual evidence by 30 seconds and a linked page delivered by 60 seconds, both from event onset. It does not measure human review. False pages per hour estimate operator burden on empty and active shifts.</p>
+    <p class="small">Local aggregate, separate from public training above. Perception uses assumed probabilities. Qualification applies only to these development simulations, not to field use or release.</p>
+    <p class="small" id="site-report-status" role="status">Checking for a local v19 report…</p>
+    <div id="site-report-filter" hidden>
+      <p class="small" id="site-report-range"></p>
+      <label for="site-report-view">Compare policies</label>
+      <select id="site-report-view"></select>
+      <p class="small">Joint trains site and motion together. Site only keeps the loop. Motion only keeps the scheduler. No memory removes the site’s recent observations. Each column shows a final training iterate or a fixed rule, on the same development sites.</p>
+    </div>
+    <div id="site-report-data" role="region" aria-label="Scroll to compare v19 policies" tabindex="0" hidden>
+      <table id="site-report-table" aria-label="SIM v19 development results by policy"></table>
+    </div>
+  </section>
 </section>
 <section class="sec" id="atlas" aria-labelledby="atlas-title">
   <span class="vl">Record</span>
@@ -81,6 +144,12 @@
     <p class="lede">Posted records. A blank stays blank.</p>
     <div class="ob-board" id="ob-board"></div>
     <div class="ob-charts">
+      <figure class="ob-stage-fig">
+        <h3>Navigation · separate SIM run</h3>
+        <svg class="ob-map" id="ob-map" viewBox="0 0 480 480" role="img" aria-label="Simulated site, learned cost and route"></svg>
+        <figcaption id="ob-map-cap">Loading a simulated site from the public route run.</figcaption>
+        <button class="btn" id="ob-replay" type="button" hidden>Replay the route</button>
+      </figure>
       <article>
         <h3>The route, as the kilometres add up.</h3>
         <p id="ob-nav-note"></p>
@@ -127,9 +196,9 @@
 <section class="sec" id="trace" aria-labelledby="trace-title">
   <span class="vl">Trace</span>
   <div class="in">
-    <span class="kick">SIM · the site response</span>
+    <span class="kick">SIM · Public site training</span>
     <h2 class="h2" id="trace-title">Eyes within 30 seconds, beside quiet nights.</h2>
-    <p class="lede">Orange is the share with eyes on within 30 seconds. The dashed line is quiet nights. Both are selection checks on the same 100 sites. A checkpoint is kept only when quiet stays at least 0.90. The training return is not on this chart.</p>
+    <p class="lede">Orange shows eyes within 30 seconds. The dashed line shows quiet nights. <span id="trace-delivery"></span>Points are selection checks by training step, not training returns or repeated heartbeats. Lines restart at each seed.</p>
     <div class="ds-kpi" id="ob-kpi"></div>
     <svg class="ds-ch" id="ob-trace" viewBox="0 0 760 300" role="img" aria-label="Policy trace"></svg>
     <p class="small" id="ob-rule"></p>
@@ -138,8 +207,8 @@
 <section class="sec" id="machine" aria-labelledby="machine-title">
   <span class="vl">Machine</span>
   <div class="in">
-    <span class="kick">DGX · 0 to 100</span>
-    <h2 class="h2" id="machine-title">Where it is running.</h2>
+    <span class="kick">DGX · GPU utilisation · 0–100%</span>
+    <h2 class="h2" id="machine-title">Public machine telemetry.</h2>
     <p class="lede" id="ob-machine-note"></p>
     <svg class="ds-ch" id="ob-machine" viewBox="0 0 760 220" role="img" aria-label="GPU utilisation from 0 to 100"></svg>
   </div>
@@ -149,7 +218,7 @@
   <div class="brief-intro">
     <p class="brief-kicker">Earlier records</p>
     <h1>Posted before<br>this night<span>.</span></h1>
-    <p class="brief-lede">The live night is the site response above: eyes within 30 seconds, beside quiet nights. The cases below are older posted records. They are not that score.</p>
+    <p class="brief-lede">The cases below are older posted records. They are not the site response score.</p>
     <div class="brief-actions">
       <a class="brief-action" href="#comparison">Explore the evidence <span aria-hidden="true">↓</span></a>
       <a class="brief-text-link" href="/system/">How FSP works</a>
@@ -171,16 +240,9 @@
       <p class="brief-kicker">Patrols that learn</p>
       <h2 id="brief-evidence-title">What did the tests tell us?</h2>
     </div>
-    <p id="run-board-status">Reading the active pipeline…</p>
+    <p id="run-board-status">Checking public site training…</p>
   </div>
-  <ol id="run-stages" class="run-stages" aria-label="Active pipeline">
-    <li data-stage="train">Detector <b>—</b></li>
-    <li data-stage="eval">Held-out score <b>—</b></li>
-    <li data-stage="audio">Hearing <b>—</b></li>
-    <li data-stage="musan">Background noise <b>—</b></li>
-    <li data-stage="nav">Navigation <b>—</b></li>
-    <li data-stage="patrol">Patrol <b>—</b></li>
-  </ol>
+  <ol id="run-stages" class="run-stages" aria-label="SIM · Site response metrics"></ol>
   <p id="run-gaps" class="run-gaps"></p>
   <fieldset class="brief-cases">
     <legend class="brief-sr">Choose an evidence case</legend>
@@ -233,9 +295,9 @@
     <article class="brief-case brief-case-patrol" aria-labelledby="brief-patrol-title">
       <div class="brief-case-story">
         <p class="brief-type">Simulation · not a release</p>
-        <h3 id="brief-patrol-title">The site response is the live run.</h3>
-        <p id="patrol-live">The head is learning when to listen, look, or tell the team. A selection check is not the final test against the hand rule.</p>
-        <div class="brief-case-links"><a id="patrol-link" href="/hub/#/run/run-a87a377e">Active pipeline</a></div>
+        <h3 id="brief-patrol-title">Site response · SIM</h3>
+        <p id="patrol-live">Selection checks do not establish held-out transfer.</p>
+        <div class="brief-case-links"><a id="patrol-link" href="/hub/#/runs">Browse runs</a></div>
       </div>
       <div class="brief-decision"><span>Next decision</span><p>Wait for the held-out patrol evaluation. Do not advance a training trace.</p></div>
     </article>
@@ -395,5 +457,5 @@
 <p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
 <div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer class="ff"><div class="in"><p>One brain, any robot, every site. A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. Raw recordings stay on their own machine. <span id="connection" role="status"></span> <span id="updated"></span></p><nav aria-label="More"><a href="/#trace">The check</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=6"></script><script defer src="/assets/landing.js?v=7"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js?v=3"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/site-run.js?v=21"></script><script defer src="/assets/one-brain.js?v=21"></script><script defer src="/assets/landing.js?v=21"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js?v=21"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js?v=21"></script>
 </body></html>

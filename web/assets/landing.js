@@ -12,10 +12,10 @@
   const sig = () => css('--sig') || '#ff6a2b';
   const mut = () => css('--mut') || '#949c97';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const day = s => s ? new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
   const signed = (v, d = 1) => (v < 0 ? '−' : '+') + Math.abs(v * 100).toFixed(d) + '%';
-  const last = rows => { const row = (rows || []).filter(p => Number.isFinite(+p[1])); return row.length ? +row[row.length - 1][1] : null; };
+  const last = rows => FSPSite.number(rows?.at(-1)?.[1]);
+  const interval = row => Array.isArray(row) && row.length === 2 && row.every(Number.isFinite) ? row : null;
   const set = (id, value) => { const node = document.getElementById(id); if (node) node.textContent = value; };
   let raf = 0;
   let cache = null;
@@ -122,8 +122,8 @@
     const hiX = Math.max(...rows.map(c => c.km));
     const hiY = 0.25;
     axis(svg, box, [0, 0.1, 0.2].map(v => ({ value: v, lo: 0, hi: hiY, text: pct(v, 0) })));
-    const band = rows.filter(c => c.regret_ci95).map(c => [xAt(box, c.km, 0, hiX), yAt(box, c.regret_ci95[1], 0, hiY)]);
-    const back = rows.filter(c => c.regret_ci95).slice().reverse().map(c => [xAt(box, c.km, 0, hiX), yAt(box, c.regret_ci95[0], 0, hiY)]);
+    const band = rows.filter(c => interval(c.regret_ci95)).map(c => [xAt(box, c.km, 0, hiX), yAt(box, c.regret_ci95[1], 0, hiY)]);
+    const back = rows.filter(c => interval(c.regret_ci95)).reverse().map(c => [xAt(box, c.km, 0, hiX), yAt(box, c.regret_ci95[0], 0, hiY)]);
     if (band.length > 1) svg.append(el('path', { d: line(band.concat(back)) + 'Z', fill: sig(), opacity: '0.16' }));
     if (Number.isFinite(table)) {
       const y = yAt(box, table, 0, hiY);
@@ -193,7 +193,7 @@
     if (!usable.length) return;
     const H = 28 + usable.length * 58;
     svg.setAttribute('viewBox', '0 0 640 ' + H);
-    const lim = Math.max(0.12, ...usable.flatMap(r => (r.vs_base.ci95 || [r.vs_base.mean]).map(v => Math.abs(v))));
+    const lim = Math.max(0.12, ...usable.flatMap(r => (interval(r.vs_base.ci95) || [r.vs_base.mean]).map(v => Math.abs(v))));
     const left = 168, right = 620, mid = (left + right) / 2;
     const xOf = v => mid + (v / lim) * ((right - left) / 2);
     svg.append(el('line', { x1: mid, y1: 8, x2: mid, y2: H - 22, stroke: mut(), 'stroke-width': '1' }));
@@ -203,8 +203,8 @@
       const raw = row.label || row.option || 'option';
       label.textContent = /720p/.test(raw) ? '720p' : /480p/.test(raw) ? '480p' : /Generic 1080p/.test(raw) ? '1080p stream' : /Low res/.test(raw) ? 'Low while moving' : /1080p/.test(raw) ? '1080p' : raw.split(',')[0].slice(0, 18);
       svg.append(label);
-      const ci = row.vs_base.ci95;
-      const crosses = ci && ci[0] < 0 && ci[1] > 0;
+      const ci = interval(row.vs_base.ci95);
+      const crosses = ci && ci[0] <= 0 && ci[1] >= 0;
       if (ci) svg.append(el('line', { x1: xOf(ci[0]), x2: xOf(ci[1]), y1: y + 8, y2: y + 8, stroke: ink(), 'stroke-width': '1.5' }));
       const x0 = xOf(Math.min(0, row.vs_base.mean)), x1 = xOf(Math.max(0, row.vs_base.mean));
       svg.append(el('rect', {
@@ -213,7 +213,7 @@
         stroke: crosses ? ink() : 'none', 'stroke-width': '1.5', 'stroke-dasharray': crosses ? '3 3' : '0',
       }));
       const word = el('text', { x: 4, y: y + 34 });
-      word.textContent = crosses ? 'overlaps zero' : (row.vs_base.mean < 0 ? 'worse' : 'clears the base');
+      word.textContent = !ci ? 'no interval' : crosses ? 'overlaps zero' : (row.vs_base.mean < 0 ? 'worse' : 'clears the base');
       svg.append(word);
     });
     const zero = el('text', { x: mid, y: H - 6, 'text-anchor': 'middle' });
@@ -230,8 +230,8 @@
     const hiX = Math.max(...pts.map(r => r.missions));
     const hiY = 0.16;
     axis(svg, box, [0, 0.08, 0.16].map(v => ({ value: v, lo: 0, hi: hiY, text: pct(v, 0) })));
-    const upper = pts.filter(r => r.regret_ci95).map(r => [xAt(box, r.missions, 0, hiX), yAt(box, r.regret_ci95[1], 0, hiY)]);
-    const lower = pts.filter(r => r.regret_ci95).slice().reverse().map(r => [xAt(box, r.missions, 0, hiX), yAt(box, r.regret_ci95[0], 0, hiY)]);
+    const upper = pts.filter(r => interval(r.regret_ci95)).map(r => [xAt(box, r.missions, 0, hiX), yAt(box, r.regret_ci95[1], 0, hiY)]);
+    const lower = pts.filter(r => interval(r.regret_ci95)).reverse().map(r => [xAt(box, r.missions, 0, hiX), yAt(box, r.regret_ci95[0], 0, hiY)]);
     if (upper.length > 1) svg.append(el('path', { d: line(upper.concat(lower)) + 'Z', fill: ink(), opacity: '0.08' }));
     svg.append(el('path', {
       d: line(pts.map(r => [xAt(box, r.missions, 0, hiX), yAt(box, r.regret, 0, hiY)])),
@@ -283,28 +283,25 @@
     const series = (data.pipe && data.pipe.series) || {};
     const learned = last(series['val/learned']);
     const rule = last(series['val/rule']);
-    const paired = nav && nav.paired && nav.paired['map table'];
-    set('ob-hero-k', 'The score');
-    set('ob-hero-v', '30s');
-    set('ob-hero-s', 'Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain decides. The robot carries it out and can refuse. A cue is a few bytes, on whichever radio is up.');
     const drawn = nav && drawMap(nav.picture);
     const cap = document.getElementById('ob-map-cap');
     if (cap && drawn) {
       cap.replaceChildren();
       cap.append(document.createTextNode('Grey blocked. Orange cost. Solid learned' + (drawn.shortest ? ', same as shortest here' : '') + '. Dashed map table. SIM. '));
       const link = document.createElement('a');
-      link.href = '/hub/#/run/' + data.nav.id;
-      link.textContent = 'Open the run';
+      link.href = '/hub/#/run/' + encodeURIComponent(data.nav.id);
+      link.textContent = 'Open navigation run';
       cap.append(link);
-    }
+    } else set('ob-map-cap', 'No public navigation map available.');
+    document.getElementById('ob-replay').hidden = !drawn?.learnedPath;
     if (drawn && drawn.learnedPath) playRoute();
     if (nav) {
       drawNav(nav.curve, nav.planners && nav.planners['map table'] && nav.planners['map table'].regret_mean);
       set('ob-nav-note', 'Orange, learned cost. Band, 95% interval. Dashed, map table. SIM.');
       drawMemory(nav.memory);
       const mem = nav.memory || [];
-      const first = mem[0] && mem[0].regret_ci95;
-      const overlap = first && mem.every(m => m.regret_ci95 && m.regret_ci95[0] <= first[1] && first[0] <= m.regret_ci95[1]);
+      const first = interval(mem[0]?.regret_ci95);
+      const overlap = first && mem.every(m => interval(m.regret_ci95) && m.regret_ci95[0] <= first[1] && first[0] <= m.regret_ci95[1]);
       set('ob-mem-note', (mem[0] ? (mem[0].n || '') + ' sites. ' : '') + (overlap ? 'Intervals overlap. No gain from staying longer. ' : '') + 'SIM.');
     }
     const intrusion = audio && audio.operating_points && audio.operating_points.intrusion_cues;
@@ -312,11 +309,11 @@
       const order = [['0.5', '0.5 /h'], ['1.0', '1 /h'], ['2.0', '2 /h'], ['5.0', '5 /h']];
       drawHear(order.map(([key, budget]) => {
         const p = intrusion[key] || {};
-        return { budget, recall: Number.isFinite(p.recall) ? p.recall : null, ci: p.recall_ci95 };
+        return { budget, recall: Number.isFinite(p.recall) ? p.recall : null, ci: interval(p.recall_ci95) };
       }));
       const one = intrusion['1.0'] || {};
       const fa = audio.false_alarms || {};
-      const ci = one.test_false_alarms_per_h_ci95;
+      const ci = interval(one.test_false_alarms_per_h_ci95);
       const unresolved = ci && ci[0] < 1 && ci[1] > 1;
       set('ob-hear-note', (Number.isFinite(one.test_false_alarms_per_h) ? one.test_false_alarms_per_h.toFixed(2) + '/h on the test' + (ci ? ' [' + ci[0].toFixed(2) + ', ' + ci[1].toFixed(2) + ']' : '') + (unresolved ? '. Budget unresolved. ' : '. ') : '')
         + (Number.isFinite(fa.per_hour) ? fa.per_hour.toFixed(1) + '/h at the classification threshold. ' : '') + 'SIM.');
@@ -334,7 +331,7 @@
     const cards = [];
     if (eyes && Number.isFinite(eyes.test_map50)) cards.push({ kicker: 'Eyes', value: eyes.test_map50.toFixed(3), note: 'mAP50, own images' + (Number.isFinite(eyes.delta_vs_parent_map50) ? ', ' + signed(eyes.delta_vs_parent_map50, 1) + ' vs parent' : '') + '. SIM.' });
     if (intrusion && intrusion['1.0'] && Number.isFinite(intrusion['1.0'].recall)) cards.push({ kicker: 'Ears', value: pct(intrusion['1.0'].recall, 0), note: 'Intrusion cues at 1/h. SIM.' });
-    if (learned != null) cards.push({ kicker: 'Patrol', value: learned.toFixed(3), note: 'Validation' + (rule != null ? '. Loop ' + rule.toFixed(3) : '') + '. SIM.' });
+    if (learned != null) cards.push({ kicker: 'Earlier patrol', value: learned.toFixed(3), note: 'Validation' + (rule != null ? '. Loop ' + rule.toFixed(3) : '') + '. SIM.' });
     if (cams.length) cards.push({ kicker: 'Cameras', value: beats.length + ' of ' + cams.length, note: 'Beat the base kit. SIM.' });
     board(cards);
     gaps((data.pipe && data.pipe.summary && data.pipe.summary.stages) || {});
@@ -361,31 +358,20 @@
   }
 
   async function load() {
-    const get = async path => {
-      const response = await fetch(path, { cache: 'no-store' });
-      if (!response.ok) throw new Error(path);
-      return response.json();
-    };
-    try {
-      const [obs, runs, crossed] = await Promise.all([
-        get('/api/observatory'),
-        get('/api/runs'),
-        get('/assets/patrol-crossed-v2.json'),
-      ]);
-      const list = runs.runs || [];
-      const byDate = (a, b) => Date.parse(b.started) - Date.parse(a.started);
-      const navs = list.filter(r => r.summary && r.summary.navigation).sort(byDate);
-      const eyes = list.filter(r => r.summary && Number.isFinite(+r.summary.test_map50)).sort(byDate)[0] || null;
-      const specs = list.filter(r => r.summary && r.summary.specs).sort(byDate)[0] || null;
-      const pipeId = obs.pipeline && obs.pipeline.id;
-      const pipe = pipeId ? (await get('/api/runs/' + encodeURIComponent(pipeId))).run : null;
-      const audioId = pipe && pipe.summary && pipe.summary.links && pipe.summary.links.audio_run;
-      const audio = audioId ? list.find(r => r.id === audioId) : list.filter(r => r.summary && r.summary.audio).sort(byDate)[0];
-      cache = { nav: navs.find(r => r.summary.navigation.picture) || navs[0] || null, eyes, specs, pipe, audio, crossed };
-      paint(cache);
-    } catch (e) {
-      /* the moment stays on the page; the night section says the registry missed */
-    }
+    const [obs, runs, crossed] = await Promise.all([
+      FSPSite.observatory, FSPSite.registry, FSPSite.get('/assets/patrol-crossed-v2.json'),
+    ]);
+    const list = runs || [];
+    const byDate = (a, b) => Date.parse(b.started) - Date.parse(a.started);
+    const navs = list.filter(r => r.summary?.navigation).sort(byDate);
+    const eyes = list.filter(r => Number.isFinite(r.summary?.test_map50)).sort(byDate)[0];
+    const specs = list.filter(r => r.summary?.specs).sort(byDate)[0];
+    const pipeId = obs?.pipeline?.id;
+    const pipe = pipeId ? await FSPSite.detail(pipeId) : null;
+    const audioId = pipe?.summary?.links?.audio_run;
+    const audio = audioId ? list.find(r => r.id === audioId) : list.filter(r => r.summary?.audio).sort(byDate)[0];
+    cache = { nav: navs.find(r => r.summary.navigation.picture) || navs[0], eyes, specs, pipe, audio, crossed };
+    paint(cache);
   }
 
   bindSense();
