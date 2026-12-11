@@ -20,11 +20,17 @@ Install the receiver and rover kit once. During the pilot, record through human 
 
 ## For engineers
 
+Start with the [v21 wide training runbook](docs/wide-training.md). `gym/wide.py` checks readiness by default. The local CPU smoke and wide GPU campaign are separate profiles. Training, independent acceptance and robot release are separate decisions.
+
+The [v20 robot handoff experiment](docs/site-v20.md) measures how much driving a second robot needs to forecast travel time and energy with and without the first robot's history. It separates reused history from the cost of a dedicated survey. The local observatory shows both synthetic cohorts under `/#site-v20`.
+
+The [v19 site and robot study](docs/site-v19.md) trains two policies on matched synthetic shifts. It compares joint learning with controls, each layer separately and a memory ablation. Use `fsp_patrol/train_shift.py` for this experiment. The [synchronized vehicle replay](docs/inspection-replay.md) checks frozen vision and hearing separately from policy training. Neither path controls hardware.
+
 | Start with | What you can do |
 | --- | --- |
 | [Field kit](fieldkit/rover) and [session processor](gym/field_session.py) | Trace a measurement from the robot to a verified DGX session. Raw media stays on owner infrastructure. |
 | [Browser simulator](simulator) and [simulation environment](fsp_patrol/env.py) | Inspect the renderer and the separate motion and timing assumptions used in training. |
-| [Training gym](gym/README.md) and [full-run recipe](gym/fsp_full.sh) | Follow dataset preparation, training, evaluation, export parity, and benchmark outputs. |
+| [Training gym](gym/README.md) and [wide runner](gym/wide.py) | Follow SIM dataset preparation, training, evaluation, export parity, and benchmark outputs. The [legacy launcher](gym/fsp_full.sh) runs a different recipe. |
 | [Observatory and API](worker) | Connect robot, dataset, model, and experiment cards to their evidence and access controls. |
 | [Robot compatibility](docs/robot-compatibility.md) and [release evidence](docs/release-evidence-gates.md) | Describe another robot’s sensors and runtime, then check what has been measured on that device. |
 
