@@ -102,11 +102,9 @@ resolve_local_fields() {
   fi
   [ -z "${FIELD_SIG:-}" ] && [ -f "$HOME/fsp-private/field_sig.json" ] && FIELD_SIG="$HOME/fsp-private/field_sig.json"
   if [ -n "${NO_TWIN:-}" ]; then FSP_SITE=""
-  elif [ -z "${FSP_SITE:-}" ] && [ -z "${NO_PATROL:-}" ]; then
-    local d
-    for d in "$HOME/fsp-private/site-twin/" /data/shared/twins/*/ "$HOME"/work/*twin*/; do
-      [ -f "${d}config.json" ] && [ -f "${d}patrol/out/c1_plan.json" ] && { FSP_SITE="${d%/}"; break; }
-    done
+  elif [ -z "${NO_PATROL:-}" ]; then
+    # Explicit only. An unset site is the private training twin, never a search that could pick up Sines.
+    FSP_SITE="$("$PY" -c 'import os,sys; sys.path.insert(0, sys.argv[1]); import site_guard; print(site_guard.resolve_training_site(os.environ.get("FSP_SITE", ""), os.environ["HOME"]))' "$GYM")" || exit 1
   fi
   export FSP_FIELD FIELD_SIG FSP_SITE
 }
@@ -314,8 +312,16 @@ if done_ export; then say "export already done (skipping)"; else
   P stage "$FULL_DIR" export start
   # the ONNX exporter's dependencies: until 8 Dec this asked for a package option that does not exist (rfdetr[onnxexport]) and hid the
   # error, so no run ever wrote an ONNX file. Now installed visibly, and the stage fails unless the ONNX files exist.
-  "$PY" -c "import onnx, onnxruntime" 2>/dev/null || { say "installing the ONNX exporter (rfdetr[onnx], onnx, onnxsim, onnxruntime)"; "$PY" -m pip install -q "rfdetr[onnx]" onnx onnxsim onnxruntime || "$PY" -m pip install -q onnx onnxsim onnxruntime || say "ONNX install failed: see above"; }
-  if "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640,768}" && ls "$DET"/export/model-*.onnx >/dev/null 2>&1; then P stage "$FULL_DIR" export done
+  "$PY" -c "import onnx" 2>/dev/null || { say "installing the ONNX exporter (rfdetr[onnx], onnx, onnxsim)"; "$PY" -m pip install -q "rfdetr[onnx]" onnx onnxsim || say "ONNX install failed: see above"; }
+  if ! "$PY" -c 'import onnxruntime as ort; p=set(ort.get_available_providers()); raise SystemExit(0 if {"CUDAExecutionProvider","TensorrtExecutionProvider"} & p else 1)'; then
+    say "onnxruntime has no CUDA provider; installing onnxruntime-gpu (a CPU session fails parity)"
+    "$PY" -m pip uninstall -y onnxruntime >/dev/null 2>&1 || true
+    "$PY" -m pip install -q onnxruntime-gpu || say "onnxruntime-gpu install failed: see above"
+  fi
+  EXPORT_RC=0
+  "$PY" "$GYM/export_detector.py" --run "$DET" --data "$COCO" --sizes "${EXPORT_SIZES:-512,640,768}" || EXPORT_RC=$?
+  if [ "$EXPORT_RC" = 0 ] && ls "$DET"/export/model-*.onnx >/dev/null 2>&1; then P stage "$FULL_DIR" export done
+  elif [ "$EXPORT_RC" = 3 ]; then P stage "$FULL_DIR" export failed --note "ONNX ran without a CUDA provider; parity cannot pass until the export uses the GPU"
   else P stage "$FULL_DIR" export failed --note "no ONNX file written: see the terminal log"; fi
   # accuracy parity: PyTorch vs ONNX vs TensorRT FP16 on the same test frames (an export that loses accuracy is flagged)
   # The release parity gate runs below on every invocation, including resumed runs.
@@ -446,7 +452,7 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   TW="${FSP_SITE:-}"   # resolved before the lineage check
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
   say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-21600}s)"
-  PATROL_CMD=(env FSP_SITE="$TW" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
+  PATROL_CMD=(env FSP_SITE="$TW" FSP_BODY=1 TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$POUT" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
   [ -n "$DRUN" ] && PATROL_CMD+=(--parent-run "$DRUN")
   [ ${#AEV[@]} -gt 0 ] && PATROL_CMD+=("${AEV[@]}")
   if command -v timeout >/dev/null 2>&1 && [ "${PATROL_TIMEOUT_S:-21600}" -gt 0 ] 2>/dev/null; then
@@ -466,6 +472,23 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
       P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."
     fi
   fi
+fi
+
+# ---- 3b. held-out race. Sines is not FSP_SITE and is not trained. The finished policy races the loop
+#      on the fielded body and on the walker, same seeds. No policy.pt means the race does not train.
+HELDOUT="${FSP_HELDOUT_SITE:-$HOME/fsp-private/sines-heldout}"
+if [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" heldout skipped --note "NO_PATROL set"
+elif P 'succeeded?' "$FULL_DIR" heldout && [ -f "$FULL_DIR/heldout/race.json" ]; then say "held-out race already scored (skipping)"
+elif [ ! -d "$HELDOUT" ]; then P stage "$FULL_DIR" heldout skipped --note "no held-out twin; set FSP_HELDOUT_SITE to race a site that was not trained"
+elif [ ! -f "$POUT/policy.pt" ]; then P stage "$FULL_DIR" heldout failed --note "no policy.pt; the held-out race does not train"
+else
+  P stage "$FULL_DIR" heldout start
+  say "held-out race: fielded body and walker against the loop (no training)"
+  RACE=(env FSP_BODY=1 "$PY" "$SRC/fsp_patrol/race_heldout.py" --site "$HELDOUT" --policy "$POUT/policy.pt" --out "$FULL_DIR/heldout" --seeds "${HELDOUT_SEEDS:-12}" --rovers "${ROVERS:-3}" --kit "${SENSORS:-camera,radar,lidar,mics}" --detector-eval "$DET/eval.json")
+  [ -n "${FSP_FIELD:-}" ] && [ -f "${FSP_FIELD}" ] && RACE+=(--field "$FSP_FIELD")
+  [ ${#AEV[@]} -gt 0 ] && RACE+=(--audio-eval "$AOUT/eval.json")
+  if "${RACE[@]}" > >(tee -a "$FULL_DIR/heldout.log") 2>&1; then P stage "$FULL_DIR" heldout done
+  else P stage "$FULL_DIR" heldout failed --note "held-out race failed; see heldout.log. Nothing was trained on that site."; fi
 fi
 
 # ---- 4. FIELD false alarms on real footage (optional, this machine only, posted private with POST_FIELD=1)

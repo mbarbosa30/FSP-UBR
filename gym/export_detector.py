@@ -138,10 +138,18 @@ def main():
            "checkpoint": os.path.basename(ckpt), "checkpoint_sha256": sha256_file(ckpt), "host": host, "by_input": res_all,
            "int8": "skipped: needs a calibration set and a parity check on real frames",
            "notes": ["These are DGX GPU numbers. The robot computer is slower and was not touched; its latency is unknown until measured there with the owner's go."]}
+    cpu_only = [res for res, row in res_all.items()
+                if (row.get("onnx") or {}).get("providers")
+                and all(p == "CPUExecutionProvider" for p in row["onnx"]["providers"])]
+    if cpu_only:
+        rep["onnx_cpu_only"] = cpu_only
     jp = os.path.join(out, "export.json"); json.dump(rep, open(jp, "w"), indent=1)
     import provenance
     att = provenance.attest(out, "export", [jp] + prods, [{"path": os.path.basename(ckpt), "sha256": rep["checkpoint_sha256"], "bytes": os.path.getsize(ckpt)}], label=LABEL)
     print(f"[export] wrote {jp} ({LAT_LABEL}); manifest {att['manifest_sha256'][:16]}")
+    if cpu_only:
+        raise SystemExit("[export] REFUSED: ONNX ran on the CPU at " + ", ".join(cpu_only)
+                         + ". Install onnxruntime-gpu and export again. Parity cannot pass on a CPU session.")
 
 
 if __name__ == "__main__":

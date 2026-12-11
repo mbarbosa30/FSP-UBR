@@ -63,6 +63,55 @@ def thresholds(ev, budget=5):
     return out
 
 
+def find_parent_eval(run_dir):
+    """The parent scored on this candidate's test split.
+
+    The parent is the init run. Its re-score on this split is
+    fixed-baseline-<that folder> or baseline-<that folder>. The last
+    baseline-* by name is not used: a leftover from another model has
+    no person recall, and the gate then refuses every package.
+    The init run's own eval.json counts only when it is the same test split.
+    """
+    run_dir = os.path.abspath(run_dir)
+    cand = load(os.path.join(run_dir, "eval.json")) or {}
+    want = cand.get("test_set_sha256")
+    cfg = load(os.path.join(run_dir, "config.json")) or {}
+    init = cfg.get("init")
+    parent_dir = None
+    if isinstance(init, str) and init not in ("", "coco"):
+        try:
+            import rfdetr_load
+            parent_dir = rfdetr_load.run_folder_of(init)
+        except Exception:
+            parent_dir = None
+        if not parent_dir:
+            parent_dir = init if os.path.isdir(init) else os.path.dirname(init)
+    paths = []
+    names = []
+    if parent_dir:
+        names.append(os.path.basename(os.path.normpath(parent_dir)))
+    if isinstance(init, str) and init not in ("", "coco"):
+        names.append(os.path.basename(os.path.normpath(init)))
+    seen = set()
+    for name in names:
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        for prefix in ("fixed-baseline-", "baseline-"):
+            paths.append(os.path.join(run_dir, prefix + name, "eval.json"))
+    if parent_dir:
+        paths.append(os.path.join(parent_dir, "eval.json"))
+    for path in paths:
+        ev = load(path)
+        if not ev:
+            continue
+        got = ev.get("test_set_sha256")
+        if want and got and got != want:
+            continue
+        return ev, path
+    return None, None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--run", required=True, help="the single run selected using validation/development data")
@@ -74,11 +123,11 @@ def main():
     ev = load(os.path.join(a.run, "eval.json"))
     if not ev:
         sys.exit("[deploy] selected run has no eval.json: nothing scored, nothing to ship")
-    import glob
     from recall_gate import recall_gate
-    parents = sorted(glob.glob(os.path.join(a.run, "baseline-*", "eval.json")))
-    parent_ev = load(parents[-1]) if parents else None
+    parent_ev, parent_path = find_parent_eval(a.run)
     gate = recall_gate(ev, parent_ev)
+    if parent_path:
+        gate["parent"] = os.path.basename(os.path.dirname(parent_path))
     json.dump(gate, open(os.path.join(a.run, "recall_gate.json"), "w"), indent=1)
     if not gate["pass"]:
         sys.exit("[deploy] REFUSED: person recall at 1 and 5 false positives per 1,000 did not hold against the parent "
