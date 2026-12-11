@@ -104,6 +104,11 @@ SITE_FAMILIES = {
         "tests": "Eyes on within 30 seconds from hearing, not from a rover driving there.",
         "metric": "share with eyes on within 30 s",
         "pass_bar": "the fixed camera is on the person while they are still there"},
+    "two_at_once": {
+        "title": "Two arrivals, one camera", "what": "A drone and a person overlap. One fixed camera can be aimed at one of them, and it stays there.",
+        "tests": "Eyes on both within 30 seconds when the camera can only hold one aim.",
+        "metric": "share with eyes on within 30 s, both targets in the denominator",
+        "pass_bar": "a slew at the first does not get a free look at the second"},
     "noise_only": {
         "title": "No target", "what": "Four hours of weather and machinery. Nothing arrives. This is the false-alert budget.",
         "tests": "Team alerts per hour when the fence is empty.",
@@ -161,14 +166,16 @@ def make(family, seed, gen=0):
             site["n_chargers"] = 1; pk["start_bat"] = 0.35
             pk["events"] += [{"kind": "intruder_at", "t0": float(r.uniform(1.0, 2.5)) * H, "seg": "random", "loud": "normal"},
                              {"kind": "intruder_at", "t0": float(r.uniform(3.0, 5.5)) * H, "seg": "random", "loud": str(r.choice(["quiet", "normal"]))}]
-        elif family in ("drone_watch", "comms_stress", "subghz", "fence_walker"):
+        elif family in ("drone_watch", "comms_stress", "subghz", "fence_walker", "two_at_once"):
             site["n_chargers"] = max(2, site["n_chargers"])
             pk["start_parked"] = [0, 1, 2]
             pk["horizon_s"] = 1200.0
             pk["rate_h"] = 0.0
-            pk["radio"] = {"drone_watch": "lte", "comms_stress": "down", "subghz": "subghz", "fence_walker": "lte"}[family]
+            pk["radio"] = {"drone_watch": "lte", "comms_stress": "down", "subghz": "subghz", "fence_walker": "lte", "two_at_once": "lte"}[family]
             profile = "person" if family == "fence_walker" else "drone"
             pk["events"] += [{"kind": "intruder_at", "t0": 90.0, "seg": "watch", "loud": "loud", "profile": profile}]
+            if family == "two_at_once":
+                pk["events"] += [{"kind": "intruder_at", "t0": 95.0, "seg": "watch2", "loud": "loud", "profile": "person"}]
         elif family == "noise_only":
             pk["start_parked"] = [0, 1]
             pk["horizon_s"] = 4 * 3600.0
@@ -213,6 +220,19 @@ def _watch(s):
     return best
 
 
+def _second_seg(s, post_node, listeners, avoid):
+    """Another fence point the same camera can see, and a parked ear can hear, that the ear cannot see."""
+    ear = E.CFG["audio"]["range_m"]["loud"]
+    cell = E.CFG["cell_m"]
+    node_d = np.linalg.norm(s.segs[None, :, :] - s.nodes[:, None, :], axis=2) * cell
+    for seg in range(len(s.segs)):
+        if seg == avoid or not s.cover["camera"][int(post_node), seg]:
+            continue
+        if any(node_d[int(n), seg] < ear - 4 and not s.cover["camera"][int(n), seg] for n in listeners):
+            return int(seg)
+    return None
+
+
 def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None, parked=True):
     sk, pk = make(family, seed, gen); s = E.Site(sk.pop("seed"), **sk)
     rr = np.random.default_rng([seed, gen, 4242]); camv = s.cover["camera"].sum(0); first = None
@@ -225,17 +245,29 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None, parked=T
             elif e["seg"] == "watch":
                 seg, listeners, posts = _watch(s)
                 e["seg"] = seg
+                pk["_watch_seg"] = seg
+                if any(x.get("seg") == "watch2" for x in pk["events"]):
+                    posts = [p for p in posts if p.get("kind") == "camera"][:1] + [p for p in posts if p.get("kind") != "camera"]
                 pk["start_nodes"] = listeners
                 pk["posts"] = posts
                 if e.get("profile") == "drone":
                     nseg = len(s.segs)
                     e["path"] = [seg, (seg + 1) % nseg, (seg + 2) % nseg]
+            elif e["seg"] == "watch2":
+                post = next((p for p in pk.get("posts") or [] if p.get("kind") == "camera"), None)
+                seg2 = _second_seg(s, post["node"], pk.get("start_nodes") or [], pk.get("_watch_seg")) if post else None
+                if seg2 is None:
+                    e["drop"] = True
+                else:
+                    e["seg"] = seg2
             elif e["seg"] == "opposite" and first is not None:
                 e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.segs[first], axis=1)))
             else:
                 e["seg"] = int(rr.integers(len(s.segs)))
-            if e["kind"] == "intruder_at" and first is None:
+            if e["kind"] == "intruder_at" and first is None and not e.get("drop"):
                 first = e["seg"]
+    pk["events"] = [e for e in pk["events"] if not e.get("drop")]
+    pk.pop("_watch_seg", None)
     for e in pk["events"]:   # the decoy goes on the fence farthest from the key spot it is meant to pull rovers from
         if e["kind"] == "decoy":
             ki = next((x["key"] for x in pk["events"] if x["kind"] == "key_intruder"), 0) % len(s.keys)

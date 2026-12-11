@@ -25,7 +25,8 @@ LINKS = {
     "ir": {"band": "near infrared", "hardware": "IR LED and the camera",
            "bytes": 24, "latency_s": 0.20, "loss": 0.15, "range_m": 20.0, "needs": "los"},
     "acoustic": {"band": "near-ultrasonic chirp", "hardware": "speaker and microphones already on the body",
-                 "bytes": 16, "latency_s": 1.50, "loss": 0.25, "range_m": 30.0, "needs": "peer"},
+                 "bytes": 16, "latency_s": 1.50, "loss": 0.25, "range_m": 30.0, "needs": "peer",
+                 "per_min": 4},
     "sat": {"band": "L-band", "hardware": "satellite terminal on a mast or a larger body",
             "bytes": 200, "latency_s": 0.80, "loss": 0.04, "range_m": None, "needs": "sky"},
     "dock": {"band": "wired", "hardware": "ethernet at the charger",
@@ -54,6 +55,13 @@ def cue(klass, bearing_deg, confidence, t):
     """The default thing a robot sends. Small enough for every link, including a chirp."""
     return {"kind": "cue", "class": klass, "bearing_deg": round(float(bearing_deg), 1),
             "confidence": round(float(confidence), 3), "t": float(t), "bytes": CUE_BYTES, "authenticated": True}
+
+
+def stamp(klass, bearing_deg, confidence, t, toa_s):
+    """Arrival time for a fleet fix. A chirp cannot carry it, so a dead radio keeps the bearing and loses the fix."""
+    return {"kind": "stamp", "class": klass, "bearing_deg": round(float(bearing_deg), 1),
+            "confidence": round(float(confidence), 3), "t": float(t), "toa_s": round(float(toa_s), 4),
+            "bytes": 20, "authenticated": True}
 
 
 def clip_request():
@@ -88,13 +96,14 @@ def _in_reach(link, peer_m, los, docked, sky):
     return True
 
 
-def pick(message, mode="lte", peer_m=None, los=False, docked=False, sky=False, fitted=None):
+def pick(message, mode="lte", peer_m=None, los=False, docked=False, sky=False, fitted=None, blocked=()):
     """Fastest link that this body has, that is switched on, in reach, and fits."""
     fitted = tuple(fitted or ROVER)
     up = _MODE.get(mode, _MODE["down"])
+    blocked = set(blocked or ())
     best, best_key = None, None
     for name in fitted:
-        if name not in up or name not in LINKS:
+        if name in blocked or name not in up or name not in LINKS:
             continue
         if not fits(message, name):
             continue

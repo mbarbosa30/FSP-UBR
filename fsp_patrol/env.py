@@ -771,6 +771,30 @@ class Patrol:
             step = int(max(0.0, self.t - it["t0"]) // 30.0)
             it["seg"] = int(path[min(step, len(path) - 1)])
 
+    def _since_sound(self, it, t):
+        """Eyes are late from the first sound the site heard, not from the moment the target appeared."""
+        cue = it.get("cue")
+        origin = float(cue["t"]) if cue and cue.get("t") is not None else float(it["t0"])
+        return float(t) - origin
+
+    def _over_budget(self):
+        """Links that have used this minute's message budget. A chirp is four messages a minute. ASSUMED."""
+        import comms
+        log = getattr(self, "link_log", [])
+        blocked = set()
+        for name, spec in comms.LINKS.items():
+            cap = spec.get("per_min")
+            if not cap:
+                continue
+            used = sum(1 for t, link in log if link == name and self.t - float(t) < 60.0)
+            if used >= int(cap):
+                blocked.add(name)
+        return blocked
+
+    def _note_link(self, link):
+        self.link_log = getattr(self, "link_log", [])
+        self.link_log.append((float(self.t), link))
+
     def _peer_m(self, i):
         best = None
         for j in range(self.n):
@@ -790,6 +814,17 @@ class Patrol:
         if it.get("profile") == "drone":
             self.stats["moment_cross_m"].append(err)
         self._t(t=self.t, r=-1, ev="cross", seg=it["seg"], err_m=round(err, 1), how=how)
+
+    def _release_posts(self):
+        """A fixed camera can be aimed again after it has held the last aim. ASSUMED dwell."""
+        import response
+        dwell = float(response.MENU["slew"].get("dwell_s") or 0.0)
+        if not dwell:
+            return
+        for post in self.posts:
+            held = post.get("slewed")
+            if held is not None and self.t - float(held) >= dwell:
+                post["slewed"] = None
 
     def _slew_post(self, it, delay):
         """Aim the fixed camera the fix points at. Eyes count only if that post can really see the target."""
@@ -812,7 +847,7 @@ class Patrol:
         it["eyes_t"] = self.t + float(delay) + response.MENU["slew"]["latency_s"]
         self.stats["eyes_s"].append(it["eyes_t"] - it["t0"])
         if it.get("score_i") is not None:
-            self.stats["scored_eyes"][it["score_i"]] = it["eyes_t"] - it["t0"]
+            self.stats["scored_eyes"][it["score_i"]] = self._since_sound(it, it["eyes_t"])
         if it.get("profile") == "drone":
             self.stats["moment_eyes_s"].append(it["eyes_t"] - it["t0"])
         self._t(t=it["eyes_t"], r=-1, ev="eyes", seg=it["seg"], post=int(post["node"]))
@@ -830,15 +865,21 @@ class Patrol:
             self.stats["moment_parked"] += int(bool(it["cue"].get("parked")))
         msg = comms.cue(it.get("profile") or "intruder", est, p, self.t)
         peer = self._peer_m(i)
+        mode = getattr(self, "radio", "lte")
+        los = peer is not None and peer <= 25.0
+        docked = int(self.pos[i]) in set(map(int, self.s.chargers))
+        blocked = self._over_budget()
         # Line of sight is assumed inside 25 m. Walls are not tested here.
-        link = comms.pick(msg, mode=getattr(self, "radio", "lte"), peer_m=peer, los=peer is not None and peer <= 25.0,
-                          docked=int(self.pos[i]) in set(map(int, self.s.chargers)), fitted=getattr(self, "hardware", None))
+        link = comms.pick(msg, mode=mode, peer_m=peer, los=los, docked=docked, fitted=getattr(self, "hardware", None), blocked=blocked)
         sent = comms.deliver(msg, link, float(self.ra.random()))
         if sent is None:
             self.stats.setdefault("stored_cues", 0)
             self.stats["stored_cues"] += 1
+            if blocked:
+                self.stats["budget_drops"] = self.stats.get("budget_drops", 0) + 1
             self.stats["cut_off"] = RB.cut_off(i in getattr(self, "orders", {}))
             return
+        self._note_link(sent["link"])
         self.stats.setdefault("delivered", {})
         self.stats["delivered"][sent["link"]] = self.stats["delivered"].get(sent["link"], 0) + 1
         bears = it.setdefault("bearings", [])
@@ -847,8 +888,17 @@ class Patrol:
             bears.append({"by": i, "deg": float(est), "xy": [float(xy[0]), float(xy[1])], "parked": bool(self.parked[i]), "p": float(p)})
             xy_m = (float(xy[0]) * self.c["cell_m"], float(xy[1]) * self.c["cell_m"])
             # ASSUMED. A shared clock is not perfect; 5 ms is about 1.7 m at the speed of sound.
+            # The arrival time is a larger packet. A chirp carries the bearing and not this stamp.
             sigma_t = float(self.A.get("tdoa_sigma_s", 0.005))
-            it.setdefault("toa", []).append((xy_m, float(it["t0"]) + float(dist_m) / 343.0 + float(self.ra.normal(0, sigma_t))))
+            toa_s = float(it["t0"]) + float(dist_m) / 343.0 + float(self.ra.normal(0, sigma_t))
+            stamp = comms.stamp(it.get("profile") or "intruder", est, p, self.t, toa_s)
+            slink = comms.pick(stamp, mode=mode, peer_m=peer, los=los, docked=docked, fitted=getattr(self, "hardware", None), blocked=self._over_budget())
+            ssent = comms.deliver(stamp, slink, float(self.ra.random()))
+            if ssent is None:
+                self.stats["stamp_dropped"] = self.stats.get("stamp_dropped", 0) + 1
+            else:
+                self._note_link(ssent["link"])
+                it.setdefault("toa", []).append((xy_m, toa_s))
         delay = float(sent["arrive_s"])
         if len(it.get("toa") or []) >= 3 and it.get("tdoa") is None:
             fix_m = fusion.tdoa_fix([row[0] for row in it["toa"]], [row[1] for row in it["toa"]])
@@ -861,6 +911,7 @@ class Patrol:
             fix = fusion.bearing_fix([(b["xy"], b["deg"], sigma) for b in bears])
             if fix is not None:
                 self._remember_fix(it, (fix[0], fix[1]), "bearing")
+        self._release_posts()
         bat = float(self.bat[i] / self.c["battery_wh"])
         free_cam = any(p.get("kind") == "camera" and not p.get("slewed") for p in self.posts)
         has_fix = it.get("fix_xy") is not None
@@ -890,12 +941,17 @@ class Patrol:
         self.stats["response_cost"] = self.stats.get("response_cost", 0.0) + float(response.MENU.get(act, {}).get("cost") or 0.0)
         if act in ("alert", "escalate") and it.get("alert_t") is None:
             lag = float(response.MENU[act]["latency_s"] or 0.0)
-            it["alert_t"] = self.t + delay + lag
-            self.stats["team_alerts"] += 1
-            self.stats["alert_s"].append(it["alert_t"] - it["t0"])
-            if it.get("profile") == "drone":
-                self.stats["moment_alert_s"].append(it["alert_t"] - it["t0"])
-            self._t(t=it["alert_t"], r=i, ev="alert", seg=it["seg"], klass=it.get("profile") or "intruder", link=sent["link"])
+            ack = float(response.MENU[act].get("ack_s") or 0.0)
+            if self.t + delay < getattr(self, "operator_busy_until", 0.0):
+                self.stats["alerts_busy"] = self.stats.get("alerts_busy", 0) + 1
+            else:
+                it["alert_t"] = self.t + delay + lag
+                self.operator_busy_until = it["alert_t"] + ack
+                self.stats["team_alerts"] += 1
+                self.stats["alert_s"].append(it["alert_t"] - it["t0"])
+                if it.get("profile") == "drone":
+                    self.stats["moment_alert_s"].append(it["alert_t"] - it["t0"])
+                self._t(t=it["alert_t"], r=i, ev="alert", seg=it["seg"], klass=it.get("profile") or "intruder", link=sent["link"])
         elif act == "slew":
             self._slew_post(it, delay)
         elif act in ("dispatch", "radar"):
@@ -1269,7 +1325,7 @@ class Patrol:
                         it["eyes_t"] = self.t
                         self.stats["eyes_s"].append(self.t - it["t0"])
                         if it.get("score_i") is not None and self.stats["scored_eyes"][it["score_i"]] is None:
-                            self.stats["scored_eyes"][it["score_i"]] = self.t - it["t0"]
+                            self.stats["scored_eyes"][it["score_i"]] = self._since_sound(it, self.t)
                         self.orders.pop(i, None)
                         if it.get("profile") == "drone":
                             self.stats["moment_eyes_s"].append(self.t - it["t0"])
@@ -1303,7 +1359,7 @@ class Patrol:
                     if k == "camera" and it.get("score_i") is not None and self.stats["scored_eyes"][it["score_i"]] is None:
                         it["eyes_t"] = self.t
                         self.stats.setdefault("eyes_s", []).append(self.t - it["t0"])
-                        self.stats["scored_eyes"][it["score_i"]] = self.t - it["t0"]
+                        self.stats["scored_eyes"][it["score_i"]] = self._since_sound(it, self.t)
                     if self.au and k == "camera":
                         self.stats["seen_by_distance"].append(round(float(s.seg_m[v, it["seg"]]), 1))
                         if it.get("cue") and it.get("eyes_t") is None:
@@ -1451,6 +1507,7 @@ class Patrol:
                 "false_alerts_per_h": round(st["false_alerts"] / (T / 3600) / self.n, 2), "false_confirmed": st["false_confirmed"],
                 "scored_eyes_s": [None if x is None else round(float(x), 2) for x in st.get("scored_eyes") or []],
                 "team_alerts": int(st.get("team_alerts") or 0),
+                "alerts_busy": int(st.get("alerts_busy") or 0),
                 "team_alerts_per_h": round(int(st.get("team_alerts") or 0) / (T / 3600), 3),
                 "decisions": int(st.get("decisions") or 0),
                 "agree_hand": int(st.get("agree_hand") or 0),

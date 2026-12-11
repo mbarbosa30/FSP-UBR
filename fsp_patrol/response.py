@@ -5,13 +5,14 @@ Costs and latencies are assumptions. Nothing on this menu closes with a target.
 import math
 
 # latency seconds, cost in operator-attention units. Dispatch latency is the travel time.
+# dwell_s and ack_s are ASSUMED. A slewed camera stays on that aim. A page holds the operator.
 MENU = {
     "listen": {"latency_s": 0.0, "cost": 0.0},
-    "slew": {"latency_s": 3.0, "cost": 0.0},
+    "slew": {"latency_s": 3.0, "cost": 1.0, "dwell_s": 20.0},
     "radar": {"latency_s": 5.0, "cost": 0.0},
-    "dispatch": {"latency_s": None, "cost": 0.0},
-    "alert": {"latency_s": 10.0, "cost": 1.0},
-    "escalate": {"latency_s": 10.0, "cost": 5.0},
+    "dispatch": {"latency_s": None, "cost": 1.0},
+    "alert": {"latency_s": 10.0, "cost": 1.0, "ack_s": 30.0},
+    "escalate": {"latency_s": 10.0, "cost": 5.0, "ack_s": 30.0},
 }
 
 
