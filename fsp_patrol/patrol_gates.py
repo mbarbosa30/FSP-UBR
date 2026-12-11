@@ -28,7 +28,9 @@ def gained(score, last_gain_score, min_gain):
 
 def validation_schedule(iters, *, val_every=None, min_iters=None, patience=None):
     """Bounded runs get evidence early enough to save time. Explicit overrides still apply."""
-    short = iters <= 100
+    # 120 iterations used to take the long schedule (minimum 100), so a flat curve
+    # could not stop before the wall clock. A run of 160 or fewer may stop earlier.
+    short = iters <= 160
     interval = val_every if val_every is not None else (max(1, iters // 6) if short else 25)
     minimum = min_iters if min_iters is not None else (max(1, iters // 2) if short else 100)
     checks = patience if patience is not None else (2 if short else 4)

@@ -149,7 +149,7 @@ printf 'FSP generated COCO output; safe for quickstart to replace.\\n' > "$COCO_
   ${EXTRA:+--extra "$EXTRA"} ${EXTRA_SEEDS:+--extra-seeds "$EXTRA_SEEDS"} ${RFS_T:+--rfs-t "$RFS_T" --rfs-max "${RFS_MAX:-3}"}
 if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then   # wild training frames: degraded copies of a share of the train images (val and test stay clean)
   say "wild training frames on ${WILD_FRAC:-0.5} of train; wild.json records which field aggregates, if any, informed SIM sampling weights"
-  "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" --seed "${WILD_SEED:-7}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"}
+  "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" --seed "${WILD_SEED:-7}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"} ${WILD_FLAT:+--flat-weights}
 fi
 
 if [ -n "${REAL_COCO:-}" ] && [ -f "$REAL_COCO/train/_annotations.coco.json" ]; then   # real public photos (HF VisDrone + COCO 2017 rehearsal), merged into train/valid; test stays frozen synthetic
@@ -173,7 +173,7 @@ else
   say "reusing $COCO: rebuilding wild training copies from the current field aggregates; the test split is not rewritten"
   "$PY" "$GYM/wild_augment.py" "$COCO" --strip || exit 1
   if [ -n "${WILD:-}" ] && [ "${WILD}" != "0" ]; then
-    "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" --seed "${WILD_SEED:-7}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"} || exit 1
+    "$PY" "$GYM/wild_augment.py" "$COCO" --frac "${WILD_FRAC:-0.5}" --seed "${WILD_SEED:-7}" ${FIELD_SIG:+--field-sig "$FIELD_SIG"} ${WILD_FLAT:+--flat-weights} || exit 1
   fi
 fi
 

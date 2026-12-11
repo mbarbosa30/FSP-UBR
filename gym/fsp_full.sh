@@ -104,7 +104,7 @@ resolve_local_fields() {
   if [ -n "${NO_TWIN:-}" ]; then FSP_SITE=""
   elif [ -z "${FSP_SITE:-}" ] && [ -z "${NO_PATROL:-}" ]; then
     local d
-    for d in /data/shared/twins/*/ "$HOME"/work/*twin*/; do
+    for d in "$HOME/fsp-private/site-twin/" /data/shared/twins/*/ "$HOME"/work/*twin*/; do
       [ -f "${d}config.json" ] && [ -f "${d}patrol/out/c1_plan.json" ] && { FSP_SITE="${d%/}"; break; }
     done
   fi
@@ -153,6 +153,10 @@ fi
 resolve_local_fields
 bound="$(lineage bind "$FULL_DIR")" || exit 1
 eval "$bound" || exit 1
+if [ "${MODEL_ID:-}" = "hj/patrol-det-b-full" ] && [ -z "${ALLOW_FLAGSHIP:-}" ]; then
+  say "refusing hj/patrol-det-b-full. That is the published card. Set MODEL_ID to a new id. ALLOW_FLAGSHIP=1 is required to replace it on purpose."
+  exit 1
+fi
 # No stage restart, new hub post, log append, or artifact rename precedes this identity check.
 if [ -f "$FULL_DIR/pipeline.json" ] && P 'finished?' "$FULL_DIR"; then
   if [ -n "${REDO:-}" ]; then
@@ -225,6 +229,19 @@ elif ! done_ native_motion; then
 fi
 
 # ---- 1. detector: render, train, eval (+ operating points), compare, post (gym/quickstart.sh with the CAMS2 recipe)
+# FSP_DET_REUSE points at a detector that already has eval.json. The eyes are not trained again. The receipt
+# is written so a later resume of this full run still knows which images those eyes were scored on.
+if [ -n "${FSP_DET_REUSE:-}" ] && [ -f "${FSP_DET_REUSE}/eval.json" ] && ! P 'succeeded?' "$FULL_DIR" eval; then
+  DET_REUSE="$(cd "${FSP_DET_REUSE}" && pwd)"
+  P link "$FULL_DIR" detector_out "$DET_REUSE"
+  P stage "$FULL_DIR" render done --note "Eyes reused from a finished detector. Not trained again."
+  P stage "$FULL_DIR" train done --note "Eyes reused from a finished detector. Not trained again."
+  P stage "$FULL_DIR" eval done --note "Held-out score reused from a finished detector."
+  if [ -n "${COCO:-}" ]; then
+    "$PY" "$GYM/run_lineage.py" pin-data "$FULL_DIR" --coco "$COCO" --epochs 25 || say "detector input receipt was not written; a later resume of this run will refuse"
+  fi
+  say "reusing detector at $DET_REUSE"
+fi
 DET="$(P show "$FULL_DIR" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("paths") or {}).get("detector_out",""))')"
 if P 'succeeded?' "$FULL_DIR" eval && [ -f "$DET/eval.json" ]; then
   say "detector already trained and scored: $DET (skipping)"
@@ -284,10 +301,11 @@ esac
 # ---- 1c. sim-to-real gap: the training frames' field signature against the real rover clip's (gym/clip_signature.py).
 # FIELD_SIG is a field_sig.json made on the machine that holds the clip (only aggregate numbers, no frames); unset = skip.
 if [ -n "${FIELD_SIG:-}" ] && [ -f "$FIELD_SIG" ]; then
-  if "$PY" "$GYM/clip_signature.py" frames "$COCO" --out "$FULL_DIR/sim_sig.json" --max "${GAP_FRAMES:-1500}" >/dev/null \
-     && "$PY" "$GYM/clip_signature.py" gap "$FIELD_SIG" "$FULL_DIR/sim_sig.json" > "$FULL_DIR/sim_gap.json"; then
+  gap_log="$FULL_DIR/sim_gap.err"
+  if "$PY" "$GYM/clip_signature.py" frames "$COCO" --out "$FULL_DIR/sim_sig.json" --max "${GAP_FRAMES:-1500}" >"$gap_log" 2>&1 \
+     && "$PY" "$GYM/clip_signature.py" gap "$FIELD_SIG" "$FULL_DIR/sim_sig.json" > "$FULL_DIR/sim_gap.json" 2>>"$gap_log"; then
     say "sim-to-real gap, in field spreads (0 = same as the clip), worst first: $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(", ".join(f"{k} {v}" for k, v in list(d.items())[:5]))' "$FULL_DIR/sim_gap.json")"
-  else say "sim-to-real gap skipped (needs OpenCV in the gym venv: pip install opencv-python-headless)"; fi
+  else say "sim-to-real gap failed: $(tail -n 1 "$gap_log")"; fi
 fi
 
 # ---- 2. export: ONNX and TensorRT FP16 at 512, 640 and 768, latency on this machine (DGX GPU, not the robot computer)

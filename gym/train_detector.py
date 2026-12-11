@@ -485,6 +485,9 @@ def main():
             vals = {k: v for k, v in d.items() if "/" in k and ("loss" in k or "mAP" in k or "AP" in k or "lr" in k)}   # per-class AP too, when the trainer logs it
             m50 = d.get("val/ema_mAP_50", d.get("val/mAP_50"))
             m = d.get("val/ema_mAP_50_95", d.get("val/mAP_50_95"))
+            if m50 is not None and m50 != m50:
+                print(f"[gym] epoch {ep}: map50 nan, not counted", flush=True)
+                continue
             if m50 is not None:
                 vals["val/map50"] = m50; best["map50"] = max(best["map50"], m50)
             if m is not None:
@@ -519,7 +522,9 @@ def main():
             sent.add(ep)
             if smp and (ep + 1) % smp["every"] == 0:
                 smp_q.put(ep)
-            print(f"[gym] epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}")
+            vloss = vals.get("val/loss")
+            vloss_s = f" val_loss {vloss:.4f}" if vloss is not None else ""
+            print(f"[gym] epoch {ep}: map50 {vals.get('val/map50', float('nan')):.4f} loss {vals.get('train/loss', float('nan')):.4f}{vloss_s}")
 
     import queue
     smp_q = queue.Queue()
@@ -627,7 +632,7 @@ def main():
     ok = False
     try:
         tkw = {"resolution": a.resolution} if a.resolution and res != a.resolution else {}
-        model.train(dataset_dir=a.data, epochs=a.epochs, batch_size=a.batch, grad_accum_steps=a.accum, lr=a.lr, output_dir=out, **tkw)
+        model.train(dataset_dir=a.data, epochs=a.epochs, batch_size=a.batch, grad_accum_steps=a.accum, lr=a.lr, output_dir=out, compute_val_loss=True, **tkw)
         ok = True
     except (KeyboardInterrupt, SystemExit):   # Lightning turns the cap's Ctrl-C into a clean shutdown and sys.exit(1)
         ok = capped["hit"]
