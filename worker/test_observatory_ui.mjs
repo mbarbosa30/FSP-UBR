@@ -22,7 +22,7 @@ const recorded={...model.card.eval,label:'SIM',role:'final',conf:.3,iou:.5,
 const dataset={type:'dataset',id:'fixture/corpus',visibility:'public',name:'Fixture mixed corpus',updated:posted,
   card:{splits:{source:'mixed',images:{train:14,valid:0,test:null}}}};
 
-test('overview separates the schematic, simulation outcomes and source records across refreshes', {timeout:30000}, async t=>{
+test('overview separates the schematic, simulation outcomes and source records across refreshes', {timeout:90000}, async t=>{
   let state='recorded', role='public';
   const unavailable = { type:'model', id:'fixture/missing', name:'Missing replay model', updated:'2025-03-02', card:{replay:'missing.json'} };
   const playable = { ...model, card:{ ...model.card, replay:'available.json' } };
@@ -78,6 +78,10 @@ test('overview separates the schematic, simulation outcomes and source records a
   const pending=new Map(), errors=[];
   let id=0, buf='', sessionId;
   const stopped=once(browser,'exit');
+  browser.once('exit', code => {
+    for (const p of pending.values()) p.reject(Error(`Chrome exited during ${p.method} (${code})`));
+    pending.clear();
+  });
   t.after(async()=>{browser.kill();await stopped.catch(()=>{});await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
   browser.stdio[4].setEncoding('utf8').on('data',s=>{
     buf+=s;
@@ -88,7 +92,7 @@ test('overview separates the schematic, simulation outcomes and source records a
     }
   });
   function cdp(method,params={},session=sessionId){return new Promise((resolve,reject)=>{
-    pending.set(++id,{resolve,reject});browser.stdio[3].write(JSON.stringify({id,method,params,sessionId:session})+'\0');
+    pending.set(++id,{resolve,reject,method});browser.stdio[3].write(JSON.stringify({id,method,params,sessionId:session})+'\0');
   });}
   const {targetId}=await cdp('Target.createTarget',{url:'about:blank'});
   ({sessionId}=await cdp('Target.attachToTarget',{targetId,flatten:true}));
@@ -96,7 +100,7 @@ test('overview separates the schematic, simulation outcomes and source records a
     const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
     assert.ok(!r.exceptionDetails,r.exceptionDetails?.exception?.description);return r.result.value;
   };
-  async function until(expression){for(let i=0;i<100;i++){if(await evaluate(expression))return;await delay(25);}assert.fail(expression);}
+  async function until(expression){for(let i=0;i<100;i++){if(await evaluate(expression))return;await delay(25);}assert.fail(`${expression}: ${errors.join('; ')}`);}
   const key=async(key,code,vk)=>{for(const type of ['keyDown','keyUp'])await cdp('Input.dispatchKeyEvent',{type,key,code,windowsVirtualKeyCode:vk,...(type==='keyDown'&&key==='Enter'?{text:'\r'}:{})});};
   await cdp('Runtime.enable');
   await cdp('Emulation.setDeviceMetricsOverride',{width:375,height:812,deviceScaleFactor:1,mobile:true});

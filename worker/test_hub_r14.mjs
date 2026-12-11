@@ -1,6 +1,5 @@
 // Round-14 nav / IA regression test: run from the repo root as `node worker/test_hub_r14.mjs`.
-// One menu, one information architecture: five entries (Tonight / Results / Runs /
-// Field / Story) from one table in web/assets/fsp.js, on every page; one tab key
+// One shared navigation table in web/assets/fsp.js, on every page; one tab key
 // per entry in the hub router; #/watch redirects; one "last run" detector rule;
 // the 60 s refresh covers every view and never restarts a playing Watch.
 // No browser, no network: file assertions only.
@@ -23,13 +22,19 @@ const simHtml = read('web/sim/index.html');
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log('ok   ' + name); } else { fail++; console.log('FAIL ' + name); } };
 
-// 1 · One nav table in fsp.js: five entries, this order, no duplicates.
-const navRows = [...fspJs.matchAll(/\['(tonight|results|runs|field|system)',\s*'([^']+)'/g)].map(m => [m[1], m[2]]);
-ok('one nav table: Overview / Benchmarks / Runs / Field / System',
-  JSON.stringify(navRows.map(r => r[1])) === JSON.stringify(['Overview', 'Benchmarks', 'Runs', 'Field', 'System']));
+// 1 · Validate every shared label and destination, including the split Data/Gym/Models tabs.
+const menu = fspJs.split('const FSP_NAV = [')[1].split('];')[0];
+const navRows = [...menu.matchAll(/\['([^']+)', '([^']+)', '([^']+)', '([^']+)'\]/g)].map(m => m.slice(1));
+ok('one ordered nav table with canonical public destinations',
+  JSON.stringify(navRows.map(r => [r[0], r[1], r[3]])) === JSON.stringify([
+    ['tonight','Tonight','/'], ['record','Record','/#atlas'], ['data','Data','/hub/#/data'],
+    ['gym','Gym','/hub/#/gym'], ['lab','Models','/hub/#/lab'], ['runs','Runs','/hub/#/runs'],
+    ['sim','Twin','/sim/'], ['system','System','/system/']
+  ]));
 ok('fsp.js exposes setNav for the router', fspJs.includes('const setNav = tab =>') && fspJs.includes('setNav, nav: FSP_NAV'));
 const home = read('web/index.html');
-ok('observatory header carries the same five destinations', ['>Overview<', '>Benchmarks<', 'href="/hub/#/runs"', 'href="/field/"', 'href="/system/"'].every(x => home.includes(x)));
+ok('observatory uses shared nav and gives access to engineering records and Field',
+  home.includes('data-fsp-nav') && home.includes('href="#intel-workbench"') && home.includes('href="/field/"'));
 ok('old /intelligence/ page only redirects to the observatory', read('web/intelligence/index.html').includes("location.replace('/#analysis')"));
 
 // 2 · Pages built on the shared system carry the shared nav element and load fsp.js.
@@ -44,13 +49,15 @@ ok('hub nav has no data-r attributes left', !hubHtml.includes('data-r='));
 // 3 · One distinct tab key per top-level entry; run pages highlight Tonight
 // when current, Runs when past, decided from the summary.
 const tabMap = hubJs.match(/const TAB = \{([^}]*)\}/)?.[1] || '';
-ok('run pages, the pipeline and Model Lab highlight Runs', tabMap.includes("'': 'runs'") && tabMap.includes("run: 'runs'") && tabMap.includes("lab: 'runs'"));
-ok('evidence and Field views use their shared tabs', tabMap.includes("evidence: 'results'") && tabMap.includes("watch: 'results'") && tabMap.includes("field: 'field'"));
+ok('run pages, the pipeline and Model Lab highlight separate tabs', tabMap.includes("'': 'gym'") && tabMap.includes("run: 'runs'") && tabMap.includes("lab: 'lab'"));
+ok('evidence, Watch and Field use their named routes', tabMap.includes("evidence: 'record'") && tabMap.includes("watch: 'record'") && tabMap.includes("field: 'field'"));
 ok('router calls the one setNav helper', hubJs.includes('window.FSP.setNav(tab)'));
 
 // 4 · Every canonical route resolves; no menu-linked route lands on bare "Not found".
 ok('#/watch redirects to #/evaluate/watch', hubJs.includes("watch: '#/evaluate/watch'"));
-const redirects = ['data', 'robots', 'explore', 'compare', 'results', 'bench', 'gym', 'train', 'machines', 'compute', 'overview', 'next', 'docs', 'watch'];
+const redirects = ['robots', 'explore', 'compare', 'results', 'bench', 'train', 'machines', 'compute', 'overview', 'next', 'docs', 'watch'];
+ok('Data and Gym have dedicated views', hubJs.includes("a === 'data') html = await nxData()") &&
+  hubJs.includes("a === 'gym')") && hubJs.includes("await nxGym()"));
 ok('every legacy route has a redirect in the R map', redirects.every(r => hubJs.includes(`${r}: '#/`)));
 for (const b of ['evidence', 'lab', 'runs', 'field', 'story', 'item', 'run', 'evaluate', 'start']) ok(`router has a branch for #/${b}`, hubJs.includes(`a === '${b}'`));
 ok('gym/train recipe routes still render (not a bare Not found)', hubJs.includes("rest[0] === 'recipe' ? await vRecipe(rest[1])"));

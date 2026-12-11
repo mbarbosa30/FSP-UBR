@@ -49,9 +49,11 @@ ok('models section is honest when the detector has not started', nextJs.includes
 // Live charts draw from the real API: rpLive plots live_series progress over time.
 ok('rpLive draws a progress-over-time chart from live_series', rpJs.includes('live_series') && rpJs.includes('run progress over time'));
 
-// Runs archive: one flat list, ten to a page, no per-part groups, no node filter.
+// Runs archive: four-row summaries; the selected group gets ten runs per page.
 ok('archive page size is 10', evJs.includes('const RUNS_PAGE = 10'));
-ok('archive slices one page of the flat list', evJs.includes('fr.slice(page * RUNS_PAGE, page * RUNS_PAGE + RUNS_PAGE)'));
+ok('selected group paginates and other groups stay compact',
+  evJs.includes('const open = RUNS_F.part === key') &&
+  evJs.includes('open ? list.slice(page * RUNS_PAGE, page * RUNS_PAGE + RUNS_PAGE) : list.slice(0, 4)'));
 ok('archive has a pager', evJs.includes('id="rf-prev"') && evJs.includes('id="rf-next"') && evJs.includes('Page ${page + 1} of ${pages}'));
 ok('archive pager is wired in runsBind', evJs.includes("q('#rf-prev')") && evJs.includes("q('#rf-next')"));
 ok('archive has no per-part groups or Show-more cap', !evJs.includes('perGroup') && !evJs.includes('Show more runs') && !evJs.includes('RUNS_F.more'));
