@@ -170,6 +170,7 @@ Sets we can train on:
 | LeRobot sets on Hugging Face | Per dataset. Examples read: MIT, Apache-2.0, CC BY 4.0. Read the card before use. | The episode format for the log adapter: parquet frames, video, and `meta/info.json`. Almost all of it is arms. It is not patrol data. |
 | Open X-Embodiment | Software Apache-2.0, other materials CC BY 4.0 on the repository README. Per-dataset licenses were not each opened. | The same limit. Recipes for a per-body adapter, not a fence. |
 | AudioSet | Dataset CC BY 4.0, ontology CC BY-SA 4.0. The sound is on YouTube under YouTube's terms, which were not reviewed. | The label ontology and the published embeddings. Fetching the audio is a separate question. |
+| DEMAND | The authors' description on Zenodo record 1227121 says CC BY-SA 3.0. The Zenodo metadata field says CC BY 4.0. We follow the authors' sentence. | Real environmental noise as training negatives only. Channel 1 of the 16 kHz files. Share-alike applies to that audio, so the excerpts stay on the training machine. It is not the hearing test. |
 
 Sets that are checks only. No shipped weights are trained on them:
 
