@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="/assets/observatory-brief.css">
 <link rel="stylesheet" href="/assets/site-run.css?v=21">
 <link rel="stylesheet" href="/assets/transfer.css?v=21">
+<link rel="stylesheet" href="/assets/living-site.css?v=22">
+<script defer src="/assets/living-site.js?v=22"></script>
 <script defer src="/assets/transfer.js?v=21"></script>
 </head><body>
 <noscript><p>This observatory reads the public run registry. With scripts disabled, the figures stay empty; the same records are at /api/observatory and /api/analysis.</p></noscript>
@@ -36,7 +38,7 @@
   </select>
 </nav>
 <main id="main">
-<section class="ob" id="tonight" aria-labelledby="ob-title">
+<section class="ob" id="tonight" aria-labelledby="yard-title">
   <div class="in" id="wide-status" hidden>
     <div class="site-strip">
       <div>
@@ -55,10 +57,47 @@
       <a class="btn" id="site-link" href="/hub/#/runs">Browse runs →</a>
     </div>
   </div>
-  <div class="ob-hero in ob-stage">
+  <section class="in" id="site-v22" aria-labelledby="yard-title">
+    <div class="ob-stage">
+      <div>
+        <p class="lab">v22 · Loading bays · Development SIM</p>
+        <h1 class="disp" id="yard-title">Two jobs.<br>One camera.</h1>
+        <p class="lede">Three bays share two camera slots. Can a site learn its usual sounds and views, then use a change in sound to decide where to look first?</p>
+        <p class="ob-hero-k">Both notifications on time · learned policy</p>
+        <p class="ob-hero-v" id="yard-pairs">—</p>
+        <p id="yard-verdict" role="status">Checking the frozen-model experiment…</p>
+      </div>
+      <div id="yard-panel" hidden>
+        <label for="yard-compare">Compare the learned policy with</label>
+        <select id="yard-compare">
+          <option value="muted">Current hearing muted</option>
+          <option value="scheduler">Audio-first scheduler</option>
+          <option value="surprise_rule">Simple change rule</option>
+          <option value="vision_only">Retrained without hearing</option>
+          <option value="deaf">All hearing removed</option>
+          <option value="no_memory">No local memory</option>
+          <option value="wrong_memory">Another site’s forecast</option>
+          <option value="no_vision">No camera evidence</option>
+        </select>
+        <p class="small">Counts out of 100 overlapping pairs. Orange is the learned policy; grey is the comparison.</p>
+        <div id="yard-bars" aria-live="polite"></div>
+        <p id="yard-difference"></p>
+        <p id="yard-cost" class="small"></p>
+      </div>
+    </div>
+    <p id="yard-normal"></p>
+    <p class="small">Four prior visits per site. On the scored shift, required jobs are placed only on the two bays that are usually empty, so two camera slots can cover both. Frozen SELDNet hears five seconds of rendered sound. The policy receives RF-DETR scores only for requested views. Each job needs visual evidence within 30 seconds and a linked notification within 60. Delivery is simulated, not human acknowledgement.</p>
+    <p id="yard-previous" class="small"></p>
+    <div class="acts">
+      <a class="btn solid" href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/site-v22.md">Method and limitations</a>
+      <a class="btn" href="#campaign">v21 campaign</a>
+      <a class="btn" href="#handoff">Robot handoff</a>
+    </div>
+  </section>
+  <div class="ob-hero in ob-stage" id="handoff">
     <div>
-      <p class="lab">Latest measured study · v20 · SIM</p>
-      <h1 class="disp" id="ob-title">New robot.<br>Same site.</h1>
+      <p class="lab">Earlier transfer study · v20 · SIM</p>
+      <h2 class="disp" id="ob-title">New robot.<br>Same site.</h2>
       <p class="lede">Can the next rover learn from the last one? We gave Robot B the time and energy Robot A used on each stretch of road, then tested B’s forecasts on fresh laps.</p>
       <p class="ob-hero-k" id="ob-hero-k">Mean simulated driving saved by B · vs fleet knowledge alone</p>
       <p class="ob-hero-v" id="ob-hero-v">—</p>

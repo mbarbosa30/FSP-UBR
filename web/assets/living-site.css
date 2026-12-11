@@ -1,0 +1,45 @@
+#site-v22 {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0 clamp(34px,5vw,72px);
+  margin-bottom: clamp(34px,5vw,72px);
+  scroll-margin-top: 115px;
+  font-variant-numeric: tabular-nums;
+}
+#site-v22 .ob-stage { align-items: center }
+#site-v22 .disp { margin: 16px 0; font-size: clamp(44px,6vw,84px) }
+#site-v22 .lede { max-width: 42ch; margin-top: 16px }
+#site-v22 p:not(.lab,.lede,.ob-hero-k,.ob-hero-v) {
+  color: var(--body);
+  margin-top: 14px;
+  line-height: 1.5;
+  max-width: 82ch;
+}
+#site-v22 .small { font-size: 14px }
+#site-v22 #yard-normal { margin-top: 30px; font-size: 17px; color: var(--ink) }
+#yard-panel[hidden] { display: none }
+#yard-panel { min-width: 0 }
+#yard-compare {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg2);
+}
+#yard-compare:focus-visible { outline: 2px solid var(--sig); outline-offset: 4px }
+#yard-bars > div {
+  display: grid;
+  gap: 6px 14px;
+  grid-template-columns: minmax(0,1fr) auto;
+  margin: 20px 0;
+}
+#yard-bars span { font-size: 15px; line-height: 1.4 }
+#yard-bars b { font-weight: 500 }
+#yard-bars .track { grid-column: 1/-1; background: var(--line); height: 7px }
+#yard-bars .track i { display: block; height: 100%; background: var(--sig) }
+#yard-bars .track:last-child i { background: var(--mut) }
+#site-v22 .acts { margin-top: 20px }
+#handoff { scroll-margin-top: 110px }
