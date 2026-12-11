@@ -147,7 +147,8 @@ function runResult(r) {   // the one number that says how a run went, by kind
   const S = r.summary || {};
   if (r.kind === 'pipeline') { const st = Object.values(S.stages || {}), done = st.filter(x => x.status === 'done').length; const skipped = st.filter(x => x.status === 'skipped').length; return st.length ? `${done} complete${skipped ? ' · ' + skipped + ' skipped' : ''}` : '–'; }
   if (S.test_map50 != null) return `mAP50 ${m50(S.test_map50)}` + (S.delta_vs_parent_map50 != null ? ` <span style="color:${S.delta_vs_parent_map50 >= 0 ? 'var(--ok)' : 'var(--bad)'}">${S.delta_vs_parent_map50 >= 0 ? '+' : '−'}${Math.abs(S.delta_vs_parent_map50 * 100).toFixed(1)} pts</span>` : '');
-  if (S.audio?.pooled?.macro_f1 != null) return `F1 ${S.audio.pooled.macro_f1.toFixed(2)}`;
+  if (S.audio?.patrol_hearing?.pooled_recall != null) return `intrusion ${(S.audio.patrol_hearing.pooled_recall * 100).toFixed(0)}% at 1/h`;
+  if (S.audio?.pooled?.macro_f1 != null) return `F1 ${S.audio.pooled.macro_f1.toFixed(2)} <span class="dim">classification</span>`;
   if (S.detect_rate != null) return `${pct(S.detect_rate, 0)} found` + (S.baseline_detect_rate != null ? ` <span class="dim">(rule ${pct(S.baseline_detect_rate, 0)})</span>` : '');
   if (S.kind === 'specs') return 'hardware sweep';
   if (S.kind === 'field_check') return 'robot comparison';

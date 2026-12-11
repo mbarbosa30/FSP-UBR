@@ -348,7 +348,9 @@ async function vFullRun(r) {
       if (id === 'c4') { const e = Sx.edge?.by_input; let b = null; if (e) for (const rs of Object.keys(e).sort((a, b2) => b2 - a)) for (const k of ['trt_fp16', 'onnx', 'pytorch']) if (!b && e[rs][k]?.p95_ms != null) b = e[rs][k].p95_ms;
         return b != null ? { pic: '', num: sNum(b, 1) + '<small> ms</small>', cap: 'per frame, p95, DGX GPU', when: pdLabel ? 'last run: ' + pdLabel : 'last run' } : null; }
       return null; }
-    if (id === 'c45' && pA?.run) { const R = pA.run, f = (R.series || {})['val/macro_f1'] || []; return { pic: spark(f), num: sNum(R.summary?.audio?.pooled?.macro_f1, 2), cap: 'sound events, macro F1', when: 'last run, ' + dayOf(pA.from) }; }
+    if (id === 'c45' && pA?.run) { const R = pA.run, ear = R.summary?.audio?.patrol_hearing, f = (R.series || {})['val/intrusion_recall_at_budget'] || (R.series || {})['val/macro_f1'] || [];
+      if (ear?.pooled_recall != null) return { pic: spark(f), num: sNum(ear.pooled_recall, 2), cap: 'intrusion cues at 1 false alarm per hour', when: 'last run, ' + dayOf(pA.from) };
+      return { pic: spark(f), num: sNum(R.summary?.audio?.pooled?.macro_f1, 2), cap: 'classification macro F1, not the patrol ear', when: 'last run, ' + dayOf(pA.from) }; }
     if (id === 'c5' && pP?.run) { const R = pP.run, d = (R.series || {}).detect_rate || [], Sx = R.summary || {};
       return { pic: spark(smoothPts(d), { lo: 0 }), num: pct(Sx.detect_rate, 0), cap: `intruders found on held-out sites${Sx.baseline_detect_rate != null ? `, against ${pct(Sx.baseline_detect_rate, 0)} for the rule on the same sites` : ''} (curve: its training)`, when: 'last run, ' + dayOf(pP.from) }; }
     if (id === 'c55' && pP?.run?.summary?.zoo?.attacker?.learned) { const A = pP.run.summary.zoo.attacker; return { pic: '', num: pct(A.learned.exploitability, 0), cap: `attack windows found (rule ${pct(A.rule?.exploitability, 0)})`, when: 'last run, ' + dayOf(pP.from) }; }
