@@ -6,6 +6,10 @@ function showWorkspace() {
     document.getElementById(want)?.closest('[data-workspace]');
   const view = panel?.dataset.workspace || 'overview';
   const target = document.getElementById(want);
+  // The landing page and the engineering workspaces share a document.
+  // Deep links must reveal their parent before the browser scrolls to it.
+  document.documentElement.classList.toggle('show-workspace', !!panel ||
+    (!want && new URLSearchParams(location.search).has('case')));
   for (let disclosure = target?.closest('details'); disclosure; disclosure = disclosure.parentElement.closest('details')) {
     disclosure.open = true;
   }
