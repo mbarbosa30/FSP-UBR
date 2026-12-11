@@ -215,7 +215,7 @@ The adaptive profile reads the recent find rate and switches toward a crawl, a d
 7. A small aircraft over the ring, which the ground sensors do not see.
 8. A comms drop timed with the approach.
 
-A candidate passes the red-team gate only when every strategy's find rate holds up against the loop on the same seeds. The worst row is the gate. The average is recorded and is not the gate. A second network trained against the brain for hours is still later. The adaptive profile above is what this run uses.
+The red-team score counts the scripted arrival only, over 12 seeds. A strategy fails when its whole Clopper-Pearson interval sits below the loop. Overlap is not a win. The worst row is the one reported. The average is recorded and is not the gate. The scorecard reads that file. A second network trained against the brain for hours is still later. The adaptive profile above is what this run trains against.
 
 ### The other gaps
 
@@ -228,7 +228,7 @@ Faces are blurred in the offline ingest path. The robot does not blur a frame be
 ### What the next full run executes
 
 1. Patrol with the body draw, the red-team families, and sand, mud, and snow on the procedural sites.
-2. The held-out race: fielded, camera-only, and walker, on the held-out site and on the training twin, then 48 procedural worlds, then the eight scripted strategies. `competence_hours` is written on each cell.
+2. The held-out race: fielded, camera-only, and walker, on the held-out site and on the training twin. Each body rebuilds that fence's coverage from its own sensor ranges. Then 48 procedural worlds, then the eight scripted strategies, scored without the background arrivals, 12 seeds, with a Clopper-Pearson interval. The scorecard reads those files. `competence_hours` is written on each cell.
 3. The joint design sample, 48 designs, driven by the learned policy. Set `PARETO_DESIGNS=260` for the larger pass.
 4. The person-free manifest from the sealed test and the validation split, when those annotations are on the machine. The gate still compares two rates. A paired count waits until both checkpoints are scored on that pool.
 
