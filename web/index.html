@@ -34,19 +34,29 @@
 </nav>
 <main id="main">
 <section class="ob" id="tonight" aria-labelledby="ob-title">
-  <div class="ob-hero in">
-    <p class="lab">One brain</p>
-    <h1 class="disp" id="ob-title">Any robot.<br>Every site.</h1>
-    <p class="lede">A body it has never worn, on a site it has never seen. The clock is how soon it is good. Tonight is that measurement, in public, while it happens.</p>
-    <div class="acts">
-      <a class="btn solid" href="#tonight-live"><span class="dot" aria-hidden="true"></span>Follow the night</a>
-      <a class="btn" href="/system/">How the clock is kept</a>
+  <div class="ob-hero in ob-stage">
+    <div>
+      <p class="lab">Site brain</p>
+      <h1 class="disp" id="ob-title">Heard.<br>Placed. Eyes on it.</h1>
+      <p class="lede">A parked rover hears a drone. A second robot places it. Eyes go to it. The team is told.</p>
+      <p class="ob-hero-k" id="ob-hero-k">The score</p>
+      <p class="ob-hero-v" id="ob-hero-v">30s</p>
+      <p class="ob-hero-s" id="ob-hero-s">Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain calls the camera, the radar, the nearest robot, or the team. Each robot moves, senses, and can refuse.</p>
+      <div class="acts">
+        <a class="btn solid" href="#tonight-live"><span class="dot" aria-hidden="true"></span>Follow the night</a>
+        <a class="btn" href="#atlas">The record</a>
+      </div>
     </div>
+    <figure class="ob-stage-fig">
+      <svg class="ob-map" id="ob-map" viewBox="0 0 480 480" role="img" aria-label="Simulated site, learned cost and route"></svg>
+      <figcaption id="ob-map-cap">Loading a simulated site from the public route run.</figcaption>
+      <button class="btn" id="ob-replay" type="button">Replay the route</button>
+    </figure>
   </div>
   <div class="in ob-promises">
-    <article><span class="lab">01</span><h2 class="h3">One policy</h2><p>The same weights choose where to look. The body is an input, not a second brain.</p></article>
-    <article><span class="lab">02</span><h2 class="h3">Any robot</h2><p>Tracked kits are drawn in, and so is a humanoid. A walker is held out, so an unseen body is a real test.</p></article>
-    <article><span class="lab">03</span><h2 class="h3">Every site</h2><p>One site never enters training. Competence is how many episodes a copy needs before its interval clears the loop.</p></article>
+    <article><span class="lab">01</span><h2 class="h3">How early it knows</h2><p>Every robot, parked or moving, is an ear and an eye for one picture of the site. A cue is class, bearing, and confidence.</p></article>
+    <article><span class="lab">02</span><h2 class="h3">How fast help arrives</h2><p>Two bearings become a position. The brain slews a camera, tasks a radar, sends a robot to look, or tells the team.</p></article>
+    <article><span class="lab">03</span><h2 class="h3">How fast it lands</h2><p>The same brain drops onto a new body or a new site. That clock starts after the checkpoint, on a site and a body it was not chosen with.</p></article>
   </div>
   <div class="in ob-live" id="tonight-live">
     <div class="ob-now">
@@ -63,6 +73,57 @@
   <p class="in ob-foot">Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. The trained detector does not run on those frames. A number on this page is SIM unless its row says otherwise.</p>
   <p class="in ob-records"><a class="btn" href="/#trace">The check</a></p>
 </section>
+<section class="sec" id="atlas" aria-labelledby="atlas-title">
+  <span class="vl">Record</span>
+  <div class="in">
+    <span class="kick">Posted results · SIM</span>
+    <h2 class="h2" id="atlas-title">What the runs have shown.</h2>
+    <p class="lede">Posted records. A blank stays blank.</p>
+    <div class="ob-board" id="ob-board"></div>
+    <div class="ob-charts">
+      <article>
+        <h3>The route, as the kilometres add up.</h3>
+        <p id="ob-nav-note"></p>
+        <svg class="ds-ch" id="ob-nav" viewBox="0 0 640 240" role="img" aria-label="Route cost against kilometres"></svg>
+      </article>
+      <article>
+        <h3>Hearing, at a false-alarm budget.</h3>
+        <p id="ob-hear-note"></p>
+        <svg class="ds-ch" id="ob-hear" viewBox="0 0 640 240" role="img" aria-label="Intrusion recall at a false-alarm budget"></svg>
+      </article>
+      <article>
+        <h3>Three ways to patrol.</h3>
+        <p id="ob-strat-note"></p>
+        <svg class="ds-ch" id="ob-strat" viewBox="0 0 640 220" role="img" aria-label="Patrol strategies on one matched slice"></svg>
+      </article>
+      <article>
+        <h3>Camera options against the base kit.</h3>
+        <p id="ob-kit-note"></p>
+        <svg class="ds-ch" id="ob-kit" viewBox="0 0 640 220" role="img" aria-label="Camera options against the base kit"></svg>
+      </article>
+    </div>
+    <article class="ob-memory">
+      <h3>Route memory. Extra missions on the same sites.</h3>
+      <p id="ob-mem-note"></p>
+      <svg class="ds-ch" id="ob-mem" viewBox="0 0 760 200" role="img" aria-label="Route cost after extra missions"></svg>
+    </article>
+    <div class="ob-still">
+      <div>
+        <img id="ob-sense" src="/img/sub-thermal.jpg" width="1200" height="675" alt="A simulated substation seen by a thermal camera">
+        <div class="ob-tog" role="group" aria-label="How the simulated substation is drawn">
+          <button type="button" data-sense="thermal" aria-pressed="true">Thermal</button>
+          <button type="button" data-sense="rgb" aria-pressed="false">Visible</button>
+          <button type="button" data-sense="lidar" aria-pressed="false">Lidar</button>
+        </div>
+      </div>
+      <div>
+        <h3>Same scene. Three sensors.</h3>
+        <p>Illustration. Not a score.</p>
+      </div>
+    </div>
+    <p class="small" id="ob-gaps"></p>
+  </div>
+</section>
 <section class="sec" id="trace" aria-labelledby="trace-title">
   <span class="vl">Trace</span>
   <div class="in">
@@ -76,25 +137,11 @@
 </section>
 <section class="sec" id="machine" aria-labelledby="machine-title">
   <span class="vl">Machine</span>
-  <div class="in ob-split">
-    <div>
-      <span class="kick">DGX · 72 hours</span>
-      <h2 class="h2" id="machine-title">The machine under the night.</h2>
-      <p class="lede" id="ob-machine-note">GPU busy, on a scale from 0 to 100. The patrol trains on the CPU, so an idle line is expected.</p>
-      <svg class="ds-ch" id="ob-machine" viewBox="0 0 760 220" role="img" aria-label="GPU utilisation and temperature"></svg>
-    </div>
-    <div>
-      <span class="kick">How a run fits</span>
-      <h2 class="h2">Six parts. One night.</h2>
-      <ul class="ob-parts">
-        <li><a href="/hub/#/runs"><b>The night</b><span>The pipeline, in the order of the chapters above.</span></a></li>
-        <li><a href="/hub/#/runs"><b>Eyes</b><span>The camera, on photographs that were not drawn for the night.</span></a></li>
-        <li><a href="/hub/#/runs"><b>Ears</b><span>Each intrusion at one false alarm an hour.</span></a></li>
-        <li><a href="/hub/#/runs"><b>Ground</b><span>The cost of a route on sites the model has not driven.</span></a></li>
-        <li><a href="/hub/#/runs"><b>Patrol</b><span>Where to look, checked against the loop.</span></a></li>
-        <li><a href="/hub/#/runs"><b>Hardware</b><span>What the robot carries. A sweep, not a policy.</span></a></li>
-      </ul>
-    </div>
+  <div class="in">
+    <span class="kick">DGX · 0 to 100</span>
+    <h2 class="h2" id="machine-title">GPU busy.</h2>
+    <p class="lede" id="ob-machine-note"></p>
+    <svg class="ds-ch" id="ob-machine" viewBox="0 0 760 220" role="img" aria-label="GPU utilisation from 0 to 100"></svg>
   </div>
 </section>
 <section data-workspace="overview">
@@ -348,5 +395,5 @@
 <p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
 <div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer class="ff"><div class="in"><p>One brain, any robot, every site. A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. Raw recordings stay on their own machine. <span id="connection" role="status"></span> <span id="updated"></span></p><nav aria-label="More"><a href="/#trace">The check</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=4"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=4"></script><script defer src="/assets/landing.js?v=6"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
 </body></html>
