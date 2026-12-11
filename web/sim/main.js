@@ -5068,7 +5068,7 @@ function renderAnalytics(rows) {
   const stale = (rows || []).find(([k]) => /unvisited|unwatched/i.test(k && typeof k === 'object' ? (k.en || '') : String(k)));
   anSet('an-stale', stale ? tr(stale[1]) : '–');
   anSet('an-stale-lbl', stale ? tr(stale[0]) : tr({ en: 'Longest unwatched', pt: 'Mais tempo sem vigia' }));
-  anSet('an-note', tr({ en: 'Simulated session totals from the sim’s own event bus. Chart: events (mint) and alerts (coral) per second, last 2 minutes. Longest unwatched appears only on scenes that track it.', pt: 'Totais simulados da sessão, do próprio bus de eventos do simulador. Gráfico: eventos (verde) e alertas (coral) por segundo, últimos 2 minutos. O tempo sem vigia só aparece nas cenas que o medem.' }));
+  anSet('an-note', tr({ en: 'This session only. The posted route is on the record.', pt: 'Só esta sessão. A rota publicada está no registo.' }));
   anDraw();
 }
 function renderCaption() {
