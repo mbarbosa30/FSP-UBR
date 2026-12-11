@@ -118,6 +118,28 @@ PRIOR = False         # train.py sets True: every Patrol adds the rule's pick as
 AUDIO_DEFAULT = None  # train.py sets {"listen": True} so every Patrol it builds (suite, scaling, telemetry) listens
 SOURCES_AUDIO = {k: "assumed" for k in CFG["audio"]}
 SURF = list(CFG["surfaces"])
+_SPEED_STATE = {"scaled": None, "blurred_from": None}
+
+def _speed_model():
+    """FSP_SPEED=1.25 is the faster patrol from the spec sweep: surface speed and draw scale, and the camera loses 5% for blur.
+
+    Called again after a detector recall overwrites camera.p, so the blur still applies to the measured recall.
+    """
+    raw = os.environ.get("FSP_SPEED")
+    if not raw:
+        return
+    sp = float(raw)
+    if sp != 1 and _SPEED_STATE["scaled"] != sp:
+        CFG["surfaces"] = {k: (a * sp, b * sp, c_) for k, (a, b, c_) in CFG["surfaces"].items()}
+        _SPEED_STATE["scaled"] = sp
+    if sp > 1:
+        p = tuple(CFG["sensors"]["camera"]["p"])
+        if _SPEED_STATE["blurred_from"] != p:
+            new = (min(0.99, round(p[0] * 0.95, 4)), min(0.99, round(p[1] * 0.95, 4)))
+            CFG["sensors"]["camera"] = dict(CFG["sensors"]["camera"], p=new)
+            _SPEED_STATE["blurred_from"] = new
+
+_speed_model()
 
 # Field calibration (optional, private): a JSON file kept off the repo, {"source", "measured", "cfg": {...}}.
 # field_check.py compares the sim with and without it. FSP_FIELD_SIM=<file> merges its cfg into CFG at import, so every
@@ -418,6 +440,7 @@ class Patrol:
     NF = 15
 
     def __init__(self, site, n_rovers=2, seed=0, mics=False, cfg=CFG, sensors=None, imu=True, telemetry=None, events=None, start_bat=1.0, audio=None):
+        _speed_model()   # if the launch asked for the faster patrol, blur the camera after a detector recall overwrites it
         self.s, self.c, self.n = site, cfg, n_rovers
         # events (fsp_patrol/scenarios.py): weather windows, faults, comms loss, a decoy cue, a quiet key-spot intruder.
         # They use their own random stream; with no events an episode is exactly the original one.
@@ -442,6 +465,7 @@ class Patrol:
         self.block_rate = cfg["terrain"]["blocks_per_h"][min(2, getattr(site, "terrain", 0))] if getattr(site, "terrain", 0) else 0.0
         self.stuck_until = np.zeros(n_rovers); self.stranded = np.zeros(n_rovers, bool)
         self.last_seen = np.zeros(len(site.segs)); self.key_seen = np.zeros(len(site.keys))
+        self.local_seen = np.zeros((n_rovers, len(site.segs)))   # what each rover has seen itself; used when the link is down
         self.intr = []; self._next_intr = self.ri.exponential(3600 / self.rate_h)
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
                       "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
@@ -508,6 +532,12 @@ class Patrol:
         f = lambda P: np.abs((np.degrees(np.arctan2(P[:, 1] - x, P[:, 0] - y)) - h + 180) % 360 - 180) <= half
         return f(s.segs), f(s.keys)
 
+    def _known_seen(self, i):
+        """Coverage this rover is allowed to use. During a link drop it only has what it saw itself."""
+        if self.events and self._on("comms_loss"):
+            return self.local_seen[i]
+        return self.last_seen
+
     def _aim(self, i, v, b):
         """A checkpoint's heading: the direction from node v whose view holds the most stale fence (weighted by the chance of
         seeing it there). b, the way the rover drove in, when it sees no fence from v."""
@@ -515,7 +545,7 @@ class Patrol:
         if not len(idx):
             return b
         y, x = s.nodes[v]; brg = np.degrees(np.arctan2(s.segs[idx, 1] - x, s.segs[idx, 0] - y)); half = self._fov() / 2
-        w = (self.t - self.last_seen[idx]) * (s.cam_fall[v, idx] if s.cam_fall is not None else 1.0) + 1e-6
+        w = (self.t - self._known_seen(i)[idx]) * (s.cam_fall[v, idx] if s.cam_fall is not None else 1.0) + 1e-6
         sc = [w[np.abs((brg - h + 180) % 360 - 180) <= half].sum() for h in brg]
         return float(brg[int(np.argmax(sc))])
 
@@ -583,7 +613,7 @@ class Patrol:
         ac = [it.get("cue_seg", it["seg"]) for it in self.intr if it.get("cue") is not None and not it.get("confirmed")
               and (it.get("shared", True) or it["cue"]["by"] == i)]
         ears = self._ears(i); rf, _ = self._noise(); R = self.A["range_m"]["normal"] * rf
-        stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, 3)
+        stale = np.clip((self.t - self._known_seen(i)) / c["max_stale_s"], 0, 3)
         tgt = min(ac, key=lambda g: s.seg_m[u, g]) if ac else None
         for k, v in enumerate(cand):
             if tgt is not None:
@@ -653,7 +683,7 @@ class Patrol:
 
     def obs(self, i):
         s, c = self.s, self.c; u = self.pos[i]; cand = self.candidates(i); F = np.zeros((len(cand), Patrol.NF), np.float32)
-        stale = np.clip((self.t - self.last_seen) / c["max_stale_s"], 0, 3); kstale = np.clip((self.t - self.key_seen) / c["max_stale_s"], 0, 3)
+        stale = np.clip((self.t - self._known_seen(i)) / c["max_stale_s"], 0, 3); kstale = np.clip((self.t - self.key_seen) / c["max_stale_s"], 0, 3)
         others = [self.known_pos[k] for k in range(self.n) if k != i and not self.stranded[k]]   # last known, not true, positions
         night = float(self.t >= c["night_from_s"])
         # long-range pull: towards fence that is stale and not near another rover (so rovers spread out)
@@ -813,6 +843,7 @@ class Patrol:
             self.stats["rewatch_other_m"] += seg_m * float((~fresh & (who != i) & (who >= 0)).sum())
             self.last_by[seen] = i; self.last_watch[seen] = self.t
         self.last_seen[hit] = self.t - (self.t - self.last_seen[hit]) * miss[hit]
+        self.local_seen[i][hit] = self.t - (self.t - self.local_seen[i][hit]) * miss[hit]
         if "camera" in self.kit:   # key spots need eyes, refreshed the same gradual way
             pc = self._p("camera", night, i); kv = s.vis_key[v] if km is None else s.vis_key[v] & km
             if pc > 0 and kv.any():
@@ -862,11 +893,11 @@ class Patrol:
                     self.stats["key_caught"] += 1
                 first = min(hits, key=hits.get); self.stats["by_sensor"][first] += 1
                 self._t(t=self.t, r=i, ev="detect", iid=it.get("iid", -1), seg=it["seg"], first=first, ttd_s=self.t - it["t0"], key=it.get("key", -1))
-                self.stats["ttd"].append(self.t - it["t0"]); rew += 6.0
+                self.stats["ttd"].append(self.t - it["t0"])
                 if self.au and self.parked[i]:
                     self.stats["parked_detections"] += 1
             if hits and (len([k for k, t in hits.items() if self.t - t <= c["confirm_s"]]) >= 2 or "camera" in hits):
-                it["confirmed"] = True; self.stats["confirmed"] += 1; rew += 4.0   # camera, or two sensors agreeing
+                it["confirmed"] = True; self.stats["confirmed"] += 1; rew += 10.0   # pay for a confirmed find, not for the first unconfirmed hit
                 self._t(t=self.t, r=i, ev="confirm", iid=it.get("iid", -1), sensors=sorted(hits))
                 cue = it.get("cue")
                 if self.au and cue and min(hits, key=hits.get) == "mics":   # audio led, vision (or a second sensor) confirmed
@@ -1112,7 +1143,9 @@ def policy_target(F, env, i):
     else:
         known = env.__dict__["_tgt_known"] = {k: v for k, v in st.items()}
     cues = env.cues(i)
-    if cues and not any(v in cues for k, v in known.items() if k != i):   # someone heard or sensed it: the closest free rover goes to confirm
+    # A single unconfirmed cue used to pull the rover off the fence. That lowered the find-rate.
+    # FSP_CUE_DRIVE=0 keeps the route; the ear can still slew the camera when listening is on.
+    if os.environ.get("FSP_CUE_DRIVE", "1") != "0" and cues and not any(v in cues for k, v in known.items() if k != i):
         seg = min(cues, key=lambda g: np.linalg.norm(s.segs[g] - s.nodes[u])); st[i] = seg
         nxt = _path_next(s, u, np.flatnonzero(s.cover["camera"][:, seg]))
         if nxt != u:

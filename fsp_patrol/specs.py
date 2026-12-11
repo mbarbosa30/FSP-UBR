@@ -211,6 +211,10 @@ def build(choice, meas):
     if hr in HEARING:
         sens, rf, ff = HEARING[hr]; kit.append(sens)
         c["sensors"][sens] = dict(c["sensors"][sens], range=c["sensors"][sens]["range"] * rf, fa_h=c["sensors"][sens]["fa_h"] * ff)
+        if sens == "mics":   # the array is the ear (walls, loudness, bearing), not the flat 45 m coin flip
+            c["audio"] = dict(c["audio"])
+            c["audio"]["range_m"] = {k: v * rf for k, v in c["audio"]["range_m"].items()}
+            c["audio"]["fa_h"] = c["audio"]["fa_h"] * ff
     rovers = BASE_ROVERS if choice.get("rovers", "now") == "now" else int(choice["rovers"])
     if pf and pf.get("rovers"):
         rovers = int(pf["rovers"])
@@ -223,7 +227,8 @@ def _ep(args):
     if grid != c["grid"]:
         c["grid"] = int(grid)
     site = E.Site(site_seed, cfg=c, layout="v2", terrain=terrain)
-    env = E.Patrol(site, rovers, seed=site_seed * 10 + ep, sensors=kit, cfg=c, mics="mics" in kit)
+    audio = {"listen": True} if "mics" in kit else None   # mic1 has no bearing, so it stays the flat sensor
+    env = E.Patrol(site, rovers, seed=site_seed * 10 + ep, sensors=kit, cfg=c, mics="mics" in kit, audio=audio)
     summ = E.run(env, Z.policy_for("rule"))[1]
     summ["rovers"] = rovers
     return summ

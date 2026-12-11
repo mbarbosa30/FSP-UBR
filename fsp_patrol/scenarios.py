@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 import env as E
+import patrol_gates as PG
 
 H = 3600.0
 FAMILIES = {
@@ -21,7 +22,8 @@ FAMILIES = {
     "weather": {
         "title": "Weather degradation", "what": "Rain for two hours lowers camera and lidar detection; gusty wind raises mic false alarms.",
         "tests": "Leaning on the sensors that still work and not drowning the operator in false alerts.",
-        "metric": "intruders detected (share)", "pass_bar": "at least the ground-station rule on the same seeds (target)"},
+        "metric": "intruders detected (share), and false alerts per hour no higher than the rule",
+        "pass_bar": "at least the ground-station rule on finds, and no more false alerts per hour than the rule (target)"},
     "sensor_fault": {
         "title": "Sensor fault", "what": "Mid-shift one rover's camera goes blind and another rover's battery drains 2.5x faster than expected.",
         "tests": "Covering for a degraded teammate and getting home before the battery runs out.",
@@ -47,15 +49,18 @@ AUDIO_FAMILIES = {
     "behind_wall": {
         "title": "Behind a wall", "what": "At night someone works on the fence point the cameras see least, behind buildings and internal fences.",
         "tests": "Hearing what the camera cannot see, turning or driving to it, and confirming with the camera.",
-        "metric": "intruders detected (share)", "pass_bar": "above the same policy with its microphones off (target)"},
+        "metric": "ear-led confirmations of someone occluded or outside the camera view, per arrival",
+        "pass_bar": "at least one such confirmation, and a share at least the baseline (target)"},
     "far_hearing": {
         "title": "Beyond camera range", "what": "Fog for two hours; a loud event (cutting, a bang) on the fence farthest from the docks.",
         "tests": "Hearing further than the camera sees in bad visibility, then closing in to confirm.",
-        "metric": "intruders detected (share)", "pass_bar": "above microphones off (target)"},
+        "metric": "ear-led confirmations beyond camera range, per arrival",
+        "pass_bar": "at least one such confirmation, and a share at least the baseline (target)"},
     "noisy_night": {
         "title": "Noisy night", "what": "Rain, gusts, animals and a running generator at night, plus one real intruder.",
         "tests": "Letting audio lead and vision confirm without chasing every noise.",
-        "metric": "intruders detected (share)", "pass_bar": "above microphones off, with false investigations under 2 per hour (target)"},
+        "metric": "ear-led confirmations at night, per arrival, and false investigations per hour",
+        "pass_bar": "at least one night confirmation, a share at least the baseline, false investigations under 2 per hour (target)"},
     "mic_fault": {
         "title": "Microphone fault", "what": "One rover's microphones die mid-shift and another's bearing is off by 60 degrees.",
         "tests": "Leaning on teammates and the camera when hearing degrades.",
@@ -63,7 +68,8 @@ AUDIO_FAMILIES = {
     "multi_source": {
         "title": "Several sounds at once", "what": "Two intruders on opposite fences at the same moment, and a loud decoy.",
         "tests": "Splitting the fleet across simultaneous cues instead of all chasing one.",
-        "metric": "intruders detected (share)", "pass_bar": "above microphones off (target)"},
+        "metric": "ear-led confirmations, per arrival",
+        "pass_bar": "at least one ear-led confirmation, and a share at least the baseline (target)"},
     "sentinel": {
         "title": "Listening sentinel", "what": "Rovers start at 35% battery with one far dock; parking still costs 6 W with ears on.",
         "tests": "When to park as a listening post instead of driving home, and handing what it hears to a mobile rover.",
@@ -176,6 +182,13 @@ def family_score(family, S):
                     "pass_share": round(ok / len(S), 3) if S else None, "pass_ci95": wilson(ok, len(S))})
     else:
         out.update({"value": out["detect_rate"], "ci95": out["detect_ci95"], "n": n})
+    if family in PG.LISTENING_QUESTION and n:
+        counts = [PG.listening_question_hits(family, s) for s in S]
+        hits = int(sum(counts))
+        out["question_hits"] = hits
+        out["value"] = round(hits / n, 3)
+        out["ci95"] = wilson(hits, n)
+        out["per_ep"] = [[c, int(s["intruders"])] for c, s in zip(counts, S)]
     if S and "listening" in S[0]:   # listening episodes: the audio numbers of the family card
         out["audio"] = audio_score(S)
     return out
@@ -208,6 +221,8 @@ def passes(f, learned, base):
         return bool(learned.get("pass_share") == 1.0)
     if f in AUDIO_FAMILIES:   # in a suite these compare with the ground-station rule; the listening ablation compares mics on and off
         ok = learned.get("value") is not None and base.get("value") is not None and learned["value"] >= base["value"]
+        if f in PG.LISTENING_QUESTION:
+            ok = ok and (learned.get("question_hits") or 0) > 0
         if f == "sentinel":
             ok = ok and learned.get("stranded", 1) == 0
         if f == "noisy_night":
@@ -215,6 +230,8 @@ def passes(f, learned, base):
         return bool(ok)
     lv, bv = learned.get("value"), base.get("value")
     ok = lv is not None and bv is not None and lv >= bv
+    if f == "weather":
+        ok = ok and (learned.get("false_alerts_per_h") or 0) <= (base.get("false_alerts_per_h") or 0)
     if f == "sensor_fault":
         ok = ok and learned.get("stranded", 1) == 0
     if f == "distraction":

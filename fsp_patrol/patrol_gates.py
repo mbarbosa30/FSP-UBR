@@ -37,11 +37,35 @@ def validation_schedule(iters, *, val_every=None, min_iters=None, patience=None)
     return {"val_every": interval, "min_iters": minimum, "patience": checks}
 
 
+# What the listening family is for. The find-rate stays on the card and does not decide these.
+LISTENING_QUESTION = {
+    "behind_wall": ("audio_led_occluded", "audio_led_out_of_fov"),
+    "far_hearing": ("audio_led_beyond_camera",),
+    "noisy_night": ("audio_led_night",),
+    "multi_source": ("audio_led",),
+}
+
+
+def listening_question_hits(family, episode):
+    """How many arrivals this episode answered the family's own question. None for other families."""
+    keys = LISTENING_QUESTION.get(family)
+    if not keys:
+        return None
+    return sum(int(episode.get(k) or 0) for k in keys)
+
+
 def audio_budget_report(requested, selected, point):
-    """The validation target is fixed before scoring the held-out background."""
+    """The validation target is fixed before scoring the held-out background.
+
+    A point under the limit is not inside the budget when its interval crosses the limit.
+    """
     raw_test = point.get("test_false_alarms_per_h")
+    ci = point.get("test_false_alarms_per_h_ci95")
+    upper = ci[1] if isinstance(ci, (list, tuple)) and len(ci) >= 2 else None
     if raw_test is None or point.get("resolvable") is False:
         status = "unverified"
+    elif upper is not None and upper > requested:
+        status = "over_budget"
     elif raw_test > requested:
         status = "over_budget"
     else:
