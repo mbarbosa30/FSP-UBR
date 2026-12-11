@@ -254,6 +254,7 @@ def main(argv=None):
     ap.add_argument("coco"); ap.add_argument("--frac", type=float, default=0.5); ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--strip", action="store_true", help="remove wild copies from train so they can be rebuilt; test is untouched")
     ap.add_argument("--field-sig", default="", help="optional clip signature; infer sampling weights from available aggregates")
+    ap.add_argument("--flat-weights", action="store_true", help="keep every degradation at weight 1.0; the signature is recorded and not applied")
     a = ap.parse_args(argv)
     if a.strip:
         strip_wild(a.coco); return 0
@@ -261,6 +262,9 @@ def main(argv=None):
     if any(str(im.get("file_name", "")).startswith("wild_") for im in J["images"]):
         _repair_provenance(tr, J); return
     op_weights, summary = _field_op_weights(a.field_sig)
+    if a.flat_weights:
+        op_weights = {k: 1.0 for k in op_weights}
+        summary = {**summary, "flat_weights": True, "note": "ablation: signature recorded, sampling weights forced to 1.0"}
     weighted = any(v != 1.0 for v in op_weights.values())
     probs = None  # numpy's uniform p vector uses a DIFFERENT RNG path from the original unweighted sampler
     if weighted:

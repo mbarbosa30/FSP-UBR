@@ -106,8 +106,13 @@ def path_mask(h, w):
     return m.astype(bool)
 
 
+DARK_LINE = 40.0   # mean gray below this counts as a dark frame. Not ground_crush and not ground_level.
+
+
 def frame_stats(f, pm):
     g = _gray(f); h, w = g.shape; fl = f.astype(np.int16)
+    if getattr(pm, "shape", None) != g.shape:
+        pm = cv2.resize(np.asarray(pm).astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
     exg = 2 * fl[..., 1] - fl[..., 2] - fl[..., 0]
     low = g[2 * h // 3:]
     hz = horizon(g)
@@ -142,11 +147,15 @@ def _q(v):
 
 
 def signature(frames, fps=None, f_px=None, source="clip"):
-    rows, mot, prev, pm = [], [], None, None
+    rows, mot, prev = [], [], None
+    H = W = None
     for f in frames:
-        if pm is None:
-            pm = path_mask(*f.shape[:2]); H, W = f.shape[:2]
-        rows.append(frame_stats(f, pm)); g = cv2.resize(_gray(f), None, fx=.5, fy=.5)
+        h, w = f.shape[:2]
+        if H is None:
+            H, W = h, w
+        # Each frame carries its own path mask. A mask built from the first frame
+        # crashes when a later frame has a different height (540 against 600).
+        rows.append(frame_stats(f, path_mask(h, w))); g = cv2.resize(_gray(f), None, fx=.5, fy=.5)
         if fps and prev is not None:
             mot.append(motion(prev, g))
         prev = g
@@ -159,6 +168,7 @@ def signature(frames, fps=None, f_px=None, source="clip"):
     hz = [r["skyline_row"] for r in rows]
     out["no_sky_share"] = round(sum(1 for x in hz if x is None) / len(hz), 4)
     out["blur_share"] = round(float(np.mean([r["blur"] < BLUR_LINE for r in rows])), 4)
+    out["brightness"] = {"dark_share": round(float(np.mean([r["mean"] < DARK_LINE for r in rows])), 4)}
     if fps:   # consecutive frames only: a folder of independent renders has no exposure steps
         m = np.array([r["mean"] for r in rows]); out["exposure_step"] = _q(np.abs(np.diff(m)) / 255 if len(m) > 1 else [])
     ok = [x for x in mot if x]; deg = math.degrees(1 / f_px) * 2   # half-size frames: 2 px of the original per px
@@ -214,6 +224,10 @@ def gap(field, sim):
     for k in ("no_sky_share", "blur_share"):
         if k in field and k in sim:
             out[k] = round(abs(field[k] - sim[k]) / 0.1, 3)   # in steps of 10 percentage points
+    fd = (field.get("brightness") or {}).get("dark_share") if isinstance(field.get("brightness"), dict) else None
+    sd = (sim.get("brightness") or {}).get("dark_share") if isinstance(sim.get("brightness"), dict) else None
+    if fd is not None and sd is not None:
+        out["dark_share"] = round(abs(fd - sd) / 0.1, 3)
     return dict(sorted(out.items(), key=lambda kv: -(kv[1] or 0)))
 
 

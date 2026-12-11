@@ -146,6 +146,18 @@ def main():
 
     absent = [name for name in required if name not in backends]
     failing = [name for name in required if name in backends and backends[name]["verdict"] != "pass"]
+    cpu_fallback = False
+    export_path = os.path.join(run, "export", "export.json")
+    if os.path.isfile(export_path):
+        try:
+            exported = json.load(open(export_path))
+            row = ((exported.get("by_input") or {}).get(str(a.res)) or {}).get("onnx") or {}
+            providers = row.get("providers") or []
+            cpu_fallback = bool(providers) and all(p == "CPUExecutionProvider" for p in providers)
+        except (OSError, ValueError):
+            cpu_fallback = False
+    if cpu_fallback:
+        failing = list(failing) + ["onnx-cpu-fallback"]
     backends_pass = not absent and not failing
     complete = backends_pass and full_test_set
     report = {
@@ -155,7 +167,7 @@ def main():
         "test_set_sha256": expected_sha, "test_fingerprint": fingerprint_kind,
         "scorer_version": SCORER_VERSION, "images_compared": images_compared,
         "test_images_total": test_images_total, "limit": a.limit, "test_split": a.split,
-        "input": a.res, "tolerance_map50": TOL, "tolerance_two_sided": True, "backends": backends,
+        "input": a.res, "tolerance_map50": TOL, "tolerance_two_sided": True, "onnx_cpu_fallback": cpu_fallback, "backends": backends,
         "note": "DGX runtime parity only. This does not establish Jetson compatibility or on-robot latency."
                 + (" Full test split compared." if full_test_set else " Diagnostic subset only; not eligible for package release.")
     }
