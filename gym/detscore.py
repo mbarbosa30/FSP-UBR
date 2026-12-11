@@ -283,6 +283,8 @@ def operating_points(tps, n_gt, neg_scores, n_neg, budgets=FP_PER_1K, ci=None, f
         row = {"threshold": min(1.0, thr), "fp": fp, "neg_frames": n_neg, "fp_per_1k": round(1000.0 * fp / n_neg, 2),
                "allowed_fp": allowed, "tp": k, "n_gt": n_gt, "recall": round(k / n_gt, 4) if n_gt else None,
                "budget_not_reached": limited}
+        if allowed == 0:
+            row["resolution"] = "zero_fp_only"
         if ci and n_gt:
             row["ci95"] = list(ci(k, n_gt))
         out[str(b)] = row
