@@ -1,6 +1,6 @@
 # One brain, many robots, any site
 
-Checked against `fsp_patrol` on 11 Dec 2026. The run on the machine now keeps one body. Stage 1 below is the next run. Stages 2 to 5 are the rest of the way.
+Checked against `fsp_patrol` on 11 Dec 2026, and again after the body input landed on `main`. The run on the machine now was started before that code and still keeps one body. Stage 1 below is the next run. Stages 2 to 5 are the rest of the way. Section D is the data, the design search, the worlds, and the red team that sit after it.
 
 ## North star
 
@@ -8,7 +8,7 @@ A robot of any kind arrives at a site it has never seen. It can be a rover, a dr
 
 The metric is time to competence: hours of new data before a new body or a new site beats a tuned loop. Drive that toward zero. A matrix score on bodies the brain already trained on is not that clock. The clock starts when the body or the site was absent from training.
 
-Today the clock does not start. Training is one kit, three rovers, and the sites the recipe was pointed at. A new machine is a new training run. A new fence is a twin somebody builds by hand.
+The run training now does not start the clock. It is one kit, three rovers, and the sites that recipe was pointed at. The code on `main` for the run after it draws a tracked body and a fleet size on each episode, and it holds the walker and Sines out. A new fence is still a twin somebody builds by hand.
 
 ## Five stages
 
@@ -22,19 +22,19 @@ Stage 1 measures the clock on two held-out cells. It does not drive the clock to
 
 ## How a body and a site are loaded today
 
-A training episode is built in `episode()` (`fsp_patrol/train.py`). The rover count and the sensor list come from the process arguments. The full recipe sets them once: 3 rovers, `camera,radar,lidar,mics`. Every episode in that process uses that same kit.
+A training episode is built in `episode()` (`fsp_patrol/train.py`). With `FSP_BODY` unset, the rover count and the sensor list come from the process arguments, and the full recipe's old shape is 3 rovers and `camera,radar,lidar,mics` on every episode.
 
-The policy never receives a body description. `Patrol.obs` writes 15 numbers per candidate move, plus 5 when the rovers are listening (`Patrol.NF`, `AUDIO_NF` in `env.py`). Those numbers are about the fence, the battery, the nearest teammate, and the pull toward a stale point or a cue. Which sensors exist shows up only as which detectors can score a hit, and as one stale-cover sum. Camera height, field of view, top speed, microphone count, and fleet size are not inputs.
+With `FSP_BODY=1`, which the full recipe now sets, each episode draws a tracked body in `fsp_patrol/body.py` and appends that record to every candidate. The record is eleven numbers (`BODY_NF` in `env.py`): camera, radar, lidar, the array, and one mic, as present or absent; then field of view, eye height, top speed, mic count, battery, and fleet size. Missing sensors are zeros, and they are absent from the kit that can score a hit. The draw is the fielded kit, camera and radar, camera and lidar, hearing off, or one mic, and then each sensor in that kit is dropped with probability 0.2. The fleet is uniform from 1 to 6. Speed and battery come from the sweep tables. The walker is not in the draw. The fifteen fence-and-battery numbers (`Patrol.NF`), plus five when the rovers are listening (`AUDIO_NF`), are unchanged in front of that record.
 
 The action is the next node on the route graph, or staying put (`candidates`, `step`). Turning the camera to a sound happens inside `_listen`. It is not an action the policy chooses. `safe_mask` then refuses a move that cannot reach a charger with the reserve left. That is a battery guard on graph moves. It is not a per-body motion limit, and it is not an e-stop.
 
-The field file (`field_cfg`) is one robot's uncertain numbers. On half the episodes (`FIELD_MIX_P` 0.5) each of those numbers is drawn from its own range. The draw does not add or remove a sensor, and it does not swap in another platform.
+The field file (`field_cfg`) is one robot's uncertain numbers. On half the episodes (`FIELD_MIX_P` 0.5) each of those numbers is drawn from its own range. That draw still does not add or remove a sensor. The body draw does.
 
 Sites come from two places. With probability `TWIN_P` (0.3) the episode uses the private twin `FSP_SITE` loads through `plan_from_twin`: a hand-written fence ring, building footprints, and optional coverage gaps. The other episodes are procedural layouts (`Site(1000 + seed % 400)`). Sines is not that loader. A race there uses a private conversion: the site ring as the fence, and the tank shells as blocked squares. There is no coverage-gap file, so that race has one assumed dock as its key spot.
 
 The hardware sweep (`fsp_patrol/specs.py`) already knows other bodies. Tracked kits, hearing removed, fleet sizes 2, 3, 4 and 6, and the walking and small-tracked platforms live in `OPTIONS` and `PLATFORMS`. Every row is driven by the ground-station rule. The file says so: a learned policy is trained for one kit, and the rule adapts to any kit.
 
-The network width does not grow with the fleet. Teammates enter as the distance to the nearest one. The same weights can be rolled out at another rover count, and the private-site race already does that at 2, 3, 4 and 6. Training itself does not. A score at 6 rovers is an extrapolation from a policy that only practiced 3.
+The network width does not grow with the fleet. Teammates enter as the distance to the nearest one, and the fleet size is one number in the body record. The same weights can be rolled out at another rover count. With `FSP_BODY=1`, training practices 1 to 6. With it unset, a score at 6 is an extrapolation from a policy that only practiced 3.
 
 The ears, the pointer, and the release gate are measured as follows on the run now in progress. An over-budget ear is installed as a pointer: a cue slews the camera, and an alert still needs the camera. The episode summary counts slews, confirms, misses, and camera looks that clear a cue with nobody there (`pointer` on the patrol summary). The private-site race writes `twin_events.jsonl` for the 3-rover case: moves, arrivals, cues, slews, and detections, for the learned policy and the loop, on the same seeds. The recall gate compares person recall at 1 and at 5 false positives per 1,000 frames. With 125 person-free test frames both budgets allow zero false positives, so they are one threshold. The gate compares that threshold once. A drop still refuses the package. The comparison is two rates. It is not a paired test on the same people.
 
@@ -109,7 +109,7 @@ It does not re-render the detector on randomized mounts. Height and field of vie
 
 It does not change the action. The policy still picks the next graph node. The body vector tells it which machine it is steering. The motion it learned is still that graph.
 
-It does not point the hardware sweep at the learned policy. The sweep keeps driving the rule until stage 3.
+It does not point the hardware sweep at the learned policy. The one-at-a-time sweep still drives the rule. The search that replaces it is in section D, and it waits until this body input is the policy being driven.
 
 It does not distil a second network, and it does not ingest field logs as training episodes. Those are stages 3 and 5.
 
@@ -150,3 +150,85 @@ Comms is part of that learned world. Every episode already flips a radio label b
 Every hour at every site updates the one brain. A release is signed, then shadow mode scores it against the teacher on the robot, and only then does it ship. `docs/robot-compatibility.md` already requires a per-robot capability manifest and a read-only shadow. The missing piece is the log-to-episode adapter and the signature that binds a matrix score, and later the competence clock, to a package.
 
 Operators talk to it in plain language. "Watch the north gate tonight, the fence was cut there" is an instruction the policy can take, and the report back is the same kind of sentence: what changed, what it is unsure of, what it did. That channel is also the labelling path from stage 2. A dismiss is a label. A sentence about the north gate is a task.
+
+## Section D. Data, the design space, worlds, and a red team
+
+Checked on 11 Dec 2026. Licenses below were read from each dataset's own page, repository, or record that day. A license that could not be read is not a license we can train on. Public data is for pretraining and for checks. It is not the held-out exam, it does not enter the person-free gate pool, and it does not enter the Sines race.
+
+### Datasets
+
+The repo already filters audio by license. FSD50K keeps a per-clip allowlist, and CC-BY-NC clips are skipped unless someone asks for them. MUSAN is CC BY 4.0. VisDrone and COCO 2017 are already in the eye rehearsal. The code tags VisDrone as CC BY-SA 3.0 and the COCO annotations as CC BY 4.0. Those tags were not re-read upstream on this pass, so VisDrone's upstream license still needs that re-check before more of it is added.
+
+Sets we can train on:
+
+| Set | License as read | Use |
+|---|---|---|
+| GOOSE | CC BY-SA | Off-road terrain, RGB and near-infrared, more than one platform. Share-alike applies to derived data. |
+| STARSS23 | MIT, on the Zenodo record | Real 4-channel direction. Indoor, and a different array, so it checks the ear. It does not replace the sim's assumed bearing error. |
+| LeRobot sets on Hugging Face | Per dataset. Examples read: MIT, Apache-2.0, CC BY 4.0. Read the card before use. | The episode format for the log adapter: parquet frames, video, and `meta/info.json`. Almost all of it is arms. It is not patrol data. |
+| Open X-Embodiment | Software Apache-2.0, other materials CC BY 4.0 on the repository README. Per-dataset licenses were not each opened. | The same limit. Recipes for a per-body adapter, not a fence. |
+| AudioSet | Dataset CC BY 4.0, ontology CC BY-SA 4.0. The sound is on YouTube under YouTube's terms, which were not reviewed. | The label ontology and the published embeddings. Fetching the audio is a separate question. |
+
+Sets that are checks only. No shipped weights are trained on them:
+
+| Set | License as read | Check |
+|---|---|---|
+| RELLIS-3D | CC BY-NC-SA 3.0 | Off-road terrain classes. |
+| CODa | CC BY-NC-SA 4.0 | Repeated routes in changing weather, for the per-site memory. |
+| KAIST multispectral pedestrian | CC BY-NC-SA 4.0 | Whether thermal changes person recall at night, against the assumed night factor. |
+| LLVIP | Non-commercial research, teaching, and personal use. Access is a request form. | The same night question, on very dark pairs. |
+| ESC-50 | CC BY-NC for the full set. The ESC-10 subset is CC BY. | A small hearing sanity check. Training, if any, stays on ESC-10. |
+| Voxel51 thermal person detector | The Hugging Face tag says CC BY 4.0. The upstream source of the images was not verified. | Not used until that source is known. |
+
+TartanDrive, SCAND, and FLIR ADAS were dropped. Their dataset licenses could not be read. HIT-UAV was only found as a third-party mirror, so it was dropped too.
+
+### The design space
+
+The sweep changes one factor at a time, on one family of sites, and the ground-station rule drives every row. The combined stacks already overlap, so that search cannot see a trade-off.
+
+What the sweep can vary today: camera settings, compute, three batteries, three speeds, four kits (camera, camera plus radar, camera plus lidar, camera plus radar plus lidar), night as a multiplier on the camera, hearing as none, one mic, the 4-mic array, or that array with beamforming, fleet sizes 2, 3, 4 and 6, and the platforms already in `PLATFORMS`. There is no 8-mic row, no advanced array, no thermal sensor of its own, no body width or turning radius on the route graph, and no search that varies those together. Radar and lidar are four fixed kits, not two independent switches inside a search.
+
+The experiment that replaces it draws the factors together, first a Latin hypercube, then a search that walks the front. The factors are mics, night, lidar, radar, camera, fleet, speed, battery, and body shape (wheels, tracks, legs, footprint, camera height, turning radius). The result is the set of designs that no other design beats, on cost, finds at one false-alert budget, hours between charges, area kept fresh, false alerts, and watt-hours per find. One winner is the wrong report.
+
+The learned policy drives that search. The rule stays as a labelled baseline. A ranking that only moves the rule is a ranking of the rule. This waits on the body record, which is now in the trainer when `FSP_BODY=1`. It is not part of the run that is training now. About 260 designs is the proposed size, on the order of 1 to 3 hours of CPU once the learned policy is the one being rolled out. That duration is an estimate, not a measurement.
+
+### Procedural worlds
+
+`Site` already draws a seeded grid, a fence ring, buildings, roads, paving, grass, tall grass, banks, kerbs, rubble, a relief map, random chargers, and random key spots. Weather events cover rain, wind, fog, and animal noise. Day and night is one switch partway through the shift. A plan can also be loaded from a polygon.
+
+What is missing, and the order to add it: random perimeter shapes, not only the grid ring; sand, mud, and snow as surfaces, with a wet flag after rain, all assumed until a log measures them; a season that changes day length, vegetation, and snow; animals and passing vehicles that the camera and the radar can see, not only hear; docking as a decision the policy can mistime, which an intruder can use. Thousands of sites is the test of "any site". Two twins are not that test.
+
+### A red team
+
+The point is to find where the patrol fails before someone else does. It is a library of threat classes in the simulator. It is not a method aimed at a place or a person.
+
+What exists: arrivals at a random fence point, a dwell, a loudness, a decoy with nothing there, a quiet approach to a key spot, a blind camera, a dead mic, a biased bearing, a draining battery, and a comms drop. `zoo.attack` picks a fence point that was empty in earlier shifts. The intruder does not watch the robots and change its mind.
+
+The library to add, each one a scenario the candidate and the loop face on the same seeds:
+
+1. Wait for the gap the patrol just left.
+2. Arrive while the fleet is on the charger.
+3. A burst of decoys that spends the alert budget, then a real approach.
+4. The fence point the camera covers least.
+5. A crawl slow enough that one look is unlikely to hit.
+6. A vehicle, larger and faster, with a stronger radar and lidar return.
+7. A small aircraft over the ring, which the ground sensors do not see.
+8. A comms drop timed with the approach.
+
+After those, an intruder policy trained against the current brain, and the brain trained against that intruder, in turns. A candidate passes only if its finds against the strongest of these hold up against the loop on the same seeds. The average intruder is reported. It is not the gate.
+
+The eight scripted strategies are minutes each. The learned-adversary rounds are the long part, on the order of 3 hours. That duration is an estimate.
+
+### The other gaps
+
+A sensor can already go blind, a mic can die, and a rover can stick until a person frees it. Lidar and radar faults, a stuck camera, a dirty lens, and one robot dropping out of a fleet of 1 to 6 are not in the draw. The body record should grow a health bit per sensor when those land, so the policy sees the fault.
+
+A false alert is a cost in the config, and a refusal models an operator spending minutes. There is no model of how many alerts one person can take in an hour. That belongs in the score that picks a design.
+
+Faces are blurred in the offline ingest path. The robot does not blur a frame before it stores or sends one. The same head-region rule belongs on the robot, with a hash of the blurred frame, so an unblurred face does not leave it.
+
+### What to run first
+
+1. Hearing and night, still on the rule. Add an 8-mic array, an advanced array, and a thermal sensor, and score them. About 40 minutes of CPU. About an hour of GPU to check the eyes on the KAIST and LLVIP night frames, as a check only.
+2. The red-team library and the worst-case gate. The eight strategies, then the learned adversary.
+3. The Pareto run. About 260 bodies, driven by the learned policy, now that the body is an input. About 1 to 3 hours of CPU. Not on the run that is training now.
