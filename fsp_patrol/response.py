@@ -9,7 +9,7 @@ import math
 MENU = {
     "listen": {"latency_s": 0.0, "cost": 0.0},
     "slew": {"latency_s": 3.0, "cost": 1.0, "dwell_s": 20.0},
-    "radar": {"latency_s": 5.0, "cost": 0.0},
+    "radar": {"latency_s": 5.0, "cost": 0.5},
     "dispatch": {"latency_s": None, "cost": 1.0},
     "alert": {"latency_s": 10.0, "cost": 1.0, "ack_s": 30.0},
     "escalate": {"latency_s": 10.0, "cost": 5.0, "ack_s": 30.0},
@@ -20,7 +20,7 @@ def camera_for(posts, fix_xy, node_xy, range_m):
     """The unslewed camera post closest to the fix, inside its range. None when the fix is not in front of one."""
     best, dist = None, None
     for post in posts:
-        if post.get("kind") != "camera" or post.get("slewed"):
+        if post.get("kind") != "camera" or post.get("slewed") is not None:
             continue
         xy = node_xy[post["node"]]
         d = math.dist(xy, fix_xy)

@@ -256,17 +256,15 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None, parked=T
             elif e["seg"] == "watch2":
                 post = next((p for p in pk.get("posts") or [] if p.get("kind") == "camera"), None)
                 seg2 = _second_seg(s, post["node"], pk.get("start_nodes") or [], pk.get("_watch_seg")) if post else None
-                if seg2 is None:
-                    e["drop"] = True
-                else:
-                    e["seg"] = seg2
+                # A site with no second covered point is a difficult case, not
+                # permission to silently shrink the two-event denominator.
+                e["seg"] = seg2 if seg2 is not None else (pk["_watch_seg"] + 1) % len(s.segs)
             elif e["seg"] == "opposite" and first is not None:
                 e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.segs[first], axis=1)))
             else:
                 e["seg"] = int(rr.integers(len(s.segs)))
-            if e["kind"] == "intruder_at" and first is None and not e.get("drop"):
+            if e["kind"] == "intruder_at" and first is None:
                 first = e["seg"]
-    pk["events"] = [e for e in pk["events"] if not e.get("drop")]
     pk.pop("_watch_seg", None)
     for e in pk["events"]:   # the decoy goes on the fence farthest from the key spot it is meant to pull rovers from
         if e["kind"] == "decoy":
