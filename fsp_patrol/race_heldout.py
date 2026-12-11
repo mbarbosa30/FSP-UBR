@@ -128,7 +128,7 @@ def main():
     ap.add_argument("--train-site", default=os.environ.get("FSP_SITE", ""))
     ap.add_argument("--worlds", type=int, default=int(os.environ.get("WORLDS", "0")))
     ap.add_argument("--redteam", action="store_true")
-    ap.add_argument("--red-seeds", type=int, default=12)
+    ap.add_argument("--red-seeds", type=int, default=40)
     a = ap.parse_args()
     if train.E is not E:
         raise SystemExit("race and trainer do not share the simulator")
@@ -146,7 +146,8 @@ def main():
     net.load_state_dict(sd)
     net.eval()
     pol = train.act(net, greedy=False, seed=13)
-    pols = {"learned": pol, "ubr_loop": train.E.shielded(train.E.policy_loop)}
+    pols = {"learned": pol, "ubr_loop": train.E.shielded(train.E.policy_loop),
+            "stackelberg": train.E.shielded(train.E.policy_stackelberg)}
     kit = [s for s in a.kit.split(",") if s]
     cam = ["camera"]
     wcfg, wkit, wnotes = walker()
@@ -202,7 +203,7 @@ def main():
                          "detected": found_l, "intruders": n_l,
                          "loop_detected": found_r, "loop_intruders": n_r})
         red = {"rows": rows, "gate": PG.redteam_gate(rows), "label": "SIM", "seeds": a.red_seeds,
-               "scored": "scripted arrivals only"}
+               "paired": True, "scored": "scripted arrivals only"}
     os.makedirs(a.out, exist_ok=True)
     body = {"label": "SIM", "paired_seeds": True, "trained_on_site": False, "policies": list(pols),
             "rovers": a.rovers, "seeds": a.seeds, "bodies": cells, "competence_hours": competence,

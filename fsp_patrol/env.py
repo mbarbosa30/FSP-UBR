@@ -111,12 +111,24 @@ CFG["audio"] = {
 }
 AUDIO_NF = 5          # extra per-candidate features in listening episodes
 BODY_SENSORS = ("camera", "radar", "lidar", "mics", "mic1")
-BODY_NF = 11          # five sensors, then fov, eye height, top speed, mic count, battery, fleet
+BODY_NF = 12          # five sensors, then fov, eye height, top speed, mic count, battery, fleet, thermal
+CFG["two_sensor_confirm"] = os.environ.get("FSP_TWO_SENSOR", "") == "1"
+CFG["camera_slew"] = os.environ.get("FSP_SLEW", "") == "1"
 
 
 def body_enabled():
     """The next run tells the policy which body it is steering. Off, the observation stays the old width."""
     return os.environ.get("FSP_BODY", "") == "1"
+
+
+def two_sensor_on():
+    """Confirm needs two sensors on a multi-sensor kit. Off, one sensor confirms, which is the older rule."""
+    return bool(CFG.get("two_sensor_confirm"))
+
+
+def slew_on():
+    """A sound turns the camera. Off, a cue is heard and the camera keeps its heading."""
+    return bool(CFG.get("camera_slew"))
 
 
 def body_vector(env):
@@ -132,7 +144,8 @@ def body_vector(env):
     mic_n = float(c.get("mic_count") or (4.0 if "mics" in kit else (1.0 if "mic1" in kit else 0.0)))
     wh = float(c.get("battery_wh", 133.0)) / 300.0
     fleet = float(env.n) / 6.0
-    return np.asarray(present + [fov, eye, top, mic_n / 4.0, wh, fleet], np.float32)
+    thermal = 1.0 if c.get("thermal") else 0.0
+    return np.asarray(present + [fov, eye, top, mic_n / 4.0, wh, fleet, thermal], np.float32)
 REFRESH_S = 120.0     # a fence point watched less than this long ago is still fresh: looking again is a re-watch, not new watching
 WATCH_P = 0.4         # coverage refresh is gradual in P(detect); this only marks when a point counts as watched in the gap log
 REF_FENCE_M = 11 * 4 * 4 * 5.0   # fence length of the default 48 x 48 site: intruders arrive at intruder_rate_per_h per this much fence
@@ -500,6 +513,7 @@ class Patrol:
         self.mics = "mics" in self.kit; self.imu = imu
         self._seed = seed
         self.r = np.random.default_rng(seed); self.ri = np.random.default_rng(seed + 7919)   # intruders on their own stream: kits compare paired
+        self.rw = np.random.default_rng(seed + 48011)   # wildlife only, so the learned policy and the loop stay paired
         self._srngs = {}
         self.t = 0.0; self.free_at = np.zeros(n_rovers)
         self.pos = np.array(self.r.choice(site.chargers, n_rovers)); self.bat = np.full(n_rovers, cfg["battery_wh"] * start_bat)
@@ -701,7 +715,7 @@ class Patrol:
                 it["cue_seg"] = self._seg_on_bearing(i, est, R); self.stats["cue_s"].append(self.t - it["t0"])
                 self._t(t=self.t, r=i, ev="cue", seg=seg, range_m=d, doa_deg=est, true_deg=true, occluded=not los)
             it.setdefault("hits", {}).setdefault("mics", self.t)
-            if "camera" in self.kit and not self._on("camera_blind", i):   # slew to the bearing and look
+            if slew_on() and "camera" in self.kit and not self._on("camera_blind", i):   # slew to the bearing and look
                 self.heading[i] = est
                 self.stats["slew_looks"] += 1
                 look = self._srng("slew") if self.c.get("split_sensor_rng") else self.r
@@ -745,6 +759,8 @@ class Patrol:
         p = self.c["sensors"][k]["p"][1 if night else 0]
         if k == "camera" and self._on("camera_blind", i):
             return 0.0
+        if k == "camera" and night and self.c.get("thermal"):
+            p *= 1.6   # ASSUMED. The night multiplier on the camera still applies on its own.
         if self._on("rain"):
             p *= self.c["weather"]["rain"].get(k, 1.0)
         if self._on("fog"):
@@ -1024,7 +1040,8 @@ class Patrol:
                 if self.au and self.parked[i]:
                     self.stats["parked_detections"] += 1
             recent = [k for k, t in hits.items() if self.t - t <= c["confirm_s"]]
-            if hits and (len(recent) >= 2 or (len(recent) >= 1 and len(self.kit) == 1)):
+            need = 2 if two_sensor_on() and len(self.kit) > 1 else 1
+            if hits and len(recent) >= need:
                 it["confirmed"] = True; self.stats["confirmed"] += 1; rew += 10.0   # pay for a confirmed find, not for the first unconfirmed hit
                 self._t(t=self.t, r=i, ev="confirm", iid=it.get("iid", -1), sensors=sorted(hits))
                 cue = it.get("cue")
@@ -1063,8 +1080,8 @@ class Patrol:
             for e in done_:
                 self.blocks.pop(e, None); self.s._blocked.discard(e)
         self._release_red(t_new)
-        if self._on("wildlife") and dt:   # something the camera can see that is not an intruder
-            self.stats["false_alerts"] += int(self.re.poisson(1.2 * dt / 3600))
+        if self._on("wildlife") and dt and "camera" in self.kit:   # the camera's false animal, on its own stream
+            self.stats["false_alerts"] += int(self.rw.poisson(1.2 * dt / 3600))
         for e in self.events:   # scenario spawns: a decoy cue on a fence, a quiet intruder heading for a key spot
             if e["kind"] in ("decoy", "key_intruder", "intruder_at") and e["t0"] <= t_new and id(e) not in self._spawned:
                 self._spawned.add(id(e))
@@ -1111,7 +1128,7 @@ class Patrol:
                     seg = self._seg_on_bearing(ri, deg, self.A["range_m"]["normal"])
                     self.intr.append({"t0": self.t, "seg": seg, "cue_seg": seg, "found": True, "false_audio": True, "by": ri, "heard_node": int(self.pos[ri]),
                                       "hits": {"mics": self.t}, "cue": {"t": self.t, "by": ri}}); self.stats["false_cues"] += 1
-                    if "camera" in self.kit and not self._on("camera_blind", ri):   # a false cue slews the camera too
+                    if slew_on() and "camera" in self.kit and not self._on("camera_blind", ri):   # a false cue slews the camera too
                         self.heading[ri] = deg; self.stats["slew_looks"] += 1
         while self._next_intr <= t_new:
             self.intr.append({"t0": self._next_intr, "seg": int(self.ri.integers(len(self.s.segs))), "found": False, "iid": self.stats["intruders"]}); self.stats["intruders"] += 1
@@ -1379,6 +1396,28 @@ def policy_loop(F, env, i):
     elif u in s.chargers and F[0, 8] < 0.95:   # at a dock and not full: charge (the shield decides when it must)
         return len(cand) - 1
     d = D[L[ptr[i]]]
+    return int(np.argmin([d[c] for c in cand]))
+
+
+def policy_stackelberg(F, env, i):
+    """Randomized patrol: each rover draws a start and a direction on the loop and follows that.
+
+    The draw uses its own seed, so intruder arrivals stay paired with the fixed loop.
+    This is a mixed strategy over pure loop patrols. It is not a computed equilibrium.
+    """
+    import patrol_gates as PG
+    s = env.s; L, D = loop_nodes(s); cand = env.candidates(i); u = env.pos[i]
+    if len(L) < 2:
+        return policy_loop(F, env, i)
+    plan = env.__dict__.setdefault("_stack_plan", {})
+    if i not in plan:
+        start, direction = PG.stackelberg_draw(getattr(env, "_seed", 0), i, len(L))
+        plan[i] = {"at": start, "dir": direction}
+    if u in s.chargers and F[0, 8] < 0.95:
+        return len(cand) - 1
+    if u == L[plan[i]["at"]]:
+        plan[i]["at"] = (plan[i]["at"] + plan[i]["dir"]) % len(L)
+    d = D[L[plan[i]["at"]]]
     return int(np.argmin([d[c] for c in cand]))
 
 

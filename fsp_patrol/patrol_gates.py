@@ -6,6 +6,7 @@ Nothing here trains anything; train.py calls these from the same places the inli
 live, with the same thresholds.
 """
 import math
+import random
 
 
 def mean_or_none(values, nd=3):
@@ -35,6 +36,38 @@ def found_at_budget(detect_rate, fleet_false_alerts_per_h, budget=FA_BUDGET_PER_
     return rate * budget / fa
 
 
+def median_seed(rows):
+    """The middle training seed by find rate. Ties break toward the lower seed. Not the best."""
+    usable = [r for r in rows if r.get("detect_rate") is not None]
+    ranked = sorted(usable or list(rows), key=lambda r: (r.get("detect_rate") is None, r.get("detect_rate") or 0, r.get("seed") or 0))
+    if not ranked:
+        return None
+    return ranked[len(ranked) // 2]
+
+
+def stackelberg_draw(seed, rover, n_loop):
+    """Start index and direction for one rover on a mixed strategy over the loop.
+
+    A fixed phase is readable. This draw is uniform over starts and over the two directions.
+    It is a mixed strategy, not a solved Stackelberg equilibrium.
+    """
+    if n_loop <= 0:
+        return 0, 1
+    rng = random.Random(int(seed) + 77021 + int(rover) * 17)
+    return rng.randrange(int(n_loop)), (1 if rng.random() < 0.5 else -1)
+
+
+def take_twin(seed, twin_ready, twin_p=0.3):
+    """Whether this episode runs on the training twin.
+
+    Curriculum episodes used to pass a scenario in every slot, so this coin toss never ran
+    and the twin was only a race site. The same toss applies inside a scenario slot.
+    """
+    if not twin_ready or twin_p <= 0:
+        return False
+    return random.Random(int(seed) + 777).random() < float(twin_p)
+
+
 def competence_hours(learned_low, loop_rate):
     """Hours of new data before the learned policy clears the loop.
 
@@ -57,14 +90,23 @@ def redteam_gate(rows):
     usable = [r for r in rows if r.get("learned") is not None and r.get("loop") is not None and _ci(r.get("learned_ci"))]
     if not usable:
         return {"pass": False, "worst": None, "reason": "no red-team interval", "interval": "Clopper-Pearson on scripted arrivals"}
-    def clear_loss(r):
-        hi = r["learned_ci"][1]
-        return hi is not None and float(hi) < float(r["loop"])
+    def mark(r):
+        lo, hi = float(r["learned_ci"][0]), float(r["learned_ci"][1])
+        loop = float(r["loop"])
+        if hi < loop:
+            return "loss"
+        if lo > loop:
+            return "win"
+        return "hold"
+    marked = [{"strategy": r.get("strategy"), "verdict": mark(r)} for r in usable]
+    losses = [r["strategy"] for r in marked if r["verdict"] == "loss"]
+    wins = [r["strategy"] for r in marked if r["verdict"] == "win"]
+    holds = [r["strategy"] for r in marked if r["verdict"] == "hold"]
     worst = min(usable, key=lambda r: float(r["learned_ci"][0] if r["learned_ci"][0] is not None else -1))
-    losses = [r.get("strategy") for r in usable if clear_loss(r)]
     return {"pass": not losses, "worst": worst.get("strategy"), "worst_learned": worst["learned"],
             "worst_loop": worst["loop"], "worst_ci": worst["learned_ci"], "clear_losses": losses,
-            "interval": "Clopper-Pearson on scripted arrivals. A strategy fails when its whole interval sits below the loop."}
+            "wins": wins, "holds": holds, "losses": losses, "verdicts": marked,
+            "interval": "Clopper-Pearson on scripted arrivals. Win: the whole interval is above the loop. Loss: the whole interval is below it. Hold: they overlap."}
 
 
 def _ci(interval):
