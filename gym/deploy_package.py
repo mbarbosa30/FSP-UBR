@@ -128,6 +128,15 @@ def main():
     gate = recall_gate(ev, parent_ev)
     if parent_path:
         gate["parent"] = os.path.basename(os.path.dirname(parent_path))
+    pool = os.environ.get("PERSON_FREE_POOL", "")
+    if pool and os.path.isfile(pool):
+        try:
+            counted = json.load(open(pool))
+            gate["person_free_frames"] = int(counted.get("coco_person_free") or 0) + int(counted.get("extra_never_trained") or 0)
+            gate["paired"] = False
+            gate["pool_note"] = "Manifest only. The parent comparison stays two rates until both checkpoints are scored on these frames."
+        except (OSError, ValueError):
+            pass
     json.dump(gate, open(os.path.join(a.run, "recall_gate.json"), "w"), indent=1)
     if not gate["pass"]:
         sys.exit("[deploy] REFUSED: person recall at 1 and 5 false positives per 1,000 did not hold against the parent "
