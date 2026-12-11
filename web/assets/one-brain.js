@@ -204,14 +204,61 @@
     const py = 12 + (H - 40) - ((values[values.length - 1] - lo) / span) * (H - 40);
     svg.append(el('circle', { cx: px.toFixed(1), cy: py.toFixed(1), r: '4.5', fill: css('--sig') || '#ff6a2b' }));
   }
+  function drawScale(svg, values, lo, hi, ticks) {
+    svg.replaceChildren();
+    const W = 760, H = 220, left = 44, right = 16, top = 18, bottom = 28;
+    const plotW = W - left - right, plotH = H - top - bottom, span = hi - lo || 1;
+    ticks.forEach(tick => {
+      const y = top + plotH - ((tick - lo) / span) * plotH;
+      svg.append(el('line', { x1: left, y1: y, x2: W - right, y2: y, class: 'ax' }));
+      const label = el('text', { x: 4, y: y + 4 });
+      label.textContent = String(tick);
+      svg.append(label);
+    });
+    const finite = values.filter(v => Number.isFinite(v));
+    if (finite.length) {
+      const d = finite.map((v, i) => {
+        const x = left + (finite.length === 1 ? plotW / 2 : (i / (finite.length - 1)) * plotW);
+        const y = top + plotH - ((Math.max(lo, Math.min(hi, v)) - lo) / span) * plotH;
+        return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }).join(' ');
+      svg.append(el('path', { d, fill: 'none', stroke: css('--ink') || '#eceee9', 'stroke-width': '1.6' }));
+    }
+    svg.setAttribute('viewBox', '0 0 760 220');
+    svg.setAttribute('aria-label', 'GPU utilisation, percent, from 0 to 100');
+  }
+  function drawCompare(svg, learned, rule) {
+    svg.replaceChildren();
+    const W = 760, H = 220, left = 44, right = 16, top = 18, bottom = 28;
+    const plotW = W - left - right, plotH = H - top - bottom;
+    [0, 0.5, 1].forEach(tick => {
+      const y = top + plotH - tick * plotH;
+      svg.append(el('line', { x1: left, y1: y, x2: W - right, y2: y, class: 'ax' }));
+      const label = el('text', { x: 4, y: y + 4 });
+      label.textContent = tick.toFixed(1);
+      svg.append(label);
+    });
+    const stroke = (values, color, dash) => {
+      const finite = values.filter(v => Number.isFinite(v));
+      if (!finite.length) return;
+      const d = finite.map((v, i) => {
+        const x = left + (finite.length === 1 ? plotW / 2 : (i / (finite.length - 1)) * plotW);
+        const y = top + plotH - Math.max(0, Math.min(1, v)) * plotH;
+        return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }).join(' ');
+      const attrs = { d, fill: 'none', stroke: color, 'stroke-width': '2.2' };
+      if (dash) attrs['stroke-dasharray'] = dash;
+      svg.append(el('path', attrs));
+    };
+    stroke(rule, css('--mut') || '#949c97', '5 4');
+    stroke(learned, css('--sig') || '#ff6a2b');
+    svg.setAttribute('viewBox', '0 0 760 220');
+    svg.setAttribute('aria-label', 'Validation finds and the loop, on a scale from 0 to 1');
+  }
   function drawInstruments(obs, run) {
     const series = (run && run.series) || {};
-    const lanes = [
-      ['val/learned', 'Validation finds'],
-      ['val/rule', 'Loop, same check'],
-    ].map(([key, label]) => ({ label, values: (series[key] || []).map(p => +p[1]).filter(Number.isFinite) }));
     const trace = document.getElementById('ob-trace');
-    if (trace) drawLanes(trace, lanes);
+    if (trace) drawCompare(trace, (series['val/learned'] || []).map(p => +p[1]), (series['val/rule'] || []).map(p => +p[1]));
     const live = (obs && obs.pipeline && obs.pipeline.live_metrics) || {};
     const learned = lastOf(series['val/learned']), rule = lastOf(series['val/rule']);
     kpi(document.getElementById('ob-kpi'), [
@@ -224,7 +271,7 @@
     const samples = (obs && obs.telemetry) || [];
     const util = samples.map(s => num(s.gpu_util)).filter(v => v != null);
     const machine = document.getElementById('ob-machine');
-    if (machine) drawLine(machine, util, css('--ink') || '#eceee9');
+    if (machine) drawScale(machine, util, 0, 100, [0, 50, 100]);
     const stats = (obs && obs.telemetry_stats) || {};
     const latest = samples.length ? samples[samples.length - 1] : null;
     const gpu = latest ? num(latest.gpu_util) : null;
@@ -235,22 +282,6 @@
       : 'GPU ' + Math.round(gpu) + '%' + (temp == null ? '' : ', ' + Math.round(temp) + '°C') + ' just now.'
         + (peak == null ? '' : ' Peak in the window ' + Math.round(peak) + '%' + (peakT == null ? '' : ' and ' + Math.round(peakT) + '°C') + '.')
         + (gpu === 0 ? ' Patrol runs on the CPU, so an idle GPU is expected.' : ''));
-    const counts = (obs && obs.counts) || {};
-    kpi(document.getElementById('ob-counts'), [
-      [counts.dataset == null ? '—' : String(counts.dataset), 'Datasets'],
-      [counts.model == null ? '—' : String(counts.model), 'Models'],
-      [obs && obs.run_count != null ? String(obs.run_count) : '—', 'Runs'],
-      [obs && obs.metric_count != null ? String(obs.metric_count) : '—', 'Measurements'],
-    ]);
-    let loss = [];
-    for (const bucket of Object.values((obs && obs.metrics) || {})) {
-      if (bucket && bucket['train/loss']) loss = bucket['train/loss'].map(p => +p[1]).filter(Number.isFinite);
-    }
-    const ear = document.getElementById('ob-ear');
-    if (ear) drawLine(ear, loss, css('--ink') || '#eceee9');
-    text('ob-ear-note', loss.length
-      ? 'Hearing loss across the epochs that were posted. SIM. Last ' + loss[loss.length - 1].toFixed(4) + '.'
-      : 'No hearing-loss series is on the public record yet.');
   }
   let drawn = null;
   async function load() {

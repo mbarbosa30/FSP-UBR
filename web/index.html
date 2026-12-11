@@ -68,7 +68,7 @@
   <div class="in">
     <span class="kick">SIM · the policy</span>
     <h2 class="h2" id="trace-title">The check against the loop.</h2>
-    <p class="lede">Each point is a validation check, the same sites every time. The training mix changes every iteration, so those finds are not on this chart.</p>
+    <p class="lede">Orange is the policy. The dashed line is the loop. The scale runs from none found to all found. Each point is a validation check on the same sites. The training mix is not on this chart.</p>
     <div class="ds-kpi" id="ob-kpi"></div>
     <svg class="ds-ch" id="ob-trace" viewBox="0 0 760 300" role="img" aria-label="Policy trace"></svg>
     <p class="small" id="ob-rule"></p>
@@ -80,15 +80,20 @@
     <div>
       <span class="kick">DGX · 72 hours</span>
       <h2 class="h2" id="machine-title">The machine under the night.</h2>
-      <p class="lede" id="ob-machine-note">Load and temperature from the public telemetry.</p>
+      <p class="lede" id="ob-machine-note">GPU busy, on a scale from 0 to 100. The patrol trains on the CPU, so an idle line is expected.</p>
       <svg class="ds-ch" id="ob-machine" viewBox="0 0 760 220" role="img" aria-label="GPU utilisation and temperature"></svg>
     </div>
     <div>
-      <span class="kick">The record</span>
-      <h2 class="h2">What has been measured.</h2>
-      <div class="ds-kpi" id="ob-counts"></div>
-      <p class="small" id="ob-ear-note"></p>
-      <svg class="ds-ch" id="ob-ear" viewBox="0 0 360 150" role="img" aria-label="Hearing loss"></svg>
+      <span class="kick">How a run fits</span>
+      <h2 class="h2">Six parts. One night.</h2>
+      <ul class="ob-parts">
+        <li><a href="/hub/#/runs"><b>The night</b><span>The pipeline, in the order of the chapters above.</span></a></li>
+        <li><a href="/hub/#/runs"><b>Eyes</b><span>The camera, on photographs that were not drawn for the night.</span></a></li>
+        <li><a href="/hub/#/runs"><b>Ears</b><span>Each intrusion at one false alarm an hour.</span></a></li>
+        <li><a href="/hub/#/runs"><b>Ground</b><span>The cost of a route on sites the model has not driven.</span></a></li>
+        <li><a href="/hub/#/runs"><b>Patrol</b><span>Where to look, checked against the loop.</span></a></li>
+        <li><a href="/hub/#/runs"><b>Hardware</b><span>What the robot carries. A sweep, not a policy.</span></a></li>
+      </ul>
     </div>
   </div>
 </section>

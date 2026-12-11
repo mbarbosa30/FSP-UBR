@@ -146,7 +146,7 @@ svg.ins .t{fill:var(--ink);font-weight:560}
 .ds-num{font-weight:200;letter-spacing:-.045em;line-height:.9;font-variant-numeric:tabular-nums}
 /* one chart language: SVG axes, labels and legend, shared by every page */
 svg.ds-ch{width:100%;height:auto;display:block;overflow:visible}
-svg.ds-ch text{font:400 12.5px var(--fm);fill:var(--mut)}
+svg.ds-ch text{font:500 14px var(--f);fill:var(--body)}
 svg.ds-ch .ax{stroke:var(--line);stroke-width:1}
 svg.ds-ch .gd{stroke:var(--line);stroke-width:1}
 .ds-legend{display:flex;flex-wrap:wrap;gap:14px;font:400 12.5px var(--fm);color:var(--mut);margin-top:10px}
