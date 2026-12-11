@@ -60,6 +60,39 @@ class T(unittest.TestCase):
         self.assertEqual(PG.mean_or_none([1, 2]), 1.5)
         self.assertEqual(PG.mean_or_none([0.1234, 0.1234]), 0.123)
 
+    def test_two_bearings_meet_in_front_of_both_rovers(self):
+        hit = PG.cross_bearing((0.0, 0.0), 45.0, (1.0, 0.0), 90.0)
+        self.assertAlmostEqual(hit[0], 1.0, places=5)
+        self.assertAlmostEqual(hit[1], 1.0, places=5)
+        self.assertIsNone(PG.cross_bearing((0.0, 0.0), 0.0, (0.0, 1.0), 0.0))
+        self.assertIsNone(PG.cross_bearing((0.0, 0.0), 0.0, (1.0, 0.0), 180.0))
+
+    def test_the_moment_keeps_a_missing_clock_missing(self):
+        rep = PG.moment_report([
+            {"time_to_detect_s": 4.0, "time_to_alert_s": 4.0, "time_to_eyes_s": 40.0, "cross_bearing_m": 12.0, "heard_parked": True},
+            {"time_to_detect_s": 8.0, "time_to_alert_s": 8.0, "time_to_eyes_s": None, "cross_bearing_m": 20.0, "heard_parked": False},
+        ])
+        self.assertEqual(rep["time_to_detect_s"], 8.0)
+        self.assertEqual(rep["time_to_eyes_s"], 40.0)
+        self.assertEqual(rep["heard_parked"], 1)
+        self.assertIsNone(PG.moment_report([{"time_to_eyes_s": None}])["time_to_eyes_s"])
+
+    def test_anchor_stays_tight_then_loosens(self):
+        early = PG.anchor_schedule(0, 120, 0.5, 0.02, 0.03, 0.12)
+        self.assertEqual(early, (0.5, 0.03))
+        mid = PG.anchor_schedule(23, 120, 0.5, 0.02, 0.03, 0.12)
+        self.assertEqual(mid, (0.5, 0.03))
+        late = PG.anchor_schedule(119, 120, 0.5, 0.02, 0.03, 0.12)
+        self.assertAlmostEqual(late[0], 0.02)
+        self.assertAlmostEqual(late[1], 0.12)
+        self.assertGreater(PG.anchor_schedule(60, 120, 0.5, 0.02, 0.03, 0.12)[1], 0.03)
+
+    def test_collapse_is_a_drop_below_the_loop(self):
+        self.assertFalse(PG.collapsed_below(0.554, 0.554))
+        self.assertFalse(PG.collapsed_below(0.50, 0.554))
+        self.assertTrue(PG.collapsed_below(0.45, 0.554))
+        self.assertFalse(PG.collapsed_below(None, 0.554))
+
     def test_early_stop_v6_case(self):
         # no gain at all since the clone (last gain iter -1): first possible stop is iter 99, the
         # earliest MIN_ITERS (100) allows -- exactly where v6 stopped out of 300
