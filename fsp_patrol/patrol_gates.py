@@ -148,22 +148,75 @@ def listening_question_hits(family, episode):
     return sum(int(episode.get(k) or 0) for k in keys)
 
 
+def interval_finding(lo, hi, bar, *, low_is_good=True):
+    """What an interval shows. Overlap is unresolved. A missing bound is unresolved.
+
+    `low_is_good` is the alert-rate and the route-gap case: the whole interval must sit
+    below the bar to clear it, and wholly above it to miss it.
+    """
+    if lo is None or hi is None:
+        return "unresolved"
+    if low_is_good:
+        if hi < bar or (hi == bar and lo <= bar):
+            return "clears"
+        if lo > bar:
+            return "misses"
+        return "unresolved"
+    if lo > bar:
+        return "clears"
+    if hi < bar:
+        return "misses"
+    return "unresolved"
+
+
+def install_measured(measured, n, assumed, minimum=100):
+    """A measured rate replaces an assumption only when the count can carry it."""
+    if measured is None or n is None or int(n) < minimum:
+        return assumed, False
+    return measured, True
+
+
+def noise_cue_rate(report, threshold):
+    """False cues per hour on the held-out noise report, at one frozen threshold. None when that row is absent."""
+    if not isinstance(report, dict) or threshold is None:
+        return None
+    rows = ((report.get("subsets") or {}).get("noise") or {}).get("by_threshold") or {}
+    hit = rows.get(str(threshold))
+    if hit is None:
+        for key, row in rows.items():
+            try:
+                if abs(float(key) - float(threshold)) < 1e-6:
+                    hit = row
+                    break
+            except (TypeError, ValueError):
+                continue
+    if not isinstance(hit, dict) or hit.get("per_hour") is None:
+        return None
+    noise = (report.get("subsets") or {}).get("noise") or {}
+    return {"per_hour": float(hit["per_hour"]), "ci95": hit.get("per_hour_ci95"), "hours": noise.get("hours"), "label": "PUBLIC AUDIO"}
+
+
 def audio_budget_report(requested, selected, point):
     """The validation target is fixed before scoring the held-out background.
 
-    A point under the limit is not inside the budget when its interval crosses the limit.
+    `finding` is what the interval shows: clears, misses, or unresolved.
+    `status` is the decision. A siren needs the whole interval under the budget.
+    An overlap is unresolved as a finding, and still over_budget as a decision.
     """
     raw_test = point.get("test_false_alarms_per_h")
     ci = point.get("test_false_alarms_per_h_ci95")
+    lower = ci[0] if isinstance(ci, (list, tuple)) and len(ci) >= 2 else None
     upper = ci[1] if isinstance(ci, (list, tuple)) and len(ci) >= 2 else None
     if raw_test is None or point.get("resolvable") is False:
-        status = "unverified"
-    elif upper is not None and upper > requested:
-        status = "over_budget"
-    elif raw_test > requested:
-        status = "over_budget"
+        status, finding = "unverified", "unresolved"
     else:
-        status = "within_budget"
+        finding = interval_finding(lower, upper, requested) if upper is not None else ("misses" if raw_test > requested else "clears")
+        if upper is not None and upper > requested:
+            status = "over_budget"
+        elif raw_test > requested:
+            status = "over_budget"
+        else:
+            status = "within_budget"
     return {
         "evidence_class": "SIM",
         "requested_raw_cues_per_h": requested,
@@ -172,6 +225,7 @@ def audio_budget_report(requested, selected, point):
         "validation_raw_cues_per_h": point.get("val_false_alarms_per_h"),
         "heldout_raw_cues_per_h": raw_test,
         "heldout_raw_cues_per_h_ci95": point.get("test_false_alarms_per_h_ci95"),
+        "finding": finding,
         "status": status,
     }
 

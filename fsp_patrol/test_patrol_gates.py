@@ -88,9 +88,17 @@ class T(unittest.TestCase):
         self.assertEqual(report["heldout_raw_cues_per_h"], 6.125)
         self.assertEqual(PG.audio_budget_report(1, None, {})["status"], "unverified")
         crossing = {"resolvable": True, "test_false_alarms_per_h": 1.75, "test_false_alarms_per_h_ci95": [0.96, 2.94]}
-        self.assertEqual(PG.audio_budget_report(2.0, 1.0, crossing)["status"], "over_budget")
+        cross = PG.audio_budget_report(2.0, 1.0, crossing)
+        self.assertEqual(cross["status"], "over_budget")
+        self.assertEqual(cross["finding"], "unresolved")
         inside = {"resolvable": True, "test_false_alarms_per_h": 1.2, "test_false_alarms_per_h_ci95": [0.8, 1.6]}
         self.assertEqual(PG.audio_budget_report(2.0, 1.0, inside)["status"], "within_budget")
+        self.assertEqual(PG.audio_budget_report(2.0, 1.0, inside)["finding"], "clears")
+        proven = {"resolvable": True, "test_false_alarms_per_h": 73.0, "test_false_alarms_per_h_ci95": [62.0, 86.0]}
+        self.assertEqual(PG.audio_budget_report(1.0, 1.0, proven)["finding"], "misses")
+        self.assertEqual(PG.install_measured(0.78, 32, 0.85), (0.85, False))
+        self.assertEqual(PG.install_measured(0.53, 158, 0.45), (0.53, True))
+        self.assertEqual(PG.noise_cue_rate({"subsets": {"noise": {"hours": 2.0, "by_threshold": {"0.98": {"per_hour": 73.4}}}}}, 0.98)["per_hour"], 73.4)
         wall = {"intruders": 13, "audio_led": 0, "audio_led_occluded": 0, "audio_led_out_of_fov": 0}
         self.assertEqual(PG.listening_question_hits("behind_wall", wall), 0)
         led = {"audio_led_occluded": 0, "audio_led_out_of_fov": 2, "audio_led_beyond_camera": 4}

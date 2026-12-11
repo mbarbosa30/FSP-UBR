@@ -26,12 +26,14 @@ def test_eval_json_has_every_indicator(tiny):
     assert set(ev["per_class"]) == set(ev["classes"]) and all("recall_ci95" in v for v in ev["per_class"].values())
     assert ev["false_alarms"]["hours"] > 0 and len(ev["false_alarms"]["per_hour_ci95"]) == 2
     assert set(ev["operating_points"]) >= {"all_classes", "intrusion_cues", "any_event"} and "1.0" in ev["operating_points"]["any_event"]
+    assert ev["threshold_role"] == "classification" and ev["patrol_hearing"]["question"] and "by_class" in ev["patrol_hearing"]
+    assert ev["false_alarms"]["role"] == "classification_threshold"
     assert ev["operating_points"]["any_event"]["0.5"]["resolvable"] is False   # tiny: 15 s of validation background cannot hold 0.5 / h
     assert ev["baseline"]["name"].startswith("energy detector") and ev["baseline"]["doa_oracle_frames"]["n"] > 0
     m = ev["model"]; assert 100_000 < m["params"] < 1_000_000 and m["macs_per_s_audio"] > 0 and m["latency_label"] != "DGX"
     assert os.path.exists(d / "run" / "fsp-manifest-audio-eval.json") and os.path.exists(d / "run" / "examples" / "ex0.png")
     card = json.load(open(d / "run" / "dataset_card.json")); assert card["id"] == "fsp/audio-synth-v1" and card["open_clips"]["clips"] == 0
-    assert "[audio] SIM test, per class" in out
+    assert "patrol ear" in out and "classification threshold, not the patrol ear" in out
 
 
 def test_resume_skips_finished_work(tiny):

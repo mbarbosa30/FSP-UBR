@@ -120,11 +120,19 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
         return (k / n, n) if n else (None, 0)
     day, nd = pooled(["day"]); night, nn_ = pooled(["night", "dusk"])
     old = E.CFG["sensors"]["camera"]["p"]
-    new = (round(day, 4) if day is not None else old[0], round(night, 4) if night is not None else old[1])
+    day_p, day_ok = PG.install_measured(None if day is None else round(day, 4), nd, old[0])
+    night_p, night_ok = PG.install_measured(None if night is None else round(night, 4), nn_, old[1])
+    new = (day_p, night_p)
     E.CFG["sensors"]["camera"]["p"] = new
     tag = f"SIM detector {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: {cls} recall at <= {budget} FP per 1,000 frames (threshold {round(op['threshold'], 3)}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
-    return {"camera.p_day": (tag + f", day n={nd}") if day is not None else "assumed (no day frames in the test set)",
-            "camera.p_night": (tag + f", night+dusk n={nn_}") if night is not None else "assumed (no night frames in the test set)",
+    def side(ok, n, measured):
+        if measured is None:
+            return "assumed (no frames in the test set)"
+        if not ok:
+            return f"assumed (n={n} does not resolve the rate; measured {measured} stays off the sensor)"
+        return tag + f", n={n}"
+    return {"camera.p_day": side(day_ok, nd, day),
+            "camera.p_night": side(night_ok, nn_, night),
             "camera.fa_h": "assumed (a per-frame FP rate is not a per-hour alert rate)",
             "radar, lidar, mics, speeds, energy, stuck risk": "assumed", "_values": {"camera.p": list(new), "was": list(old)}}
 
@@ -148,14 +156,29 @@ def mics_from_audio(eval_path, budget="1.0"):
     old = dict(E.CFG["sensors"]["mics"])
     report = PG.audio_budget_report(requested, float(budget), op)
     pointer = report.get("status") == "over_budget"
-    if pointer:
-        # The held-out rate is too high for a siren. The ear still points: a cue slews the camera, and the
-        # camera is what confirms. The measured false-cue rate is kept so those slews are paid for.
+    if pointer and report.get("finding") == "unresolved":
+        print("[patrol] ear installed as a pointer: the synthetic false-cue interval crosses the alert budget "
+              f"({report.get('heldout_raw_cues_per_h')} per hour, {report.get('heldout_raw_cues_per_h_ci95')}). "
+              "That overlap is not a measured excess. A cue slews the camera. An alert still needs the camera.", flush=True)
+    elif pointer:
         print("[patrol] ear installed as a pointer: held-out false cues are over the alert budget "
               f"({report.get('heldout_raw_cues_per_h')} per hour). A cue slews the camera. An alert still needs the camera.", flush=True)
     E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
-    if op.get("test_false_alarms_per_h") is not None:
-        E.CFG["sensors"]["mics"]["fa_h"] = float(op["test_false_alarms_per_h"])
+    synthetic = op.get("test_false_alarms_per_h")
+    if synthetic is not None:
+        E.CFG["sensors"]["mics"]["fa_h"] = float(synthetic)
+    noise = None
+    stress = os.path.join(os.path.dirname(os.path.abspath(eval_path)), "musan_stress.json")
+    if os.path.isfile(stress):
+        try:
+            noise = PG.noise_cue_rate(json.load(open(stress)), op.get("threshold"))
+        except (OSError, ValueError):
+            noise = None
+    if noise is not None:
+        # The episode pays the noise-tested rate. The synthetic bed stays on the report as the other end.
+        E.CFG["sensors"]["mics"]["fa_h"] = float(noise["per_hour"])
+        print(f"[patrol] mic false cues use the noise test: {noise['per_hour']} per hour "
+              f"(synthetic bed {synthetic} per hour at the same threshold).", flush=True)
     tag = (f"SIM audio run {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: intrusion-cue recall at <= {budget} false alarms per hour "
            f"(threshold {op.get('threshold')}, n={op.get('n')}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
            + ("" if op.get("resolvable", True) else "; budget NOT resolvable on that run's validation background")
@@ -163,13 +186,21 @@ def mics_from_audio(eval_path, budget="1.0"):
     A = E.CFG["audio"]; A["p"] = round(op["recall"], 4); E.SOURCES_AUDIO["p"] = tag
     if pointer:
         A["pointer"] = True
-    if op.get("test_false_alarms_per_h") is not None:
-        A["fa_h"] = float(op["test_false_alarms_per_h"]); E.SOURCES_AUDIO["fa_h"] = "SIM audio: false alarms per hour on background-only test audio at that threshold"
-    med = (ev.get("doa") or {}).get("median_deg")
+    if synthetic is not None:
+        A["fa_h_sim"] = float(synthetic)
+    if noise is not None:
+        A["fa_h"] = float(noise["per_hour"]); A["fa_h_noise"] = float(noise["per_hour"])
+        E.SOURCES_AUDIO["fa_h"] = "PUBLIC AUDIO: false cues per hour on held-out noise at the patrol threshold. The synthetic bed is the other end of the range."
+    elif synthetic is not None:
+        A["fa_h"] = float(synthetic); E.SOURCES_AUDIO["fa_h"] = "SIM audio: false alarms per hour on background-only test audio at that threshold. Held-out noise was not beside this eval."
+    ph = ev.get("patrol_hearing") or {}
+    med = ph.get("direction_median_deg") if ph.get("direction_n") else (ev.get("doa") or {}).get("median_deg")
     if med:   # a Gaussian bearing error whose median absolute error is the model's SIM median
-        A["doa_sigma_deg"] = round(float(med) / 0.6745, 2); E.SOURCES_AUDIO["doa_sigma_deg"] = f"SIM audio: median direction error {med} deg / 0.6745"
+        A["doa_sigma_deg"] = round(float(med) / 0.6745, 2)
+        E.SOURCES_AUDIO["doa_sigma_deg"] = ("SIM audio: median direction error at the patrol threshold " if ph.get("direction_n") else "SIM audio: median direction error at the classification threshold ") + f"{med} deg / 0.6745"
+    fa_note = f"noise {noise['per_hour']} per hour, synthetic bed {synthetic}" if noise is not None else f"synthetic bed {synthetic}; held-out noise not beside this eval"
     return {"mics.p_day": tag, "mics.p_night": tag + " (same as day: simulated scenes have no day/night difference)",
-            "mics.fa_h": f"SIM audio: false alarms per hour on background-only test audio at that threshold ({op.get('test_false_alarms_per_h')})",
+            "mics.fa_h": f"mic false cues the episode pays: {fa_note}",
             "mics.range": "assumed", "_audio_budget": report, "_values_mics": {"installed": "pointer" if pointer else True, "p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
 
 
