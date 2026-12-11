@@ -57,6 +57,11 @@ class T(unittest.TestCase):
         self.assertNotIn(response.choose(False, False, True, False, 2, 0.9), ("engage", "intercept"))
         self.assertEqual(response.choose(False, False, True, False, 1, 0.05), "listen")
         self.assertEqual(response.choose(True, True, True, False, 1, 0.9), "slew")
+        self.assertEqual(RB.roster([1, 2], 3, [4], 10), [1, 2, 4])
+        posts = [{"kind": "camera", "node": 0}, {"kind": "camera", "node": 1, "slewed": 1.0}]
+        hit = response.camera_for(posts, (0.0, 0.0), {0: (10.0, 0.0), 1: (1.0, 0.0)}, 30.0)
+        self.assertEqual(hit["node"], 0)
+        self.assertIsNone(response.camera_for(posts, (100.0, 0.0), {0: (10.0, 0.0), 1: (1.0, 0.0)}, 30.0))
 
     def test_three_clocks_recover_a_source(self):
         source = (12.0, 18.0)
