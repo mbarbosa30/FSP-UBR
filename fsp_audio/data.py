@@ -6,6 +6,7 @@ baseline and the examples can use the raw channels, and done.json with the split
 """
 import hashlib, json, os
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
@@ -15,16 +16,31 @@ SPLIT_SEED = {"train": 1_000_000, "val": 2_000_000, "test": 3_000_000, "train_bg
 _BANK = {}
 
 
-def _bank(d, split):
-    k = (d, split)
+def _bank_sha256(d, split):
+    """Hash the index and each available clip load_bank can use, once per render request."""
+    index = (Path(d) / "bank.json").read_bytes()
+    digest = hashlib.sha256(index)
+    for clip in json.loads(index)["clips"]:
+        if clip["split"] != split.replace("_bg", ""):
+            continue
+        name = clip["id"] + ".npy"
+        if Path(name).name != name:
+            raise ValueError("expected a clip id, not a path")
+        path = Path(d) / name
+        digest.update(hashlib.sha256(path.read_bytes()).digest() if path.exists() else b"\0" * 32)
+    return digest.hexdigest()
+
+
+def _bank(d, split, bank_sha):
+    k = (d, split, bank_sha)
     if k not in _BANK:
         _BANK[k] = fsd50k.load_bank(d, split.replace("_bg", ""))
     return _BANK[k]
 
 
 def _one(args):
-    seed, kind, dur, bank_dir, split, engine, geometry, p_real, keep_audio, hard_neg, noise_bank, noise_share = args
-    x, man, lab = Z.make_clip(seed, dur, kind, bank=_bank(bank_dir, split), p_real=p_real, engine=engine, geometry=geometry,
+    seed, kind, dur, bank_dir, split, engine, geometry, p_real, keep_audio, hard_neg, noise_bank, noise_share, bank_sha = args
+    x, man, lab = Z.make_clip(seed, dur, kind, bank=_bank(bank_dir, split, bank_sha), p_real=p_real, engine=engine, geometry=geometry,
                               hard_neg_share=hard_neg, noise_bank=noise_bank, noise_share=noise_share)
     f = Fe.features(x).astype(np.float16)
     return f, lab["active"], lab["azimuth_deg"].astype(np.float16), man, (np.clip(x * 32767, -32768, 32767).astype(np.int16) if keep_audio else None)
@@ -42,6 +58,8 @@ def render_split(root, split, n, dur, kind_mix, bank_dir=None, engine="auto", ge
     d = os.path.join(root, split); os.makedirs(d, exist_ok=True)
     cfg = {"n": n, "duration_s": dur, "background_share": kind_mix, "bank": bool(bank_dir and os.path.exists(os.path.join(bank_dir, "bank.json"))),
            "engine": engine, "geometry": geometry, "p_real": p_real, "generator": Z.GENERATOR_VERSION, "seed_base": SPLIT_SEED[split]}
+    if cfg["bank"]:
+        cfg["bank_sha256"] = _bank_sha256(bank_dir, split)
     if hard_neg:
         cfg["hard_neg"] = hard_neg   # only recorded when set: a default run keeps the old config, so existing rendered splits still resume-skip
     if noise_share:
@@ -56,7 +74,8 @@ def render_split(root, split, n, dur, kind_mix, bank_dir=None, engine="auto", ge
     aud = np.lib.format.open_memmap(os.path.join(d, "audio.npy"), "w+", np.int16, (n, ns, 4)) if keep_audio else None
     rng = np.random.default_rng(SPLIT_SEED[split])
     kinds = ["background" if rng.random() < kind_mix else "event" for _ in range(n)]
-    jobs = [(SPLIT_SEED[split] + i, kinds[i], dur, bank_dir, split, engine, geometry, p_real, keep_audio, hard_neg, noise_bank, noise_share) for i in range(n)]
+    jobs = [(SPLIT_SEED[split] + i, kinds[i], dur, bank_dir, split, engine, geometry, p_real, keep_audio, hard_neg, noise_bank, noise_share,
+             cfg.get("bank_sha256")) for i in range(n)]
     mans = [None] * n
     with ProcessPoolExecutor(workers or max(1, (os.cpu_count() or 2) - 1)) as ex:
         for i, (f, a, z, m, x) in enumerate(ex.map(_one, jobs, chunksize=4)):
