@@ -103,6 +103,17 @@ PLATFORMS = {
                    "notes": "Orin Nano runs a larger detector (A: reach 14 m); D500 lidar 360 deg and OAK-D Lite depth camera (R), lidar range here 8 m (A)", "lidar_range": 8.0},
     "beast_x10": {"base": "beast", "label": "10 UGV Beasts (about the cost of one Go2)", "price_usd": "about 3,700 for ten", "rovers": 10,
                   "notes": "ten of the Pi 5 kit; one charger each assumed"},
+    # A humanoid. Stand about 35 kg with battery, depth camera, 3D lidar, 4-mic array, a 9000 mAh 13-string pack,
+    # charger 54 V 5 A, about 2 h. Watt-hours are 13 x 3.7 V x 9 Ah, calculated, not a published watt-hour figure.
+    # Eye height, field of view, patrol speed, draw, stuck chances, and detection chances are assumed. Not the walker.
+    "g1": {"label": "a humanoid", "price_usd": "", "mass_kg": 35.0, "eye_m": 1.15, "max_grade": 0.36,
+           "idle_w": 80.0, "battery_wh": 433.0, "charge_w": 270.0,
+           # Watts are above the 80 W stand. Asphalt total is 215 W, so 433 Wh lasts about 2 h, the maker's runtime.
+           "surfaces": {"asphalt": (1.2, 135.0, 0.002), "paving": (1.1, 140.0, 0.003), "grass": (0.8, 150.0, 0.01), "tall_grass": (0.5, 160.0, 0.04),
+                        "bank": (0.5, 160.0, 0.05), "kerb": (0.4, 155.0, 0.08), "rubble": (0.35, 170.0, 0.08)},
+           "camera": {"p": (0.8, 0.5), "range": 18.0}, "view": {"mode": "aimed", "fov_deg": 90.0}, "turn_dps": 60.0,
+           "kit": ["camera", "lidar", "mics"], "lidar_range": 20.0,
+           "notes": "ASSUMED gait. Stand 80 W plus 135 W walking on asphalt is 215 W, so the 433 Wh pack lasts about 2 h. Eye 1.15 m, 90 deg, 1.2 m/s, camera 18 m, lidar 20 m."},
 }
 for _k, _v in list(PLATFORMS.items()):
     if "base" in _v:
@@ -122,6 +133,11 @@ ASSUMED = {
                    "surface speeds below the 0.35 m/s maker top speed", "driving draw per surface", "stuck chances per surface",
                    "camera reach 14 m and detection chance", "D500 lidar range 8 m and detection chances",
                    "mic1 false-alarm rate 2/h, range 22 m and detection chances"],
+    "g1": ["eye height 1.15 m", "camera field of view 90 deg",
+           "patrol speed 1.2 m/s on asphalt, lower on other surfaces",
+           "standing draw 80 W; walking adds 135 W on asphalt (215 W total, about 2 h from 433 Wh)",
+           "stuck chances per surface", "camera detection chance and 18 m reach", "lidar range 20 m",
+           "turn rate 60 deg/s", "max grade 0.36"],
 }
 
 
