@@ -177,6 +177,12 @@ def main():
     if hj and os.environ.get("HJ_URL") and os.environ.get("HJ_RUNNER_TOKEN"):
         try:
             hub = hj.Hub()
+            # An unknown model id makes the hub store the run as private, so the card is published first.
+            hub.publish("model", "hj/fsp-site-response", "Site response head",
+                        {"label": "SIM", "source": "sim", "recipe": "site-response",
+                         "actions": list(ACTIONS), "score": "eyes within 30 seconds", "movement": "loop"},
+                        summary="Picks listen, slew, radar, dispatch, or alert. Movement stays the loop.",
+                        visibility="public")
             run = hub.start_run("Site response: eyes within 30s, radios in the mix", kind="train", visibility="public",
                                 model_id="hj/fsp-site-response", source="sim",
                                 config={"label": "SIM", "recipe": "site-response", "families": list(FAMILIES) + ["noise_only"],
