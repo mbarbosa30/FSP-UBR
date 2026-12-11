@@ -64,6 +64,16 @@ async function rpData(r) {
   return { r, S, det, aud, pat, navRun, specs, field, study, tel, live, ...ref };
 }
 const rpSer = (run, ...keys) => { const s = run?.series || {}; for (const k of keys) if ((s[k] || []).length) return s[k]; return []; };
+// The patrol record can be members-only. Its numeric training trace is then copied onto the public pipeline.
+function rpPatrolTrace(D) {
+  if (D.pat?.series && (D.pat.series['val/learned'] || D.pat.series.detect_rate)) return D.pat;
+  const series = D.r?.series || {};
+  if (series['val/learned'] || series.detect_rate) {
+    const running = (D.r.live_status || D.r.status) === 'running' && D.r.live_stage === 'patrol';
+    return { series, status: running ? 'running' : D.r.status };
+  }
+  return D.pat || null;
+}
 const rpRow = (S, layer, re) => ((S.scorecard?.layers || []).find(l => l.layer === layer)?.rows || []).find(x => re.test(x.name)) || null;
 
 // ---------------------------------------------------------------- chart primitives
@@ -200,6 +210,7 @@ function rpLive(D) {
   const chart = series.length > 1 ? rpLines([{ name: 'progress', pts: series.map(p => [(p.t - series[0].t) / 60, p.progress]), color: RPC.cob, dots: false }],
       { w: 520, h: 120, r: 60, yfmt: v => Math.round(v * 100) + '%', xfmt: v => Math.round(v) + ' min', xname: 'minute', ymin: 0, ymax: 1, aria: 'run progress over time', empty: 'Waiting for the first heartbeat' })
     : `<div class="rp-wait">${ls === 'stalled' ? 'No heartbeat points yet — the runner has gone quiet' : ls === 'failed' || ls === 'finished' ? 'No heartbeat points were ever reported' : 'Waiting for the first heartbeat'}</div>`;
+  const patrolCurve = !pat && (r.series?.detect_rate || []).length > 1 ? `<div style="margin-top:14px">${rpLines([{ name: 'training trace', pts: r.series.detect_rate, color: RPC.cob }], { w: 520, h: 180, r: 70, yfmt: v => Math.round(v * 100) + '%', xname: 'iteration', aria: 'patrol training detection by iteration' })}<p class="rp-foot">SIM training iterations. Not the held-out patrol score.</p></div>` : '';
   const tail = [...new Set([r.log_tail, det?.log_tail, pat?.log_tail].filter(Boolean))].join('\n');   // the parent's forwarded line and the child's own are the same line: show it once
   const childLink = isTrain && det ? `<p class="rp-foot"><a href="#/run/${rpEsc(det.id)}">Eyes detector training &rarr;</a> live curves, architecture, data and lineage for this stage.</p>`
     : curStage === 'patrol' && pat ? `<p class="rp-foot"><a href="#/run/${rpEsc(pat.id)}">Patrol training &rarr;</a> live curves and validation for this stage.</p>` : '';
@@ -218,12 +229,13 @@ function rpLive(D) {
   const hasMetrics = ['detect_rate', 'stale_share', 'false_alerts_per_h', 'ttd_median_s', 'reward', 'val/map50', 'best_map50', 'train/loss'].some(k => lm[k] != null);
   return rpSection('live', stateTitle, stateSub,
     `${stale}${decisionCard}<div class="rp-card"><div class="rp-ch"><h3>${ls === 'running' ? 'Live now' : ls === 'stalled' ? 'Stalled' : ls === 'finished' ? 'Finished' : 'Failed'}</h3><span class="rp-tags"><span class="rp-tag ${ls === 'running' ? 'sim' : 'ass'}">${rpEsc(ls)}</span></span></div>
-     <p class="rp-cs">${rpEsc(age)}${curStage ? ` · stage: ${rpEsc(curStage)}` : ''}${!strategyStage && r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''}${ls === 'running' ? ' · page refreshes every 20 s while live' : ''}</p>
+     <p class="rp-cs">${rpEsc(age)}${curStage ? ` · stage: ${rpEsc(curStage)}` : ''}${!strategyStage && r.live_iter != null ? ` · iteration ${r.live_iter}${r.live_iters_total ? ' of ' + r.live_iters_total : ''}` : ''}${(curStage === 'train' || curStage === 'audio') && r.live_epoch != null ? ` · epoch ${r.live_epoch}` : ''}${ls === 'running' ? ' · page refreshes every 20 s while live' : ''}</p>
      <div class="rp-livebar">${bar}</div>${evaluationLine}
      ${isLive || hasMetrics ? `<div class="rp-kpis" style="margin-top:14px">${tiles}</div>` : '<p class="rp-cs" style="margin-top:14px">No live metrics were ever reported — the run stopped before patrol reported anything.</p>'}
      ${strategyStage ? '' : `<div style="margin-top:14px">${chart}</div>`}
+     ${patrolCurve}
      ${childLink}
-     ${tail ? `<pre class="rp-log" aria-label="last reported log lines">${rpEsc(tail.slice(-2000))}</pre>` : '<p class="rp-foot">No log lines reported yet.</p>'}
+     ${tail ? `<pre class="rp-log" aria-label="last reported log lines">${rpEsc(tail.slice(-2000))}</pre>` : (hasMetrics ? '<p class="rp-foot">Latest iteration above. The raw log stays on the training machine.</p>' : '<p class="rp-foot">No log lines reported yet.</p>')}
      <p class="rp-foot">Heartbeat: at least every 60 s while the run is alive, from the runner on the DGX. Stalled means no heartbeat for over 5 minutes. Only counts and log lines are posted here — no raw video, no telemetry, no private runs.</p></div>`);
 }
 
@@ -271,7 +283,8 @@ function rpInstruments(D) {
   const per = rpRow(S, 'perception', /^mAP50 \(all/), testV = per?.value ?? det?.summary?.test_map50, pb = det?.config?.previous_best;
   const before = per?.before ?? (pb?.test_map50 != null && pb.test_set_sha256 && pb.test_set_sha256 === det?.summary?.test_set_sha256 ? pb.test_map50 : null);   // only on the same test frames
   const f1 = rpSer(aud, 'val/macro_f1'), pf1 = rpSer(pa, 'val/macro_f1'), AU = aud?.summary?.audio || {};
-  const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), pvl = rpSer(pp, 'val/learned');
+  const trace = rpPatrolTrace(D);
+  const vl = rpSer(trace, 'val/learned'), vr = rpSer(trace, 'val/rule'), train = rpSer(trace, 'detect_rate'), pvl = rpSer(pp, 'val/learned');
   const prow = rpRow(S, 'patrol', /^intruders detected/);
   const FC = field?.summary?.field_check, fr = k => (FC?.rows || []).find(x => x.key === k);
   const tile = (name, big, unit, delta, deltaGood, sub, spark, tags) => `<div class="rp-inst">
@@ -283,8 +296,10 @@ function rpInstruments(D) {
     : v50.length ? tile('Sees', rpNum(v50.at(-1)[1], 3), '', 'still training', true, 'Trainer\'s validation score; the exam comes at the end', rpSpark(v50, pv50), rpTag('SIM')) : tile('Sees', '–', '', '', true, 'Starts once the worlds are rendered', '', rpTag('SIM'));
   const hearV = AU.pooled?.macro_f1 ?? f1.at(-1)?.[1], hb = pa?.summary?.audio?.pooled?.macro_f1;
   const hear = hearV != null ? tile('Hears', rpNum(hearV, 2), '', hb != null ? `${hearV - hb >= 0 ? '+' : '−'}${Math.abs(hearV - hb).toFixed(2)} on the last run` : '', hearV >= (hb ?? 0), `Sound-event score (F1)${AU.doa?.median_deg != null ? `; direction off by ${AU.doa.median_deg.toFixed(0)}° (median)` : ''}`, rpSpark(f1, pf1), rpTag('SIM')) : tile('Hears', '–', '', '', true, 'Trains after the detector', '', rpTag('SIM'));
-  const L = prow?.value ?? vl.at(-1)?.[1], R = prow?.before ?? vr.at(-1)?.[1];
-  const patrol = L != null ? tile('Patrols', rpNum(100 * L, 0), '%', R != null ? `${rpPts(L - R, 1)} vs the simple rule${!prow && pat?.status === 'running' ? ', so far' : ''}` : '', L >= (R ?? 0), !prow && pat?.status === 'running' ? `Still training (${vl.length} checks so far): intruders found on sites it never trained on` : 'Intruders found on sites it never trained on', rpSpark(vl, pvl), rpTag('SIM') + rpTag('ASSUMED')) : tile('Patrols', '–', '', '', true, 'Trains last', '', rpTag('SIM') + rpTag('ASSUMED'));
+  const held = vl.length > 0;
+  const L = prow?.value ?? (held ? vl.at(-1)?.[1] : train.at(-1)?.[1]), R = prow?.before ?? vr.at(-1)?.[1];
+  const patrolSub = !held ? 'Latest training iteration. Not a held-out score.' : !prow && trace?.status === 'running' ? `Still training (${vl.length} checks so far): intruders found on sites it never trained on` : 'Intruders found on sites it never trained on';
+  const patrol = L != null ? tile('Patrols', rpNum(100 * L, 0), '%', R != null ? `${rpPts(L - R, 1)} vs the simple rule${!prow && trace?.status === 'running' ? ', so far' : ''}` : '', L >= (R ?? 0), patrolSub, rpSpark(held ? vl : train, pvl), rpTag('SIM') + rpTag('ASSUMED')) : tile('Patrols', '–', '', '', true, 'Trains last', '', rpTag('SIM') + rpTag('ASSUMED'));
   const A = fr('assumed'), F = fr('fielded');
   const gap = A && F ? tile('Reality gap', rpNum(100 * F.found, 0), '%', `${rpPts(F.found - A.found, 0)} once the sim behaves like the real robot`, false, `Found by the robot as fielded today, against ${rpPct(A.found, 0)} under the old assumptions`,
       `<div class="rp-gapbar" aria-hidden="true"><i style="width:${100 * A.found / Math.max(A.found, .01)}%"></i><b style="width:${100 * F.found / Math.max(A.found, .01)}%"></b></div>`, rpTag('SIM') + rpTag('FIELD'))
@@ -293,16 +308,20 @@ function rpInstruments(D) {
 }
 
 function rpLearning(D) {
-  const { det, aud, pat, pd, pa, pp } = D;
+  const { det, aud, pat, pd, pa, pp, r } = D;
   const v50 = rpSer(det, 'val/map50', 'val/ema_mAP_50'), pv = rpSer(pd, 'val/map50', 'val/ema_mAP_50'), test = det?.summary?.test_map50;
   const c1 = rpLines([{ name: 'previous run', pts: pv, color: RPC.slate2, lab: RPC.slate, w: 1.8 }, { name: 'tonight', pts: v50, color: RPC.cob }], { w: 374, r: 78, h: 210, yfmt: v => v.toFixed(2), xfmt: v => v + 1, xname: 'epoch', marks: [], aria: 'detector validation score per epoch', empty: 'The detector has not started' });
   const f1 = rpSer(aud, 'val/macro_f1'), pf = rpSer(pa, 'val/macro_f1');
   const c2 = rpLines([{ name: 'previous run', pts: pf, color: RPC.slate2, lab: RPC.slate, w: 1.8 }, { name: 'tonight', pts: f1, color: RPC.cob }], { w: 374, r: 78, h: 210, yfmt: v => v.toFixed(2), xname: 'epoch', aria: 'hearing score per epoch', empty: 'Hearing trains after the detector' });
-  const vl = rpSer(pat, 'val/learned'), vr = rpSer(pat, 'val/rule'), early = pat?.summary?.stopped_early;
-  const c3 = rpLines([{ name: 'simple rule', pts: vr, color: RPC.slate, dash: '5 4', w: 1.6 }, { name: 'learned', pts: vl, color: RPC.cob, dots: true }], { w: 374, r: 78, h: 210, yfmt: v => (100 * v).toFixed(0) + '%', xname: 'iteration', marks: early ? [{ x: early.last_gain_iter, label: 'last clear gain' }] : [], aria: 'patrol validation: learned policy against the rule', empty: 'Patrol training starts last' });
+  const trace = rpPatrolTrace(D);
+  const vl = rpSer(trace, 'val/learned'), vr = rpSer(trace, 'val/rule'), train = rpSer(trace, 'detect_rate');
+  const early = pat?.summary?.stopped_early;
+  const learnedPts = vl.length ? vl : train, learnedName = vl.length ? 'learned' : 'training trace';
+  const c3 = rpLines([{ name: 'simple rule', pts: vr, color: RPC.slate, dash: '5 4', w: 1.6 }, { name: learnedName, pts: learnedPts, color: RPC.cob, dots: true }], { w: 374, r: 78, h: 210, yfmt: v => (100 * v).toFixed(0) + '%', xname: 'iteration', marks: early ? [{ x: early.last_gain_iter, label: 'last clear gain' }] : [], aria: 'patrol: learned policy against the rule', empty: r.live_stage === 'patrol' ? 'Patrol is training. The first posted point has not arrived.' : 'Patrol training starts last' });
+  const patrolCaption = vl.length ? 'Share of intruders found on held-out sites, learned policy against the simple rule' : 'Share of intruders found on each training iteration. Not the held-out score.';
   const card = (t, s, c, tags) => `<div class="rp-card"><div class="rp-ch"><h3>${t}</h3><span class="rp-tags">${tags}</span></div><p class="rp-cs">${s}</p>${c}</div>`;
   return rpSection('learn', 'How it learned', 'Tonight against the previous run, on data held out from training.',
-    `<div class="rp-g3">${card('Seeing', 'Validation score per epoch' + (test != null ? `; final exam ${test.toFixed(3)}` : ''), c1, rpTag('SIM'))}${card('Hearing', 'Sound-event F1 per epoch', c2, rpTag('SIM'))}${card('Patrolling', 'Share of intruders found on held-out sites, learned policy against the simple rule', c3, rpTag('SIM') + rpTag('ASSUMED'))}</div>`);
+    `<div class="rp-g3">${card('Seeing', 'Validation score per epoch' + (test != null ? `; final exam ${test.toFixed(3)}` : ''), c1, rpTag('SIM'))}${card('Hearing', 'Sound-event F1 per epoch', c2, rpTag('SIM'))}${card('Patrolling', patrolCaption, c3, rpTag('SIM') + rpTag('ASSUMED'))}</div>`);
 }
 
 // sim against the field: what changed between assumption and measurement, then what closes the gap

@@ -191,6 +191,41 @@ async function visiblePipelineChildren(env, summaries, demo) {
 }
 const stageView = stages => Object.fromEntries(Object.entries(stages || {}).map(([key,v])=>[key,
   Object.fromEntries(['status','started','ended'].filter(f=>typeof v?.[f]==='string').map(f=>[f,v[f]]))]));
+// Aggregate training rates the runner already forwards onto the public pipeline.
+// Site names, logs, paths and the private patrol record stay off this view.
+const PUBLIC_LIVE_KEYS = new Set(['stages_done','stages_total','detect_rate','stale_share','false_alerts_per_h','ttd_median_s','reward','stuck','stranded','val_detect_rate','val_stranded','rule_detect_rate','replay_buffer','val/map50','val/map','best_map50','train/loss']);
+const PUBLIC_PATROL_KEYS = new Set(['detect_rate','stale_share','false_alerts_per_h','ttd_median_s','reward','stuck','stranded','val/learned','val/learned_greedy','val/rule','val/learned_ttd_s','val/rule_ttd_s','val/learned_key_watched','val/rule_key_watched']);
+const publicLiveMetrics = metrics => Object.fromEntries(Object.entries(metrics || {}).filter(([k,v]) => PUBLIC_LIVE_KEYS.has(k) && Number.isFinite(+v)).map(([k,v]) => [k, +v]));
+const publicLiveSeries = series => (Array.isArray(series) ? series : []).flatMap(p => {
+  if (!p || typeof p !== 'object') return [];
+  const out = {};
+  if (Number.isFinite(+p.t)) out.t = +p.t;
+  if (Number.isFinite(+p.iter)) out.iter = +p.iter;
+  if (Number.isFinite(+p.progress)) out.progress = +p.progress;
+  if (typeof p.stage === 'string' && /^[a-z0-9-]{1,40}$/.test(p.stage)) out.stage = p.stage;
+  return Object.keys(out).length ? [out] : [];
+});
+async function publicPatrolTrace(env, demo, id) {
+  const take = rows => {
+    const series = {};
+    for (const row of rows) {
+      const key = row.key ?? row[0], step = +(row.step ?? row[1]), value = +(row.value ?? row[2]);
+      if (!PUBLIC_PATROL_KEYS.has(key) || !Number.isFinite(step) || !Number.isFinite(value)) continue;
+      (series[key] ||= []).push([step, value]);
+    }
+    for (const key of Object.keys(series)) series[key] = series[key].slice(-400);
+    return series;
+  };
+  if (!id) return {};
+  if (demo) {
+    const run = (DEMO.RUNS || []).find(item => item.id === id);
+    return take(Object.entries(run?.series || {}).flatMap(([key, pts]) => (Array.isArray(pts) ? pts : []).map(p => ({ key, step: p?.[0], value: p?.[1] }))));
+  }
+  if (!env.DB) return {};
+  const keys = [...PUBLIC_PATROL_KEYS];
+  const { results } = await env.DB.prepare(`SELECT key, step, value FROM metrics WHERE run_id = ? AND key IN (${keys.map(() => '?').join(',')}) ORDER BY key, step`).bind(id, ...keys).all();
+  return take(results || []);
+}
 function publicPipeline(row, ids) {
   if (row?.kind !== 'pipeline') return row;
   const s = row.summary || {}, links = Object.fromEntries(pipelineChildren(s).filter(([,id])=>ids.has(id)));
@@ -208,10 +243,10 @@ function publicPipeline(row, ids) {
     if (['not_measured','pass','fail','skipped','failed'].includes(l.outcome)) layer.outcome=l.outcome;
     return layer;
   })};
-  // Old runners forwarded child metrics/logs onto their public parent, even for private children.
-  // Detailed curves are available from the independently visibility-checked child records.
-  const live_metrics = Object.fromEntries(Object.entries(row.live_metrics || {}).filter(([k,v])=>['stages_done','stages_total'].includes(k) && Number.isInteger(v)));
-  return {...row,summary,live_metrics,live_series:[],series:{},log_tail:null};
+  // Logs, paths and private child records stay off the public pipeline. Aggregate rates and
+  // the heartbeat points (time, iteration, progress, stage) are the live training trace.
+  const live_metrics = publicLiveMetrics(row.live_metrics);
+  return {...row,summary,live_metrics,live_series:publicLiveSeries(row.live_series),series:{},log_tail:null};
 }
 async function listRuns(env, demo, r) {
   const project = async rows => {
@@ -224,8 +259,18 @@ async function listRuns(env, demo, r) {
   return project(vis(results.map(x => ({ ...stripLive(x), config: parse(x.config), summary: parse(x.summary), ...liveSummary(x) })), r));
 }
 async function getRun(env, demo, r, id) {
-  const pub = async x => x && !canSeePrivate(r) ? aliasRow(env, x.kind==='pipeline'
-    ? publicPipeline(x,await visiblePipelineChildren(env,[x.summary],demo)) : x) : x;
+  const pub = async x => {
+    if (!x || canSeePrivate(r)) return x;
+    if (x.kind !== 'pipeline') return aliasRow(env, x);
+    const ids = await visiblePipelineChildren(env, [x.summary], demo);
+    const view = publicPipeline(x, ids);
+    const patrolId = pipelineChildren(x.summary).find(([k]) => k === 'patrol_run')?.[1];
+    if (patrolId && !ids.has(patrolId)) {
+      const trace = await publicPatrolTrace(env, demo, patrolId);
+      if (Object.keys(trace).length) view.series = trace;
+    }
+    return aliasRow(env, view);
+  };
   if (demo) { const x = DEMO.RUNS.find(i => i.id === id); return x && vis([x], r)[0] ? pub({ ...stripLive(x), ...liveDetail(x), live_series: asArr(x.live_series) }) : null; }
   const x = await env.DB.prepare('SELECT * FROM runs WHERE id = ?').bind(id).first();
   if (!x || !vis([x], r)[0]) return null;
