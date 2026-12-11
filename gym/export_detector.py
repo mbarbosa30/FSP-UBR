@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 LABEL = "DGX"
 LAT_LABEL = "DGX GPU, not the robot computer"
+CPU_SESSION_CODE = 3
 
 
 def sha256_file(p):
@@ -148,8 +149,12 @@ def main():
     att = provenance.attest(out, "export", [jp] + prods, [{"path": os.path.basename(ckpt), "sha256": rep["checkpoint_sha256"], "bytes": os.path.getsize(ckpt)}], label=LABEL)
     print(f"[export] wrote {jp} ({LAT_LABEL}); manifest {att['manifest_sha256'][:16]}")
     if cpu_only:
-        raise SystemExit("[export] REFUSED: ONNX ran on the CPU at " + ", ".join(cpu_only)
-                         + ". Install onnxruntime-gpu and export again. Parity cannot pass on a CPU session.")
+        # Exit 3 is the code fsp_full.sh already treats as "no CUDA provider".
+        # A bare SystemExit message is exit 1, which the script reports as a missing file.
+        print("[export] REFUSED: ONNX ran on the CPU at " + ", ".join(cpu_only)
+              + ". Install onnxruntime-gpu and export again. Parity cannot pass on a CPU session.",
+              flush=True)
+        raise SystemExit(CPU_SESSION_CODE)
 
 
 if __name__ == "__main__":

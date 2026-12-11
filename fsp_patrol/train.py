@@ -84,6 +84,12 @@ if TEACHER_NAME == "loop":
     E.TEACHER = E.policy_loop
 REF_NAME = {"loop": "UBR loop (rovers on one loop inside the fence, evenly phased)", "target": "ground-station rule (stalest fence first)"}.get(TEACHER_NAME, TEACHER_NAME)
 # a real site twin (FSP_SITE, read in place, never copied): a share of training episodes runs there, and the final race is on it
+# The shell guard is not the only door. A direct trainer start refuses Sines the same way, including a renamed folder.
+_site = os.environ.get("FSP_SITE") or ""
+if _site:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gym"))
+    import site_guard
+    site_guard.resolve_training_site(_site, os.path.expanduser("~"))
 try:
     import twin as TW
     TWIN = TW.load()
@@ -173,20 +179,27 @@ def write_resume(path, payload):
     os.replace(path + ".tmp", path)
 
 
-def episode(net, seed, rovers, mics, policy=None, scen=None):
+def episode(net, seed, rovers, mics, policy=None, scen=None, site=None):
     """scen=(family, seed, gen): a scenario episode on a fresh procedural layout (fsp_patrol/scenarios.py)."""
-    drawn = BODY.draw(seed, E.CFG) if E.body_enabled() else None
+    drawn = None if site is not None else (BODY.draw(seed, E.CFG) if E.body_enabled() else None)
     if drawn:
         E._merge(E.CFG, BODY.overlay(E.CFG, drawn))
         rovers = drawn["fleet"]
     sensors = drawn["kit"] if drawn else KIT
-    if scen:
+    # An explicit site is the competence curve. It does not enter checkpoint selection.
+    if site is not None:
+        source = "competence"
+        env = E.Patrol(site, rovers, seed=seed, mics=mics, sensors=sensors)
+    # The twin coin toss wins over a scenario slot. Otherwise every curriculum episode
+    # is a scenario and the training twin is never seen.
+    elif PG.take_twin(seed, TWIN is not None, TWIN_P):
+        scen = None
+        source = "site_twin"
+        env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=sensors)
+    elif scen:
         source = "scenario/" + scen[0]
         import scenarios as SC
         env = SC.build(scen[0], scen[1], rovers, sensors or (["camera", "radar", "lidar"] + (["mics"] if mics else [])), gen=scen[2])
-    elif TWIN and np.random.default_rng(int(seed) + 777).random() < TWIN_P:   # the real site, new intruders each seed
-        source = "site_twin"
-        env = E.Patrol(TWIN[0], rovers, seed=seed, mics=mics, sensors=sensors)
     else:
         source = "procedural_site"
         ground = season = None
@@ -239,13 +252,13 @@ def _field_draw(seed):
 
 
 def _w_episode(args):
-    sd, seed, rovers, mics, scen, policy = args
+    sd, seed, rovers, mics, scen, policy, site = args
     calibration_seed = _field_draw(seed)
     _as(calibration_seed)
     if policy == "rule":
-        tr, summ = episode(None, seed, rovers, mics, policy=RULE, scen=scen)
+        tr, summ = episode(None, seed, rovers, mics, policy=RULE, scen=scen, site=site)
     else:
-        net = Net(); net.load_state_dict(sd); net.eval(); tr, summ = episode(net, seed, rovers, mics, scen=scen)
+        net = Net(); net.load_state_dict(sd); net.eval(); tr, summ = episode(net, seed, rovers, mics, scen=scen, site=site)
     summ["parameter_source"] = "field_sampled" if calibration_seed is not None else "assumed"
     if FIELD_MIX:
         _as(None)   # back to the assumed robot (matters when this runs in the main process)
@@ -253,8 +266,12 @@ def _w_episode(args):
 
 
 def _w_eval(args):
-    sd, sd_seed, greedy, rule, site, rovers, mics, layout, field, kit = args
+    sd, sd_seed, greedy, rule, site, rovers, mics, layout, field, kit, body = args
     _as(site if field else None)
+    if body:
+        E._merge(E.CFG, BODY.overlay(E.CFG, body))
+        rovers = int(body["fleet"])
+        kit = list(body["kit"])
     if rule:
         pol = RULE
     else:
@@ -285,14 +302,90 @@ def pool():
     return _POOL
 
 
+def _job(job):
+    if len(job) == 2:
+        seed, scen = job
+        return seed, scen, None
+    seed, scen, site = job
+    return seed, scen, site
+
+
 def rollouts(net, jobs, rovers, mics, policy=None):
-    """jobs: [(seed, scen)] -> [(trace, summary)] in order; in parallel when a pool is up."""
+    """jobs: [(seed, scen)] or [(seed, scen, site)] -> [(trace, summary)] in order."""
     P = pool(); sd = {k: v.detach().cpu() for k, v in net.state_dict().items()} if net is not None else None
-    args = [(sd, seed, rovers, mics, scen, "rule" if policy is RULE else None) for seed, scen in jobs]
+    args = [(sd, seed, rovers, mics, scen, "rule" if policy is RULE else None, site) for seed, scen, site in (_job(j) for j in jobs)]
     if P is None:
         return [_w_episode(x) for x in args]
     timeout_s = int(os.environ.get("ROLL_TIMEOUT_S", "600"))
     return list(P.map(_w_episode, args, timeout=timeout_s if timeout_s > 0 else None))
+
+
+def adapt(net, site, episodes, seed, rovers, mics):
+    """A few PPO updates on one site, from the weights the caller passes in.
+
+    Used for the competence curve after the checkpoint is already chosen.
+    Those episodes are not validation and they do not replace policy.pt.
+    """
+    import copy
+    if episodes <= 0:
+        return net
+    opt = torch.optim.Adam([p for p in net.parameters() if p.requires_grad], lr=1e-4)
+    anchor = copy.deepcopy(net).eval()
+    for q in anchor.parameters():
+        q.requires_grad_(False)
+    gamma, lam, clip, ent_c = 0.995, 0.95, 0.2, 0.002
+    left, step, v_scale = int(episodes), 0, 1.0
+    net.train()
+    while left > 0:
+        b = min(8, left)
+        jobs = [(int(seed) * 1000 + step * 10 + k, None, site) for k in range(b)]
+        res = rollouts(net, jobs, rovers, mics)
+        batch = []
+        for tr, _summ in res:
+            if not tr:
+                continue
+            Fs = [torch.as_tensor(F) for F, _, _, _ in tr]
+            with torch.no_grad():
+                V = torch.stack([net.value(F) for F in Fs]) * v_scale
+                LP = torch.stack([torch.log_softmax(masked_logits(net, F), -1)[a_] for F, (_, a_, _, _) in zip(Fs, tr)])
+            R = torch.tensor([r for _, _, _, r in tr], dtype=torch.float32)
+            adv = torch.zeros_like(R)
+            for rv in {int(t_[2]) for t_ in tr}:
+                ix = [t for t, t_ in enumerate(tr) if int(t_[2]) == rv]
+                g = 0.0
+                for k_, t in reversed(list(enumerate(ix))):
+                    nv = V[ix[k_ + 1]] if k_ + 1 < len(ix) else 0.0
+                    delta = R[t] + gamma * nv - V[t]
+                    g = delta + gamma * lam * g
+                    adv[t] = g
+            batch += [(F, tr[t][1], LP[t], adv[t]) for t, F in enumerate(Fs)]
+        if batch:
+            A = torch.stack([b_[3] for b_ in batch])
+            A = (A - A.mean()) / (A.std() + 1e-8)
+            idx = np.random.permutation(len(batch))
+            pl = anc = ent = 0.0
+            for j in idx[:256]:
+                F, y, lp0, _ = batch[j]
+                lg = masked_logits(net, F)
+                lp = torch.log_softmax(lg, -1)
+                with torch.no_grad():
+                    lpb = torch.log_softmax(masked_logits(anchor, F), -1)
+                pb = lpb.exp()
+                anc = anc + (pb * (lpb.clamp(min=-30) - lp.clamp(min=-30))).sum()
+                ratio = torch.exp(lp[y] - lp0)
+                aj = A[j]
+                pl = pl - torch.min(ratio * aj, torch.clamp(ratio, 1 - clip, 1 + clip) * aj)
+                ent = ent - (lp.exp() * lp.clamp(min=-30)).sum()
+            n = max(1, min(256, len(batch)))
+            loss = (pl - ent_c * ent + 0.1 * anc) / n
+            opt.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(net.parameters(), 0.5)
+            opt.step()
+        left -= b
+        step += 1
+    net.eval()
+    return net
 
 
 def wilson(k, n):
@@ -305,14 +398,14 @@ def wilson(k, n):
 HEAD_SITES, HEAD_LAYOUT = range(100, 140), "v2"   # headline: 40 held-out sites on the layout the curriculum trains on
 
 
-def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False, field=False, sensors=None):
+def evaluate(policy_fn, rovers, mics, sites=None, layout=None, net=None, seed=None, greedy=False, field=False, sensors=None, body=None):
     """Held-out sites, same intruder arrivals for every policy (paired by site). Keeps the per-site summaries in "_S".
     With net= (or the rule) the sites run in parallel; a plain policy function runs here."""
     S = []; sites = HEAD_SITES if sites is None else sites; layout = layout or HEAD_LAYOUT
     P = pool() if (net is not None or policy_fn is RULE) else None
     if net is not None or policy_fn is RULE:   # in the worker pool when there is one, else here, one site after another
         sd = {k: v.detach().cpu() for k, v in net.state_dict().items()} if net is not None else None
-        args = [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout, field, sensors) for x in sites]
+        args = [(sd, seed, greedy, policy_fn is RULE, x, rovers, mics, layout, field, sensors, body) for x in sites]
         S = list(P.map(_w_eval, args)) if P is not None else [_w_eval(x) for x in args]
     else:
         if field:
@@ -530,18 +623,22 @@ def main():
             base = v["system_score"]
         return base - 0.05 * (v["stranded_per_6h"] or 0)
     def _system(v, greedy):
-        """Finds at one false-alert budget, averaged over bodies the training draw can produce. The walker and Sines are not in this."""
+        """Finds at one false-alert budget, averaged over bodies from the training draw.
+
+        Sixteen fixed seeds, the same set every validation. The walker is not in that draw.
+        Sines is not a validation site.
+        """
         if not E.body_enabled():
             return
-        launch = [s for s in (a.sensors or "camera,radar,lidar,mics").split(",") if s]
-        kits = [launch, ["camera"], [s for s in launch if s != "mics"] or ["camera"]]
-        fleets = [a.rovers, max(1, a.rovers - 1), min(6, a.rovers + 1)]
         parts = []
-        for kit, nrov in zip(kits, fleets):
-            ev = evaluate(None, nrov, a.mics, sites=VAL_SITES, net=net, seed=7, greedy=greedy, sensors=kit)
+        used = []
+        for drawn in BODY.selection_draws(E.CFG):
+            ev = evaluate(None, drawn["fleet"], a.mics, sites=VAL_SITES, net=net, seed=7, greedy=greedy, body=drawn)
             ev.pop("_S", None)
             parts.append(PG.found_at_budget(ev.get("detect_rate"), ev.get("fleet_false_alerts_per_h")) or 0)
+            used.append({"name": drawn["name"], "kit": list(drawn["kit"]), "fleet": int(drawn["fleet"])})
         v["system_score"] = sum(parts) / len(parts)
+        v["system_bodies"] = used
     def val_both():   # sampled (seeded) and greedy (top candidate) on the validation sites; the better one counts
         vs_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, seed=7); vs_.pop("_S", None)
         vg_ = evaluate(None, a.rovers, a.mics, sites=VAL_SITES, net=net, greedy=True); vg_.pop("_S", None)
@@ -553,6 +650,8 @@ def main():
         _system(pick[0], pick[1] == "greedy")
         return pick
     v0, mode0, _ = val_both(); SC_ = _sel
+    if TWIN is not None and TWIN_P > 0 and int(clone_sources.get("site_twin", 0)) <= 0:
+        raise SystemExit("[patrol] the training twin was loaded and the first eval saw zero twin episodes")
     vr = evaluate(RULE, a.rovers, a.mics, sites=VAL_SITES); vr.pop("_S", None)   # the rule on the same held-out sites and intruders: the live race posts both
     def post_val(step, v):
         if run is None:
@@ -569,6 +668,10 @@ def main():
     last_post = 0.0
     import scenarios as SC
     import redteam as RT
+    if os.environ.get("FSP_ADV") == "1":
+        print("[patrol] FSP_ADV is not built. This run keeps the short adaptive profile. The flag stays off.", flush=True)
+    if os.environ.get("FSP_FLEETOBS") == "1":
+        print("[patrol] FSP_FLEETOBS is not built. Teammate positions are not a policy input. The flag stays off.", flush=True)
     red_names = RT.NAMES if os.environ.get("FSP_RED") == "1" else []
     cur = SC.Curriculum(a.seed, names=SC.NAMES + (SC.AUDIO_NAMES if a.listen else []) + red_names) if a.curriculum else None; live_suite = {}
     # resume: a patrol stage that was stopped (closed terminal, shared machine) continues from its last checkpoint
@@ -594,7 +697,7 @@ def main():
         res = rollouts(net, jobs, a.rovers, a.mics)
         _note_adv(res)
         for k, (tr, summ) in enumerate(res):
-            if cur:
+            if cur and summ.get("site_source") != "site_twin":
                 f, sd, g, replay = draws[k]; outcomes.append((f, cur.report(f, sd, g, summ)))
             S.append(summ)
             EP_R.append(sum(r for _, _, _, r in tr))
@@ -709,13 +812,16 @@ def main():
     _hb("patrol-decision", "evaluating the best validation checkpoint on held-out sites", force=True)
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
-          "label": "SIM", "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
+          "label": "SIM", "perception": "SIM detection probabilities from the sensor table. The detector does not run on frames inside a patrol episode.",
+          "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
           "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "validation_schedule": schedule, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
-          "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics)}
+          "random": evaluate(E.shielded(E.policy_random), a.rovers, a.mics),
+          "stackelberg": evaluate(E.shielded(E.policy_stackelberg), a.rovers, a.mics),
+          "train_seed": a.seed}
     import zoo as Z
-    SL, SR = ev["learned"].pop("_S"), ev["ground_station_baseline"].pop("_S"); ev["learned_greedy"].pop("_S", None); ev["random"].pop("_S", None)
+    SL, SR = ev["learned"].pop("_S"), ev["ground_station_baseline"].pop("_S"); ev["learned_greedy"].pop("_S", None); ev["random"].pop("_S", None); ev["stackelberg"].pop("_S", None)
     ev["paired"] = {"learned_minus_rule": Z.paired_diff(SL, SR), "how": "same sites and intruder arrivals; difference in detected share per site, bootstrap over sites"}
     print(f"[patrol] learned vs rule, paired by site: {ev['paired']['learned_minus_rule']}", flush=True)
     pd_ = ev["paired"]["learned_minus_rule"] or {}
@@ -851,7 +957,12 @@ def main():
     for iteration in hist:
         site_counts.update(iteration.get("site_sources", {}))
         parameter_counts.update(iteration.get("parameter_sources", {}))
+    twin_episodes = int(clone_sources.get("site_twin", 0)) + int(site_counts.get("site_twin", 0))
+    if TWIN is not None and TWIN_P > 0 and twin_episodes <= 0:
+        raise SystemExit("[patrol] the training twin was loaded and no episode used it")
     ev["data_card"] = {"label": "SIM",
+                       "rules": {"two_sensor_confirm": E.two_sensor_on(), "camera_slew": E.slew_on()},
+                       "twin_episodes": twin_episodes,
                        "evaluated_weights": {"path": "policy.pt", "sha256": evaluated_sha,
                                              "validation_iteration": best[1] if best else None, "mode": best_mode},
                        "training_episode_counts": {"clone_site_sources": dict(clone_sources),

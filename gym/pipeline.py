@@ -16,7 +16,7 @@ import argparse, datetime, glob, json, os, socket, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, "..", "runner"))
-STAGES = ["render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "heldout", "worlds", "redteam", "designs", "field_fa", "posted"]
+STAGES = ["render", "train", "eval", "export", "deploy", "audio", "nav", "patrol", "baselines", "heldout", "worlds", "redteam", "competence", "designs", "field_fa", "posted"]
 
 
 def now():
@@ -526,9 +526,14 @@ def build_scorecard(st, runs_root):
             srows = []
             for f, L in scn["learned"].items():
                 B = (scn.get("ground_station") or {}).get(f) or {}; meta = (scn.get("families") or {}).get(f, {})
+                note = f"target: {meta.get('pass_bar', '')}; {'met' if (scn.get('pass') or {}).get(f) else 'not met'} (assumed sensor values)"
+                if f == "low_battery":
+                    note = ("finds %.3f vs rule %.3f; stranded %s vs %s; median key gap %ss vs %ss. %s"
+                            % (L.get("detect_rate"), B.get("detect_rate"), L.get("stranded"), B.get("stranded"),
+                               L.get("median_gap_s"), B.get("median_gap_s"), note))
                 srows.append({"name": f"{meta.get('title', f)}: {meta.get('metric', 'value')}", "value": L.get("value"), "ci95": L.get("ci95"), "n": L.get("n"),
                               "label": "SIM", "before": B.get("value"), "before_name": "ground-station rule",
-                              "note": f"target: {meta.get('pass_bar', '')}; {'met' if (scn.get('pass') or {}).get(f) else 'not met'} (assumed sensor values)"})
+                              "note": note})
             sc["layers"].append({"layer": "scenarios", "rows": srows, "note": f"{scn.get('episodes_per_family')} episodes per family on unseen procedural layouts; seeds {scn.get('seeds')}"})
         lis = pat.get("listening") or {}
         if lis.get("benefits"):   # what listening unlocks: the same learned policy with microphones on vs off, same seeds
@@ -616,7 +621,35 @@ def proof_layers(st):
         rows.append({"name": "gate holds", "value": gate.get("pass"), "label": "SIM",
                      "before": gate.get("worst"), "before_name": "worst strategy", "note": gate.get("interval")})
         layers.append({"layer": "red team", "rows": rows,
-                       "note": "Scripted arrivals only, %s seeds. A strategy fails when its whole interval sits below the loop." % red.get("seeds")})
+                       "note": "Scripted arrivals only, %s seeds, paired. Win, hold, or loss from the Clopper-Pearson interval." % red.get("seeds")})
+    root = os.path.dirname(held) if held else (os.path.dirname(P["patrol_out"]) if P.get("patrol_out") else "")
+    base = load(os.path.join(root, "baselines", "baselines.json")) if root else None
+    if base and base.get("loop"):
+        layers.append({"layer": "baselines", "rows": [
+            {"name": "loop", "value": base["loop"].get("detect_rate"), "n": base["loop"].get("intruders"), "label": "SIM"},
+            {"name": "rule", "value": (base.get("rule") or {}).get("detect_rate"), "n": (base.get("rule") or {}).get("intruders"), "label": "SIM"},
+            {"name": "stackelberg", "value": (base.get("stackelberg") or {}).get("detect_rate"), "n": (base.get("stackelberg") or {}).get("intruders"), "label": "SIM"},
+        ], "note": "Loop, ground-station rule, and a mixed strategy over the loop. two_sensor %s, slew %s. Detection probabilities, not pixels." % (base.get("two_sensor_confirm"), base.get("camera_slew"))})
+    seed_doc = load(os.path.join(root, "seeds", "seeds.json")) if root else None
+    if seed_doc and seed_doc.get("seeds"):
+        rows = [{"name": "train seed %s" % r.get("seed"), "value": r.get("detect_rate"), "label": "SIM"} for r in seed_doc["seeds"]]
+        seed_held = seed_doc.get("heldout") or {}
+        for r in seed_held.get("learned") or []:
+            rows.append({"name": "held-out seed %s fielded" % r.get("seed"), "value": (r.get("fielded") or {}).get("detect_rate"), "label": "SIM",
+                         "before": ((seed_held.get("stackelberg") or {}).get("fielded") or {}).get("detect_rate"), "before_name": "stackelberg"})
+        rows.append({"name": "median seed", "value": seed_doc.get("median_seed"), "label": "SIM"})
+        layers.append({"layer": "training seeds", "rows": rows,
+                       "note": "Three training seeds when the run asked for them. The checkpoint that continues is the median, not the best. Patrol does not run the detector on frames."})
+    comp = load(os.path.join(root, "competence", "competence.json")) if root else None
+    if comp and comp.get("curve"):
+        rows = []
+        for point in comp["curve"]:
+            rows.append({"name": "%s episodes" % point.get("episodes"), "value": point.get("detect_rate"),
+                         "ci95": point.get("ci95_clopper"), "n": point.get("intruders"), "label": "SIM",
+                         "before": (comp.get("loop") or {}).get("detect_rate"), "before_name": "loop"})
+        rows.append({"name": "competence_hours", "value": comp.get("competence_hours"), "label": "SIM"})
+        layers.append({"layer": "competence", "rows": rows,
+                       "note": "Fine-tuned copies on the held-out site. The checkpoint file is unchanged. competence_hours is sim hours until the interval clears the loop."})
     designs = P.get("designs_out") or (os.path.join(os.path.dirname(held), "designs") if held else "")
     pareto = load(os.path.join(designs, "pareto.json")) if designs else None
     if pareto and pareto.get("rows") is not None:
