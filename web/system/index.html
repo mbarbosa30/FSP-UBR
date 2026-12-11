@@ -151,7 +151,7 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </main>
 
 <footer class="ff"><div class="in">
-  <p>FSP, full self-patrolling, with huggingJorge as its hub. Raw data never leaves its owner's machines. Results identify their source and evaluation scope.</p>
+  <p>One brain, any robot, every site. A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. Raw recordings stay on their own machine.</p>
   <nav aria-label="More"><a href="/hub/">Tonight</a><a href="/hub/#/evidence">Results</a><a href="/hub/#/runs">Runs</a><a href="/hub/#/field">Field</a><a href="/">Story</a><a href="/hub/#/evaluate/watch">Watch</a><a href="/system/">System</a><a href="/sim/">Twin</a><a href="/field/">Field pilot</a><a href="/hub/#/start">Start a run</a></nav>
 </div></footer>
 
@@ -160,8 +160,8 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 const SIG = 'var(--sig)', INK = 'var(--fence)';
 // the loop: six stations on one ring, an arc of signal travelling round it, the hub at the centre
 (() => { const s = document.getElementById('loop'), c = 280, R = 210;
-  const st = [['Field', 'record and verify the shift', 'built'], ['Simulation', 'render labelled scenarios', 'live'], ['Runs', 'train the candidate', 'live'],
-              ['Benchmarks', 'held-out tests', 'live'], ['Readiness', 'verify runtime and device', 'training GPU only'], ['Replay', 'review events from a shift', 'simulated']];
+  const st = [['Bodies', 'a body is an input', 'drawn'], ['Sites', 'one site stays out', 'held out'], ['Eyes', 'probabilities, not frames', 'reused'],
+              ['One brain', 'three seeds, the median', 'training'], ['Clock', 'copies on the held-out site', 'after patrol'], ['Record', 'SIM, DGX, ASSUMED', 'posted']];
   let g = `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-dasharray="1 6" stroke-linecap="round" stroke-width="1.6"/>`;
   g += `<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="${SIG}" stroke-width="2.2" stroke-dasharray="90 ${2 * Math.PI * R - 90}" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 ${c} ${c}" to="360 ${c} ${c}" dur="14s" repeatCount="indefinite"/></circle>`;
   st.forEach(([n, d, k], i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / st.length, x = c + R * Math.cos(a), y = c + R * Math.sin(a), out = Math.cos(a) > .2 ? 'start' : Math.cos(a) < -.2 ? 'end' : 'middle';
