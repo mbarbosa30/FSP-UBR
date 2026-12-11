@@ -5,8 +5,15 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "gym/**"
+      - "simulator/dist/**"
       - "web/paired-replay/**"
       - "docs/paired-replay.md"
+      - "docs/site-v18.md"
+      - "docs/site-v19.md"
+      - "docs/site-v20.md"
+      - "docs/wide-training.md"
+      - "docs/inspection-replay.md"
+      - "docs/audio-site-replay.md"
       - "runner/**"
       - "fieldkit/**"
       - "fsp_patrol/**"
@@ -20,6 +27,10 @@ permissions:
 jobs:
   package:
     if: github.event.pull_request.head.repo.full_name == github.repository
+    # A same-repository PR can also trigger the push builder on its head branch.
+    concurrency:
+      group: gym-bundle-refs/heads/${{ github.event.pull_request.head.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +40,8 @@ jobs:
       - name: Rebuild deterministic DGX bundle and checksum
         run: sh tools/pack_gym.sh
       - name: Commit bundle when changed
+        env:
+          BUNDLE_BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
           if git diff --quiet -- web/get/fsp-gym.tar.gz web/get/fsp-gym.tar.gz.sha256 web/get/gym.sh; then
             echo "DGX bundle already matches source"
@@ -38,4 +51,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add web/get/fsp-gym.tar.gz web/get/fsp-gym.tar.gz.sha256 web/get/gym.sh
           git commit -m "chore: rebuild pinned DGX bundle"
-          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+          git push origin "HEAD:$BUNDLE_BRANCH"

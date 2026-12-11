@@ -32,6 +32,12 @@ jobs:
         run: python -m compileall -q gym edge fsp_patrol fsp_audio runner fieldkit
       - name: Python regression suites
         run: python -m pytest -q gym/tests edge/tests runner/tests fsp_patrol/test_patrol_gates.py fsp_patrol/test_listening.py
+      - name: SIM site scoring, replay and audio cache contracts
+        run: |
+          python -m pytest -q -rs fsp_patrol/test_site_metrics.py fsp_patrol/test_site_runtime.py \
+            fsp_patrol/test_site_engram.py fsp_patrol/test_site_platform.py fsp_patrol/test_shift.py fsp_patrol/test_transfer.py \
+            fsp_patrol/test_wide_runtime.py \
+            fsp_audio/tests/test_site_replay.py fsp_audio/tests/test_inspection_replay.py
       - name: Shell syntax
         run: |
           for script in gym/quickstart.sh gym/field_eval.sh gym/fsp_full.sh web/get/gym.sh web/get/rover.sh; do bash -n "$script" || exit 1; done
@@ -44,6 +50,11 @@ jobs:
           gym_actual=$(sha256sum web/get/fsp-gym.tar.gz | cut -d' ' -f1)
           test "$gym_expected" = "$gym_actual"
           tar -tzf web/get/fsp-gym.tar.gz | grep -Fxq 'gym/field_session.py'
+          tar -tzf web/get/fsp-gym.tar.gz | grep -Fxq 'fsp_patrol/train_shift.py'
+          tar -xOf web/get/fsp-gym.tar.gz gym/wide.py | cmp - gym/wide.py
+          tar -xOf web/get/fsp-gym.tar.gz gym/wide_perception.py | cmp - gym/wide_perception.py
+          tar -xOf web/get/fsp-gym.tar.gz fsp_patrol/observation_clock.py | cmp - fsp_patrol/observation_clock.py
+          tar -tzf web/get/fsp-gym.tar.gz | grep -Fxq 'edge/synth.py'
           tar -xOf web/get/fsp-gym.tar.gz gym/field_session.py | cmp - gym/field_session.py
           tar -xOf web/get/fsp-gym.tar.gz web/paired-replay/model.js | cmp - web/paired-replay/model.js
           bash tools/pack_rover.sh
@@ -93,6 +104,8 @@ jobs:
           done
       - name: Model Lab comparison contract
         run: node web/hub/lab-metrics.test.mjs
+      - name: Site run reporting and replay
+        run: node --test web/assets/site-run.test.mjs web/assets/transfer.test.mjs && node --check web/sim/site-replay.js
       - name: Paired replay unit and browser tests
         run: node --test gym/tests/test_paired_replay*.cjs
       - name: Browser evidence journeys

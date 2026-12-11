@@ -5,8 +5,15 @@ on:
     branches: [main, codex/reliability-ux-hardening-2026-12]
     paths:
       - "gym/**"
+      - "simulator/dist/**"
       - "web/paired-replay/**"
       - "docs/paired-replay.md"
+      - "docs/site-v18.md"
+      - "docs/site-v19.md"
+      - "docs/site-v20.md"
+      - "docs/wide-training.md"
+      - "docs/inspection-replay.md"
+      - "docs/audio-site-replay.md"
       - "fsp_patrol/**"
       - "fsp_audio/**"
       - "runner/**"
@@ -36,6 +43,8 @@ jobs:
           sh tools/pack_gym.sh
           bash tools/pack_rover.sh
       - name: Commit refreshed bundles and checksums
+        env:
+          BUNDLE_BRANCH: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -45,4 +54,4 @@ jobs:
             exit 0
           fi
           git commit -m "build: refresh pinned gym and rover bundles"
-          git push origin "HEAD:${{ github.ref_name }}"
+          git push origin "HEAD:$BUNDLE_BRANCH"
