@@ -99,6 +99,16 @@ SITE_FAMILIES = {
         "tests": "Eyes-on time when only the long radios are up.",
         "metric": "share with eyes on within 30 s, on LoRa or UHF",
         "pass_bar": "the team still gets a position"},
+    "fence_walker": {
+        "title": "Person on the fence", "what": "A person works on a fence point the parked rovers cannot see. A fixed camera can, once it is slewed.",
+        "tests": "Eyes on within 30 seconds from hearing, not from a rover driving there.",
+        "metric": "share with eyes on within 30 s",
+        "pass_bar": "the fixed camera is on the person while they are still there"},
+    "noise_only": {
+        "title": "No target", "what": "Four hours of weather and machinery. Nothing arrives. This is the false-alert budget.",
+        "tests": "Team alerts per hour when the fence is empty.",
+        "metric": "team alerts per hour, and false cues per hour",
+        "pass_bar": "an empty night does not page the team"},
 }
 SITE_NAMES = list(SITE_FAMILIES)
 EVAL_BASE, TRAIN_BASE = 20000, 200000   # eval seeds never overlap training seeds
@@ -151,15 +161,59 @@ def make(family, seed, gen=0):
             site["n_chargers"] = 1; pk["start_bat"] = 0.35
             pk["events"] += [{"kind": "intruder_at", "t0": float(r.uniform(1.0, 2.5)) * H, "seg": "random", "loud": "normal"},
                              {"kind": "intruder_at", "t0": float(r.uniform(3.0, 5.5)) * H, "seg": "random", "loud": str(r.choice(["quiet", "normal"]))}]
-        elif family in ("drone_watch", "comms_stress", "subghz"):
+        elif family in ("drone_watch", "comms_stress", "subghz", "fence_walker"):
             site["n_chargers"] = max(2, site["n_chargers"])
+            pk["start_parked"] = [0, 1, 2]
+            pk["horizon_s"] = 1200.0
+            pk["rate_h"] = 0.0
+            pk["radio"] = {"drone_watch": "lte", "comms_stress": "down", "subghz": "subghz", "fence_walker": "lte"}[family]
+            profile = "person" if family == "fence_walker" else "drone"
+            pk["events"] += [{"kind": "intruder_at", "t0": 90.0, "seg": "watch", "loud": "loud", "profile": profile}]
+        elif family == "noise_only":
             pk["start_parked"] = [0, 1]
-            pk["radio"] = {"drone_watch": "lte", "comms_stress": "down", "subghz": "subghz"}[family]
-            pk["events"] += [{"kind": "intruder_at", "t0": 90.0, "seg": "drone", "loud": "loud", "profile": "drone", "sure": True}]
+            pk["horizon_s"] = 4 * 3600.0
+            pk["rate_h"] = 0.0
+            pk["radio"] = "lte"
+            pk["events"] += [{"kind": "rain", "t0": 0.0, "t1": 4 * H}, {"kind": "wind", "t0": 0.5 * H, "t1": 2.5 * H},
+                             {"kind": "animals", "t0": 0.0, "t1": 4 * H}, {"kind": "generator", "t0": 0.0, "t1": 4 * H, "seg": "random"}]
     return site, pk
 
 
-def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
+def _watch(s):
+    """A fence point two or three rovers can hear and cannot see, with a fixed camera that can."""
+    cam = E.CFG["sensors"]["camera"]["range"]; ear = E.CFG["audio"]["range_m"]["loud"]; cell = E.CFG["cell_m"]
+    node_d = np.linalg.norm(s.segs[None, :, :] - s.nodes[:, None, :], axis=2) * cell
+    best = None
+    for seg in range(len(s.segs)):
+        band = [int(n) for n in np.flatnonzero((node_d[:, seg] > cam + 2) & (node_d[:, seg] < ear - 4)) if not s.cover["camera"][int(n), seg]]
+        listeners = []
+        for a in band:
+            if all(E._angdiff(_bear(s, a, seg), _bear(s, b, seg)) >= 25 for b in listeners):
+                listeners.append(a)
+            if len(listeners) == 3:
+                break
+        if len(listeners) < 2:
+            continue
+        seers = [int(n) for n in np.flatnonzero(s.cover["camera"][:, seg]) if int(n) not in listeners]
+        if not seers:
+            continue
+        posts = [{"kind": "camera", "node": n} for n in seers[:2]]
+        rad = [int(n) for n in np.flatnonzero(s.cover["radar"][:, seg]) if int(n) not in listeners]
+        if rad:
+            posts.append({"kind": "radar", "node": rad[0]})
+        best = (seg, listeners, posts)
+        break
+    if best is None:
+        seg = int(np.argmin(node_d.min(0)))
+        order = [int(n) for n in np.argsort(node_d[:, seg])]
+        listeners = order[:2]
+        seers = [int(n) for n in np.flatnonzero(s.cover["camera"][:, seg]) if int(n) not in listeners]
+        posts = [{"kind": "camera", "node": n} for n in seers[:2]]
+        best = (seg, listeners, posts)
+    return best
+
+
+def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None, parked=True):
     sk, pk = make(family, seed, gen); s = E.Site(sk.pop("seed"), **sk)
     rr = np.random.default_rng([seed, gen, 4242]); camv = s.cover["camera"].sum(0); first = None
     for e in pk["events"]:   # listening families: resolve fence points on the built layout
@@ -168,31 +222,14 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
                 order = np.argsort(camv, kind="stable"); e["seg"] = int(order[0 if e["seg"] == "hidden" else min(1, len(order) - 1)])
             elif e["seg"] == "far":
                 e["seg"] = int(np.argmax(np.min(np.linalg.norm(s.segs[:, None, :] - s.nodes[s.chargers][None, :, :], axis=2), axis=1)))
-            elif e["seg"] == "drone":
-                cam = E.CFG["sensors"]["camera"]["range"]; ear = E.CFG["audio"]["range_m"]["loud"]; cell = E.CFG["cell_m"]
-                node_d = np.linalg.norm(s.segs[None, :, :] - s.nodes[:, None, :], axis=2) * cell
-                pick = None
-                for seg in range(len(s.segs)):
-                    band = np.flatnonzero((node_d[:, seg] > cam + 2) & (node_d[:, seg] < ear - 4))
-                    for a in band:
-                        if s.cover["camera"][int(a), seg]:
-                            continue
-                        for b in band:
-                            if int(b) <= int(a):
-                                continue
-                            if E._angdiff(_bear(s, int(a), seg), _bear(s, int(b), seg)) < 25:
-                                continue
-                            pick = (seg, int(a), int(b))
-                            break
-                        if pick:
-                            break
-                    if pick:
-                        break
-                if pick is None:
-                    seg = int(np.argmin(node_d.min(0)))
-                    order = np.argsort(node_d[:, seg])
-                    pick = (seg, int(order[0]), int(order[min(1, len(order) - 1)]))
-                e["seg"], pk["start_nodes"] = pick[0], [pick[1], pick[2]]
+            elif e["seg"] == "watch":
+                seg, listeners, posts = _watch(s)
+                e["seg"] = seg
+                pk["start_nodes"] = listeners
+                pk["posts"] = posts
+                if e.get("profile") == "drone":
+                    nseg = len(s.segs)
+                    e["path"] = [seg, (seg + 1) % nseg, (seg + 2) % nseg]
             elif e["seg"] == "opposite" and first is not None:
                 e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.segs[first], axis=1)))
             else:
@@ -203,6 +240,9 @@ def build(family, seed, rovers, kit, gen=0, telemetry=None, audio=None):
         if e["kind"] == "decoy":
             ki = next((x["key"] for x in pk["events"] if x["kind"] == "key_intruder"), 0) % len(s.keys)
             e["seg"] = int(np.argmax(np.linalg.norm(s.segs - s.keys[ki], axis=1)))
+    if not parked:
+        pk.pop("start_parked", None)
+        pk.pop("start_nodes", None)
     return E.Patrol(s, rovers, seed=seed, sensors=kit, telemetry=telemetry, audio=audio, **pk)
 
 
