@@ -286,7 +286,7 @@
     const paired = nav && nav.paired && nav.paired['map table'];
     set('ob-hero-k', 'The score');
     set('ob-hero-v', '30s');
-    set('ob-hero-s', 'Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain calls the camera, the radar, the nearest robot, or the team. Each robot moves, senses, and can refuse.');
+    set('ob-hero-s', 'Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain decides. The robot carries it out and can refuse. A cue is a few bytes, on whichever radio is up.');
     const drawn = nav && drawMap(nav.picture);
     const cap = document.getElementById('ob-map-cap');
     if (cap && drawn) {

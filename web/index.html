@@ -2,7 +2,7 @@
 <html lang="en" data-theme="night"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FSP · One brain, any robot, every site</title>
-<meta name="description" content="One policy for many bodies. A site that stayed out of training. Follow the night as it happens.">
+<meta name="description" content="A site brain, a robot brain, and the radios between them. Eyes on a drone within 30 seconds of the first sound.">
 <link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
 <link rel="stylesheet" href="/assets/fsp.css">
@@ -41,7 +41,7 @@
       <p class="lede">A parked rover hears a drone. A second robot places it. Eyes go to it. The team is told.</p>
       <p class="ob-hero-k" id="ob-hero-k">The score</p>
       <p class="ob-hero-v" id="ob-hero-v">30s</p>
-      <p class="ob-hero-s" id="ob-hero-s">Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain calls the camera, the radar, the nearest robot, or the team. Each robot moves, senses, and can refuse.</p>
+      <p class="ob-hero-s" id="ob-hero-s">Share of drones and people the site gets eyes on within 30 seconds of the first sound, beside false alerts an hour. The site brain decides. The robot carries it out and can refuse. A cue is a few bytes, on whichever radio is up.</p>
       <div class="acts">
         <a class="btn solid" href="#tonight-live"><span class="dot" aria-hidden="true"></span>Follow the night</a>
         <a class="btn" href="#atlas">The record</a>
@@ -54,9 +54,9 @@
     </figure>
   </div>
   <div class="in ob-promises">
-    <article><span class="lab">01</span><h2 class="h3">How early it knows</h2><p>Every robot, parked or moving, is an ear and an eye for one picture of the site. A cue is class, bearing, and confidence.</p></article>
-    <article><span class="lab">02</span><h2 class="h3">How fast help arrives</h2><p>Two bearings become a position. The brain slews a camera, tasks a radar, sends a robot to look, or tells the team.</p></article>
-    <article><span class="lab">03</span><h2 class="h3">How fast it lands</h2><p>The same brain drops onto a new body or a new site. That clock starts after the checkpoint, on a site and a body it was not chosen with.</p></article>
+    <article><span class="lab">01</span><h2 class="h3">How early it knows</h2><p>Every robot, parked or moving, feeds one picture. A cue is class, bearing, confidence, and time. A clip moves only when the site asks.</p></article>
+    <article><span class="lab">02</span><h2 class="h3">How fast help arrives</h2><p>Two bearings, or a time difference across the fleet, become a position. The site slews a fixed camera, tasks a radar, sends a robot, or tells the team. A person decides anything further.</p></article>
+    <article><span class="lab">03</span><h2 class="h3">How fast it lands</h2><p>What one site learns is the start for the next site and the next body. That clock starts after the checkpoint, on a site that did not choose it.</p></article>
   </div>
   <div class="in ob-live" id="tonight-live">
     <div class="ob-now">
@@ -70,7 +70,7 @@
     </div>
     <ol class="ob-spine" id="ob-spine" aria-label="Chapters"></ol>
   </div>
-  <p class="in ob-foot">Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. The trained detector does not run on those frames. A number on this page is SIM unless its row says otherwise.</p>
+  <p class="in ob-foot">A hand-written rule, in simulation on 100 sites, got eyes on within 30 seconds for 93 drones and 93 people on the fence. Seeing alone did that for 2 and 4. The learned head is the run in progress, and it is not that figure. Inside a patrol episode the eyes and ears are detection probabilities from the sensor table. A number on this page is SIM unless its row says otherwise.</p>
   <p class="in ob-records"><a class="btn" href="/#trace">The check</a></p>
 </section>
 <section class="sec" id="atlas" aria-labelledby="atlas-title">
@@ -395,5 +395,5 @@
 <p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
 <div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
 <footer class="ff"><div class="in"><p>One brain, any robot, every site. A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. Raw recordings stay on their own machine. <span id="connection" role="status"></span> <span id="updated"></span></p><nav aria-label="More"><a href="/#trace">The check</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer>
-<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=4"></script><script defer src="/assets/landing.js?v=6"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
+<script defer src="/assets/fsp.js"></script><script defer src="/assets/one-brain.js?v=5"></script><script defer src="/assets/landing.js?v=7"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js"></script><script defer src="/assets/research.js"></script><script defer src="/assets/observatory.js"></script><script defer src="/assets/analysis.js"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js"></script>
 </body></html>
