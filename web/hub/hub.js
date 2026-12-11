@@ -424,6 +424,35 @@ function archFlow(r) {   // the model as a pipeline, input to sighting
 }
 const recStatus = s => `<span class="mono" style="font-size:11.5px;color:${s === 'ready' ? 'var(--ok)' : s === 'planned' ? 'var(--dim)' : 'var(--amb)'}">● ${s}</span>`;
 function recipeCard(r) { return `<a class="card" href="#/gym/recipe/${r.id}" style="border-top:2px solid ${FAM[r.family]}"><div class="t"><b>${esc(r.name)}</b>${recStatus(r.status)}</div><div class="mut" style="font-size:12px;margin:4px 0 8px">${esc(r.arch)}</div><div class="mono" style="font-size:11.5px;color:var(--dim)">${esc(r.data)} · ${esc(r.time)}</div></a>`; }
+function gymChart(series, label, lo, hi) {
+  const rows = (series || []).map(p => [+p[0], +p[1]]).filter(p => Number.isFinite(p[1]));
+  if (rows.length < 2) return '';
+  const W = 640, H = 180, L = 44, R = 12, T = 16, B = 28;
+  const x0 = rows[0][0], x1 = rows[rows.length - 1][0];
+  const X = v => L + (rows.length === 1 ? (W - L - R) / 2 : ((v - x0) / (x1 - x0 || 1)) * (W - L - R));
+  const Y = v => T + (H - T - B) - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo || 1)) * (H - T - B);
+  const ticks = [lo, (lo + hi) / 2, hi].map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="2" y="${Y(t) + 4}" fill="var(--body)" font-size="12">${t}</text>`).join('');
+  const d = rows.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+  return `<svg class="ds-ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><g>${ticks}</g><path d="${d}" fill="none" stroke="var(--sig)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+async function nxGym() {
+  const d = await api('/summary'); setMode(d);
+  const pipes = (d.runs || []).filter(r => r.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
+  const current = pipes.find(r => (r.live_status || r.status) === 'running') || pipes[0];
+  const full = current ? (await api('/runs/' + encodeURIComponent(current.id)).catch(() => null))?.run : null;
+  const run = full || current;
+  const series = (run && run.series) || {};
+  const learned = gymChart(series['val/learned'], 'Validation finds', 0, 1);
+  const rule = gymChart(series['val/rule'], 'Loop on the same check', 0, 1);
+  const mix = gymChart(series.detect_rate, 'Training mix finds', 0, 1);
+  const iter = run && run.live_iter != null ? run.live_iter : '–';
+  const total = run && run.live_iters_total != null ? run.live_iters_total : '–';
+  const ready = RECIPES.filter(r => r.status === 'ready').length;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Gym · SIM</p><h1>${iter}<span style="font-size:.4em;color:var(--mut)"> / ${total}</span></h1><p class="v4-lede">${run ? esc(run.name || run.id) : 'No run'} · the score that matters is time to hear, time to eyes, time to land on a new site. The flat pair below is the old check.</p></section>
+    <section class="v4-sec v4-split"><div><h2>The check</h2>${learned || '<p class="v4-empty">No validation series yet.</p>'}</div><div><h2>The loop</h2>${rule || ''}</div></section>
+    <section class="v4-sec"><h2>Training mix</h2><p class="v4-foot">Finds inside the changing training scenarios. Not a result.</p>${mix || '<p class="v4-empty">No training series yet.</p>'}</section>
+    <section class="v4-sec"><h2>${ready} recipes ready</h2><div class="grid g12" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">${RECIPES.map(recipeCard).join('')}</div></section>`;
+}
 
 
 async function vRecipe(id) {
@@ -464,7 +493,7 @@ async function render(top = true) {
   });
   const app = $('#app');
   // Hub pages use the same destinations as the public Observatory.
-  const TAB = { '': 'runs', command: 'runs', evidence: 'results', data: 'results', robots: 'results', item: 'results', explore: 'results', evaluate: 'results', compare: 'results', results: 'results', bench: 'results', watch: 'results', lab: 'runs', runs: 'runs', gym: 'runs', train: 'runs', machines: 'runs', compute: 'runs', overview: 'runs', run: 'runs', story: 'tonight', field: 'field', start: 'runs', docs: 'runs' };
+  const TAB = { '': 'gym', command: 'gym', evidence: 'record', data: 'data', robots: 'data', item: 'lab', explore: 'record', evaluate: 'record', compare: 'record', results: 'record', bench: 'record', watch: 'record', lab: 'lab', runs: 'runs', gym: 'gym', train: 'gym', machines: 'gym', compute: 'gym', overview: 'gym', run: 'runs', story: 'tonight', field: 'field', start: 'gym', docs: 'gym' };
   const tab = TAB[a] ?? '';
   if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
   try {
@@ -474,17 +503,18 @@ async function render(top = true) {
     // and #/run/<id>. The pre-redesign views (vCompare, vBench, vEvaluate, vMachines, vExplore, vTrain, vDashboard,
     // vRuns, vCompute, vPipeline, howWeEvaluate, resShell, runsTable) were deleted in the hub visual overhaul; their
     // routes still redirect below, so old links and bookmarks keep working.
-    const R = { data: '#/evidence', robots: '#/evidence', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', watch: '#/evaluate/watch', gym: '#/runs', train: '#/runs', machines: '#/runs', compute: '#/runs', overview: '#/runs', next: '#/', docs: '#/start' };
-    if (R[a] && !(a === 'gym' && rest[0] === 'recipe')) { location.replace(R[a]); return; }
+    const R = { robots: '#/data', explore: '#/evidence', compare: '#/evidence', results: '#/evidence', bench: '#/evidence', watch: '#/evaluate/watch', train: '#/gym', machines: '#/gym', compute: '#/gym', overview: '#/gym', next: '#/', docs: '#/start' };
+    if (R[a]) { location.replace(R[a]); return; }
     if (a === 'evaluate' && rest[0] !== 'watch') { location.replace('#/evidence'); return; }
     if (!a || a === 'command') html = await commandRoom();
     else if (a === 'evidence') html = await nxEvidence() + await evPictures();
+    else if (a === 'data') html = await nxData();
     else if (a === 'lab') html = await nxLab();
     else if (a === 'runs') html = await nxRuns();
+    else if (a === 'gym') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : await nxGym();
     else if (a === 'field') html = await nxFieldStatus();
     else if (a === 'story') { location.replace('/story/'); return; }
     else if (a === 'item') html = await vItem(rest[0], rest.slice(1).join('/'));
-    else if (a === 'gym' || a === 'train') html = rest[0] === 'recipe' ? await vRecipe(rest[1]) : '<div class="empty">Not found</div>';
     else if (a === 'run') html = await vRun(rest[0]);
     else if (a === 'evaluate') html = rest[0] === 'watch' ? await vWatch(rest.slice(1).join('/')) : '<div class="empty">Not found</div>';
     else if (a === 'start') html = vDocs();

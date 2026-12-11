@@ -228,20 +228,9 @@ async function nxLab() {
   return `
     ${typeof resultsSubNav === 'function' ? resultsSubNav('lab') : ''}
     <section class="ml-hero">
-      <div class="ml-hero-copy"><div class="ml-eyebrow">FSP · MODEL LAB / 01</div><h1>Compare model candidates.</h1><p>Separate what can be trained today, what can be compared, what can run on a target device, and what is still a research hypothesis.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable pathways</small></span><span><b>${familyCounts.adapters}</b><small>comparison / runtime</small></span><span><b>${familyCounts.planned}</b><small>planned research</small></span></div></div>
-      <div class="ml-hero-art"><svg viewBox="0 0 430 280" role="img" aria-label="FSP model and robot evidence architecture">
-        <defs><linearGradient id="mlg" x1="0" x2="1"><stop offset="0" stop-color="#ff6a2b"/><stop offset="1" stop-color="#d9430b"/></linearGradient></defs>
-        <path d="M25 218H400" stroke="#949c97" stroke-opacity=".35" stroke-width="1"/><path d="M50 205L118 154L190 185L255 107L326 139L386 56" fill="none" stroke="url(#mlg)" stroke-width="2.4" stroke-linecap="round"/>
-        <g fill="#ff6a2b"><circle cx="50" cy="205" r="5"/><circle cx="118" cy="154" r="5"/><circle cx="190" cy="185" r="5"/><circle cx="255" cy="107" r="5"/><circle cx="326" cy="139" r="5"/><circle cx="386" cy="56" r="5"/></g>
-        <g fill="#141a18" stroke="#5e6762" stroke-width="1"><rect x="22" y="24" width="100" height="46" rx="8"/><rect x="164" y="24" width="100" height="46" rx="8"/><rect x="306" y="24" width="100" height="46" rx="8"/></g>
-        <g fill="#eceee9" font-size="11" font-family="IBM Plex Mono,monospace" text-anchor="middle"><text x="72" y="43">DATA</text><text x="72" y="57">contracts</text><text x="214" y="43">MODEL</text><text x="214" y="57">families</text><text x="356" y="43">EVIDENCE</text><text x="356" y="57">gates</text></g>
-        <g stroke="#5e6762" stroke-width="1.5" fill="none"><path d="M122 47H163M264 47H305"/><path d="M214 71V100L255 107"/></g>
-        <g transform="translate(325 177)" stroke="#ff6a2b" stroke-width="2" fill="none"><rect x="0" y="0" width="54" height="30" rx="7"/><circle cx="13" cy="34" r="6"/><circle cx="43" cy="34" r="6"/><path d="M10 0V-10H44V0M27 -10V-19M44 -10L56 -17"/></g>
-        <text x="350" y="260" text-anchor="middle" fill="#949c97" font-size="10" font-family="IBM Plex Mono,monospace">ROBOT · SHADOW ONLY</text>
-      </svg></div>
+      <div class="ml-hero-copy"><div class="ml-eyebrow">Models</div><h1>${frontier.length}<span style="font-size:.45em;color:var(--mut)"> / ${plotModels.length}</span></h1><p>On one comparable test. Orange is the frontier.</p><div class="ml-hero-stats"><span><b>${familyCounts.trainable}</b><small>trainable</small></span><span><b>${familyCounts.adapters}</b><small>runtime only</small></span><span><b>${familyCounts.planned}</b><small>planned</small></span></div></div>
     </section>
-    <section class="ml-section-head"><div><span class="ml-eyebrow">01 / ARCHITECTURE MAP</span><h2>What actually exists in the stack</h2></div><p>Capability labels are explicit. An inference adapter is not a training recipe; a TensorRT engine is not a portable model family.</p></section>
-    <section class="ml-families">${familyCards}</section>
+    <section class="ml-panel ml-wide-chart">${scatter ? `<div class="lab-plot" tabindex="0" role="region" aria-label="Model accuracy and latency chart">${scatter}</div>` : ''}</section>
     <section class="ml-grid-two">
       <article class="ml-panel">
         <div class="ml-panel-head"><div><span class="ml-eyebrow">02 / DATA MIX</span><h2>What the hub can currently see</h2></div><span class="ml-metric">${datasets.length} dataset cards</span></div>
@@ -252,19 +241,10 @@ async function nxLab() {
         <div class="ml-run-list">${latest}</div>
       </article>
     </section>
-    <section class="ml-grid-two ml-evidence">
-      <article class="ml-panel ml-wide-chart">
-        <div class="ml-panel-head"><div><span class="ml-eyebrow">04 / MODEL FRONTIER</span><h2>Accuracy versus compute cost</h2></div><span class="ml-metric">${frontier.length} frontier / ${plotModels.length} comparable</span></div>
-        ${scatter ? `<div class="lab-plot" tabindex="0" role="region" aria-label="Model accuracy and latency chart">${scatter}</div>` : ''}
-        <p class="ml-footnote">Only models with matching test SHA, label+pixel fingerprint, scorer, class set, input size, hardware, backend, precision and batch size are plotted. ${groupNote} ${notPlottedNote} Latency is HOST ${plotModels[0]?.latencyMetric || 'n/a'} latency, not robot latency. The upper left shows higher accuracy at lower latency.</p>
-      </article>
-      <article class="ml-panel">
-        <div class="ml-panel-head"><div><span class="ml-eyebrow">05 / REGISTERED MODELS</span><h2>Scored candidates</h2></div><a href="#/evidence">Evidence ↗</a></div>
-        ${labFilters}
-        ${modelBars}
-        <p class="ml-footnote">A whisker appears only when the scored eval stored a 95% interval. Older scores carry none — no interval is invented here. Post the eval (the gym's eval publish step) and the whisker appears with it.</p>
-        ${modelCount}
-      </article>
+    <section class="ml-panel">
+      ${labFilters}
+      ${modelBars}
+      ${modelCount}
     </section>
     ${calPanel}
     ${jetPanel}

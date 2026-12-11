@@ -96,7 +96,7 @@ async function nxEvidence() {
   const prevRow = (layer, name) => prev?.layers?.find(l => l.layer === layer)?.rows?.find(r => r.name === name);
   const sec = layers.map(l => {
     const [t, sub] = EV_LAYERS[l.layer] || [l.layer, '']; const rows = l.rows || [];
-    const fig = l.layer === 'navigation' && nav ? evNavFigure(nav.summary.navigation) : '';
+    const fig = '';
     const claim = l.claim ? `<p class="ev-claim"><b>${l.held ? 'Held' : 'Not shown'}</b> ${v4Esc(l.claim)}</p>` : '';
     return `<section class="v4-sec ev-layer" id="ev-${v4Esc(l.layer.replace(/\W+/g, '-'))}"><div class="v4-sh"><h2>${v4Esc(t)}</h2><p>${v4Esc(sub)}${l.note ? ' ' + v4Esc(l.note[0].toUpperCase() + l.note.slice(1)) + '.' : ''}</p></div>
       ${claim}${fig}${rows.length ? `<div class="ev-head"><span>claim</span><span>value, 95% interval, baseline</span><span>value</span><span>baseline</span><span>sample</span><span>source</span><span>what it shows</span></div>${rows.map(r => { const p = prevRow(l.layer, r.name); return evRow(p && typeof p.value === 'number' && typeof r.value === 'number' ? { ...r, _prev: p.value } : r); }).join('')}` : `<div class="v4-empty">${v4Esc(l.note || 'Nothing measured yet.')}</div>`}</section>`;
@@ -106,12 +106,16 @@ async function nxEvidence() {
   const fed = Object.entries(src).filter(([k, v]) => k !== '_values' && !/assumed/i.test(String(v)));
   const fedl = fed.length ? `<section class="v4-sec"><div class="v4-sh"><h2>What is fed from a measurement</h2><p>Simulator values taken from a scored run instead of chosen.</p></div><div class="ev-assume fed">${fed.map(([k, v]) => `<div><b>${v4Esc(k)}</b><span>${v4Esc(String(v))}</span></div>`).join('')}</div></section>` : '';
   if (!sc && !nav) return `<section class="v4-hero nx-hero"><h1>No evidence yet</h1><p class="v4-lede">A full run posts its scorecard when it finishes.</p></section>`;
-  const when = P ? `${v4Esc(P.name)}, ${new Date(P.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'the latest runs';
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">Evidence from <a href="#/run/${v4Esc(P?.id || '')}">${when}</a></p>
-      <h1>Recorded evidence</h1>
-      <p class="v4-lede">Every row is one claim tested against a baseline on the same data. The dot is the value, the whisker its 95% interval, the tall tick the baseline.</p>
-      ${stalePipe ? `<p class="hub-note">Evidence from ${when} — the latest full run is <a href="#/run/${v4Esc(latestPipe.id)}">${v4Esc(latestPipe.name)}</a> (${v4Esc(latestPipe.status)}), and it has not posted a scorecard yet, so this page still shows the last scored run.</p>` : ''}
-      ${evTally(all, assumed.length)}</section>
+  const named = nav || P;
+  const when = named ? `${v4Esc(named.name)}, ${new Date(named.started).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'the latest runs';
+  const fig = nav ? evNavFigure(nav.summary.navigation) : '';
+  const gap = nav?.summary?.navigation?.paired?.['map table'];
+  const headline = '30s';
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Site brain</p>
+      <h1>${headline}</h1>
+      <p class="v4-lede">Eyes on a drone or a person within 30 seconds of the first sound, shown beside false alerts an hour. The site brain calls the response. Each robot carries it out, and can refuse. The posted route is below.</p>
+      ${stalePipe ? `<p class="v4-lede">Last scored run. <a href="#/run/${v4Esc(latestPipe.id)}">${v4Esc(latestPipe.name)}</a> has no scorecard yet.</p>` : ''}
+      ${fig}</section>
     ${typeof resultsSubNav === 'function' ? resultsSubNav('evidence') : ''}
     <nav class="ev-toc" aria-label="Layers">${layers.map(l => `<a href="#/evidence" onclick="document.getElementById('ev-${l.layer.replace(/\W+/g, '-')}').scrollIntoView({behavior:'smooth'});return false">${v4Esc((EV_LAYERS[l.layer] || [l.layer])[0])}</a>`).join('')}</nav>
     ${sec}${fedl}${asl}`;
@@ -237,7 +241,7 @@ async function nxRuns() {
     const open = RUNS_F.part === key;
     const shown = open ? list.slice(page * RUNS_PAGE, page * RUNS_PAGE + RUNS_PAGE) : list.slice(0, 4);
     const more = !open && list.length > 4 ? `<button class="btn rn-more" type="button" data-part="${v4Esc(key)}">All ${list.length}</button>` : '';
-    return `<section class="rn-part"><header class="rn-part-h"><p class="lab">${v4Esc(title)}</p><h2>${v4Esc(heading)}</h2><p>${v4Esc(why)}</p><p class="rn-latest">${rnResult(list[0])}</p></header><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div>${more}</section>`;
+    return `<section class="rn-part"><header class="rn-part-h"><p class="lab">${v4Esc(title)}</p><h2>${v4Esc(heading)}</h2><p class="rn-latest">${rnResult(list[0])}</p></header><div class="rn-list"><div class="rn-head"><span>run</span><span>status</span><span>result</span><span>started</span><span>took</span></div>${shown.map(row).join('')}</div>${more}</section>`;
   }).join('');
   const pager = RUNS_F.part && openList.length > RUNS_PAGE ? `<div class="rn-pager"><button class="btn" id="rf-prev" type="button"${page === 0 ? ' disabled' : ''}>← Newer</button><span class="dim">Page ${page + 1} of ${pages}</span><button class="btn" id="rf-next" type="button"${page >= pages - 1 ? ' disabled' : ''}>Older →</button></div>` : '';
   const machine = d.telemetry?.length && typeof computeTimeline === 'function' ? `<section class="v4-sec"><div class="v4-sh"><h2>The GPU machine</h2><p>Load over the last three days; shaded bands are runs.</p></div>${computeTimeline(d.telemetry, d.nodes, d.runs, 'gpu_util', 120, 1160)}</section>` : '';
@@ -252,7 +256,7 @@ async function nxRuns() {
     <label>Second <select id="cmp-b" aria-label="Second run to compare"><option value="">pick a run</option>${scored.map(r => opt(r.id, RUNS_F.b)).join('')}</select></label>
     <button class="btn" id="cmp-go" type="button">Compare</button>
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
-  return `<section class="v4-hero nx-hero"><p class="v4-runline">One brain</p><h1>Where each run sits</h1><p class="v4-lede">Eyes, ears, ground, and the patrol are different measurements. A run belongs to one of them. The night is the pipeline that runs them in that order. <a href="#/">Open the current night</a>.</p></section>${groups || '<p class="v4-empty">No runs match these filters.</p>'}${pager}${filters}${mapChart}${compare}${machine}`;
+  return `<section class="v4-hero nx-hero"><p class="v4-runline">Runs</p><h1>${fr.length}</h1><p class="v4-lede">Grouped by the question they answer.</p></section>${groups || '<p class="v4-empty">No runs match these filters.</p>'}${pager}${filters}${mapChart}${compare}${machine}`;
 }
 function runsBind() {
   const q = s => document.querySelector(s);
