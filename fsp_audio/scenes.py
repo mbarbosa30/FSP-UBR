@@ -21,7 +21,7 @@ reaches the microphones (beds, the rover's motor, wind at the ports, self-noise)
 Labels: one row per 100 ms frame and class: active (the frame centre is inside the event's span at the array) and the
 source's azimuth at that time, counter-clockwise from the rover's front (array frame, see array.py).
 """
-import hashlib, json, math
+import hashlib, json, math, os
 
 import numpy as np
 
@@ -211,8 +211,26 @@ def _az_el(p, centre):
     el = math.degrees(math.atan2(d[2], math.hypot(d[0], d[1]))); return az, el, math.hypot(d[0], d[1])
 
 
+def _field_noise(rng, noise_bank, n):
+    """One excerpt from a training-only noise bank. Returns (mono float32 of length n, manifest fields)."""
+    idx_path = os.path.join(noise_bank, "index.json")
+    if not hasattr(_field_noise, "_idx") or _field_noise._idx[0] != idx_path:
+        _field_noise._idx = (idx_path, json.load(open(idx_path)))
+    idx = _field_noise._idx[1]
+    row = idx["clips"][int(rng.integers(len(idx["clips"])))]
+    y = np.load(os.path.join(noise_bank, row["file"])).astype(np.float32) / 32768.0
+    if len(y) < n:
+        y = np.tile(y, int(np.ceil(n / max(len(y), 1))))[:n]
+    elif len(y) > n:
+        i = int(rng.integers(0, len(y) - n + 1)); y = y[i:i + n]
+    y = y / (np.sqrt(np.mean(y ** 2)) + 1e-9)
+    return y, {"name": "field_noise", "kind": "diffuse", "source": "demand:" + row["scene"], "license": idx.get("license"),
+               "scene": row["scene"], "citation": idx.get("citation")}
+
+
 def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7, engine="auto", geometry=A.DEFAULT_GEOMETRY,
-              channel_params=None, max_events=2, trap=None, snr_range=(-10.0, 25.0), hard_neg_share=0.0, hard_neg_kinds=None):
+              channel_params=None, max_events=2, trap=None, snr_range=(-10.0, 25.0), hard_neg_share=0.0, hard_neg_kinds=None,
+              noise_bank=None, noise_share=0.0):
     """-> (x (n, 4) float32, manifest dict, labels dict(active (T, C) uint8, azimuth_deg (T, C) float32)).
     kind 'event': 1 to max_events target events over a bed; kind 'background': a false-alarm trap, no target event.
     hard_neg_share: share of 'event' clips that also get one hard-negative source (a confusable sound rendered as a
@@ -361,6 +379,18 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
                                               "range_m": round(r_n, 2), "range_end_m": round(float(r_end_n), 2),
                                               "azimuth_deg": round(az_n, 2), "azimuth_end_deg": round(float(az_end_n), 2),
                                               "motion": motion_n, "speed_mps": round(float(np.linalg.norm(v_n)), 2), **src_n})
+    # Field noise is added after the labels are fixed, so it cannot create or erase an event. Training clips only.
+    if noise_bank and noise_share and rng.random() < noise_share:
+        y_n, meta = _field_noise(rng, noise_bank, n)
+        sub = np.zeros((n, 4))
+        for _k in range(4):
+            th = rng.uniform(0, 2 * math.pi)
+            p = np.array([40 * math.cos(th), 40 * math.sin(th), rng.uniform(1, 6)])
+            sub += render_point(y_n, fs, p, mics, gR, None)[:n]
+        lev = float(rng.uniform(35, 62))
+        sub *= A.spl_to_amp(lev, ch.p["dbfs_at_94_db_spl"]) / (np.sqrt(np.mean(sub ** 2)) + 1e-12)
+        ev_sum += sub
+        man["beds"].append({**meta, "level_db_spl": round(lev, 1)})
     x = ch.apply(bed + ev_sum, fs, rover, wind, np.random.default_rng(seed + 11)).astype(np.float32)
     lab = {"active": active, "azimuth_deg": azim}
     man["labels_sha256"] = hashlib.sha256(active.tobytes() + np.round(azim, 1).tobytes()).hexdigest()
