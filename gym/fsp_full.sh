@@ -478,8 +478,10 @@ if [ ${#AEV[@]} -gt 0 ]; then
   [ -d "$FULL_DIR/patrol-listen" ] && POUT="$FULL_DIR/patrol-listen"
 fi
 P link "$FULL_DIR" patrol_out "$POUT"
+TRAIN_SEEDS="${TRAIN_SEEDS:-0,1,2}"
+PATROL_FAIL=0
 if [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" patrol skipped --note "NO_PATROL set"; say "patrol: skipped (NO_PATROL)"
-elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already trained (skipping)"; else
+elif done_ patrol && [ -s "$POUT/eval.json" ] && [ -s "$POUT/policy.pt" ]; then say "patrol policy already trained (skipping)"; else
   ensure_cwd || exit 1
   P stage "$FULL_DIR" patrol start
   DRUN="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("run_id") or "")' "$DET/summary.json" 2>/dev/null || true)"
@@ -491,16 +493,19 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
   # race (learned, UBR loop, old rule; 2 to 6 rovers) is on it. NO_TWIN=1 leaves it out. The patrol run is then members-only.
   TW="${FSP_SITE:-}"   # resolved before the lineage check
   [ -n "$TW" ] && say "patrol: real site twin at $TW (read in place; members-only run)"
-  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, seeds=${TRAIN_SEEDS:-0,1,2}, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-21600}s)"
-  PATROL_FAIL=0
-  IFS=',' read -ra SEED_LIST <<< "${TRAIN_SEEDS:-0,1,2}"
+  say "patrol: teacher and reference are UBR's loop (TEACHER=${TEACHER:-loop}, ITERS=${ITERS:-120}, seeds=$TRAIN_SEEDS, ZOO=${ZOO:-0}, timeout=${PATROL_TIMEOUT_S:-21600}s)"
+  IFS=',' read -ra SEED_LIST <<< "$TRAIN_SEEDS"
   for TRAIN_SEED in "${SEED_LIST[@]}"; do
+    if ! [[ "$TRAIN_SEED" =~ ^(0|[1-9][0-9]*)$ ]]; then
+      say "invalid training seed: $TRAIN_SEED"; PATROL_FAIL=1; break
+    fi
     SOUT="$POUT/seed-$TRAIN_SEED"
-    if [ -f "$SOUT/policy.pt" ] && [ -f "$SOUT/eval.json" ]; then
+    # A trainer can fail after writing both files. Only a clean exit clears the marker.
+    if [ ! -e "$SOUT/.training" ] && [ -s "$SOUT/policy.pt" ] && [ -s "$SOUT/eval.json" ]; then
       say "patrol seed $TRAIN_SEED already has a policy"
       continue
     fi
-    mkdir -p "$SOUT"
+    mkdir -p "$SOUT" && : > "$SOUT/.training" || { PATROL_FAIL=$?; break; }
     PATROL_CMD=(env FSP_SITE="$TW" FSP_BODY=1 FSP_RED=1 FSP_WORLDS=1 FSP_TWO_SENSOR=1 FSP_SLEW=1 FSP_ADVERSARY="$POUT/adversary.json" TEACHER="${TEACHER:-loop}" FSP_FIELD_MIX="$FMIX" FIELD_MIX_P="${FIELD_MIX_P:-0.5}" ZOO="${ZOO:-0}" "$PY" "$SRC/fsp_patrol/train.py" --out "$SOUT" --seed "$TRAIN_SEED" --iters "${ITERS:-120}" --eps "${EPS:-24}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" --bc-eps "${BC_EPS:-40}" --detector-eval "$DET/eval.json" --budget "${FP_BUDGET:-5}")
     [ -n "$DRUN" ] && PATROL_CMD+=(--parent-run "$DRUN")
     [ ${#AEV[@]} -gt 0 ] && PATROL_CMD+=("${AEV[@]}")
@@ -509,23 +514,26 @@ elif done_ patrol && [ -f "$POUT/eval.json" ]; then say "patrol policy already t
     else
       PATROL_RUN=("${PATROL_CMD[@]}")
     fi
-    if ! "${PATROL_RUN[@]}" > >(tee -a "$SOUT/stage.log") 2>&1; then
-      PATROL_FAIL=$?
+    "${PATROL_RUN[@]}" > >(tee -a "$SOUT/stage.log") 2>&1 || { PATROL_FAIL=$?; break; }
+    if [ ! -s "$SOUT/policy.pt" ] || [ ! -s "$SOUT/eval.json" ] ||
+       [ "$SOUT/policy.pt" -ot "$SOUT/.training" ] || [ "$SOUT/eval.json" -ot "$SOUT/.training" ]; then
+      say "patrol seed $TRAIN_SEED did not produce a fresh policy and evaluation"
+      PATROL_FAIL=1
       break
     fi
+    rm -f "$SOUT/.training" || { PATROL_FAIL=$?; break; }
   done
-  if [ "$PATROL_FAIL" = "0" ] && env FSP_BODY=1 FSP_TWO_SENSOR=1 FSP_SLEW=1 "$PY" "$SRC/fsp_patrol/seeds.py" --patrol-out "$POUT" --out "$FULL_DIR/seeds" > >(tee -a "$POUT/seeds.log") 2>&1; then
+  if [ "$PATROL_FAIL" = "124" ]; then
+    say "patrol timed out after ${PATROL_TIMEOUT_S:-21600}s; inspect the seed stage log. Completed stages will be preserved."
+    P stage "$FULL_DIR" patrol failed --note "Patrol trainer hit ${PATROL_TIMEOUT_S:-21600}s wall-clock timeout; completed stage results were preserved."
+  elif [ "$PATROL_FAIL" != "0" ]; then
+    say "patrol exited $PATROL_FAIL; inspect the seed stage log. Completed stages will be preserved."
+    P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_FAIL. See the DGX patrol stage log; completed stage results were preserved."
+  elif env FSP_BODY=1 FSP_TWO_SENSOR=1 FSP_SLEW=1 "$PY" "$SRC/fsp_patrol/seeds.py" --patrol-out "$POUT" --expected-seeds "$TRAIN_SEEDS" --out "$FULL_DIR/seeds" > >(tee -a "$POUT/seeds.log") 2>&1; then
     P stage "$FULL_DIR" patrol done --note "SIM median training seed copied forward. Perception is detection probabilities, not pixels."
   else
-    PATROL_EXIT=$PATROL_FAIL
-    [ "$PATROL_EXIT" = "0" ] && PATROL_EXIT=1
-    if [ "$PATROL_EXIT" = "124" ]; then
-      say "patrol timed out after ${PATROL_TIMEOUT_S:-21600}s; inspect the seed stage log. Completed stages will be preserved."
-      P stage "$FULL_DIR" patrol failed --note "Patrol trainer hit ${PATROL_TIMEOUT_S:-21600}s wall-clock timeout; completed stage results were preserved."
-    else
-      say "patrol exited $PATROL_EXIT; inspect the seed stage log. Completed stages will be preserved."
-      P stage "$FULL_DIR" patrol failed --note "Patrol trainer exited $PATROL_EXIT. See the DGX patrol stage log; completed stage results were preserved."
-    fi
+    PATROL_FAIL=$?
+    P stage "$FULL_DIR" patrol failed --note "Training-seed selection failed (exit $PATROL_FAIL); see seeds.log."
   fi
 fi
 
@@ -555,11 +563,11 @@ elif [ ! -d "$HELDOUT" ] || [ ! -f "$HELDOUT/config.json" ]; then
     exit 1
   fi
   P stage "$FULL_DIR" heldout skipped --note "No held-out site on this machine."
-elif [ ! -f "$POUT/policy.pt" ]; then P stage "$FULL_DIR" heldout failed --note "no policy.pt; the held-out race does not train"
+elif [ "$PATROL_FAIL" != "0" ] || [ ! -f "$POUT/policy.pt" ]; then P stage "$FULL_DIR" heldout failed --note "no completed patrol policy; the held-out race does not train"
 else
   if [ -f "$FULL_DIR/seeds/seeds.json" ] && python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("heldout") else 1)' "$FULL_DIR/seeds/seeds.json"; then
     say "training-seed comparison already scored"
-  elif env FSP_BODY=1 FSP_TWO_SENSOR=1 FSP_SLEW=1 ROLL_WORKERS=1 "$PY" "$SRC/fsp_patrol/seeds.py" --patrol-out "$POUT" --out "$FULL_DIR/seeds" --site "$HELDOUT" --seeds "${SEED_RACE_SEEDS:-4}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" > >(tee -a "$FULL_DIR/seeds.log") 2>&1; then
+  elif env FSP_BODY=1 FSP_TWO_SENSOR=1 FSP_SLEW=1 ROLL_WORKERS=1 "$PY" "$SRC/fsp_patrol/seeds.py" --patrol-out "$POUT" --expected-seeds "$TRAIN_SEEDS" --out "$FULL_DIR/seeds" --site "$HELDOUT" --seeds "${SEED_RACE_SEEDS:-4}" --rovers "${ROVERS:-3}" --sensors "${SENSORS:-camera,radar,lidar,mics}" > >(tee -a "$FULL_DIR/seeds.log") 2>&1; then
     say "training seeds raced on the held-out site: $(hub_note seeds "$FULL_DIR/seeds/seeds.json")"
   else
     P stage "$FULL_DIR" heldout failed --note "training-seed comparison failed"
@@ -586,8 +594,8 @@ else P stage "$FULL_DIR" redteam skipped --note "no redteam.json; the held-out r
 
 # Copies of the checkpoint, fine-tuned on the held-out site. policy.pt stays the pre-curve weights.
 if [ -n "${NO_PATROL:-}" ]; then P stage "$FULL_DIR" competence skipped --note "NO_PATROL set"
-elif [ ! -f "$POUT/policy.pt" ]; then
-  P stage "$FULL_DIR" competence failed --note "no policy.pt; the competence curve does not train a checkpoint"
+elif [ "$PATROL_FAIL" != "0" ] || [ ! -f "$POUT/policy.pt" ]; then
+  P stage "$FULL_DIR" competence failed --note "no completed patrol policy; the competence curve does not train a checkpoint"
   exit 1
 elif [ ! -d "$HELDOUT" ] || [ ! -f "$HELDOUT/config.json" ]; then
   if [ -n "${FSP_HELDOUT_SITE:-}" ] || [ -d "$HOME/fsp-private" ]; then

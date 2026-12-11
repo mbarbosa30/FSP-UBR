@@ -6,17 +6,14 @@ races every seed against the loop and the mixed-strategy patrol on that site.
 Those races do not replace the checkpoint.
 """
 import argparse
-import glob
+import hashlib
 import json
 import os
+import re
 import shutil
+from pathlib import Path
 
-import torch
-
-import env as E
 import patrol_gates as PG
-import race_heldout as RH
-import train
 
 
 def _rate(ev):
@@ -41,20 +38,70 @@ def _publish(src_dir, patrol_out):
         os.replace(dest + ".tmp", dest)
 
 
-def collect(patrol_out):
+def _check_directories(directories, expected_seeds):
+    seeds = expected_seeds.split(",") if isinstance(expected_seeds, str) else list(expected_seeds)
+    if not seeds or any(not re.fullmatch(r"0|[1-9][0-9]*", str(seed)) for seed in seeds):
+        raise SystemExit("[seeds] expected a nonempty list of nonnegative integer seeds")
+    expected = {f"seed-{seed}" for seed in seeds}
+    if len(expected) != len(seeds):
+        raise SystemExit("[seeds] duplicate training seed requested")
+    actual = {d.name for d in directories}
+    if actual != expected:
+        raise SystemExit(f"[seeds] missing {sorted(expected - actual)}, unexpected {sorted(actual - expected)}")
+
+
+def _check_evaluation(seed, ev, policy):
+    if not isinstance(ev, dict) or type(ev.get("train_seed")) is not int or ev["train_seed"] != seed:
+        raise SystemExit(f"[seeds] seed-{seed} has a missing or mismatched train_seed")
+    learned = ev.get("learned")
+    rate = learned.get("detect_rate") if isinstance(learned, dict) else None
+    if type(rate) not in (int, float) or not 0 <= rate <= 1:
+        raise SystemExit(f"[seeds] seed-{seed} has no usable detect_rate")
+    # Current trainers record the evaluated checkpoint digest in both sections.
+    digest = None
+    for section in ("patrol_decision", "data_card"):
+        metadata = ev.get(section, {})
+        if not isinstance(metadata, dict):
+            raise SystemExit(f"[seeds] seed-{seed} has invalid {section} metadata")
+        weights = metadata.get("evaluated_weights")
+        if weights is not None:
+            digest = digest or hashlib.sha256(policy.read_bytes()).hexdigest()
+            if not isinstance(weights, dict) or weights.get("sha256") != digest:
+                raise SystemExit(f"[seeds] seed-{seed} policy.pt does not match eval.json")
+
+
+def collect(patrol_out, expected_seeds=None):
+    """Validate the full requested set before publishing. Legacy callers may auto-discover."""
+    directories = sorted(Path(patrol_out).glob("seed-*"))
+    strict = expected_seeds is not None
+    if strict:
+        _check_directories(directories, expected_seeds)
     rows = []
-    for path in sorted(glob.glob(os.path.join(patrol_out, "seed-*", "eval.json"))):
-        ev = json.load(open(path))
-        seed_name = os.path.basename(os.path.dirname(path)).split("-", 1)[-1]
-        policy = os.path.join(os.path.dirname(path), "policy.pt")
-        if not os.path.isfile(policy):
+    for directory in directories:
+        path, policy = directory / "eval.json", directory / "policy.pt"
+        if strict:
+            if directory.is_symlink() or (directory / ".training").exists():
+                raise SystemExit(f"[seeds] unverified or unfinished {directory.name}")
+            for artifact in (path, policy):
+                if artifact.is_symlink() or not artifact.is_file() or not artifact.stat().st_size:
+                    raise SystemExit(f"[seeds] missing or invalid {artifact}")
+        elif not path.is_file() or not policy.is_file():
             continue
-        rows.append({"seed": int(seed_name), "detect_rate": _rate(ev), "policy": policy,
+        seed = int(directory.name.split("-", 1)[1])
+        try:
+            ev = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            if not strict:
+                raise
+            raise SystemExit(f"[seeds] invalid {path}: {exc}") from exc
+        if strict:
+            _check_evaluation(seed, ev, policy)
+        rows.append({"seed": seed, "detect_rate": _rate(ev), "policy": str(policy),
                      "stackelberg": (ev.get("stackelberg") or {}).get("detect_rate"),
                      "loop_sites": "procedural headline sites in that seed's eval.json", "label": "SIM"})
-    if not rows and os.path.isfile(os.path.join(patrol_out, "policy.pt")):
-        ev_path = os.path.join(patrol_out, "eval.json")
-        ev = json.load(open(ev_path)) if os.path.isfile(ev_path) else {}
+    if not strict and not rows and os.path.isfile(os.path.join(patrol_out, "policy.pt")):
+        ev_path = Path(patrol_out) / "eval.json"
+        ev = json.loads(ev_path.read_text(encoding="utf-8")) if ev_path.is_file() else {}
         rows.append({"seed": ev.get("train_seed", 0), "detect_rate": _rate(ev),
                      "policy": os.path.join(patrol_out, "policy.pt"),
                      "stackelberg": (ev.get("stackelberg") or {}).get("detect_rate"), "label": "SIM"})
@@ -71,6 +118,10 @@ def collect(patrol_out):
 
 
 def _load(path):
+    import torch
+    import race_heldout as RH
+    import train
+
     sd = torch.load(path, map_location="cpu")
     nf = int(sd["pi.0.weight"].shape[1])
     RH.match_policy(nf)
@@ -81,6 +132,8 @@ def _load(path):
 
 
 def _tally(policy, site, kit, cfg, rovers, seeds):
+    import env as E
+
     found = intr = 0
     for seed in seeds:
         summ = E.run(E.Patrol(site, rovers, seed=seed, sensors=kit, cfg=cfg), policy)[1]
@@ -90,6 +143,9 @@ def _tally(policy, site, kit, cfg, rovers, seeds):
 
 
 def race(rows, site_path, out, seeds, rovers, sensors):
+    import env as E
+    import race_heldout as RH
+
     plan = RH._plan(site_path)
     if plan is None:
         raise SystemExit("[seeds] the held-out site has no plan")
@@ -121,12 +177,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--patrol-out", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--expected-seeds", help="Require exactly these comma-separated training seeds")
     ap.add_argument("--site", default="")
     ap.add_argument("--seeds", type=int, default=4)
     ap.add_argument("--rovers", type=int, default=3)
     ap.add_argument("--sensors", default="camera,radar,lidar,mics")
     a = ap.parse_args()
-    rows, median = collect(a.patrol_out)
+    rows, median = collect(a.patrol_out, expected_seeds=a.expected_seeds)
     if not rows:
         raise SystemExit("[seeds] no training seed produced a policy")
     body = {"label": "SIM", "seeds": [{k: v for k, v in r.items() if k != "policy"} for r in rows],
