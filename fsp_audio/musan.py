@@ -1,5 +1,9 @@
 """MUSAN held-out noise stress test for the audio model. TEST ONLY — NEVER TRAIN ON THIS.
 
+A slice of this corpus kept aside is still this corpus. Training on the rest would teach the texture
+the test is there to catch, and the false-alarm gap would stop meaning "unseen noise".
+
+
     python -m fsp_audio.musan fetch --out ~/fsp-musan [--subsets noise,music]
     python -m fsp_audio.musan score --run ~/fsp-audio/current --musan ~/fsp-musan [--max-hours 2] [--out ~/fsp-musan/stress.json]
 
@@ -215,6 +219,39 @@ def score_speech_probe(predict, clips, classes, seed=0):
             "note": "probe only: read speech should trigger the voice class; a share near 0 would mean the voice class is deaf, a share near 1 is expected"}
 
 
+def _score_thresholds(ev):
+    """Every threshold the report must be able to look up: the classification threshold,
+    every any-event budget, and the patrol ear (intrusion cues at 1 per hour)."""
+    found = set()
+    if ev.get("threshold") is not None:
+        found.add(float(ev["threshold"]))
+    ops = ev.get("operating_points") or {}
+    for name in ("any_event", "intrusion_cues"):
+        for o in (ops.get(name) or {}).values():
+            if isinstance(o, dict) and o.get("threshold") is not None:
+                found.add(float(o["threshold"]))
+    ph = (ev.get("patrol_hearing") or {}).get("threshold")
+    if ph is not None:
+        found.add(float(ph))
+    return sorted(found)
+
+
+def _sim_comparison(ev):
+    """The synthetic rate next to MUSAN is the patrol threshold when the ear block exists.
+    The classification-threshold rate is a different question and stays out of this comparison."""
+    ph = ev.get("patrol_hearing") or {}
+    if ph.get("threshold") is not None and ph.get("sim_background_false_alarms_per_h") is not None:
+        return {"threshold": ph["threshold"], "role": "patrol",
+                "sim_test_bg_false_alarms_per_h": ph.get("sim_background_false_alarms_per_h"),
+                "sim_test_bg_ci95": ph.get("sim_background_false_alarms_per_h_ci95"),
+                "note": "Synthetic background at the 1 per hour patrol threshold. MUSAN is unseen noise at that same threshold. The ratio is descriptive. The gate is separate."}
+    fa = ev.get("false_alarms") or {}
+    return {"threshold": ev.get("threshold"), "role": "classification",
+            "sim_test_bg_false_alarms_per_h": fa.get("per_hour"),
+            "sim_test_bg_hours": fa.get("hours"), "sim_test_bg_ci95": fa.get("per_hour_ci95"),
+            "note": "This file has no patrol-ear block, so the synthetic rate is the classification threshold. That is not the ear a patrol installs."}
+
+
 def score_run(run_dir, musan_dir, subsets=("noise", "music"), max_hours=None, seed=0, log=print):
     """Score a trained run (best.pt + eval.json) on MUSAN. Returns the report dict; writes nothing into the run dir."""
     import torch
@@ -229,7 +266,7 @@ def score_run(run_dir, musan_dir, subsets=("noise", "music"), max_hours=None, se
     def predict(x):
         return FE.predict_long(net, x, s["mean"], s["std"])
 
-    thresholds = sorted({ev["threshold"]} | {float(o["threshold"]) for o in (ev.get("operating_points") or {}).get("any_event", {}).values() if o.get("threshold") is not None})
+    thresholds = _score_thresholds(ev)
     clips = list_clips(musan_dir, subsets, seed=seed, max_hours=max_hours)
     if not clips:
         raise SystemExit(f"[musan] no {subsets} clips in {musan_dir}: run `python -m fsp_audio.musan fetch --out {musan_dir}` first")
@@ -241,10 +278,7 @@ def score_run(run_dir, musan_dir, subsets=("noise", "music"), max_hours=None, se
               "render": {"clip_s": CLIP_S, "level_dbfs_rms": LEVEL_DBFS_RMS, "range_m": list(RANGE_M), "geometry": geometry,
                          "rover_state": "off", "wind": "calm", "note": "point source at a seeded bearing/range through scenes.render_point + ChannelModel, the same renderer the SIM scenes use; direction is not scored"},
               "subsets": {k: v for k, v in res.items()},
-              "sim_comparison": {"working_threshold": ev["threshold"], "sim_test_bg_false_alarms_per_h": (ev.get("false_alarms") or {}).get("per_hour"),
-                                 "sim_test_bg_hours": (ev.get("false_alarms") or {}).get("hours"),
-                                 "sim_test_bg_ci95": (ev.get("false_alarms") or {}).get("per_hour_ci95"),
-                                 "note": "same threshold, same counting (Mx.decode + segments): SIM background is the model's home turf, MUSAN is unseen noise; the ratio is descriptive, not a gate"},
+              "sim_comparison": _sim_comparison(ev),
               "per_clip": per_clip}
     if "speech" in subsets:
         sp = list_clips(musan_dir, ("speech",), seed=seed, max_hours=max_hours)

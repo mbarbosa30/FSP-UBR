@@ -5,10 +5,10 @@
 
 Stages, each skipped when its output exists (paste the same command again to resume):
   data   render train / val / test scenes and background-only trap beds (fsp_audio/data.py)
-  train  CRNN (fsp_audio/model.py), ACCDOA loss, checkpoint every epoch, best epoch by validation macro F1
-  eval   eval.json: per-class event F1 / recall / precision, direction error by SNR and range, false alarms per hour on
-         background-only audio (exact Poisson), recall at fixed false-alarm budgets (thresholds chosen on validation
-         audio, reported on test audio), the energy + SRP-PHAT baseline on the same audio, size, MACs, latency
+  train  CRNN (fsp_audio/model.py), ACCDOA loss, checkpoint every epoch, best epoch by intrusion-cue recall at 1 false alarm per hour
+  eval   eval.json: the patrol ear (each intrusion at 1 false alarm per hour, with bearing), and, separately,
+         the classification threshold (macro F1 and its false alarms per hour). Budgets are chosen on validation
+         audio and reported on test audio, plus the energy + SRP-PHAT baseline, size, MACs, latency
   post   with HJ_URL and HJ_RUNNER_TOKEN: a public SIM run on the hub with curves, the eval (keyed by its test set's
          sha256), spectrogram + bearing examples, and the signed provenance attestation (gym/provenance.py)
 Every number here is SIM (synthetic scenes). Latency is labelled with the machine it was measured on.
@@ -19,7 +19,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "gym")); sys.path.insert(0, os.path.join(ROOT, "runner"))
-from fsp_audio import array as A, baseline as B, data as D, metrics as Mx, scenarios as SC  # noqa: E402
+from fsp_audio import array as A, baseline as B, data as D, metrics as Mx, question as Q, scenarios as SC  # noqa: E402
 
 BUDGETS = [0.5, 1.0, 2.0, 5.0]          # false alarms per hour on background-only audio
 THRESHOLDS = [round(x, 2) for x in np.arange(0.2, 0.96, 0.05)] + [0.97, 0.98, 0.99, 0.995, 0.998, 0.999, 0.9995, 0.9999]   # fine tail: full run v2 still had
@@ -96,6 +96,18 @@ def count_bg(pred, thr):
         for ci, c in enumerate(SC.CLASSES):
             k = len(Mx.segments(a[:, ci])); tot += k; byc[c] += k
     return tot, byc
+
+
+def intrusion_recall(pred, split, thr, classes):
+    """Share of true intrusion events heard at one threshold. Classes outside `classes` do not count."""
+    k = n = 0
+    for _, res in score_events(pred, split, thr):
+        for ci, c in enumerate(SC.CLASSES):
+            if c not in classes:
+                continue
+            for ok, _, _ in res[ci]["true"]:
+                k += int(ok); n += 1
+    return None if not n else k / n
 
 
 def any_event(act):
@@ -356,11 +368,18 @@ def main():
         json.dump({"epochs": cfg["epochs"], "est_epoch_s": round(ep_s, 2), "device": str(device), "cap_min": a.max_min}, open(ep_p, "w"))
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=2e-3, total_steps=cfg["epochs"] * math.ceil(len(tr["act"]) / cfg["batch"]))
     hist, ep0, best = [], 0, -1.0
+    best_metric = "intrusion_recall_at_1_per_h"
     mean, std = norm_stats(tr["feats"])
     if os.path.exists(ck):
         s = torch.load(ck, map_location=device, weights_only=False); net.load_state_dict(s["model"]); opt.load_state_dict(s["opt"]); sched.load_state_dict(s["sched"])
-        ep0, best, hist, mean, std = s["epoch"] + 1, s["best"], s["hist"], s["mean"], s["std"]; log(f"[audio] resuming at epoch {ep0}")
+        ep0, best, hist, mean, std = s["epoch"] + 1, s["best"], s["hist"], s["mean"], s["std"]
+        if s.get("best_metric") != best_metric:
+            best = -1.0
+            log(f"[audio] resuming at epoch {ep0}; the saved checkpoint was kept for a different score, so the next keep uses intrusion-cue recall at 1 false alarm per hour")
+        else:
+            log(f"[audio] resuming at epoch {ep0}")
     Xtr = np.asarray(tr["feats"], np.float16) if ep0 < cfg["epochs"] else None
+    vb_split = D.load_split(root, "val_bg") if ep0 < cfg["epochs"] else None
     Ytr = acc_target(tr["act"], tr["az"])
     m_ = torch.tensor(mean, device=device)[None, :, None, None]; s_ = torch.tensor(std, device=device)[None, :, None, None]
     for ep in range(ep0, cfg["epochs"]):
@@ -368,23 +387,39 @@ def main():
         for i in range(0, len(perm), cfg["batch"]):
             j = np.sort(perm[i:i + cfg["batch"]])
             x = (torch.as_tensor(Xtr[j], device=device).float() - m_) / s_; y = torch.as_tensor(Ytr[j], device=device)
-            loss = torch.nn.functional.mse_loss(net(x), y)
+            # Output is (batch, time, class, xy). Footsteps and voice are the person on foot.
+            w = torch.ones(y.shape[2], device=device)
+            for name, gain in (("footsteps", 3.0), ("voice", 3.0)):
+                w[SC.CLASSES.index(name)] = gain
+            err = (net(x) - y) ** 2
+            loss = (err * w.view(1, 1, -1, 1)).sum() / (err.shape[0] * err.shape[1] * err.shape[3] * float(w.sum()))
             opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(net.parameters(), 5.0); opt.step(); sched.step(); L += loss.item() * len(j)
         pv = predict(net, va["feats"], mean, std, device)
         vloss = float(np.mean((pv - acc_target(va["act"], va["az"])) ** 2))
-        sm = Mx.summarize(score_events(pv, va, 0.5), SC.CLASSES, 0, 0)
+        sm = Mx.summarize(score_events(pv, va, 0.5), SC.CLASSES, 0, 0)   # classification diagnostic only; it does not keep the checkpoint
+        hours = (vb_split["done"]["hours"] if vb_split else 0) or 0
+        pvb = predict(net, vb_split["feats"], mean, std, device, 4) if vb_split is not None and hours else None
+        fa_val = {t: (count_bg(pvb, t)[0] / hours if pvb is not None else None) for t in THRESHOLDS} if pvb is not None else {}
+        thr_b, met = Q.threshold_for_budget(fa_val, Q.PATROL_BUDGET_PER_H)
+        if thr_b is None:
+            thr_b, met = 0.5, False
+        irec = intrusion_recall(pv, va, thr_b, SC.INTRUSION_CUES)
         h = {"epoch": ep, "train/loss": round(L / len(perm), 5), "val/loss": round(vloss, 5), "val/macro_f1": sm["pooled"]["macro_f1"], "val/recall": sm["pooled"]["recall"],
+             "val/intrusion_recall_at_budget": None if irec is None else round(irec, 4), "val/budget_threshold": thr_b, "val/budget_met": met,
              "val/doa_median_deg": sm["doa"].get("median_deg"), "sec": round(time.time() - t0, 1)}
         hist.append(h); log(json.dumps(h))
-        if (sm["pooled"]["macro_f1"] or 0) > best:
-            best = sm["pooled"]["macro_f1"] or 0; torch.save({"model": net.state_dict(), "mean": mean, "std": std, "classes": SC.CLASSES, "epoch": ep}, best_p)
-        torch.save({"model": net.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "epoch": ep, "best": best, "hist": hist, "mean": mean, "std": std}, ck)
+        if irec is not None and irec > best:
+            best = irec; torch.save({"model": net.state_dict(), "mean": mean, "std": std, "classes": SC.CLASSES, "epoch": ep, "best_metric": best_metric}, best_p)
+        elif best < 0 and not os.path.exists(best_p):
+            torch.save({"model": net.state_dict(), "mean": mean, "std": std, "classes": SC.CLASSES, "epoch": ep, "best_metric": "unscored"}, best_p)
+        torch.save({"model": net.state_dict(), "opt": opt.state_dict(), "sched": sched.state_dict(), "epoch": ep, "best": best, "best_metric": best_metric, "hist": hist, "mean": mean, "std": std}, ck)
         json.dump(hist, open(hist_p, "w"))
         if run:
             try: run.log(ep, {k: v for k, v in h.items() if k not in ("epoch", "sec") and v is not None})
             except Exception: pass
-            _m = {k: v for k, v in h.items() if k in ("val/macro_f1", "val/recall", "train/loss") and v is not None}
-            _tail = f"epoch {ep}: macro_f1 {(h.get('val/macro_f1') if h.get('val/macro_f1') is not None else float('nan')):.3f}"
+            _m = {k: v for k, v in h.items() if k in ("val/intrusion_recall_at_budget", "val/macro_f1", "val/recall", "train/loss") and v is not None}
+            _ear = h.get("val/intrusion_recall_at_budget")
+            _tail = f"epoch {ep}: intrusion recall at 1/h {(_ear if _ear is not None else float('nan')):.3f}"
             if hb:
                 hb.beat(stage="audio", epoch=ep, progress=(ep + 1) / max(1, cfg["epochs"]),
                         metrics=_m, log_tail=_tail)
@@ -400,7 +435,7 @@ def main():
         pv = predict(net, va["feats"], mean, std, device); pt = predict(net, te["feats"], mean, std, device)
         pb, pvb = predict(net, tb["feats"], mean, std, device, 4), predict(net, vb["feats"], mean, std, device, 4)
         f1v = {t: Mx.summarize(score_events(pv, va, t), SC.CLASSES, 0, 0)["pooled"]["macro_f1"] or 0 for t in THRESHOLDS}
-        thr = max(f1v, key=lambda t: (f1v[t], -t)); log(f"[audio] working threshold {thr} (best validation macro F1 {f1v[thr]:.3f})")
+        thr = max(f1v, key=lambda t: (f1v[t], -t)); log(f"[audio] classification threshold {thr} (best validation macro F1 {f1v[thr]:.3f}); the patrol ear uses the 1 per hour budget, not this one")
         clips = score_events(pt, te, thr); fa, fab = count_bg(pb, thr); h_bg = tb["done"]["hours"]
         sm = Mx.summarize(clips, SC.CLASSES, h_bg, fa, fab)
         def rec_cls(t, classes=None):
@@ -415,12 +450,23 @@ def main():
         ops = operating_points(va, pvb, vb["done"]["hours"], None, pb, h_bg, THRESHOLDS, rec_cls)
         ops_intr = operating_points(va, pvb, vb["done"]["hours"], None, pb, h_bg, THRESHOLDS, lambda t: rec_cls(t, SC.INTRUSION_CUES))
         ops_any = operating_points(va, pvb, vb["done"]["hours"], None, pb, h_bg, THRESHOLDS, lambda t: model_agnostic(pt, te, t))
+        ear_point = ops_intr.get(str(Q.PATROL_BUDGET_PER_H)) or {}
+        if ear_point.get("threshold") is None:
+            ear = Q.patrol_hearing({}, ear_point, SC.INTRUSION_CUES)
+        else:
+            ear_clips = score_events(pt, te, ear_point["threshold"])
+            ear_fa, ear_fab = count_bg(pb, ear_point["threshold"])
+            ear = Q.patrol_hearing(Mx.summarize(ear_clips, SC.CLASSES, h_bg, ear_fa, ear_fab), ear_point, SC.INTRUSION_CUES)
+        sm["false_alarms"]["role"] = "classification_threshold"
+        sm["false_alarms"]["note"] = Q.NOT_THE_PATROL_EAR
         P = A.geometry(a.geometry); base = baseline_eval(te, tb, vb, P)
         size = size_and_latency(net, device)
         ev = {"schema": "fsp.audio-eval/0.1", "kind": "audio", "label": "SIM", "source": "synthetic", "model_id": a.model_id, "dataset_id": a.dataset_id,
               "hard_neg_share": a.hard_neg,
               "test_set_sha256": test_sha, "test_sets": {"events": done["test"]["manifest_sha256"], "background": done["test_bg"]["manifest_sha256"]},
-              "images": None, "clips": done["test"]["clips"], "background_hours": h_bg, "classes": SC.CLASSES, "threshold": thr, "threshold_rule": "best macro F1 on validation scenes",
+              "images": None, "clips": done["test"]["clips"], "background_hours": h_bg, "classes": SC.CLASSES, "threshold": thr,
+              "threshold_role": "classification", "threshold_rule": "best macro F1 on validation scenes; not the threshold the patrol installs",
+              "patrol_hearing": ear,
               **sm, "recall_by_snr_db": Mx.recall_by(clips, SC.CLASSES, "snr_db", Mx.SNR_BINS), "recall_by_range_m": Mx.recall_by(clips, SC.CLASSES, "range_m", Mx.RANGE_BINS),
               "recall_by_scenario": _by_scenario(clips), "false_alarms_by_trap": _fa_by_trap(pb, tb, thr),
               "operating_points": {"all_classes": ops, "intrusion_cues": ops_intr, "any_event": ops_any, "budgets_per_h": BUDGETS,
@@ -467,9 +513,16 @@ def _fa_by_trap(pred, split, thr):
 
 
 def _print_summary(ev):
-    pc = ev["per_class"]; log("[audio] SIM test, per class (F1 / recall):  " + "  ".join(f"{c} {v['f1']:.2f}/{(v['recall'] or 0):.2f}" for c, v in pc.items()))
-    d = ev["doa"]; log(f"[audio] SIM direction error: median {d.get('median_deg')} deg, p90 {d.get('p90_deg')} deg (n={d.get('n')}); baseline SRP-PHAT on true frames: median {ev['baseline']['doa_oracle_frames'].get('median_deg')} deg")
-    fa = ev["false_alarms"]; log(f"[audio] SIM false alarms: {fa['per_hour']} per hour (95% {fa['per_hour_ci95']}) over {fa['hours']} h of background-only audio")
+    ph = ev.get("patrol_hearing") or {}
+    if ph.get("by_class"):
+        bits = "  ".join(f"{c} {(v.get('recall') or 0):.2f} n={v.get('n')}" for c, v in ph["by_class"].items())
+        log(f"[audio] patrol ear, each intrusion at <= 1 false alarm/h (threshold {ph.get('threshold')}): {bits}")
+        log(f"[audio] patrol ear, synthetic background at that threshold: {ph.get('sim_background_false_alarms_per_h')} per hour (95% {ph.get('sim_background_false_alarms_per_h_ci95')})")
+    elif ph:
+        log(f"[audio] patrol ear: {ph.get('note')}")
+    pc = ev["per_class"]; log("[audio] classification threshold, not the patrol ear, per class (F1 / recall):  " + "  ".join(f"{c} {v['f1']:.2f}/{(v['recall'] or 0):.2f}" for c, v in pc.items()))
+    d = ev["doa"]; log(f"[audio] classification threshold direction error: median {d.get('median_deg')} deg, p90 {d.get('p90_deg')} deg (n={d.get('n')}); baseline SRP-PHAT on true frames: median {ev['baseline']['doa_oracle_frames'].get('median_deg')} deg")
+    fa = ev["false_alarms"]; log(f"[audio] classification threshold false alarms, not the patrol ear: {fa['per_hour']} per hour (95% {fa['per_hour_ci95']}) over {fa['hours']} h of background-only audio")
     for b, o in ev["operating_points"]["any_event"].items():
         bo = ev["baseline"]["operating_points"].get(b, {})
         log(f"[audio] SIM any-event recall at <= {b} false alarms/h: model {o.get('recall')} {o.get('recall_ci95')}  vs baseline {bo.get('recall')} {bo.get('recall_ci95')}"
@@ -484,7 +537,7 @@ def post(hub, run, ev, out, card, a):
         hub.publish("suite", "fsp/audio-sim", "Hearing on simulated scenes", {"source": "synthetic", "label": "SIM", "classes": SC.CLASSES, "traps": sorted(SC.TRAPS)},
                     summary="Sound events and their bearings on simulated 4-microphone scenes, with false alarms per hour on background-only audio. SIM only.")
         hub.publish("dataset", a.dataset_id, "Simulated patrol soundscapes (4-mic)", {**card, "source": "synthetic"}, summary="Seeded outdoor scenes for a 4-microphone array: events, traps and beds, with per-clip manifests and open-clip licences.")
-        hub.publish("model", a.model_id, "Audio SELD CRNN", {"family": "audio", "source": "synthetic", "eval": {k: ev[k] for k in ("label", "pooled", "doa", "false_alarms", "test_set_sha256", "threshold") if k in ev} | {"run_id": run.id, "attestation": ev.get("attestation")}},
+        hub.publish("model", a.model_id, "Audio SELD CRNN", {"family": "audio", "source": "synthetic", "eval": {k: ev[k] for k in ("label", "pooled", "doa", "false_alarms", "patrol_hearing", "test_set_sha256", "threshold", "threshold_role") if k in ev} | {"run_id": run.id, "attestation": ev.get("attestation")}},
                     summary="Sound event detection + direction of arrival from 4 raw microphones. SIM scores.")
         hub.post_eval(run.id, {k: v for k, v in ev.items() if k != "examples"}, role="final")
         keys = []
