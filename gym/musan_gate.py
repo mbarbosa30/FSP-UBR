@@ -82,9 +82,21 @@ def inputs(bank, hours):
             "alarm_min_frames": int(os.getenv("ALARM_MIN_FRAMES", "3")), "alarm_gap": int(os.getenv("ALARM_GAP", "3"))}
 
 
+def patrol_point(ev):
+    """The threshold the patrol installs. An older file with no intrusion point falls back to any-event."""
+    ph = ev.get("patrol_hearing") or {}
+    intr = ((ev.get("operating_points") or {}).get("intrusion_cues") or {}).get("1.0") or {}
+    any_op = ((ev.get("operating_points") or {}).get("any_event") or {}).get("1.0") or {}
+    if ph.get("threshold") is not None:
+        return {**intr, "threshold": ph["threshold"], "resolvable": intr.get("resolvable", ph.get("resolvable", True))}
+    if intr.get("threshold") is not None:
+        return intr
+    return any_op
+
+
 def check(report, ev):
-    """Use the frozen any-event operating point, never optimize on stress data."""
-    op = ev["operating_points"]["any_event"]["1.0"]
+    """Use the frozen patrol threshold, never a threshold chosen on the stress audio."""
+    op = patrol_point(ev)
     threshold = op.get("threshold")
     if (ev.get("label") != "SIM" or ev.get("source") != "synthetic" or op.get("resolvable") is not True
             or not number(threshold) or not 0 < threshold <= 1):

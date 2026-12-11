@@ -411,7 +411,8 @@ def real_photo_layer(out, ev):
                          "n": report["support"][cls] if cls else report["images"],
                          **({"before": vals[1], "before_name": "parent on same images", "delta": vals[0] - vals[1]} if len(vals) == 2 else {})})
         layer.update(rows=rows, images=report["images"], checkpoint_sha256=ev["checkpoint_sha256"],
-                     test_set_sha256=report["test_set_sha256"], protocol_sha256=report["protocol_sha256"])
+                     test_set_sha256=report["test_set_sha256"], protocol_sha256=report["protocol_sha256"],
+                     note="Covered-class mAP on public photos. The camera a patrol installs is person recall at a false-positive budget, on the perception layer.")
         if status == "done":
             layer["parent_checkpoint_sha256"] = models[1]["checkpoint_sha256"]
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -436,6 +437,65 @@ def target_layer():
             "note": "Not evaluated by the training pipeline. DGX latency, parity and packaging are not target-hardware qualification."}
 
 
+def navigation_rows(nav, pl, pr, learned):
+    """The claim is each site weighted once. A mission-weighted mean lets a long site decide."""
+    mp, sp = pr.get("map table") or {}, pr.get("shortest") or {}
+    ci = mp.get("site_equal_weight_diff_ci95")
+    finding = "clears" if isinstance(ci, (list, tuple)) and len(ci) == 2 and ci[1] < 0 else "unresolved"
+    return [
+        {"name": "learned minus map table, each site equal", "value": mp.get("site_equal_weight_diff_mean"),
+         "ci95": ci, "n": len(mp.get("sites") or []), "label": "SIM", "finding": finding,
+         "note": "The claim. The whole interval below zero clears it. An overlap is unresolved."},
+        {"name": "route cost over the best possible route (learned costs)", "value": learned.get("regret_mean"),
+         "ci95": learned.get("regret_ci95"), "n": learned.get("n"), "label": "SIM",
+         "before": (pl.get("map table") or {}).get("regret_mean"), "before_name": "map surface table"},
+        {"name": "learned minus map table, each mission equal", "value": mp.get("diff_mean"),
+         "ci95": mp.get("diff_ci95"), "n": learned.get("n"), "label": "SIM"},
+        {"name": "learned minus shortest route, each mission equal", "value": sp.get("diff_mean"),
+         "ci95": sp.get("diff_ci95"), "n": learned.get("n"), "label": "SIM"},
+        {"name": "expected stucks per km (learned)", "value": learned.get("stucks_per_km"), "label": "SIM",
+         "before": (pl.get("shortest") or {}).get("stucks_per_km"), "before_name": "shortest route"}]
+
+
+def hearing_rows(aud):
+    """The ear a patrol installs, then the classification numbers under their own name.
+
+    Macro F1 and the false-alarm count at the F1 threshold stay on the card so an old
+    file is still readable. They are not the capability.
+    """
+    ph = aud.get("patrol_hearing") or {}
+    oi = (aud.get("operating_points") or {}).get("intrusion_cues", {}).get("1.0") or {}
+    ob = (aud.get("baseline") or {}).get("operating_points", {}).get("1.0") or {}
+    oa = (aud.get("operating_points") or {}).get("any_event", {}).get("1.0") or {}
+    d, fa = aud.get("doa") or {}, aud.get("false_alarms") or {}
+    rows = []
+    for c, v in (ph.get("by_class") or {}).items():
+        note = None if v.get("direction_median_deg") is None else f"bearing median {v['direction_median_deg']} deg on the cues it heard"
+        rows.append({"name": f"{c.replace('_', ' ')} heard at <= 1 false alarm / h", "value": v.get("recall"),
+                     "ci95": v.get("recall_ci95"), "n": v.get("n"), "label": "SIM", "threshold": ph.get("threshold"), "note": note})
+    pooled = ph.get("pooled_recall") if ph else oi.get("recall")
+    rows.append({"name": "intrusion cues pooled at <= 1 false alarm / h", "value": pooled,
+                 "ci95": ph.get("pooled_recall_ci95") if ph else oi.get("recall_ci95"),
+                 "n": ph.get("pooled_n") if ph else oi.get("n"), "label": "SIM", "threshold": ph.get("threshold") or oi.get("threshold")})
+    if ph.get("sim_background_false_alarms_per_h") is not None:
+        rows.append({"name": "false alarms per hour on synthetic background at the patrol threshold",
+                     "value": ph.get("sim_background_false_alarms_per_h"), "ci95": ph.get("sim_background_false_alarms_per_h_ci95"),
+                     "label": "SIM", "note": "Synthetic trap beds. Held-out noise is the MUSAN row, at the same threshold."})
+    rows.append({"name": "any event found at <= 1 false alarm / h", "value": oa.get("recall"), "ci95": oa.get("recall_ci95"), "n": oa.get("n"),
+                 "label": "SIM", "before": ob.get("recall"), "before_name": "energy + SRP-PHAT"})
+    direction = ph.get("direction_median_deg") if ph.get("direction_n") else d.get("median_deg")
+    rows.append({"name": "direction error at the patrol threshold, median deg" if ph.get("direction_n") else "direction error at the classification threshold, median deg",
+                 "value": direction, "n": ph.get("direction_n") or d.get("n"), "label": "SIM",
+                 "before": ((aud.get("baseline") or {}).get("doa_oracle_frames") or {}).get("median_deg"), "before_name": "SRP-PHAT on true frames"})
+    rows.append({"name": "classification macro F1 (not the patrol ear)", "value": (aud.get("pooled") or {}).get("macro_f1"), "label": "SIM",
+                 "threshold": aud.get("threshold"), "note": "Best macro F1 on validation, every class. Not the threshold the patrol installs."})
+    rows.append({"name": "false alarms per hour at the classification threshold (not the patrol ear)", "value": fa.get("per_hour"),
+                 "ci95": fa.get("per_hour_ci95"), "label": "SIM", "note": fa.get("note")})
+    rows.append({"name": "audio model latency, ms per s of audio", "value": (aud.get("model") or {}).get("model_p50_ms_per_s_audio"),
+                 "label": (aud.get("model") or {}).get("latency_label") if (aud.get("model") or {}).get("latency_label") in ("DGX",) else "SIM"})
+    return rows
+
+
 def build_scorecard(st, runs_root):
     import field
     P = st.get("paths", {}); out = P.get("detector_out")
@@ -451,9 +511,7 @@ def build_scorecard(st, runs_root):
         prev = previous_best(ev, runs_root)
         pe = prev[1] if prev else None
         op = (ev.get("operating_points") or {}).get("by_class", {})
-        rows = [{"name": "mAP50 (all classes)", "value": ev.get("map50"), "label": "SIM", "before": pe.get("map50") if pe else None}]
-        for c, v in (ev.get("ap50") or {}).items():
-            rows.append({"name": f"AP50 {c}", "value": v, "label": "SIM", "before": (pe.get("ap50") or {}).get(c) if pe else None})
+        rows = []
         for c, v in op.items():
             for b in ("1", "5"):
                 r = v.get(b) or {}
@@ -461,13 +519,17 @@ def build_scorecard(st, runs_root):
                     bp = (((pe or {}).get("operating_points") or {}).get("by_class", {}).get(c) or {}).get(b, {}) if pe else {}
                     rows.append({"name": f"recall {c} at <= {b} FP / 1,000 frames", "value": r["recall"], "ci95": r.get("ci95"), "label": "SIM",
                                  "n": r.get("n_gt"), "threshold": round(r["threshold"], 3), "before": bp.get("recall")})
+        rows.append({"name": "mAP50 (all classes, training score)", "value": ev.get("map50"), "label": "SIM", "before": pe.get("map50") if pe else None,
+                     "note": "Averages every class. The camera the patrol installs is person recall at the false-positive budget."})
+        for c, v in (ev.get("ap50") or {}).items():
+            rows.append({"name": f"AP50 {c} (training score)", "value": v, "label": "SIM", "before": (pe.get("ap50") or {}).get(c) if pe else None})
         cor = ev.get("corruptions") or {}
         for nm, v in (cor.get("by") or {}).items():
             rows.append({"name": f"mAP50 under {nm} (same {cor.get('images')} test images)", "value": v.get("map50"), "label": "SIM",
                          "before": (cor.get("clean") or {}).get("map50"), "before_name": "clean, same images", "note": "image-space corruption, assumed strength"})
         sc["layers"].append({"layer": "perception", "rows": rows, "test_set_sha256": ev.get("test_set_sha256"), "images": ev.get("images"),
                              "before_from": ({"file": os.path.relpath(prev[0], runs_root), "map50": pe.get("map50")} if prev else None),
-                             "note": "held-out synthetic frames; 'before' is the best other model scored on the same test set (same sha256, same scorer)"})
+                             "note": "Held-out synthetic frames. The rows a patrol uses are recall at a false-positive budget. mAP50 is the training score across classes. 'before' is the best other model on the same test set."})
     sc["layers"].append({"layer": "field false alarms", "rows": [], "note": "Private field evidence is not published here."})
     sc["layers"].append(target_layer())
     if exp:
@@ -488,28 +550,14 @@ def build_scorecard(st, runs_root):
     stages = st.get("stages", {})
     sc["layers"].append(stress_layer(st))
     aud = load(os.path.join(aout, "eval.json")) if aout and (stages.get("audio") or {}).get("status") not in ("failed", "skipped", "running") else None
-    if aud:   # fsp_audio: simulated hearing (SIM); its operating point feeds the patrol sim's mic sensor
-        oi = (aud.get("operating_points") or {}).get("intrusion_cues", {}).get("1.0") or {}; ob = (aud.get("baseline") or {}).get("operating_points", {}).get("1.0") or {}
-        oa = (aud.get("operating_points") or {}).get("any_event", {}).get("1.0") or {}
-        d, fa = aud.get("doa") or {}, aud.get("false_alarms") or {}
-        sc["layers"].append({"layer": "hearing", "test_set_sha256": aud.get("test_set_sha256"), "rows": [
-            {"name": "sound events, macro F1", "value": (aud.get("pooled") or {}).get("macro_f1"), "label": "SIM"},
-            {"name": "intrusion cues found at <= 1 false alarm / h", "value": oi.get("recall"), "ci95": oi.get("recall_ci95"), "n": oi.get("n"), "label": "SIM"},
-            {"name": "any event found at <= 1 false alarm / h", "value": oa.get("recall"), "ci95": oa.get("recall_ci95"), "n": oa.get("n"), "label": "SIM", "before": ob.get("recall"), "before_name": "energy + SRP-PHAT"},
-            {"name": "direction error, median deg", "value": d.get("median_deg"), "n": d.get("n"), "label": "SIM", "before": ((aud.get("baseline") or {}).get("doa_oracle_frames") or {}).get("median_deg"), "before_name": "SRP-PHAT on true frames"},
-            {"name": "false alarms per hour at the working threshold", "value": fa.get("per_hour"), "ci95": fa.get("per_hour_ci95"), "label": "SIM"},
-            {"name": "audio model latency, ms per s of audio", "value": (aud.get("model") or {}).get("model_p50_ms_per_s_audio"), "label": (aud.get("model") or {}).get("latency_label") if (aud.get("model") or {}).get("latency_label") in ("DGX",) else "SIM"}],
-            "note": "simulated 4-microphone scenes; microphone positions, rover noise and wind assumed until the field recording"})
+    if aud:   # fsp_audio: the patrol ear is per intrusion at 1 false alarm per hour. Macro F1 is the other question.
+        sc["layers"].append({"layer": "hearing", "test_set_sha256": aud.get("test_set_sha256"), "rows": hearing_rows(aud),
+            "note": "The patrol ear is each intrusion at the 1 per hour threshold. Macro F1 and the classification-threshold alarm rate are a different question. Microphone positions, rover noise and wind stay assumed until a field recording. Synthetic background is not the MUSAN noise row."})
     nav = load(os.path.join(P.get("nav_out", ""), "eval.json")) if P.get("nav_out") else None
     if nav:   # navigation: routes on learned ground costs against the shortest route and the map's surface table, unseen sites, paired
         pl, pr = nav.get("planners") or {}, nav.get("paired") or {}; Ln = pl.get("learned") or {}
-        sc["layers"].append({"layer": "navigation", "rows": [
-            {"name": "route cost over the best possible route (learned costs)", "value": Ln.get("regret_mean"), "ci95": Ln.get("regret_ci95"), "n": Ln.get("n"), "label": "SIM",
-             "before": (pl.get("map table") or {}).get("regret_mean"), "before_name": "map surface table"},
-            {"name": "paired difference against the map table", "value": (pr.get("map table") or {}).get("diff_mean"), "ci95": (pr.get("map table") or {}).get("diff_ci95"), "n": Ln.get("n"), "label": "SIM"},
-            {"name": "paired difference against the shortest route", "value": (pr.get("shortest") or {}).get("diff_mean"), "ci95": (pr.get("shortest") or {}).get("diff_ci95"), "n": Ln.get("n"), "label": "SIM"},
-            {"name": "expected stucks per km (learned)", "value": Ln.get("stucks_per_km"), "label": "SIM", "before": (pl.get("shortest") or {}).get("stucks_per_km"), "before_name": "shortest route"}],
-            "claim": nav.get("claim"), "held": (nav.get("verdict") or {}).get("held"), "note": f"{(nav.get('sites') or {}).get('test')} synthetic sites never driven; cost weights and sensor noise assumed ({nav.get('cost', {}).get('formula')})"})
+        sc["layers"].append({"layer": "navigation", "rows": navigation_rows(nav, pl, pr, Ln),
+            "claim": nav.get("claim"), "held": (nav.get("verdict") or {}).get("held"), "note": f"{(nav.get('sites') or {}).get('test')} synthetic sites never driven. The claim is the site-paired gap. A mission-weighted mean is a different average. Cost weights and sensor noise are assumed ({nav.get('cost', {}).get('formula')})"})
     if pat:
         L, G = pat.get("learned", {}), pat.get("ground_station_baseline", {})
         rows = [{"name": "intruders detected (learned policy)", "value": L.get("detect_rate"), "ci95": L.get("detect_ci95"), "n": L.get("intruders"), "label": "SIM", "before": G.get("detect_rate"), "before_name": "ground-station rule"},
@@ -517,10 +565,12 @@ def build_scorecard(st, runs_root):
                 {"name": "fence coverage (share not stale)", "value": round(1 - L["stale_share"], 3) if L.get("stale_share") is not None else None, "label": "SIM", "before": round(1 - G["stale_share"], 3) if G.get("stale_share") is not None else None, "before_name": "ground-station rule"},
                 {"name": "stuck per 6 h", "value": L.get("stuck_per_6h"), "label": "SIM", "before": G.get("stuck_per_6h"), "before_name": "ground-station rule"},
                 {"name": "stranded per 6 h", "value": L.get("stranded_per_6h"), "label": "SIM", "before": G.get("stranded_per_6h"), "before_name": "ground-station rule"},
-                {"name": "false alerts per rover-hour", "value": L.get("false_alerts_per_h"), "label": "ASSUMED", "note": "comes from assumed sensor false-alarm rates"}]
+                {"name": "false alerts per rover-hour", "value": L.get("false_alerts_per_h"), "label": "ASSUMED", "note": "comes from sensor false-alarm rates, measured only where a source says so"}]
         src = pat.get("param_sources") or {}
+        if "SIM audio" in str(src.get("mics.fa_h") or ""):
+            rows[-1]["note"] = "Camera, radar and lidar false alarms stay assumed. The mic rate is synthetic background at the 1 per hour threshold, not the held-out noise check."
         sc["layers"].append({"layer": "patrol", "rows": rows, "kit": pat.get("kit"), "rovers": pat.get("rovers"), "param_sources": src,
-                             "note": "synthetic sites never trained on; sensor values assumed except those listed as fed from the SIM detector run"})
+                             "note": "Synthetic sites never trained on. A sensor rate is measured only when its source says so. Finds use those rates inside the episode; the trained ear does not hear audio there."})
         scn = pat.get("scenarios") or {}
         if scn.get("learned"):
             srows = []

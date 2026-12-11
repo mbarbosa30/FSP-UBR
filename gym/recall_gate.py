@@ -51,13 +51,19 @@ def recall_gate(candidate, parent, budgets=(1, 5)):
         drop = got < was
         if drop:
             drops.append(str(budget))
+        neg = person_point(candidate, budget).get("neg_frames")
+        resolves = isinstance(neg, int) and not isinstance(neg, bool) and neg >= 1000
         rows.append({"budget": str(budget), "candidate": got, "parent": was, "delta": round(got - was, 4),
                      "verdict": "drop" if drop else "held",
-                     "neg_frames": person_point(candidate, budget).get("neg_frames"),
+                     "neg_frames": neg,
+                     "budget_resolved": resolves if isinstance(neg, int) and not isinstance(neg, bool) else None,
                      "allowed_fp": person_point(candidate, budget).get("allowed_fp")})
     note = None
     if collapsed:
         note = "1 per 1,000 and 5 per 1,000 are the same zero-false-positive point on this negative set, so they are compared once."
+    if any(row.get("budget_resolved") is False for row in rows):
+        extra = "The negative set has fewer than 1,000 person-free frames, so 1 false positive per 1,000 is not resolved. The package still stays on the parent."
+        note = extra if not note else note + " " + extra
     if compared == 0:
         return {"pass": False, "reason": "no_parent_recall", "budgets": rows, "collapsed_budgets": collapsed,
                 "paired": False, "note": note}

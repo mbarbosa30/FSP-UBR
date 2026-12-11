@@ -40,6 +40,33 @@ def audio(tmp_path):
     return run, bank, wav, scorer
 
 
+def test_navigation_claim_is_the_site_paired_gap():
+    rows = p.navigation_rows(
+        {}, {"learned": {"regret_mean": 0.058}, "map table": {"regret_mean": 0.084}},
+        {"map table": {"site_equal_weight_diff_mean": -0.027, "site_equal_weight_diff_ci95": [-0.042, -0.012],
+                       "diff_mean": -0.02, "sites": [{}, {}, {}, {}, {}, {}, {}, {}]}},
+        {"regret_mean": 0.058, "n": 160})
+    assert rows[0]["finding"] == "clears" and rows[0]["n"] == 8
+    overlap = p.navigation_rows({}, {}, {"map table": {"site_equal_weight_diff_ci95": [-0.04, 0.01], "sites": [{}, {}]}}, {"n": 10})
+    assert overlap[0]["finding"] == "unresolved"
+
+
+def test_hearing_card_leads_with_each_intrusion():
+    rows = p.hearing_rows({
+        "threshold": 0.45, "pooled": {"macro_f1": 0.59},
+        "false_alarms": {"per_hour": 52.6, "per_hour_ci95": [47.7, 57.9]},
+        "patrol_hearing": {"threshold": 0.98, "pooled_recall": 0.26, "pooled_n": 1574,
+                           "sim_background_false_alarms_per_h": 1.125,
+                           "by_class": {"footsteps": {"recall": 0.11, "n": 200, "direction_median_deg": 25.0}}},
+        "operating_points": {"any_event": {"1.0": {"recall": 0.33}}, "intrusion_cues": {"1.0": {"recall": 0.26}}},
+        "doa": {"median_deg": 40, "n": 10}, "model": {}})
+    assert rows[0]["name"].startswith("footsteps") and rows[0]["value"] == 0.11
+    assert any(r["value"] == 52.6 and "not the patrol ear" in r["name"] for r in rows)
+    assert g.patrol_point({"patrol_hearing": {"threshold": 0.98},
+                           "operating_points": {"intrusion_cues": {"1.0": {"threshold": 0.98, "resolvable": True}},
+                                                "any_event": {"1.0": {"threshold": 0.45, "resolvable": True}}}})["threshold"] == 0.98
+
+
 def test_model_corpus_evaluation_and_report_bound(audio):
     run, bank, wav, scorer = audio
     dump(run / g.REPORT, scorer()(run, bank, subsets=("noise",), max_hours=2, seed=0))
