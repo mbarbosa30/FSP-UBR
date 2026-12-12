@@ -45,9 +45,8 @@
       id('shadow-release').textContent = names[data.shadow_release_status] || say('desconhecido','unknown');
     } catch {
       clear(); id('field-sync').textContent = say('Estado indisponível','Status unavailable');
-    } finally {
-      setTimeout(refresh,60000);
     }
+    setTimeout(refresh,60000);
   }
   refresh();
 })();

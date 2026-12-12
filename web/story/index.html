@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Patrols that learn · FSP</title>
-<meta name="description" content="How FSP and UBR use patrol observations to test robot software and decide what to improve.">
+<meta name="description" content="How FSP uses patrol observations to test robot software and decide what to improve.">
 <script>(function(){var t=null;try{t=localStorage.getItem('fsp-theme')}catch(e){}
 var d=new Date(),N=Math.floor((Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5),g=2*Math.PI/365*(N-1),
 eq=229.18*(7.5e-5+1.868e-3*Math.cos(g)-3.2077e-2*Math.sin(g)-1.4615e-2*Math.cos(2*g)-4.0849e-2*Math.sin(2*g)),
@@ -108,17 +108,18 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
 </style>
 </head>
 <body>
+<noscript><p>The illustration needs JavaScript. The written account on this page still reads without it.</p></noscript>
 <a class="skip" href="#main">Skip to content</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>one brain</small></a>
-  <nav aria-label="Sections" data-fsp-nav data-nav-active="story"></nav>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="home"></nav>
   <a class="live-pill" href="/hub/"><i aria-hidden="true"></i>Hub</a>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
 
 <main id="main">
 <section class="sec story-case"><div class="in split">
-  <div><p class="lab">FSP × UB Robotics · Development simulations</p><h1 class="disp">Patrols that learn.</h1>
+  <div><p class="lab">FSP · Development simulations</p><h1 class="disp">Patrols that learn.</h1>
     <p class="lede">When a robot changes, which parts of its experience should stay with the site? We tested whether a new rover could use another model’s measurements to forecast travel time and energy.</p></div>
   <div><p class="lab">SIM · Reusing routine work</p><h2 class="h2">What the next rover inherits</h2>
     <p class="body">With existing history and nearly identical routes, the second rover met the forecast target immediately at 80 of 100 simulated sites, versus 13 with fleet knowledge alone. Sending the first rover on a dedicated survey cost more driving than the second saved.</p>
@@ -131,9 +132,9 @@ if(t){document.documentElement.dataset.theme=t}else{document.documentElement.dat
   <svg id="map" class="draw" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration: a site at night seen from above. Contour lines, an irregular fence, rovers driving round it with their sightlines, and intruders that appear outside it."></svg>
   <div class="in">
     <div>
-      <p class="lab">FSP × UB Robotics</p>
+      <p class="lab">FSP · Illustration</p>
       <h2 class="disp">Explore the patrol illustration.</h2>
-      <p class="lede">UBR patrols are the first test of the FSP workflow. Record what the robot and operator see, compare a candidate with the software in use, and save the findings for the next release.</p>
+      <p class="lede">Record what the robot and operator see, compare a candidate with the software in use, and save the findings for the next release.</p>
       <div class="acts"><a class="btn solid" href="/#comparison">See the evidence</a><a class="btn" href="/system/">How it works</a></div>
     </div>
     <div>

@@ -2,27 +2,35 @@
 <html lang="en" data-theme="dark"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Field data format · FSP</title><link rel="icon" href="/img/favicon.svg">
-<link rel="stylesheet" href="/assets/observatory.css"><link rel="stylesheet" href="/field/field.css">
-</head><body><header class="mast"><a class="brand" href="/">FSP<span>.</span></a>
+<link rel="stylesheet" href="/assets/fsp.css"><link rel="stylesheet" href="/assets/observatory.css"><link rel="stylesheet" href="/field/field.css">
+<script defer src="/assets/fsp.js"></script>
+</head><body>
+<noscript><p>This format note is readable without JavaScript. The shared header does not fill in.</p></noscript>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home">FSP</a>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="field"></nav>
+  <a class="live-pill" href="/#campaign"><i aria-hidden="true"></i>v23 campaign</a>
+</div></header>
+<header class="mast"><a class="brand" href="/">FSP<span>.</span></a>
 <nav aria-label="Breadcrumb"><a href="/field/">Field</a> / Data format</nav></header>
 <main class="field-spec"><h1>Field data: format and pipeline</h1>
-<p>For UBR and FSP engineers. What the rover records, in what format, how it reaches the DGX, and what each training stage
-reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.2: it reuses UBR's own recorders where they exist.</p>
+<p>For the field engineers. What the rover records, in what format, how it reaches the DGX, and what each training stage
+reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.2: it reuses the robot's own recorders where they exist.</p>
 <h2>1. Rules</h2>
 <ul>
 <li><strong>Read-only on the robot.</strong> The recorder subscribes to ROS 2 topics and reads the MJPEG stream <code>/clean</code> (port 8090). It
   never publishes, never opens <code>/dev/video0</code>, never sends a command. Our detector (shadow mode) logs only.</li>
-<li><strong>Data stays on UBR machines.</strong> Sessions go to the DGX over Tailscale. Raw sessions and video stay on UBR machines. The Hub can receive private FIELD summaries. Receiver status and session counts require team access. Record the site code (<code>S01</code>) in session metadata.</li>
+<li><strong>Data stays on the operator's machines.</strong> Sessions go to the DGX over Tailscale. Raw sessions and video stay on those machines. The Hub can receive private FIELD summaries. Receiver status and session counts require team access. Record the site code (<code>S01</code>) in session metadata.</li>
 <li><strong>Retention.</strong> A session is deleted from the rover 7 days after a verified upload, and never kept more than 30 days.</li>
 </ul>
 <h2>2. What the rover already records, and what we add</h2>
-<p>The recorder looks for UBR's own recorders first and copies from them; it records a stream itself only when the robot
+<p>The recorder looks for the robot's own recorders first and copies from them; it records a stream itself only when the robot
 does not already keep it. On UGV-001-3 (Jetson Orin Nano 8 GB, JetPack 7.2 per operator; ROS 2 Jazzy; data copied 5 Dec 2026):</p>
 <div class="spec-table" tabindex="0"><table>
 <thead>
 <tr>
 <th>Stream</th>
-<th>UBR already keeps</th>
+<th>Robot already keeps</th>
 <th>Measured size</th>
 <th>FSP does</th>
 </tr>
@@ -79,7 +87,7 @@ where ffmpeg exists, the MJPEG stream in a RAM ring.</p>
 <tr>
 <td>Record</td>
 <td>rover</td>
-<td>UBR's ring copied continuously; black-box minutes around moments; link-log lines at stop</td>
+<td>The robot's ring copied continuously; black-box minutes around moments; link-log lines at stop</td>
 <td>session folder</td>
 </tr>
 <tr>
@@ -147,12 +155,12 @@ where ffmpeg exists, the MJPEG stream in a RAM ring.</p>
 <h2>4. Session folder</h2>
 <pre><code>&lt;robot&gt;-&lt;YYYYMMDD-HHMMSS&gt;/          UTC start time
   session.json
-  ubr-ring/                         UBR's incident-ring segments, copied as they close (the spine on UBR robots)
-  ubr-logs/                         UBR's events, runs, status and turns lines over the session window
-  spine/                            robots without UBR's ring: ROS 2 bag, MCAP, zstd_fast, split every 300 s
+  ubr-ring/                         the robot's incident-ring segments, copied as they close (the spine when the robot already records one)
+  ubr-logs/                         the robot's events, runs, status and turns lines over the session window
+  spine/                            robots without that ring: ROS 2 bag, MCAP, zstd_fast, split every 300 s
   clips/&lt;YYYYMMDDTHHMMSSZ&gt;-&lt;reason&gt;/
     clip.json
-    video/seg-&lt;start ms&gt;-v.mkv       UBR black-box minutes (H.264, 10 fps); or, without a black box, MJPEG 10 s segments
+    video/seg-&lt;start ms&gt;-v.mkv       black-box minutes (H.264, 10 fps); or, without a black box, MJPEG 10 s segments
     heavy/bag_&lt;n&gt;.mcap               point clouds and images from ROS, MCAP, uncompressed, 10 s segments
     audio/&lt;UTC start&gt;.wav            every microphone channel, S16_LE, 16 kHz, 10 s segments
   clips.jsonl                       every moment, kept or not
@@ -263,7 +271,7 @@ at the top level in 300 s segments.</p>
 </code></pre>
 <p><code>t0</code> to <code>t1</code> is 20 s before the first moment to 10 s after the last one; overlapping moments merge into one clip.
 <code>clips.jsonl</code> has one line per moment window, including those not kept (<code>kept: false</code>, <code>bytes: 0</code>).</p>
-<h2>5. Topics (robots without UBR's recorders)</h2>
+<h2>5. Topics (robots without their own recorders)</h2>
 <p>Picked by message type from <code>ros2 topic list -t</code>, so new sensors are included without a config change.</p>
 <div class="spec-table" tabindex="0"><table>
 <thead>
@@ -300,7 +308,7 @@ at the top level in 300 s segments.</p>
 </tbody>
 </table></div>
 <p><code>FSP_TOPICS_EXTRA</code> adds topics, <code>FSP_TOPICS_EXCLUDE</code> (regular expression) removes them. Custom message definitions are
-stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
+stored inside the MCAP files, so the DGX reads them without the robot's workspace.</p>
 <h2>6. What becomes a clip</h2>
 <div class="spec-table" tabindex="0"><table>
 <thead>
@@ -324,7 +332,7 @@ stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
 <tr>
 <td>0.90</td>
 <td>the robot's own alert (motion labelled <code>nothing</code> is one of its false alarms: 778 of 808 motion alerts in the 5 Dec copy)</td>
-<td>UBR <code>events.jsonl</code></td>
+<td>robot <code>events.jsonl</code></td>
 </tr>
 <tr>
 <td>0.80</td>
@@ -334,12 +342,12 @@ stored inside the MCAP files, so the DGX reads them without UBR's workspace.</p>
 <tr>
 <td>0.80</td>
 <td>stall: status says moving or turning, measured speed near zero for 3 s</td>
-<td>UBR <code>status.jsonl</code> (or Twist against Odometry)</td>
+<td>robot <code>status.jsonl</code> (or Twist against Odometry)</td>
 </tr>
 <tr>
 <td>0.70</td>
-<td>tilt beyond 15° (or a jolt, from the IMU on robots without UBR's status)</td>
-<td>UBR <code>status.jsonl</code></td>
+<td>tilt beyond 15° (or a jolt, from the IMU on robots without a status log)</td>
+<td>robot <code>status.jsonl</code></td>
 </tr>
 <tr>
 <td>0.60</td>
@@ -376,7 +384,7 @@ Tags are always kept.</p>
 <tbody>
 <tr>
 <td>Power</td>
-<td>charging: <code>FSP_POWER_CMD</code>, else a positive battery current in UBR's ring (the pack reports status 0, so the current decides), else <code>BatteryState.power_supply_status</code>, else a mains supply. New installations wait for a positive power reading before sending full sessions. An existing installation can explicitly allow unknown power while idle with <code>FSP_UPLOAD_UNKNOWN_POWER=1</code>.</td>
+<td>charging: <code>FSP_POWER_CMD</code>, else a positive battery current in the robot's ring (the pack reports status 0, so the current decides), else <code>BatteryState.power_supply_status</code>, else a mains supply. New installations wait for a positive power reading before sending full sessions. An existing installation can explicitly allow unknown power while idle with <code>FSP_UPLOAD_UNKNOWN_POWER=1</code>.</td>
 </tr>
 <tr>
 <td>Network</td>
@@ -384,7 +392,7 @@ Tags are always kept.</p>
 </tr>
 <tr>
 <td>Order</td>
-<td><code>session.json</code>, tags, clip index and health → clips by priority → shadow logs → UBR logs and incident ring → spine/video/audio → any future manifest-listed streams → manifest + CLOSED last. Every manifest entry is planned exactly once; the gate is checked again between batches.</td>
+<td><code>session.json</code>, tags, clip index and health → clips by priority → shadow logs → robot logs and incident ring → spine/video/audio → any future manifest-listed streams → manifest + CLOSED last. Every manifest entry is planned exactly once; the gate is checked again between batches.</td>
 </tr>
 <tr>
 <td>Transfer</td>
@@ -446,10 +454,10 @@ creates <code>/data/shared/field/{incoming,models,status}</code> and a 10-minute
 <code>gym/field_session.py --all /data/shared/field/incoming --post</code>: it checks new sessions, runs the divergence report and
 posts aggregate counts to the <a href="/field/">Field status page</a> when hub credentials are configured.
 Rover, once: <code>curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=&lt;user&gt;@&lt;dgx&gt; bash</code>. It asks for
-the DGX password once (to authorise the rover's key). The <code>fsp-auto</code> service then starts a session when UBR's status says
+the DGX password once (to authorise the rover's key). The <code>fsp-auto</code> service then starts a session when the robot's status says
 moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. For manual capture, run <code>fsp-record start --site S01 --note "pilot"</code> and close the session with <code>fsp-record stop</code>.
 Each rover sends a heartbeat (<code>fsp.rover-status/1</code>: recording, upload gate, disk, memory, the robot's recorders found,
 shadow model, sessions waiting) to <code>status/&lt;robot&gt;.json</code> on the DGX whenever it can reach it.
 Settings: <code>/etc/fsp-rover.env</code> on the rover; every setting has a working default except the robot id and the DGX.</p></main>
-<footer><a href="/field/">← Field</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></footer>
+<footer class="ff"><div class="in"><p>A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. This site is for protection. It does not publish field recordings.</p><nav aria-label="More"><a href="/field/">Field</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer>
 </body></html>

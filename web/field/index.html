@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/assets/observatory.css">
 <link rel="stylesheet" href="/field/field.css">
 </head><body>
+<noscript><p>Receiver counts need JavaScript. The field steps on this page still read without it. Status is private unless you are signed in.</p></noscript>
 <a class="skip" href="#main">Skip to field guide</a>
 <header class="fh"><div class="in">
   <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>one brain</small></a>
@@ -15,7 +16,7 @@
   <div class="lang-switch" role="group" aria-label="Language"><a href="?lang=pt" lang="pt" hreflang="pt">PT</a><a href="?lang=en" lang="en" hreflang="en">EN</a></div>
   <button class="theme" type="button" aria-label="Switch theme"></button>
 </div></header>
-<main id="main"><section class="field-intro"><div><span class="eyebrow"><i></i> UBR / S01 · Read-only capture</span><h1>Site<br>S01<span>.</span></h1><p>
+<main id="main"><section class="field-intro"><div><span class="eyebrow"><i></i> Field · S01 · Read-only capture</span><h1>Site<br>S01<span>.</span></h1><p>
 <span data-en="Rover capture, DGX verification and offline video labelling. Recordings stay on owner hardware and can feed the site picture. Receiver status is restricted to the team.">Recolha no rover, verificação no DGX e anotação posterior em vídeo. As gravações ficam na infraestrutura local. O estado do recetor é reservado à equipa.</span>
 </p></div><div class="readout"><div class="readout-head"><b>
 <span data-en="Fleet status">Estado da frota</span>
@@ -56,9 +57,9 @@
 </a></div><p class="transfer"><span data-en="A human can drive during the same recording. After upload, open fsp/pilot-review.html inside the session on the DGX to review telemetry and mark confirmed control intervals. Unreviewed time stays unknown.">Uma pessoa pode conduzir durante a mesma gravação. Após o upload, abrir fsp/pilot-review.html na pasta da sessão no DGX para rever a telemetria e marcar os períodos de condução confirmados. O tempo por rever fica como desconhecido.</span></p><div class="field-steps">
 <article><small><span data-en="Capture">Recolher</span></small><h3><span data-en="Motion and energy">Movimento e energia</span></h3><p><span data-en="Inspect the first received file for duration, odometry, voltage and current. A heartbeat confirms communication. A verified session confirms transfer.">Confirmar no primeiro ficheiro recebido a duração, odometria, tensão e corrente disponíveis. Um heartbeat confirma comunicação. Só a sessão verificada confirma a transferência.</span></p></article>
 <article><small><span data-en="Label">Anotar</span></small><h3><span data-en="Alerts and random samples">Alertas e amostras aleatórias</span></h3><p><span data-en="Label alert clips and random samples offline. Keep the selection reason and observed duration to measure false alarms per hour. Mark a missing stream as unavailable.">Anotar offline os clips de alertas e os clips aleatórios. Guardar o motivo de seleção e o tempo observado para medir falsos alarmes por hora. Um fluxo ausente deve ficar assinalado como indisponível.</span></p></article>
-<article><small><span data-en="Validate">Validar</span></small><h3><span data-en="Same-frame comparison">Comparação na mesma imagem</span></h3><p><span data-en="Compare predictions using frame IDs or aligned timestamps, both model versions and reviewed labels. A UBR alert supports event review. Paired recall needs outputs from both models on the same frames, including empty detections. Hold out entire sessions for testing.">Comparar previsões apenas com identificação da imagem ou tempos alinhados, versão de cada modelo e anotações revistas. Um alerta UBR permite rever um evento. Para medir recall emparelhado são necessárias previsões dos dois modelos nas mesmas imagens, incluindo imagens sem deteções. Reservar sessões inteiras para teste.</span></p></article>
+<article><small><span data-en="Validate">Validar</span></small><h3><span data-en="Same-frame comparison">Comparação na mesma imagem</span></h3><p><span data-en="Compare predictions using frame IDs or aligned timestamps, both model versions and reviewed labels. A robot alert supports event review. Paired recall needs outputs from both models on the same frames, including empty detections. Hold out entire sessions for testing.">Comparar previsões apenas com identificação da imagem ou tempos alinhados, versão de cada modelo e anotações revistas. Um alerta do robô permite rever um evento. Para medir recall emparelhado são necessárias previsões dos dois modelos nas mesmas imagens, incluindo imagens sem deteções. Reservar sessões inteiras para teste.</span></p></article>
 </div></section></main><footer class="ff"><div class="in"><p>One brain, any robot, every site. Field recordings stay on their own machine.</p><nav aria-label="More"><a href="/field/spec/">
 <span data-en="Specification">Especificação</span>
 </a><a href="/#evidence">
 <span data-en="Assurance">Validação</span>
-</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer><script defer src="/assets/fsp.js"></script><script defer src="/field/field.js"></script></body></html>
+</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer><script defer src="/assets/fsp.js"></script><script defer src="/field/field.js?v=1"></script></body></html>
