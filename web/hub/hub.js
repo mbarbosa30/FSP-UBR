@@ -541,5 +541,7 @@ let TICK = 0;   // a running run page refreshes every 20 s, everything else ever
 // refreshes only while paused or stopped — a refresh mid-play would restart it.
 setInterval(() => { TICK++; const h = location.hash, run = h.startsWith('#/run/');
   const watchPlaying = h.startsWith('#/evaluate/watch') && WATCH.timer;
-  const refreshable = !h.slice(2) || run || h === '#/runs' || h === '#/lab' || h === '#/evidence' || h === '#/field' || h === '#/story' || h.startsWith('#/evaluate/watch');
+  const command = !h.slice(2) || h === '#/command';
+  const refreshable = command || run || h === '#/runs' || h === '#/lab' || h === '#/evidence' || h === '#/field' || h === '#/story' || h.startsWith('#/evaluate/watch');
+  if (command && !LIVE) return;
   if ((run && LIVE) || (TICK % 3 === 0 && refreshable && !watchPlaying)) { for (const k in cache) delete cache[k]; if (!document.hidden) render(false); } }, 20000);

@@ -30,6 +30,7 @@ async function commandRoom(){
  const [detRunResponse,patrolRunResponse]=await Promise.all([links.detector_run?api('/runs/'+encodeURIComponent(links.detector_run)).catch(()=>null):null,links.patrol_run?api('/runs/'+encodeURIComponent(links.patrol_run)).catch(()=>null):null]);
  const detRun=detRunResponse&&detRunResponse.run||{},patrolRun=patrolRunResponse&&patrolRunResponse.run||{};
  const stages=run&&run.summary&&run.summary.stages||{},live=run&&(run.live_status||(run.status==='running'?'running':run.status==='done'?'finished':run.status));
+ if (typeof LIVE !== 'undefined') LIVE = live === 'running';
  const items=d.items||[],tel=(d.telemetry||[]).slice().sort((a,b)=>Date.parse(a.t)-Date.parse(b.t)),last=tel[tel.length-1];
  const age=last?(Date.now()-Date.parse(last.t))/60000:Infinity,fresh=age>=0&&age<5;
  const det=items.find(x=>x.id==='hj/patrol-det-b-full'),pol=items.find(x=>x.id==='hj/patrol-policy-r3-camera-radar-lidar-mics-listen'),rule=items.find(x=>x.id==='fsp/patrol-ground-station'),aud=items.find(x=>x.id==='hj/audio-seld-crnn');
@@ -52,20 +53,18 @@ async function commandRoom(){
  const runsHtml=pipes.slice(0,5).map(r=>'<a class="pi-run" href="#/run/'+piE(r.id)+'"><i class="'+piTone(r.status)+'"></i><span><b>'+piE(r.name)+'</b><small>'+piE(r.id)+' · '+piE(new Date(r.started).toLocaleString())+'</small></span><em>'+piE(r.status)+'</em></a>').join('');
  const runHref = run ? '#/run/' + encodeURIComponent(run.id) : '#/runs';
  const heartbeat = run?.last_heartbeat_at;
- const hero = `<section class="pi-hero"><div><div class="pi-eyebrow">Pipeline</div>
-   <h1>${(progress * 100).toFixed(0)}%</h1><p>${piE(stage)}</p>
-   <div class="pi-hero-state"><b class="${live === 'running' ? 'live' : ''}">${piE(live || 'No visible run')}</b>
-   ${run ? `<a href="${runHref}">${piE(run.name || run.id)}</a><code>${piE(run.id)}</code>` : ''}</div>
-   ${run ? `<div class="pi-progress"><div><span>Pipeline progress</span><b>${(progress * 100).toFixed(1)}%</b></div>
-   <i><b style="width:${progress * 100}%"></b></i>
-   <small>Stage · ${piE(stage)} · ${heartbeat ? `Heartbeat <time datetime="${piE(heartbeat)}">${piE(piAgo(heartbeat))}</time>` : 'Heartbeat unreported'}</small></div>` : ''}
+ const verdict = run ? `${piE(run.name || 'Latest posted run')} is ${piE(live || run.status || 'unreported')}. Stage: ${piE(stage)}.` : 'No posted run.';
+ const hero = `<section class="pi-hero"><div><div class="pi-eyebrow">Latest posted run</div>
+   <h1>${verdict}</h1>
+   <p>${heartbeat ? `Last heartbeat ${piE(piAgo(heartbeat))}.` : 'Heartbeat unreported.'}</p>
+   ${run ? `<details class="pi-ids"><summary>Run details</summary><p><a href="${runHref}">Open this run</a></p><p><code>${piE(run.id)}</code></p><p>Recorded progress ${(progress * 100).toFixed(0)}%.</p></details>` : ''}
    </div><aside class="pi-readiness" aria-label="Visible pipeline checks">
    <h2>Visible checks</h2><dl>
    <div><dt>Runtime parity</dt><dd>${checkState(ex)}</dd></div>
    <div><dt>Shadow package</dt><dd>${checkState(pkg)}</dd></div>
    <div><dt>Field verification</dt><dd>${fieldScope}</dd></div>
    </dl><a href="/#evidence">Open readiness evidence</a></aside></section>`;
- const kpis='<section class="pi-kpis">'+piK('GPU',last&&last.gpu_util!=null?piN(last.gpu_util,0)+'%':'—','0–100 · last sample')+piK('NODES',(d.nodes||[]).length,fresh?'fresh':'last '+(last?piAgo(last.t):'never'),fresh?'good':'warn')+piK('PUBLISHED CARD',piP(de.map50,1),'hj/patrol-det-b-full · not this night’s pin')+'</section>';
+ const kpis='<section class="pi-kpis">'+piK('GPU',last&&last.gpu_util!=null?piN(last.gpu_util,0)+'%':'—','0–100 · last sample')+piK('NODES',(d.nodes||[]).length,fresh?'fresh':'last '+(last?piAgo(last.t):'never'),fresh?'good':'warn')+piK('POSTED DETECTOR',piP(de.map50,1),'posted card, separate from the run above')+'</section>';
  const telemetry='<section class="pi-panel pi-telemetry"><header><div><div class="pi-eyebrow">01 / MACHINE REALITY</div><h2>Compute pulse</h2><p>'+piE(node)+' · last sample '+(last?piAgo(last.t):'never')+'</p></div><b class="pi-status '+(fresh?'good':'warn')+'">'+(fresh?'LIVE TELEMETRY':last?'STALE FEED':'NO TELEMETRY')+'</b></header><div class="pi-charts">'+[['gpu_util','GPU','%','#ff6a2b',0,100],['mem_gb','Memory',' GB','#949c97',0,128],['temp_c','Temperature','°C','#949c97',0,100],['power_w','Power',' W','#949c97',0,200]].map(([k,n,u,c,lo,hi])=>'<article><div><span>'+n+'</span><b>'+(last&&last[k]!=null?piN(last[k],1)+u:'—')+'</b></div>'+piSpark(tel.slice(-120),k,c,u,lo,hi)+'</article>').join('')+'</div><small class="pi-note">DGX host telemetry is not rover telemetry. Run heartbeats and machine sensor samples are monitored separately.</small></section>';
  const pipeline='<section class="pi-panel"><header><div><div class="pi-eyebrow">Stages</div><h2>'+piE(live||'No visible pipeline')+'</h2></div><a href="#/runs">Runs</a></header>'+piStages(stages)+'<div class="pi-run-kpis">'+piK('FINDS',piP(detect,1),'training mix · not the check')+piK('TIME TO DETECT',ttd==null?'—':piN(ttd,0)+' s','training mix')+piK('STALE',piP(stale,1),'training mix',stale>.5?'warn':'')+piK('FALSE ALERTS',fa==null?'—':piN(fa,2)+'/h','training mix')+'</div></section>';
  const provenance='<div class="pi-provenance"><div class="pi-provenance-head"><div><h3>Architecture & data contract</h3><p>What was trained, on which frozen split, and how the embodied policy obtained its inputs.</p></div><b>'+piE(arch.family||'Detector')+' · '+piE(arch.variant||arch.size||'—')+'</b></div><div class="pi-provenance-grid"><div><span>PARAMETERS</span><b>'+(arch.params_m==null?'—':piN(arch.params_m,1)+'M')+'</b></div><div><span>INPUT</span><b>'+(arch.input_px==null?'—':arch.input_px+' px')+'</b></div><div><span>TRAIN / VAL / TEST</span><b>'+[images.train,images.valid,images.test].map(x=>x==null?'—':Number(x).toLocaleString()).join(' / ')+'</b></div><div><span>TEST SET SHA-256</span><b class="pi-hash">'+(testFingerprint?piE(testFingerprint.slice(0,20)+'…'):'not recorded')+'</b></div></div><div class="pi-sensor-evidence">'+sensorEvidence.map(x=>'<span class="pi-sensor '+(x.state==='ASSUMED'?'assumed':x.state==='SIM'?'sim':'unknown')+'"><b>'+piE(x.sensor)+'</b><small>'+x.state+' · '+x.count+' source fields</small></span>').join('')+'</div><p class="pi-note">Policy input provenance: '+simCount+' SIM-derived parameter groups and '+assumedCount+' assumed groups. A sensor appearing in the policy configuration is not proof of calibrated physical measurements. Live training metrics above belong to the current run; the comparison below uses the last published policy scorecard.</p></div>';
