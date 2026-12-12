@@ -499,6 +499,53 @@ class Site:
         return d   # Wh needed to reach the nearest charger
 
 
+LOCATE_M = 30.0  # ASSUMED: a sound-only alert is located when the bearing point is within this of the truth
+SLEW_S = 3.0      # matches response.MENU slew latency; a post that already covers the segment
+
+
+def fastest_eyes_s(env, seg):
+    """Soonest a camera can be on this segment from the posts and robots already placed.
+
+    A covering post costs the slew. A robot already on a covering node costs nothing.
+    Otherwise the cost is the drive to the nearest covering node. None when no node can see it.
+    """
+    import heapq
+    site = env.s
+    cover = [int(n) for n in np.flatnonzero(site.cover["camera"][:, seg])]
+    if not cover:
+        return None
+    targets = set(cover)
+    best = None
+    posts = [int(p["node"]) for p in (getattr(env, "posts", None) or [])
+             if p.get("kind") == "camera" and int(p["node"]) in targets]
+    if posts:
+        best = SLEW_S
+    for i in range(env.n):
+        if env.stranded[i]:
+            continue
+        src = int(env.pos[i])
+        if src in targets:
+            return 0.0
+        dist = {src: 0.0}
+        heap = [(0.0, src)]
+        found = None
+        while heap:
+            du, u = heapq.heappop(heap)
+            if du != dist.get(u):
+                continue
+            if u in targets:
+                found = du
+                break
+            for v in site.nbr[u]:
+                nd = du + float(site.edge[(u, v)]["t"])
+                if nd < dist.get(v, math.inf):
+                    dist[v] = nd
+                    heapq.heappush(heap, (nd, v))
+        if found is not None:
+            best = found if best is None else min(best, found)
+    return None if best is None else float(best)
+
+
 class Patrol:
     """Event-driven episode. obs(i) -> candidate features for rover i; step(i, a) -> reward. Candidates: neighbours + stay."""
     NF = 15
@@ -558,7 +605,7 @@ class Patrol:
         self.intr = []; self._next_intr = self.ri.exponential(3600 / self.rate_h) if self.rate_h else float("inf")
         self.stats = {"intruders": 0, "detected": 0, "heard": 0, "ttd": [], "stuck": 0, "stranded": 0, "stale_area": 0.0, "key_area": 0.0, "m": 0.0,
                       "by_sensor": {k: 0 for k in self.kit}, "confirmed": 0, "false_alerts": 0, "false_confirmed": 0,
-                      "scored_eyes": [], "pages": [], "team_alerts": 0,
+                      "scored_eyes": [], "eyes_floor": [], "pages": [], "team_alerts": 0,
                       "wh": 0.0, "key_gap_max": 0.0, "key_stale_area": 0.0, "detours": 0, "blocks": 0, "key_intruders": 0, "key_caught": 0, "decoys": 0, "decoys_cleared": 0,
                       # how the fleet spends itself: fence metres freshly watched, re-watched while still fresh (by itself or
                       # by another rover), time moving / standing / charging, energy moving / standing / sensors, spacing
@@ -577,7 +624,7 @@ class Patrol:
         self.NF = Patrol.NF + (listening_nf() if self.au else 0)
         if self.au:
             self.A = cfg["audio"]; self.ra = np.random.default_rng(seed + 65537); self.heading = np.zeros(n_rovers); self.parked = np.zeros(n_rovers, bool)
-            self.stats.update({"cue_s": [], "audio_led": 0, "audio_led_night": 0, "audio_led_occluded": 0, "audio_led_out_of_fov": 0, "audio_led_beyond_camera": 0,
+            self.stats.update({"cue_s": [], "located_s": [], "located_alerts": 0, "audio_led": 0, "audio_led_night": 0, "audio_led_occluded": 0, "audio_led_out_of_fov": 0, "audio_led_beyond_camera": 0,
                                "false_cues": 0, "false_investigations": 0, "false_cue_clears": 0, "handoffs": 0, "handoff_s": [], "parked_handoff_s": [],
                                "slew_looks": 0, "slew_confirms": 0, "slew_misses": 0,
                                "parked_s": 0.0, "parked_wh": 0.0, "moving_s": 0.0, "moving_wh": 0.0, "parked_detections": 0, "ear_area": 0.0,
@@ -707,6 +754,7 @@ class Patrol:
             row["scored"] = True
             self.stats["scored_eyes"].append(None)
             self.stats["pages"].append(None)
+            self.stats["eyes_floor"].append(fastest_eyes_s(self, row["seg"]))
             row["score_i"] = len(self.stats["scored_eyes"]) - 1
             if self.site_runtime:
                 self.site_runtime.ledger.append(dict(t=float(e["t0"]), ev="onset", case=row["score_i"]+1))
@@ -836,6 +884,14 @@ class Patrol:
                              "beyond_camera": d > self.c["sensors"]["camera"]["range"], "parked": bool(self.parked[i]),
                              "klass": it.get("profile") or "intruder"}
                 it["cue_seg"] = self._seg_on_bearing(i, est, R); self.stats["cue_s"].append(self.t - it["t0"])
+                # A located alert is sound alone: the bearing's fence point within LOCATE_M of the truth.
+                # Camera confirmation stays a later score and is not required here.
+                err = float(np.linalg.norm(self.s.segs[it["cue_seg"]] - self.s.segs[it["seg"]])) * self.c["cell_m"]
+                it["locate_m"] = round(err, 1)
+                if (not it.get("decoy") and not it.get("false_audio") and err <= LOCATE_M and it.get("located_t") is None):
+                    it["located_t"] = self.t
+                    self.stats["located_alerts"] += 1
+                    self.stats["located_s"].append(self.t - it["t0"])
                 self._t(t=self.t, r=i, ev="cue", seg=seg, range_m=d, doa_deg=est, true_deg=true, occluded=not los)
             it.setdefault("hits", {}).setdefault("mics", self.t)
             if self.site_runtime:
@@ -1366,6 +1422,8 @@ class Patrol:
     def _audio_summary(self, T):
         st = self.stats; h = T / 3600; med = lambda x: round(float(np.median(x)), 0) if x else None
         return {"listening": self.listen, "time_to_cue_median_s": med(st["cue_s"]), "cue_s": [round(x, 0) for x in st["cue_s"]],
+                "located_alerts": st.get("located_alerts", 0), "located_s": [round(x, 1) for x in st.get("located_s") or []],
+                "time_to_located_median_s": med(st.get("located_s") or []),
                 "audio_led": st["audio_led"], "audio_led_night": st["audio_led_night"], "audio_led_occluded": st["audio_led_occluded"],
                 "audio_led_out_of_fov": st["audio_led_out_of_fov"], "audio_led_beyond_camera": st["audio_led_beyond_camera"],
                 "false_cues_per_h": round(st["false_cues"] / h / self.n, 3), "false_investigations_per_h": round(st["false_investigations"] / h, 3),

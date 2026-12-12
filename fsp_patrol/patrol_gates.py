@@ -186,6 +186,16 @@ def collapsed_below(learned, rule, drop=0.08):
     return float(learned) < float(rule) - float(drop)
 
 
+def collapse_stop(it, learned, rule, min_iters, drop=0.08):
+    """The collapse tripwire uses the same minimum-iteration floor as a flat curve.
+
+    A 120-iteration run validates at iteration 19. Stopping there left no room to recover.
+    """
+    if it + 1 < int(min_iters):
+        return False
+    return collapsed_below(learned, rule, drop)
+
+
 def validation_schedule(iters, *, val_every=None, min_iters=None, patience=None):
     """Bounded runs get evidence early enough to save time. Explicit overrides still apply."""
     # 120 iterations used to take the long schedule (minimum 100), so a flat curve

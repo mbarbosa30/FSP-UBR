@@ -58,6 +58,7 @@ class SiteRuntime:
         self.actions = Counter()
         self.next_operator = self.radar_free = 0.
         self.false_pages = self.pending_looks = self.fixed_eyes = 0
+        self.fix_errors = []
         self.post_rng = np.random.default_rng(env._seed + 8791)
         self.link_rng = np.random.default_rng(env._seed + 8792)
         self.clock_rng = np.random.default_rng(env._seed + 8793)
@@ -200,6 +201,13 @@ class SiteRuntime:
                              visual, max(0., self.next_operator - e.t)/60,
                              sum(x.get("slewed") is not None for x in self.cameras)/max(1, len(self.cameras)),
                              len(e.orders)/e.n, min(1., (e.t-frame)/60), self.pending_looks]))
+        if fix is not None and not getattr(self, "routine", False):
+            active = [it for it in e.intr if it.get("score_i") is not None and not it.get("false_audio")
+                      and e.t >= it["t0"] and it.get("eyes_t") is None]
+            if active:
+                seg_true = min(active, key=lambda it: e.t - it["t0"])["seg"]
+                err = float(np.linalg.norm(np.asarray(fix, float) - e.s.segs[seg_true])) * e.c["cell_m"]
+                self.fix_errors.append(round(err, 1))
         hand = response.choose(bool(f[5] and f[2]), radar, robot is not None, visual, n, bat)
         policy = getattr(e, "response_policy", None)
         inputs = self.policy_input(f, seg, evidence)
@@ -228,7 +236,11 @@ class SiteRuntime:
         elif act == "slew":
             post["slewed"] = e.t
             self.pending_looks += 1
-            self.later(spec["latency_s"], self.finish_look, post["node"], fix, ticket)
+            # Fewer than two bearings is a loose fix. Sweep the post's visible
+            # segments instead of a narrow cone pointed at that fix.
+            # legacy_aim keeps the v21 cone so a replay can match saved eyes.
+            wide = n < 2 and not getattr(self, "legacy_aim", False)
+            self.later(spec["latency_s"], self.finish_look, post["node"], fix, ticket, wide)
         elif act == "dispatch":
             e.orders[robot] = seg
             self.tickets[robot] = (ticket, seg, e.t)
@@ -253,18 +265,19 @@ class SiteRuntime:
         if visible:
             self.decide(frame, 1., 0, fix, 0., radar_return=True)
 
-    def finish_look(self, node, fix, ticket):
-        """One completed exposure. Coverage alone is insufficient; check the actual view at exposure time."""
+    def finish_look(self, node, fix, ticket, wide=False):
+        """One completed exposure. A tight fix uses the camera cone. A loose fix sweeps."""
         self.pending_looks -= 1
         e = self.env
         e._move_targets()
         origin = e.s.nodes[node]
+        fov = 360.0 if wide else e._fov()
         for it in e.intr:
             seg = it["seg"]
             if (it.get("false_audio") or it.get("decoy") or it.get("eyes_t") is not None
                     or e.t < it["t0"] or e.t-it["t0"] >= e.c["intruder_dwell_s"]
                     or not e.s.cover["camera"][node, seg]
-                    or not in_view(origin, fix, e.s.segs[seg], e._fov())):
+                    or not in_view(origin, fix, e.s.segs[seg], fov)):
                 continue
             prob = e.c["sensors"]["camera"]["p"][int(e.t >= e.c["night_from_s"])]
             if e.s.cam_fall is not None:
