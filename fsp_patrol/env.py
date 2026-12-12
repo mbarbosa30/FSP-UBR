@@ -546,6 +546,35 @@ def _crossing(a_xy, a_doa, b_xy, b_doa):
     return (ax + t * adx, ay + t * ady)
 
 
+def _bearing_sender(bearing):
+    return bearing[3] if len(bearing) > 3 else None
+
+
+def _pair_kind(a, b):
+    """same_place is two samples from one spot. Those rays meet at the microphone."""
+    moved = math.hypot(a[0][0] - b[0][0], a[0][1] - b[0][1])
+    sa, sb = _bearing_sender(a), _bearing_sender(b)
+    if sa is not None and sb is not None and sa != sb:
+        return "two_senders"
+    if moved < 1.0:
+        return "same_place"
+    return "one_sender_moved"
+
+
+def crossing_kind(bearings, truth_xy, locate_m=LOCATE_M):
+    """Kind of the closest crossing inside locate_m. None when no crossing lands."""
+    best = None
+    for i in range(len(bearings)):
+        for j in range(i + 1, len(bearings)):
+            hit = _crossing(bearings[i][0], bearings[i][1], bearings[j][0], bearings[j][1])
+            if hit is None:
+                continue
+            err = math.hypot(hit[0] - truth_xy[0], hit[1] - truth_xy[1])
+            if err <= locate_m and (best is None or err < best[0]):
+                best = (err, _pair_kind(bearings[i], bearings[j]))
+    return None if best is None else best[1]
+
+
 def fix_method(bearings, truth_xy, locate_m=LOCATE_M):
     """How a fix was made. A crossing within locate_m wins. A band is used only when no crossing lands."""
     best_cross = None
@@ -560,7 +589,8 @@ def fix_method(bearings, truth_xy, locate_m=LOCATE_M):
     if best_cross is not None:
         return "crossing", best_cross
     best_band = None
-    for xy, doa, band in bearings:
+    for bearing in bearings:
+        xy, doa, band = bearing[0], bearing[1], bearing[2]
         reach = {"quiet": 12.0, "normal": 30.0, "loud": 60.0}.get(band)
         if reach is None:
             continue
@@ -995,32 +1025,56 @@ class Patrol:
             if held is not None and self.t - float(held) >= dwell:
                 post["slewed"] = None
 
-    def _score_bearing(self, it, xy_m, doa, band):
-        """Count one located alert. A later crossing replaces a band so the band's class bias is not called a crossing."""
+    def _score_bearing(self, it, xy_m, doa, band, sender=None):
+        """Count one located alert. A later crossing replaces a band so the band's class bias is not called a crossing.
+
+        A same-place pair meets at the microphone. It stays in the crossing tally and does not
+        by itself make the event locatable for a page reward. A band, or a crossing from a moved
+        sender or from two senders, does.
+        """
         if it.get("decoy") or it.get("false_audio") or it.get("score_i") is None:
             return
         rec = it.setdefault("_fix_bearings", [])
-        rec.append(((float(xy_m[0]), float(xy_m[1])), float(doa), band))
+        rec.append(((float(xy_m[0]), float(xy_m[1])), float(doa), band, sender))
         truth = self.s.segs[it["seg"]] * self.c["cell_m"]
-        method, err = fix_method(rec, (float(truth[1]), float(truth[0])))
+        truth_xy = (float(truth[1]), float(truth[0]))
+        method, err = fix_method(rec, truth_xy)
         if method is None:
             return
+        kind = crossing_kind(rec, truth_xy) if method == "crossing" else "band"
+        credit = kind != "same_place"
         loud = it.get("loud") or "normal"
         prev = it.get("locate_method")
         bucket = self.stats.setdefault("located_by", {})
+        kinds = self.stats.setdefault("locate_kinds", {})
         if prev is None:
             it["locate_method"] = method
+            it["locate_kind"] = kind
             it["located_t"] = self.t
             it["locate_m"] = round(err, 1)
+            it["located_credit"] = bool(credit)
             self.stats["located_alerts"] += 1
             self.stats["located_s"].append(self.t - it["t0"])
+            if credit:
+                self.stats["locatable"] = self.stats.get("locatable", 0) + 1
             key = method + "|" + loud
             bucket[key] = bucket.get(key, 0) + 1
+            kinds[kind] = kinds.get(kind, 0) + 1
+            if kind == "one_sender_moved":
+                self.stats.setdefault("moved_locate_m", []).append(float(err))
         elif method == "crossing" and prev != "crossing":
             bucket[prev + "|" + loud] = bucket.get(prev + "|" + loud, 1) - 1
             bucket["crossing|" + loud] = bucket.get("crossing|" + loud, 0) + 1
+            kinds[it.get("locate_kind")] = kinds.get(it.get("locate_kind"), 1) - 1
+            kinds[kind] = kinds.get(kind, 0) + 1
             it["locate_method"] = "crossing"
+            it["locate_kind"] = kind
             it["locate_m"] = round(err, 1)
+            if credit and not it.get("located_credit"):
+                it["located_credit"] = True
+                self.stats["locatable"] = self.stats.get("locatable", 0) + 1
+            if kind == "one_sender_moved":
+                self.stats.setdefault("moved_locate_m", []).append(float(err))
 
     def _hear_fixed(self, node, sender, night):
         """PROPOSED fixed array. Its draws are not the robot stream."""
@@ -1046,7 +1100,8 @@ class Patrol:
                 continue
             true = math.degrees(math.atan2(delta[1], delta[0]))
             est = (true + float(rng.normal(0, A["doa_sigma_deg"])) + 180) % 360 - 180
-            band, _reach = estimate_band(it.get("loud"), d, float(rng.normal(0.0, 4.0)))
+            band, _reach = estimate_band(it.get("loud"), d, float(rng.normal(0.0, 4.0)),
+                                          source_shift_db=float(getattr(self, "source_shift_db", 0.0)))
             xy_m = (float(pose[1]) * self.c["cell_m"], float(pose[0]) * self.c["cell_m"])
             if "cue" not in it:
                 it["cue"] = {"t": self.t, "by": int(sender), "deg": est, "p": round(float(p), 3),
@@ -1057,10 +1112,10 @@ class Patrol:
                 if it.get("score_i") is not None:
                     self.stats.setdefault("heard_cases", []).append((float(it["t0"]), int(it["seg"]), float(self.t)))
                 self._t(t=self.t, r=int(sender), ev="cue", seg=seg, band=band, doa_deg=est, true_deg=true, occluded=not los)
-            self._score_bearing(it, xy_m, est, band)
+            self._score_bearing(it, xy_m, est, band, sender="post:%d" % int(sender))
             it.setdefault("hits", {}).setdefault("mics", self.t)
             if self.site_runtime:
-                self.site_runtime.hear_at(int(sender), tuple(float(x) for x in pose), est, p, d)
+                self.site_runtime.hear_at(int(sender), tuple(float(x) for x in pose), est, p, d, event=it)
 
     def _listen(self, i, night, pose=None):
         """Hear unconfirmed intruders in range (no line of sight needed, a wall costs some), raise a cue with a noisy
@@ -1094,7 +1149,8 @@ class Patrol:
             est = (true + bias + self.ra.normal(0, A["doa_sigma_deg"]) + 180) % 360 - 180
             moving = not self.parked[i] and not self.still[i]
             rng = self.__dict__.setdefault("_band_rng", np.random.default_rng(int(self._seed) + 8801))
-            band, _reach = estimate_band(it.get("loud"), d, float(rng.normal(0.0, 8.0 if moving else 4.0)))
+            band, _reach = estimate_band(it.get("loud"), d, float(rng.normal(0.0, 8.0 if moving else 4.0)),
+                                          source_shift_db=float(getattr(self, "source_shift_db", 0.0)))
             origin = pose if pose is not None else s.nodes[v]
             xy_m = (float(origin[1]) * self.c["cell_m"], float(origin[0]) * self.c["cell_m"])
             if "cue" not in it:
@@ -1106,16 +1162,16 @@ class Patrol:
                 if it.get("score_i") is not None:
                     self.stats.setdefault("heard_cases", []).append((float(it["t0"]), int(it["seg"]), float(self.t)))
                 self._t(t=self.t, r=i, ev="cue", seg=seg, band=band, doa_deg=est, true_deg=true, occluded=not los)
-            self._score_bearing(it, xy_m, est, band)
+            self._score_bearing(it, xy_m, est, band, sender="robot:%d" % int(i))
             it.setdefault("hits", {}).setdefault("mics", self.t)
             if self.site_runtime:
-                self.site_runtime.hear(i, est, p, d)
+                self.site_runtime.hear(i, est, p, d, event=it)
             if slew_on() and "camera" in self.kit and not self._on("camera_blind", i):   # slew to the bearing and look
                 self.heading[i] = est
                 self.stats["slew_looks"] += 1
                 look = self._srng("slew") if self.c.get("split_sensor_rng") else self.r
                 saw = False
-                if s.cover["camera"][v, seg] and self._fov_ok(i, seg) and look.random() < self._p("camera", night, i) * (s.cam_fall[v, seg] if s.cam_fall is not None else 1.0):
+                if s.cover["camera"][v, seg] and self._fov_ok(i, seg) and look.random() < self._p("camera", night, i, d) * (s.cam_fall[v, seg] if s.cam_fall is not None else 1.0):
                     if "camera" not in it["hits"]:
                         it["hits"]["camera"] = self.t; self.stats["slew_confirms"] += 1; saw = True
                 if not saw and "camera" not in it.get("hits", {}):
@@ -1158,8 +1214,15 @@ class Patrol:
                 return e
         return None
 
-    def _p(self, k, night, i):
+    def _p(self, k, night, i, distance_m=None):
         p = self.c["sensors"][k]["p"][1 if night else 0]
+        table = self.c["sensors"][k].get("p_range") if k == "camera" else None
+        if table and distance_m is not None:
+            light = "night" if night else "day"
+            for (lo, hi), name in (((0, 10), "0-10m"), ((10, 20), "10-20m"), ((20, 35), "20-35m"), ((35, 1000), "35m+")):
+                if lo <= float(distance_m) < hi and (name, light) in table:
+                    p = table[(name, light)]
+                    break
         if k == "camera" and self._on("camera_blind", i):
             return 0.0
         if k == "camera" and night and self.c.get("thermal"):
@@ -1402,7 +1465,7 @@ class Patrol:
         for it in self.intr:
             if it.get("confirmed"):
                 if self.site_runtime and not it.get("false_audio") and not it.get("decoy") and it.get("eyes_t") is None and "camera" in self.kit and s.cover["camera"][v, it["seg"]] and self._fov_ok(i, it["seg"]):
-                    pk = self._p("camera", night, i) * self._profile_factor(it.get("profile"), "camera")
+                    pk = self._p("camera", night, i, float(s.seg_m[v, it["seg"]])) * self._profile_factor(it.get("profile"), "camera")
                     if s.cam_fall is not None:
                         pk *= s.cam_fall[v, it["seg"]]
                     if self._srng("camera").random() < pk:

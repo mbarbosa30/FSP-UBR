@@ -200,10 +200,32 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
         if not ok:
             return f"assumed (n={n} does not resolve the rate; measured {measured} stays off the sensor)"
         return tag + f", n={n}"
+    pooled = {}
+    for row in ev.get("by_range") or []:
+        if row.get("class") != cls or row.get("tod") not in ("day", "night", "dusk"):
+            continue
+        light = "night" if row["tod"] in ("night", "dusk") else "day"
+        band_name = str(row.get("band"))
+        tp, n = pooled.get((band_name, light), (0, 0))
+        pooled[(band_name, light)] = (tp + int(row.get("passes") or 0), n + int(row.get("trials") or 0))
+    table = {}
+    range_sources = {}
+    for (band_name, light), (tp, n) in pooled.items():
+        assumed = night_p if light == "night" else day_p
+        measured = (tp / n) if n else None
+        value, ok = PG.install_measured(None if measured is None else round(measured, 4), n, assumed)
+        if ok:
+            table[(band_name, light)] = value
+        range_sources["camera.p.%s.%s" % (band_name, light)] = (
+            tag + ", n=%d" % n if ok else "assumed (n=%d does not resolve the rate)" % n)
+    E.CFG["sensors"]["camera"]["p_range"] = table
     return {"camera.p_day": side(day_ok, nd, day),
             "camera.p_night": side(night_ok, nn_, night),
             "camera.fa_h": "assumed (a per-frame FP rate is not a per-hour alert rate)",
-            "radar, lidar, mics, speeds, energy, stuck risk": "assumed", "_values": {"camera.p": list(new), "was": list(old)}}
+            "radar, lidar, mics, speeds, energy, stuck risk": "assumed",
+            **range_sources,
+            "_values": {"camera.p": list(new), "was": list(old),
+                        "camera.p_range": {("%s|%s" % k): v for k, v in table.items()}}}
 
 
 def mics_from_audio(eval_path, budget="1.0"):
@@ -950,8 +972,15 @@ def main():
     _hb("patrol-decision", "evaluating the best validation checkpoint on held-out sites", force=True)
     ev = {"source": "synthetic", "sites": f"seeds {min(HEAD_SITES)}-{max(HEAD_SITES)}, layout {HEAD_LAYOUT}, never trained on", "rovers": a.rovers, "mics": a.mics, "kit": a.kit,
           "assumed": "speeds, energy, stuck risk, detection and hearing probabilities are assumed until field logs replace them (fsp_patrol/env.py CFG)",
-          "label": "SIM", "perception": "SIM detection probabilities from the sensor table. The detector does not run on frames inside a patrol episode.",
-          "assumed_parameters": True, "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
+          "label": "SIM",
+          "perception": ("SIM detector recall by range and light, and the hearing operating point when --audio-eval is set; "
+                         "cells under 100 trials stay assumed. The detector does not run on frames inside a patrol episode."
+                         if a.detector_eval or a.audio_eval else
+                         "SIM detection probabilities from the sensor table. The detector does not run on frames inside a patrol episode."),
+          "assumed_parameters": not (a.detector_eval or a.audio_eval),
+          "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
+          "camera_p_range": [{"band": band, "light": light, "p": p}
+                             for (band, light), p in sorted(E.CFG["sensors"]["camera"].get("p_range") or {}).items()],
           "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "validation_schedule": schedule, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}, move cap {KL_STOP} to {KL_LATE}, tight for the first {ANCHOR_HOLD:.0%}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
