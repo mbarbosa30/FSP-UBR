@@ -326,7 +326,13 @@ function visiblePartner(html) {
 
 test('the front door leads with the value line, not the v22 tie', async () => {
   const html = read('../index.html');
+  assert.match(html, /One brain\. Any robot\. Every site\./);
   assert.match(html, /teaches a site its own normal sounds and sights/);
+  assert.match(html, /id="beat-paired"/);
+  assert.match(html, /-16\.3%/);
+  assert.match(html, /-32\.4%/);
+  assert.match(html, /-19\.2%/);
+  assert.doesNotMatch(html.slice(html.indexOf('id="door"'), html.indexOf('id="campaign"')), /64\.2%|7\.79/);
   assert.doesNotMatch(html, /Two jobs/);
   assert.equal(html.indexOf('id="door"') < html.indexOf('id="campaign"'), true);
   assert.equal(html.indexOf('id="campaign"') < html.indexOf('id="site-v22"'), true);

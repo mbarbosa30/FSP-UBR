@@ -356,7 +356,10 @@
         const fill = document.createElement('b');
         const num = document.createElement('em');
         name.textContent = row.name;
-        const width = Math.max(0, Math.min(100, (row.value / chart.max) * 100));
+        const parsed = Number(String(row.text || '').replace('−', '-').replace(/[^0-9.-]/g, ''));
+        const magnitude = Number.isFinite(parsed) ? parsed : row.value;
+        const width = Math.max(0, Math.min(100, (Math.abs(magnitude) / chart.max) * 100));
+        if (magnitude < 0) fill.setAttribute('data-sign', 'neg');
         fill.setAttribute('style', 'width:' + width.toFixed(1) + '%');
         track.append(fill);
         num.textContent = row.text || String(row.value);
