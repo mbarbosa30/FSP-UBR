@@ -1,5 +1,7 @@
 # Wide training · v21 SIM development
 
+The next campaign is [wide v22](wide-v22.md). This page is the finished v21 run.
+
 Use `gym/wide.py` for the new campaign. It **checks only** unless `--execute` is present. Nothing here publishes to the registry, deploys weights, contacts robots, reads a private site or selects a release. The legacy `FSP_FULL` installer runs a different pipeline.
 
 ## Run from the repository or a freshly unpacked gym
