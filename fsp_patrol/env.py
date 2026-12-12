@@ -884,9 +884,13 @@ class Patrol:
                              "beyond_camera": d > self.c["sensors"]["camera"]["range"], "parked": bool(self.parked[i]),
                              "klass": it.get("profile") or "intruder"}
                 it["cue_seg"] = self._seg_on_bearing(i, est, R); self.stats["cue_s"].append(self.t - it["t0"])
-                # A located alert is sound alone: the bearing's fence point within LOCATE_M of the truth.
-                # Camera confirmation stays a later score and is not required here.
-                err = float(np.linalg.norm(self.s.segs[it["cue_seg"]] - self.s.segs[it["seg"]])) * self.c["cell_m"]
+                # Location is the point on the bearing ray, not the nearest true segment.
+                # Snapping to the segment makes a rough bearing look perfect.
+                node = self.s.nodes[v] * self.c["cell_m"]
+                rad = math.radians(est)
+                fix = (float(node[1]) + d * math.sin(rad), float(node[0]) + d * math.cos(rad))
+                truth = self.s.segs[seg] * self.c["cell_m"]
+                err = float(math.hypot(fix[0] - float(truth[1]), fix[1] - float(truth[0])))
                 it["locate_m"] = round(err, 1)
                 if (not it.get("decoy") and not it.get("false_audio") and err <= LOCATE_M and it.get("located_t") is None):
                     it["located_t"] = self.t

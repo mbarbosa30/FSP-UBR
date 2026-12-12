@@ -39,18 +39,17 @@ def _segs_m(site_map):
     return [(float(x) * cell, float(y) * cell) for x, y in site_map["segs"]]
 
 
-def guess_segment(segs, robot_xy, doa_deg, range_m):
-    """The fence point a bearing would pick, using the same rule as the simulator."""
+def bearing_fix(robot_xy, doa_deg, range_m):
+    """Point along the reported bearing. The range is the logged distance; the segment index is not used."""
+    rad = math.radians(float(doa_deg))
     rx, ry = robot_xy
-    limit = float(range_m) * 1.2
+    reach = float(range_m)
+    return (rx + reach * math.sin(rad), ry + reach * math.cos(rad))
 
-    def bearing(i):
-        sx, sy = segs[i]
-        return math.degrees(math.atan2(sx - rx, sy - ry))
 
-    near = [i for i, (sx, sy) in enumerate(segs) if math.hypot(sx - rx, sy - ry) <= limit]
-    pool = near or range(len(segs))
-    return min(pool, key=lambda i: _angdiff(bearing(i), doa_deg))
+def bearing_error_m(robot_xy, doa_deg, range_m, true_xy):
+    fix = bearing_fix(robot_xy, doa_deg, range_m)
+    return math.hypot(fix[0] - true_xy[0], fix[1] - true_xy[1])
 
 
 def tripwire(events, site_maps, locate_m=LOCATE_M):
@@ -86,36 +85,58 @@ def tripwire(events, site_maps, locate_m=LOCATE_M):
                 arrivals += 1
             elif kind == "cue" and event.get("doa_deg") is not None and event.get("range_m") is not None:
                 robot = pose.get(int(event["r"])) if event.get("r") is not None else None
-                match = next((a for a in pending if int(a["seg"]) == int(event.get("seg", -1))
-                              and float(event["t"]) >= float(a["t"])), None)
-                if match is None or robot is None:
+                if robot is None or not pending:
                     missing += 1
                     continue
-                guess = guess_segment(segs, robot[:2], float(event["doa_deg"]), float(event["range_m"]))
-                true = int(match["seg"])
-                err = math.hypot(segs[guess][0] - segs[true][0], segs[guess][1] - segs[true][1])
+                # The logged seg is the intruder the simulator was already tracking. Pair with that
+                # arrival, then throw the segment index away. The error is the bearing ray against
+                # the true point.
+                match = next((a for a in pending if int(a["seg"]) == int(event.get("seg", -1))
+                              and float(event["t"]) >= float(a["t"])), None)
+                if match is None:
+                    missing += 1
+                    continue
+                true = segs[int(match["seg"])]
+                err = bearing_error_m(robot[:2], event["doa_deg"], event["range_m"], true)
                 errors.append(err)
-                if err <= locate_m:
+                if err <= locate_m and match.get("_located") is None:
+                    match["_located"] = float(event["t"])
                     located += 1
                     locate_s.append(float(event["t"]) - float(match["t"]))
-                    pending.remove(match)
             elif kind == "eyes" and event.get("seg") is not None:
-                match = next((a for a in pending if int(a["seg"]) == int(event["seg"])
-                              and float(event["t"]) >= float(a["t"])), None)
-                # Eyes are the later score, including arrivals already located.
-                earlier = [a for a in by_site[site] if a.get("ev") == "intruder_arrive"
-                           and int(a.get("seg", -1)) == int(event["seg"]) and float(a["t"]) <= float(event["t"])]
-                if earlier:
+                earlier = [a for a in pending if int(a.get("seg", -1)) == int(event["seg"])
+                           and float(a["t"]) <= float(event["t"])]
+                if not earlier:
+                    continue
+                arrival = earlier[-1]
+                if arrival.get("_eyes") is None:
+                    arrival["_eyes"] = float(event["t"])
                     eyes += 1
-                    eyes_s.append(float(event["t"]) - float(earlier[-1]["t"]))
+                    eyes_s.append(float(event["t"]) - float(arrival["t"]))
     def med(xs):
         if not xs:
             return None
         ys = sorted(xs)
         return ys[len(ys) // 2]
+    same_step = eyes_before = sound_before = 0
+    for rows in by_site.values():
+        for arrival in rows:
+            if arrival.get("ev") != "intruder_arrive":
+                continue
+            heard, seen = arrival.get("_located"), arrival.get("_eyes")
+            if heard is None or seen is None:
+                continue
+            if abs(heard - seen) < 1e-3:
+                same_step += 1
+            elif seen < heard:
+                eyes_before += 1
+            else:
+                sound_before += 1
     return {"arrivals": arrivals, "located_alerts": located, "located_share": (located / arrivals) if arrivals else None,
             "time_to_located_median_s": med(locate_s), "eyes": eyes, "time_to_eyes_median_s": med(eyes_s),
-            "fix_error_median_m": med(errors), "missing_position": missing, "locate_m": locate_m}
+            "fix_error_median_m": med(errors), "missing_position": missing, "locate_m": locate_m,
+            "located_and_eyes_same_step": same_step, "eyes_before_located": eyes_before,
+            "located_before_eyes": sound_before}
 
 
 def _close(a, b):
@@ -124,14 +145,76 @@ def _close(a, b):
     return abs(float(a) - float(b)) < 1e-4
 
 
+def _aimed_segment(env, fix):
+    if fix is None:
+        return None
+    distances = __import__("numpy").linalg.norm(env.s.segs - fix, axis=1) * env.c["cell_m"]
+    if float(distances.min()) > env.c["sensors"]["camera"]["range"]:
+        return None
+    return int(distances.argmin())
+
+
+def _miss_reason(env, case, eye, aims, looks):
+    """Why a physically possible event still missed the 30 s eye gate."""
+    t0, seg = float(case["t0"]), int(case["seg"])
+    window = t0 + 30.0
+
+    def covers(node):
+        return node is not None and bool(env.s.cover["camera"][int(node), seg])
+
+    on_target = [a for a in aims if covers(a.get("node"))]
+    in_window = [a for a in on_target if t0 <= a["t"] <= window]
+    looks_on = [L for L in looks if t0 <= L["t"] <= window and covers(L.get("node"))]
+    other = [a for a in aims if t0 <= a["t"] <= window and not covers(a.get("node"))]
+    if looks_on and (eye is None or eye > 30):
+        return "look_not_credited"
+    if in_window and (not looks_on) and min(a["t"] for a in in_window) + 3.0 <= window:
+        return "look_not_credited"
+    if on_target and min(a["t"] + 3.0 for a in on_target) > window:
+        return "late_slew"
+    if other:
+        return "wrong_segment"
+    return "no_slew"
+
+
 def _replay(row, arm):
     env = build(int(row["seed"]), row["family"], int(row["minutes"]), row["profile"], arm, True, int(row["fleet"]))
     if env.world_sha != row["world"]:
         return {"ok": False, "reason": "world_hash"}
-    env.site_runtime.legacy_aim = True
+    rt = env.site_runtime
+    rt.legacy_aim = True
+    aims, looks, eye_source = [], [], []
+    orig_decide = rt.decide
+
+    def decide(frame, p, n, fix, delay, evidence=None, radar_return=False):
+        post = rt.camera(fix) if fix is not None else None
+        before = rt.actions.get("slew", 0)
+        out = orig_decide(frame, p, n, fix, delay, evidence, radar_return)
+        if rt.actions.get("slew", 0) > before:
+            aims.append({"t": float(env.t), "node": None if post is None else int(post["node"]),
+                         "seg": _aimed_segment(env, fix)})
+        return out
+
+    orig_look = rt.finish_look
+
+    def finish_look(node, fix, ticket, wide=False):
+        out = orig_look(node, fix, ticket, wide)
+        looks.append({"t": float(env.t), "node": int(node)})
+        return out
+
+    orig_observed = rt.observed
+
+    def observed(it, robot=None, ticket=None):
+        eye_source.append({"seg": it.get("seg"), "source": "mobile" if robot is not None else "fixed",
+                           "t": float(env.t)})
+        return orig_observed(it, robot=robot, ticket=ticket)
+
+    rt.decide = decide
+    rt.finish_look = finish_look
+    rt.observed = observed
     env.response_policy = SE.control(arm)
-    st = E.run(env, E.shielded(E.policy_loop))[1]
-    env.site_runtime.finish()
+    E.run(env, E.shielded(E.policy_loop))
+    rt.finish()
     missing = len(env.world["cases"]) - len(env.stats["scored_eyes"])
     if missing < 0:
         return {"ok": False, "reason": "extra_eyes"}
@@ -139,7 +222,20 @@ def _replay(row, arm):
     floors = list(env.stats.get("eyes_floor") or []) + [None] * missing
     if len(eyes) != len(row["eyes"]) or any(not _close(a, b) for a, b in zip(eyes, row["eyes"])):
         return {"ok": False, "reason": "eyes_mismatch"}
-    return {"ok": True, "eyes": row["eyes"], "pages": row["pages"], "floors": floors, "family": row["family"]}
+    reasons = []
+    hits_from = {"mobile": 0, "fixed": 0}
+    for case, eye, floor in zip(env.world["cases"], row["eyes"], floors):
+        if floor is None or floor > 30:
+            continue
+        timely = eye is not None and eye <= 30
+        if timely:
+            source = next((e["source"] for e in eye_source if e.get("seg") == case["seg"]
+                           and abs(e["t"] - (case["t0"] + eye)) < 1.0), "unknown")
+            hits_from[source] = hits_from.get(source, 0) + 1
+            continue
+        reasons.append(_miss_reason(env, case, eye, aims, looks))
+    return {"ok": True, "eyes": row["eyes"], "pages": row["pages"], "floors": floors,
+            "family": row["family"], "reasons": reasons, "hits_from": hits_from}
 
 
 def _init():
@@ -160,11 +256,22 @@ def _job(payload):
 def _tally(items):
     events = possible = hits = reviews = mismatch = unscored = early = 0
     lags = []
+    reasons = defaultdict(int)
+    hits_from = defaultdict(int)
     by_family = defaultdict(lambda: {"events": 0, "possible": 0, "eyes30": 0})
     for item in items:
         if not item["ok"]:
             mismatch += 1
             continue
+        got = item.get("reasons") or []
+        if isinstance(got, dict):
+            for name, count in got.items():
+                reasons[name] += count
+        else:
+            for name in got:
+                reasons[name] += 1
+        for name, count in (item.get("hits_from") or {}).items():
+            hits_from[name] += count
         for eye, page, floor, family in zip(item["eyes"], item["pages"], item["floors"],
                                             [item["family"]] * len(item["eyes"])):
             events += 1
@@ -190,6 +297,8 @@ def _tally(items):
             "eyes_lag_s": (sum(lags) / len(lags)) if lags else None,
             "eyes_before_floor": early,
             "rejected_rows": mismatch,
+            "missed_possible": dict(reasons),
+            "timely_eyes_from": dict(hits_from),
             "by_family": {k: dict(v) for k, v in sorted(by_family.items())}}
 
 
