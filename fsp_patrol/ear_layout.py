@@ -61,8 +61,9 @@ def hits_to_separate(k0, n, k_max=None):
 
 
 def _job(payload):
-    seed, family, minutes, layout = payload
-    row = episode(int(seed), family, "scheduler", int(minutes), post_mics=(layout == "posts_mics"))
+    seed, family, minutes, layout, shift = payload
+    row = episode(int(seed), family, "scheduler", int(minutes), post_mics=(layout == "posts_mics"),
+                  source_shift_db=float(shift))
     return layout, row
 
 
@@ -100,6 +101,11 @@ def _layout(name, rows):
     n = 0
     hours = sum(float(r.get("hours") or 0) for r in rows)
     false_pages = sum(int(r.get("false_pages") or 0) for r in rows)
+    def _rate(group):
+        h = sum(float(r.get("hours") or 0) for r in group)
+        return (sum(int(r.get("false_pages") or 0) for r in group) / h) if h else None
+    empty = [r for r in rows if r.get("family") == "noise_only"]
+    active = [r for r in rows if r.get("family") != "noise_only"]
     quiet_rows = [r for r in rows if r.get("family") == "noise_only"]
     quiet_hits = sum(1 for r in quiet_rows if int(r.get("false_pages") or 0) == 0)
     for row in rows:
@@ -123,6 +129,8 @@ def _layout(name, rows):
             "located_by_method_and_loudness": _table(located_by, arrivals_by),
             "ears_at_event": {k: int(ears.get(k, 0)) for k in ("0", "1", "2plus")},
             "false_per_h": (false_pages / hours) if hours else None,
+            "false_per_h_empty": _rate(empty),
+            "false_per_h_active": _rate(active),
             "quiet": (quiet_hits / len(quiet_rows)) if quiet_rows else None,
             "fence_overlap_ge2": {k: (overlap[k] / n) if n else None for k in LOUDS}}
 
@@ -174,13 +182,24 @@ def main():
     if any(args.out.iterdir()):
         parser.error("use a fresh output directory")
     configure()
-    jobs = [(seed, family, args.minutes, layout)
-            for layout in LAYOUTS for seed in DEV[:args.sites] for family in FAMILIES]
+    shifts = {}
+    body = None
     with workers(args.workers) as pool:
-        done = list(pool.map(_job, jobs, chunksize=1))
-    body = report(done, args.sites, args.minutes)
-    if not body["same_worlds"]:
-        raise RuntimeError("the two layouts did not share worlds")
+        for shift in (0.0, -6.0, 6.0):
+            jobs = [(seed, family, args.minutes, layout, shift)
+                    for layout in LAYOUTS for seed in DEV[:args.sites] for family in FAMILIES]
+            done = list(pool.map(_job, jobs, chunksize=1))
+            report_body = report(done, args.sites, args.minutes)
+            if shift == 0.0 and not report_body["same_worlds"]:
+                raise RuntimeError("the two layouts did not share worlds")
+            key = "%+d" % int(shift)
+            shifts[key] = {"pass": report_body["verdict"]["pass"],
+                           "robots": report_body["layouts"]["robots"]["located"],
+                           "posts_mics": report_body["layouts"]["posts_mics"]["located"]}
+            if shift == 0.0:
+                body = report_body
+    body["source_shift_runs"] = shifts
+    body["source_shift_verdict_flip"] = len({v["pass"] for v in shifts.values()}) > 1
     path = args.out / "ear-layout.json"
     path.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n")
     print(path)

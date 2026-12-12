@@ -108,20 +108,20 @@ class SiteRuntime:
         st["attempt_bytes"] = st.get("attempt_bytes", 0) + msg["bytes"]
         return comms.deliver(msg, link, self.link_rng.random())
 
-    def hear_at(self, sender, xy, est, p, distance):
+    def hear_at(self, sender, xy, est, p, distance, event=None):
         """PROPOSED fixed array. Wired delivery, so it does not spend the robot radio draws."""
         e = self.env
         frame = float(e.t)
         self.log("cue", source="post")
         cue = comms.cue("unknown", est, p, frame)
         sent = {"link": "wired", "arrive_s": 0.02}
-        self.later(sent["arrive_s"], self.receive, frame, int(sender), tuple(float(x) for x in xy), cue, sent)
+        self.later(sent["arrive_s"], self.receive, frame, int(sender), tuple(float(x) for x in xy), cue, sent, event)
         rng = self.__dict__.setdefault("_post_clock", np.random.default_rng(int(e._seed) + 8813))
         toa = frame + float(distance) / 343. + float(rng.normal(0, e.A["tdoa_sigma_s"]))
         stamp = comms.stamp("unknown", est, p, frame, toa)
-        self.later(sent["arrive_s"], self.receive, frame, int(sender), tuple(float(x) for x in xy), stamp, sent)
+        self.later(sent["arrive_s"], self.receive, frame, int(sender), tuple(float(x) for x in xy), stamp, sent, event)
 
-    def hear(self, i, est, p, distance):
+    def hear(self, i, est, p, distance, event=None):
         """A measurement frame is shared by time, never by simulated source ID."""
         e = self.env
         xy = tuple(e.capture_position(i) if hasattr(e, "capture_position") else e.s.nodes[e.pos[i]].astype(float))
@@ -133,18 +133,21 @@ class SiteRuntime:
             e.stats["stored_cues"] = e.stats.get("stored_cues", 0) + 1
             e.stats["cut_off"] = RB.cut_off(i in e.orders)
             return
-        self.later(sent["arrive_s"], self.receive, frame, i, xy, cue, sent)
+        self.later(sent["arrive_s"], self.receive, frame, i, xy, cue, sent, event)
         toa = frame + distance / 343. + self.clock_rng.normal(0, e.A["tdoa_sigma_s"])
         stamp = comms.stamp("unknown", est, p, frame, toa)
         sent = self.send(i, stamp)
         if sent:
-            self.later(sent["arrive_s"], self.receive, frame, i, xy, stamp, sent)
+            self.later(sent["arrive_s"], self.receive, frame, i, xy, stamp, sent, event)
         else:
             e.stats["stamp_dropped"] = e.stats.get("stamp_dropped", 0) + 1
 
-    def receive(self, frame, i, xy, msg, sent):
+    def receive(self, frame, i, xy, msg, sent, event=None):
         e = self.env
         self.log("delivery", link=sent["link"])
+        if event is not None and msg.get("kind") == "cue":
+            # Delivery is a packet fact. The false-alarm label stays off this flag.
+            event["delivered_cue"] = {"t": float(e.t)}
         if msg["kind"] == "cue":
             links = e.stats.setdefault("delivered", {})
             links[sent["link"]] = links.get(sent["link"], 0) + 1
@@ -175,7 +178,7 @@ class SiteRuntime:
                 fix = crossing[:2]
         if getattr(e, "invalidate_fix", False) and fix is not None:
             fix = (1e6, 1e6)  # negative control, never a fallback to truth
-        self.decide(frame, msg["confidence"], len(readings), fix, sent["arrive_s"])
+        self.decide(frame, msg["confidence"], len(readings), fix, sent["arrive_s"], cue_event=event)
 
     def camera(self, fix):
         if fix is None or "camera" not in self.env.kit:
@@ -195,7 +198,7 @@ class SiteRuntime:
     def policy_input(self, features, seg, evidence):
         return features
 
-    def decide(self, frame, p, n, fix, delay, evidence=None, radar_return=False):
+    def decide(self, frame, p, n, fix, delay, evidence=None, radar_return=False, cue_event=None):
         e = self.env
         e._release_posts()
         post = self.camera(fix)
@@ -245,7 +248,12 @@ class SiteRuntime:
             when = max(ready, self.next_operator)
             self.next_operator = when + spec["ack_s"]
             e.stats["alerts_busy"] = e.stats.get("alerts_busy", 0) + int(when > ready)
-            self.later(when-e.t, self.page, evidence, ticket, spec["ack_s"])
+            # A cue page keeps the heard event for the scorer only. visual_evidence stays false.
+            handle = evidence
+            if handle is None and cue_event is not None:
+                handle = next(self.handles)
+                self.evidence[handle] = cue_event
+            self.later(when-e.t, self.page, handle, ticket, spec["ack_s"])
         elif act == "slew":
             if getattr(self, "routine", False):
                 cause = "routine"
@@ -356,19 +364,27 @@ class SiteRuntime:
         e.stats["team_alerts"] += 1
         if idx is None or e.stats["pages"][idx] is not None:
             self.false_pages += 1
-            self.rewards[ticket] -= 2.
+            lam = float(getattr(self, "false_lambda", 0.0))
+            self.rewards[ticket] -= 2. * (1. + lam)
             case = 0
         else:
             latency = e._since_sound(item, e.t)
             e.stats["pages"][idx] = latency
             e.stats["alert_s"].append(latency)
-            self.rewards[ticket] += self.page_credit(e.stats["scored_eyes"][idx], latency)
+            located = bool(item.get("located_credit") and item.get("located_t") is not None
+                           and float(item["located_t"]) <= e.t)
+            self.rewards[ticket] += self.page_credit(e.stats["scored_eyes"][idx], latency, located)
+            if located and latency <= 60:
+                e.stats["locatable_paged"] = e.stats.get("locatable_paged", 0) + 1
             case = idx + 1
         self.log("page", case=case)
         self.later(ack, self.log_ack, case)
 
-    def page_credit(self, eye, page):
-        return 1. if page <= 60 else -.25
+    def page_credit(self, eye, page, located=False):
+        if page is None or page > 60:
+            return 0.
+        bonus = 0.25 if eye is not None and eye <= 30 and eye <= page else 0.
+        return (1. if located else 0.) + bonus
 
     def log_ack(self, case):
         self.log("ack", case=case)

@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import hashlib
+import math
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,7 @@ def recipe(a):
                 numpy=np.__version__, torch=str(torch.__version__), scipy=scipy.__version__)
 
 
-def jobs(a, seed, step, weights):
+def jobs(a, seed, step, weights, false_lambda=0.0):
     # Do not couple family, hardware and lighting via the same modulo operation.
     rng = np.random.default_rng([19, seed, step])
     families = list(ev.FAMILIES) * (a.eps//len(ev.FAMILIES))
@@ -50,7 +51,7 @@ def jobs(a, seed, step, weights):
     for j, (family, profile) in enumerate(zip(families, profiles)):
         world = 1000000*(seed+1) + step*a.eps + j
         yield (world, family, "learned", a.minutes, profile, "learned", True,
-               a.fleet, weights, world+19000000)
+               a.fleet, weights, world+19000000, float(false_lambda))
 
 
 def rank(summary):
@@ -101,6 +102,7 @@ def train_seed(a, seed, root, config, pool, progress):
     opt = torch.optim.Adam(model.parameters(), lr=config["lr"])
     key = fingerprint([config, seed])
     first, history, best = 0, [], None
+    lam, ema = 0.0, 0.0
     if a.resume and (out/"cursor.json").exists():
         state = load_state(out, key)
         model.load_state_dict(state["model"])
@@ -111,11 +113,17 @@ def train_seed(a, seed, root, config, pool, progress):
     for step in range(first, a.iters):
         progress("rollout", seed, step)
         start = time.monotonic()
-        batch = list(pool.map(ev._run, jobs(a, seed, step, agent.export(model))))
+        batch = list(pool.map(ev._run, jobs(a, seed, step, agent.export(model), lam)))
         mid = time.monotonic()
         metrics = agent.update(model, opt, [item[1] for item in batch], max(.1, 1.-step/a.iters))
+        hours = math.fsum(item[0].get("hours") or 0 for item in batch)
+        false_pages = math.fsum(item[0].get("false_pages") or 0 for item in batch)
+        fp_h = (false_pages / hours) if hours else 0.0
+        lam, ema = ev.false_page_lambda(lam, fp_h, ema, budget=ev.FALSE_BUDGET)
         row = dict(step=step, seed=seed, rollout_s=round(mid-start, 3),
-                   update_s=round(time.monotonic()-mid, 3), **metrics)
+                   update_s=round(time.monotonic()-mid, 3), false_per_h=fp_h,
+                   false_lambda=lam, false_budget=ev.FALSE_BUDGET,
+                   false_budget_also=ev.FALSE_BUDGET_REPORT, **metrics)
         if step % a.every == 0 or step == a.iters-1:
             progress("validation", seed, step)
             before = time.monotonic()

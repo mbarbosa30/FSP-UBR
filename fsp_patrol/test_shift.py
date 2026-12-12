@@ -103,11 +103,12 @@ class ShiftTests(unittest.TestCase):
             for f in ev.FAMILIES:
                 n = 0 if f == "noise_only" else 2 if f == "two_at_once" else 1
                 rows.append(dict(seed=seed, family=f, world=str(seed), minutes=60, hours=1.,
-                    night=bool(seed%2), eyes=[2.]*n, pages=[10.]*n, cost=0., actions={},
-                    planned_checks=60, **dict.fromkeys(("busy","decisions","agree_hand","false_pages",
+                    night=bool(seed%2), eyes=[2.]*n, pages=[10.]*n, eyes_floor=[0.]*n, cost=0., actions={},
+                    planned_checks=60, locatable=n, locatable_paged=n, pages_sent=n,
+                    **dict.fromkeys(("busy","decisions","agree_hand","false_pages",
                     "wh","km","stale_share","attention_s","stranded","stuck","refusals","attempted_bytes",
                     "budget_drops","receipts","nuisance","ack","backlogged","expired","retries","exposures",
-                    "fixed_eyes","pages_sent","exposed_checks","windows_with_decision"), 0)))
+                    "fixed_eyes","exposed_checks","windows_with_decision"), 0)))
         self.assertTrue(ev.report(rows)["qualified"])
         saved = os.environ.get("FSP_SHIFT_VERSION")
         os.environ["FSP_SHIFT_VERSION"] = "21"
