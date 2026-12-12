@@ -63,7 +63,7 @@
   }
 
   function drawPaired() {
-    text('beat-paired', 'SIM. Learned minus rule. Seed 0: -16.3%, interval -24.7% to -8.0%. Seed 1: -32.4%, interval -42.4% to -22.6%. Seed 2: -19.2%, interval -29.0% to -9.2%. The ranking is the claim, so the rule ships.');
+    text('beat-paired', 'SIM. Learned minus rule, on the development panel. Seed 0: -16.3%, interval -24.7% to -8.0%. Seed 1: -32.4%, interval -42.4% to -22.6%. Seed 2: -19.2%, interval -29.0% to -9.2%. All three intervals sit below zero, so the rule won. Sites 100 to 139 are a development panel, not a sealed result. The sealed patrol panel is 2600 to 2899 and has not been opened.');
   }
 
   function drawBoard(board) {

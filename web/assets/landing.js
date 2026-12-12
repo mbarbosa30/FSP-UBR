@@ -262,7 +262,7 @@
   function gaps(stages) {
     const host = document.getElementById('ob-gaps');
     if (!host) return;
-    const names = [['redteam', 'Red team'], ['heldout', 'Held-out site'], ['competence', 'Clock'], ['worlds', 'Other ground']];
+    const names = [['redteam', 'Red team'], ['heldout', 'Sealed panel'], ['competence', 'Clock'], ['worlds', 'Other ground']];
     const open = names.filter(([key]) => !stages[key] || !['done', 'running'].includes(stages[key].status)).map(([, title]) => title);
     host.textContent = (open.length ? open.join(', ') + ' not posted. ' : '') + 'Engram retrieval is not on the record.';
   }

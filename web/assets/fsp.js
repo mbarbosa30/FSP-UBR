@@ -3,14 +3,14 @@
 //
 // One navigation: Home, Twin, Evidence, Field, Method. Each page carries an empty
 // <nav data-fsp-nav data-nav-active="…"> and this script fills it. On the hub,
-// Evidence stays on the hub. Everywhere else, Evidence is the posted campaign.
+// Evidence stays on the hub. Everywhere else, Evidence is the lab notebook.
 // setNav(tab) highlights exactly one of those five ids.
 (() => {
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
     ['home', 'Home', '/', '/'],
     ['twin', 'Twin', '/sim/', '/sim/'],
-    ['evidence', 'Evidence', '/hub/', '/#campaign'],
+    ['evidence', 'Evidence', '/hub/', '/evidence/'],
     ['field', 'Field', '/field/', '/field/'],
     ['method', 'Method', '/system/', '/system/'],
   ];
@@ -39,7 +39,7 @@
   // The stage pill is the posted campaign. Text and href are written together.
   // A live public run sets data-run-pill and owns the pill until that run stops.
   const pills = document.querySelectorAll('.live-pill, #site-pill');
-  const campaignHref = location.pathname === '/' ? '#campaign' : '/#campaign';
+  const campaignHref = location.pathname.startsWith('/evidence') ? '#campaign' : '/evidence/';
   if (pills.length) {
     const paint = label => pills.forEach(a => {
       if (a.dataset.runPill === '1') return;
