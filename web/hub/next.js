@@ -65,10 +65,10 @@ const nxDots = f => { let g = ''; const on = Math.round(25 * Math.max(0, Math.mi
 // the patrol on the real-site twin: intruders found and fence kept fresh against fleet size, one line per plan
 function nxTwin(pat) {
   const T = pat?.summary?.twin; if (!T?.race) return '';
-  const R = T.race, names = { learned: 'learned patrol', ubr_loop: "UBR's loop", ground_station_rule: 'old rule' };
+  const R = T.race, names = { learned: 'learned patrol', ubr_loop: 'the installed loop', ground_station_rule: 'old rule' };
   const sty = { learned: { color: 'var(--ink)', w: 2.4 }, ubr_loop: { color: 'var(--sig)', w: 2 }, ground_station_rule: { color: '#949c97', dash: '4 4', w: 1.6, ref: true } };
   const ser = key => Object.keys(R).map(p => ({ name: names[p] || p, pts: Object.entries(R[p]).map(([n, v]) => [+n, v[key]]).filter(x => x[1] != null).sort((a, b) => a[0] - b[0]), ...(sty[p] || {}) }));
-  const v = (T.verdict || []).map(x => `<li><b>${x.rovers} rovers</b><span>${names[x.best] || x.best} finds ${Math.round((x.best_rate || 0) * 100)}% · UBR's loop ${Math.round((x.loop_rate || 0) * 100)}%</span></li>`).join('');
+  const v = (T.verdict || []).map(x => `<li><b>${x.rovers} rovers</b><span>${names[x.best] || x.best} finds ${Math.round((x.best_rate || 0) * 100)}% · the installed loop ${Math.round((x.loop_rate || 0) * 100)}%</span></li>`).join('');
   const site = T.site || {};
   return `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">03 · What we learned</span><h2>The patrol on the real site</h2><p>The site twin${site.perimeter_m ? `, ${(site.perimeter_m / 1000).toFixed(1)} km of fence` : ''}: every plan on the same intruders and seeds, from 2 to 6 rovers. Members only.</p></div>
     <div class="grid g12"><div class="s6 nx-flat"><h3 class="v4-h4">Intruders found</h3>${v4Lines(ser('detect_rate'), { w: 520, h: 240, r: 120, xname: 'rovers', y0: 0, y1: 1, yfmt: v => Math.round(v * 100) + '%' })}</div>
@@ -174,7 +174,7 @@ function nxModels(D) {
 
 function nxParts(r) {   // tonight's run is made of runs: each opens with its curves, architecture, data card and lineage
   const L = r.summary?.links || {}, st = r.summary?.stages || {};
-  const parts = [['detector_run', 'Eyes', 'detector training: curves, architecture, data, lineage', 'train'], ['audio_run', 'Ears', 'hearing: per-sound scores and false alarms', 'audio'], ['patrol_run', 'Patrol', 'policy training and the race against UBR\'s loop', 'patrol']].filter(([k]) => L[k]);
+  const parts = [['detector_run', 'Eyes', 'detector training: curves, architecture, data, lineage', 'train'], ['audio_run', 'Ears', 'hearing: per-sound scores and false alarms', 'audio'], ['patrol_run', 'Patrol', 'policy training and the race against the installed loop', 'patrol']].filter(([k]) => L[k]);
   if (!parts.length) return '';
   return `<section class="v4-sec"><div class="v4-sh"><h2>Open each part of this run</h2><p>Every stage is its own run, with its full analytics.</p></div><div class="nx-parts">${parts.map(([k, t, d, s]) => `<a class="nx-part" href="#/run/${v4Esc(L[k])}"><b>${t}</b><span>${d}</span><i class="nx-dot ${st[s]?.status || 'none'}"></i></a>`).join('')}</div></section>`;
 }

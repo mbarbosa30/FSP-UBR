@@ -340,7 +340,7 @@ async function nxFieldStatus() {
   const ago = t => { if (!t) return 'never'; const s = Date.now() / 1e3 - t; return s < 120 ? 'just now' : s < 7200 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
   const mb = b => b == null ? '–' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(b >= 1e7 ? 0 : 1) + ' MB';
   const dot = (ok, t) => `<span class="fs-dot ${ok ? 'ok' : 'no'}">${t}</span>`;
-  const head = `<section class="v4-hero nx-hero"><p class="v4-runline">Field pilot · counts only; the data stays on UBR's machines · <a href="/field/">how to run it</a></p>
+  const head = `<section class="v4-hero nx-hero"><p class="v4-runline">Field pilot · counts only; the data stays on the operator's machines · <a href="/field/">how to run it</a></p>
     <h1>${rovers.length ? `${rovers.length} rover${rovers.length > 1 ? 's' : ''}, ${ses.length} session${ses.length === 1 ? '' : 's'} on the DGX.` : 'No rover reports in this view.'}</h1>
     <p class="v4-lede">${rovers.length || ses.length ? 'Each rover reports when it reaches the DGX; each session appears once the DGX has checked it. Updated every 10 minutes.' : 'No rover status records appeared in the visible run list. Check the receiver for older sessions and the latest upload state.'}</p></section>`;
   const cards = rovers.map(r => { const g = r.gate || {}, u = r.ubr_sources || {}, stale = Date.now() / 1e3 - (r.t || 0) > 1800;
@@ -401,7 +401,7 @@ async function nxFieldStatus() {
   // "Tonight at S01": the live strip, same counts as the pilot page's strip —
   // rovers reporting, sessions checked, hours, km, tagged walk-ins.
   const staleN = rovers.filter(r => Date.now() / 1e3 - (r.t || 0) > 1800).length;
-  const tonightSec = `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">Tonight at S01 · live from the DGX</span><h2>Tonight at S01</h2><p>Counts only — the data stays on UBR's machines. Pilot starts 9 Dec 2026.</p></div>
+  const tonightSec = `<section class="v4-sec"><div class="v4-sh"><span class="sec-eyebrow">Tonight at S01 · live from the DGX</span><h2>Tonight at S01</h2><p>Counts only — the data stays on the operator's machines. Pilot starts 9 Dec 2026.</p></div>
     <div class="ds-kpi"><div><b>${rovers.length}</b><span>rovers reporting${staleN ? ` · ${staleN} not heard from in 30+ min` : ''}</span></div><div><b>${ses.length}</b><span>sessions checked on the DGX</span></div><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(1)} <span class="u">km</span></b><span>driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div></div></section>`;
   return head + tonightSec + siteSec + (rovers.length ? `<section class="v4-sec"><div class="v4-sh"><h2>Rovers</h2><p>From each rover's last report. Faded: not heard from in 30 minutes.</p></div>${staleBanner}<div class="fs-cards">${cards}</div></section>` : '') + faSec +
     (ses.length ? `<section class="v4-sec"><div class="fs-tot"><div><b>${hrs.toFixed(1)}</b><span>hours recorded</span></div><div><b>${km.toFixed(2)}</b><span>km driven</span></div><div><b>${walks}</b><span>tagged walk-ins</span></div><div><b>${dv.both || 0} / ${dv.ours_only || 0} / ${dv.theirs_only || 0} / ${dv.neither || 0}</b><span>walk-ins found by both / ours only / theirs only / neither</span></div></div></section>
