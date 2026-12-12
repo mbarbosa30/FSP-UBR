@@ -3,7 +3,8 @@
     python3 fsp_patrol/train.py --out runs/patrol-01 [--iters 150] [--rovers 2] [--mics]
 
 The policy scores each candidate move (neighbours + stay) from its features, so one network works on any site and
-any number of rovers. Training sites are seeds 1000+, evaluation sites are seeds 100-119 and never trained on.
+any number of rovers. Training sites are 1000 to 1399. The headline evaluation is sites 100 to 139.
+Listening and rover scaling still score sites 100 to 105 after the weights are chosen.
 Writes policy.pt, history.json and eval.json (learned policy against the random and ground-station baselines, same
 sites and seeds, with 95% intervals on detection rate).
 """
@@ -222,23 +223,31 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
         k = sum(int(c.get("passes") or 0) for c in clips) if clips else int(row.get("tp") or 0)
         n = sum(int(c.get("trials") or 0) for c in clips) if clips else int(row.get("n_gt") or 0)
         return k, n, clips
-    def side(ok, k, n, clips, installed, assumed):
+    def side(ok, k, n, clips, installed, assumed, light):
         if not n:
-            return "assumed (no frames in the test set)"
-        lo, hi = PG.cluster_interval(clips)
-        measured = k / n
-        if lo is None:
-            return f"assumed (n={n} boxes, {len(PG._clip_rows(clips))} clips; frames in one clip are one draw, so the instance interval stays off the sensor; measured {measured:.4f})"
-        if not ok:
-            return f"assumed ({len(PG._clip_rows(clips))} clips, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] contains {assumed})"
-        return tag + f", {len(PG._clip_rows(clips))} clips, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] sets {installed}"
+            text = "assumed (no frames in the test set)"
+            lo = hi = None
+        else:
+            lo, hi = PG.cluster_interval(clips)
+            measured = k / n
+            if lo is None:
+                text = f"assumed (n={n} boxes, {len(PG._clip_rows(clips))} clips; frames in one clip are one draw, so the instance interval stays off the sensor; measured {measured:.4f})"
+            elif not ok:
+                text = f"assumed ({len(PG._clip_rows(clips))} clips, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] contains {assumed})"
+            else:
+                text = tag + f", {len(PG._clip_rows(clips))} clips, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] sets {installed}"
+        if light == "day":
+            flag = PG.day_camera_line(installed, lo, hi, k, n)
+            if flag:
+                text = text + ". " + flag
+        return text
     installed = {}
     sources = {}
     for light in ("day", "dusk", "night"):
         k, n, clips = counts(light)
         value, ok = PG.install_measured(k, n, old_light.get(light, old_pair[0] if light == "day" else old_pair[1]), clips)
         installed[light] = value
-        sources["camera.p_%s" % light] = side(ok, k, n, clips, value, old_light.get(light, old_pair[1]))
+        sources["camera.p_%s" % light] = side(ok, k, n, clips, value, old_light.get(light, old_pair[1]), light)
     new = (installed["day"], installed["night"])
     cam["p"] = new
     cam["p_light"] = installed
