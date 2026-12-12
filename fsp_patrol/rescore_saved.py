@@ -3,8 +3,9 @@
 Controls rows store eyes times and a world hash, not robot tracks. A row is
 rescored only when rebuilding that hash reproduces the saved eyes, which checks
 that the recovered posts, event segments and robot positions are the ones from
-the run. Patrol telemetry is rescored only where a cue has a robot position and
-a bearing. Missing positions stay missing.
+the run. Patrol telemetry is rescored from robot position and bearing. Two bearings
+must cross within 30 m, or one bearing must carry a loudness band of 12, 30
+or 60 m. The logged range is the true distance and is never a measurement.
 """
 import argparse
 import json
@@ -18,15 +19,20 @@ os.environ.setdefault("FSP_SHIFT_VERSION", "21")
 
 try:
     from . import env as E
+    from . import fusion
+    from .site_runtime import in_view
     from .shift_world import configure, build
     from . import shift_eval as SE
 except ImportError:
     import env as E
+    import fusion
+    from site_runtime import in_view
     from shift_world import configure, build
     import shift_eval as SE
 
 
 LOCATE_M = E.LOCATE_M
+LOUD_BAND_M = {"quiet": 12.0, "normal": 30.0, "loud": 60.0}
 ARMS = ("hand", "scheduler", "silent", "always_page", "idle", "see", "no_audio", "one", "invalid_fix")
 
 
@@ -39,17 +45,45 @@ def _segs_m(site_map):
     return [(float(x) * cell, float(y) * cell) for x, y in site_map["segs"]]
 
 
-def bearing_fix(robot_xy, doa_deg, range_m):
-    """Point along the reported bearing. The range is the logged distance; the segment index is not used."""
+def _ray(doa_deg):
     rad = math.radians(float(doa_deg))
-    rx, ry = robot_xy
-    reach = float(range_m)
-    return (rx + reach * math.sin(rad), ry + reach * math.cos(rad))
+    return math.sin(rad), math.cos(rad)
 
 
-def bearing_error_m(robot_xy, doa_deg, range_m, true_xy):
-    fix = bearing_fix(robot_xy, doa_deg, range_m)
-    return math.hypot(fix[0] - true_xy[0], fix[1] - true_xy[1])
+def band_fix(robot_xy, doa_deg, loud):
+    """One bearing and a coarse loudness band. The true distance is not an input."""
+    reach = LOUD_BAND_M.get(loud)
+    if reach is None:
+        return None
+    dx, dy = _ray(doa_deg)
+    return (robot_xy[0] + reach * dx, robot_xy[1] + reach * dy)
+
+
+def cross_fix(bearings):
+    """Position from two or more bearings. One bearing has no range and returns nothing."""
+    if len(bearings) < 2:
+        return None
+    best = None
+    for i in range(len(bearings)):
+        for j in range(i + 1, len(bearings)):
+            if fusion.crossing_deg(bearings[i][1], bearings[j][1]) < 15.0:
+                continue
+            ax, ay = bearings[i][0]
+            bx, by = bearings[j][0]
+            adx, ady = _ray(bearings[i][1])
+            bdx, bdy = _ray(bearings[j][1])
+            det = adx * bdy - ady * bdx
+            if abs(det) < 1e-9:
+                continue
+            t = ((bx - ax) * bdy - (by - ay) * bdx) / det
+            s = ((bx - ax) * ady - (by - ay) * adx) / det
+            if t < 0 or s < 0:
+                continue
+            point = (ax + t * adx, ay + t * ady)
+            spread = math.hypot(point[0] - ax, point[1] - ay) + math.hypot(point[0] - bx, point[1] - by)
+            if best is None or spread < best[0]:
+                best = (spread, point)
+    return None if best is None else best[1]
 
 
 def tripwire(events, site_maps, locate_m=LOCATE_M):
@@ -83,21 +117,25 @@ def tripwire(events, site_maps, locate_m=LOCATE_M):
             if kind == "intruder_arrive" and event.get("seg") is not None:
                 pending.append(event)
                 arrivals += 1
-            elif kind == "cue" and event.get("doa_deg") is not None and event.get("range_m") is not None:
+            elif kind == "cue" and event.get("doa_deg") is not None:
                 robot = pose.get(int(event["r"])) if event.get("r") is not None else None
                 if robot is None or not pending:
                     missing += 1
                     continue
-                # The logged seg is the intruder the simulator was already tracking. Pair with that
-                # arrival, then throw the segment index away. The error is the bearing ray against
-                # the true point.
+                # seg on the cue names which intruder the ear was sampling. It is not a range.
                 match = next((a for a in pending if int(a["seg"]) == int(event.get("seg", -1))
                               and float(event["t"]) >= float(a["t"])), None)
                 if match is None:
                     missing += 1
                     continue
+                match.setdefault("_bearings", []).append((robot[:2], float(event["doa_deg"]), event.get("loud"), float(event["t"])))
                 true = segs[int(match["seg"])]
-                err = bearing_error_m(robot[:2], event["doa_deg"], event["range_m"], true)
+                fix = cross_fix([(xy, deg) for xy, deg, _, _ in match["_bearings"]])
+                if fix is None and len(match["_bearings"]) == 1 and match["_bearings"][0][2] in LOUD_BAND_M:
+                    fix = band_fix(*match["_bearings"][0][:3])
+                if fix is None:
+                    continue
+                err = math.hypot(fix[0] - true[0], fix[1] - true[1])
                 errors.append(err)
                 if err <= locate_m and match.get("_located") is None:
                     match["_located"] = float(event["t"])
@@ -154,7 +192,7 @@ def _aimed_segment(env, fix):
     return int(distances.argmin())
 
 
-def _miss_reason(env, case, eye, aims, looks):
+def _miss_reason(env, case, eye, aims, looks, heard):
     """Why a physically possible event still missed the 30 s eye gate."""
     t0, seg = float(case["t0"]), int(case["seg"])
     window = t0 + 30.0
@@ -166,15 +204,24 @@ def _miss_reason(env, case, eye, aims, looks):
     in_window = [a for a in on_target if t0 <= a["t"] <= window]
     looks_on = [L for L in looks if t0 <= L["t"] <= window and covers(L.get("node"))]
     other = [a for a in aims if t0 <= a["t"] <= window and not covers(a.get("node"))]
-    if looks_on and (eye is None or eye > 30):
-        return "look_not_credited"
-    if in_window and (not looks_on) and min(a["t"] for a in in_window) + 3.0 <= window:
-        return "look_not_credited"
+
+    def cone_contains(look):
+        fix = look.get("fix")
+        if fix is None:
+            return False
+        fov = 360.0 if look.get("wide") else env._fov()
+        return in_view(env.s.nodes[int(look["node"])], fix, env.s.segs[seg], fov)
+
+    if any(cone_contains(L) for L in looks_on):
+        # The exposed frame contains the true point. The aim does not have to name that segment.
+        return "view_contains"
+    if looks_on:
+        return "cone_missed"
     if on_target and min(a["t"] + 3.0 for a in on_target) > window:
         return "late_slew"
     if other:
         return "wrong_segment"
-    return "no_slew"
+    return "cue_ignored" if heard else "no_cue"
 
 
 def _replay(row, arm):
@@ -199,7 +246,8 @@ def _replay(row, arm):
 
     def finish_look(node, fix, ticket, wide=False):
         out = orig_look(node, fix, ticket, wide)
-        looks.append({"t": float(env.t), "node": int(node)})
+        looks.append({"t": float(env.t), "node": int(node), "wide": bool(wide),
+                      "fix": None if fix is None else (float(fix[0]), float(fix[1]))})
         return out
 
     orig_observed = rt.observed
@@ -233,7 +281,9 @@ def _replay(row, arm):
                            and abs(e["t"] - (case["t0"] + eye)) < 1.0), "unknown")
             hits_from[source] = hits_from.get(source, 0) + 1
             continue
-        reasons.append(_miss_reason(env, case, eye, aims, looks))
+        heard = any(abs(t0 - case["t0"]) < 1e-3 and int(seg) == int(case["seg"]) and t <= case["t0"] + 30
+                    for t0, seg, t in env.stats.get("heard_cases") or [])
+        reasons.append(_miss_reason(env, case, eye, aims, looks, heard))
     return {"ok": True, "eyes": row["eyes"], "pages": row["pages"], "floors": floors,
             "family": row["family"], "reasons": reasons, "hits_from": hits_from}
 
@@ -297,6 +347,8 @@ def _tally(items):
             "eyes_lag_s": (sum(lags) / len(lags)) if lags else None,
             "eyes_before_floor": early,
             "rejected_rows": mismatch,
+            "view_credited": (view := reasons.pop("view_contains", 0)),
+            "scorer_hits": hits + view,
             "missed_possible": dict(reasons),
             "timely_eyes_from": dict(hits_from),
             "by_family": {k: dict(v) for k, v in sorted(by_family.items())}}
@@ -352,7 +404,7 @@ def main():
         report["controls"] = {"method": "world hash must match and replayed eyes must match the saved row",
                               "robot_tracks_logged": False, "arms": controls(args.controls, args.workers)}
     if args.telemetry:
-        report["telemetry"] = {"method": "logged robot position, bearing and fence map",
+        report["telemetry"] = {"method": "two bearings must cross within 30 m, or one bearing plus a logged loudness band of 12, 30 or 60 m. The logged range is not used.",
                                "streams": [telemetry_file(path) for path in args.telemetry]}
     if "controls" not in report and "telemetry" not in report:
         parser.error("provide saved controls or telemetry")

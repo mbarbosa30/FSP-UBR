@@ -884,19 +884,25 @@ class Patrol:
                              "beyond_camera": d > self.c["sensors"]["camera"]["range"], "parked": bool(self.parked[i]),
                              "klass": it.get("profile") or "intruder"}
                 it["cue_seg"] = self._seg_on_bearing(i, est, R); self.stats["cue_s"].append(self.t - it["t0"])
-                # Location is the point on the bearing ray, not the nearest true segment.
-                # Snapping to the segment makes a rough bearing look perfect.
+                # One array gives a bearing and a loudness band, not the true distance.
                 node = self.s.nodes[v] * self.c["cell_m"]
                 rad = math.radians(est)
-                fix = (float(node[1]) + d * math.sin(rad), float(node[0]) + d * math.cos(rad))
-                truth = self.s.segs[seg] * self.c["cell_m"]
-                err = float(math.hypot(fix[0] - float(truth[1]), fix[1] - float(truth[0])))
-                it["locate_m"] = round(err, 1)
-                if (not it.get("decoy") and not it.get("false_audio") and err <= LOCATE_M and it.get("located_t") is None):
+                reach = {"quiet": 12.0, "normal": 30.0, "loud": 60.0}.get(it.get("loud"))
+                if reach is None:
+                    err = None
+                else:
+                    fix = (float(node[1]) + reach * math.sin(rad), float(node[0]) + reach * math.cos(rad))
+                    truth = self.s.segs[seg] * self.c["cell_m"]
+                    err = float(math.hypot(fix[0] - float(truth[1]), fix[1] - float(truth[0])))
+                it["locate_m"] = None if err is None else round(err, 1)
+                if it.get("score_i") is not None:
+                    self.stats.setdefault("heard_cases", []).append((float(it["t0"]), int(it["seg"]), float(self.t)))
+                if (err is not None and not it.get("decoy") and not it.get("false_audio")
+                        and err <= LOCATE_M and it.get("located_t") is None):
                     it["located_t"] = self.t
                     self.stats["located_alerts"] += 1
                     self.stats["located_s"].append(self.t - it["t0"])
-                self._t(t=self.t, r=i, ev="cue", seg=seg, range_m=d, doa_deg=est, true_deg=true, occluded=not los)
+                self._t(t=self.t, r=i, ev="cue", seg=seg, loud=it.get("loud"), doa_deg=est, true_deg=true, occluded=not los)
             it.setdefault("hits", {}).setdefault("mics", self.t)
             if self.site_runtime:
                 self.site_runtime.hear(i, est, p, d)

@@ -36,16 +36,19 @@
         "eyes_before_floor": 29,
         "eyes_lag_s": 284.8737956670255,
         "missed_possible": {
-          "no_slew": 183
+          "cue_ignored": 38,
+          "no_cue": 145
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.0,
+        "scorer_hits": 2,
         "timely_eyes_from": {
           "fixed": 0,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "hand": {
         "by_family": {
@@ -81,18 +84,21 @@
         "eyes_before_floor": 18,
         "eyes_lag_s": 238.0560798955016,
         "missed_possible": {
-          "look_not_credited": 10,
-          "no_slew": 160,
+          "cone_missed": 10,
+          "cue_ignored": 44,
+          "no_cue": 116,
           "wrong_segment": 52
         },
         "possible_30": 228,
         "rejected_rows": 0,
         "review_possible": 0.021929824561403508,
+        "scorer_hits": 6,
         "timely_eyes_from": {
           "fixed": 1,
           "mobile": 5
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "idle": {
         "by_family": {
@@ -128,16 +134,19 @@
         "eyes_before_floor": 29,
         "eyes_lag_s": 284.8737956670255,
         "missed_possible": {
-          "no_slew": 183
+          "cue_ignored": 38,
+          "no_cue": 145
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.0,
+        "scorer_hits": 2,
         "timely_eyes_from": {
           "fixed": 0,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "invalid_fix": {
         "by_family": {
@@ -173,16 +182,19 @@
         "eyes_before_floor": 29,
         "eyes_lag_s": 284.8737956670255,
         "missed_possible": {
-          "no_slew": 183
+          "cue_ignored": 38,
+          "no_cue": 145
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.0,
+        "scorer_hits": 2,
         "timely_eyes_from": {
           "fixed": 0,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "no_audio": {
         "by_family": {
@@ -218,18 +230,20 @@
         "eyes_before_floor": 40,
         "eyes_lag_s": 233.32845030184328,
         "missed_possible": {
-          "look_not_credited": 10,
-          "no_slew": 125,
+          "cone_missed": 10,
+          "no_cue": 125,
           "wrong_segment": 47
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.016216216216216217,
+        "scorer_hits": 3,
         "timely_eyes_from": {
           "fixed": 1,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "one": {
         "by_family": {
@@ -265,18 +279,21 @@
         "eyes_before_floor": 40,
         "eyes_lag_s": 233.32845030184328,
         "missed_possible": {
-          "look_not_credited": 10,
-          "no_slew": 125,
+          "cone_missed": 10,
+          "cue_ignored": 9,
+          "no_cue": 116,
           "wrong_segment": 47
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.016216216216216217,
+        "scorer_hits": 3,
         "timely_eyes_from": {
           "fixed": 1,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "scheduler": {
         "by_family": {
@@ -312,18 +329,21 @@
         "eyes_before_floor": 40,
         "eyes_lag_s": 234.83464415337403,
         "missed_possible": {
-          "look_not_credited": 10,
-          "no_slew": 125,
+          "cone_missed": 10,
+          "cue_ignored": 32,
+          "no_cue": 93,
           "wrong_segment": 47
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.016216216216216217,
+        "scorer_hits": 3,
         "timely_eyes_from": {
           "fixed": 1,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "see": {
         "by_family": {
@@ -359,18 +379,20 @@
         "eyes_before_floor": 40,
         "eyes_lag_s": 235.563662429885,
         "missed_possible": {
-          "look_not_credited": 10,
-          "no_slew": 125,
+          "cone_missed": 10,
+          "no_cue": 125,
           "wrong_segment": 47
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.016216216216216217,
+        "scorer_hits": 3,
         "timely_eyes_from": {
           "fixed": 1,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       },
       "silent": {
         "by_family": {
@@ -406,18 +428,21 @@
         "eyes_before_floor": 40,
         "eyes_lag_s": 234.83464415337403,
         "missed_possible": {
-          "look_not_credited": 10,
-          "no_slew": 125,
+          "cone_missed": 10,
+          "cue_ignored": 32,
+          "no_cue": 93,
           "wrong_segment": 47
         },
         "possible_30": 185,
         "rejected_rows": 0,
         "review_possible": 0.0,
+        "scorer_hits": 3,
         "timely_eyes_from": {
           "fixed": 1,
           "mobile": 2
         },
-        "unscored_no_camera_node": 0
+        "unscored_no_camera_node": 0,
+        "view_credited": 0
       }
     },
     "method": "world hash must match and replayed eyes must match the saved row",
@@ -428,18 +453,18 @@
   "release": false,
   "scope": "development",
   "telemetry": {
-    "method": "logged robot position, bearing and fence map",
+    "method": "two bearings must cross within 30 m, or one bearing plus a logged loudness band of 12, 30 or 60 m. The logged range is not used.",
     "streams": [
       {
         "arrivals": 25,
         "eyes": 4,
         "eyes_before_located": 0,
-        "fix_error_median_m": 2.33521736416242,
+        "fix_error_median_m": null,
         "locate_m": 30.0,
-        "located_alerts": 6,
-        "located_and_eyes_same_step": 3,
-        "located_before_eyes": 1,
-        "located_share": 0.24,
+        "located_alerts": 0,
+        "located_and_eyes_same_step": 0,
+        "located_before_eyes": 0,
+        "located_share": 0.0,
         "missing_position": 0,
         "sites": [
           100,
@@ -449,18 +474,18 @@
         ],
         "strategy": "learned",
         "time_to_eyes_median_s": 554.3699999999999,
-        "time_to_located_median_s": 554.3699999999999
+        "time_to_located_median_s": null
       },
       {
         "arrivals": 25,
         "eyes": 9,
-        "eyes_before_located": 0,
-        "fix_error_median_m": 1.8315933301127374,
+        "eyes_before_located": 1,
+        "fix_error_median_m": 2.22422661929115,
         "locate_m": 30.0,
-        "located_alerts": 12,
-        "located_and_eyes_same_step": 7,
-        "located_before_eyes": 1,
-        "located_share": 0.48,
+        "located_alerts": 1,
+        "located_and_eyes_same_step": 0,
+        "located_before_eyes": 0,
+        "located_share": 0.04,
         "missing_position": 0,
         "sites": [
           100,
@@ -470,7 +495,7 @@
         ],
         "strategy": "rule",
         "time_to_eyes_median_s": 260.4230000000007,
-        "time_to_located_median_s": 385.4830000000002
+        "time_to_located_median_s": 3692.4050000000007
       }
     ]
   }
