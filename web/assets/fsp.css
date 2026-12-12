@@ -100,7 +100,8 @@ svg.ins .t{fill:var(--ink);font-weight:560}
 .small{font-size:var(--t-small)}
 .kick,.lab{font:500 12px/1.4 var(--fm);letter-spacing:.08em;text-transform:uppercase}.kick{margin-bottom:22px}
 .door{padding:clamp(56px,8vw,96px) 0 24px}
-.door h1{font-size:clamp(28px,4vw,44px);font-weight:420;line-height:1.28;max-width:34ch;letter-spacing:-.02em}
+.door h1{font-size:clamp(40px,6vw,72px);font-weight:500;line-height:1.02;max-width:12ch;letter-spacing:-.03em}
+.door .lede{margin-top:20px;max-width:42ch}
 #normal-ring{width:min(420px,100%);height:auto;display:block;margin:28px 0 8px}
 .beats{list-style:none;margin:40px 0 0;padding:0;display:grid;gap:8px}
 .beats li{border-top:1px solid var(--line);padding:22px 0}

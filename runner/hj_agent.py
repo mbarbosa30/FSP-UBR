@@ -42,6 +42,27 @@ def gpu_sample():
     return s
 
 
+def replay_from_log(path, before):
+    """The new bytes of a patrol job's log, if they end in one SIM replay and no weights."""
+    if not path or not os.path.isfile(path):
+        return None
+    with open(path, "r", errors="replace") as handle:
+        handle.seek(max(0, int(before)))
+        fresh = handle.read()
+    found = None
+    for line in fresh.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if data.get("schema") == "fsp.patrol-replay/0.1" and data.get("label") == "SIM" and "weights" not in data and "error" not in data:
+            found = data
+    return found
+
+
 def build_cmd(spec, params):
     """spec: {"cmd": ["python3", "train.py", "--share", "{synth_share}"], "params": {"synth_share": ["0", "0.25"]}, "cwd": "...", "timeout_h": 12}"""
     allowed = spec.get("params", {})
@@ -79,7 +100,12 @@ def main():
                 if rc is None:
                     proc.terminate()
                 st = "done" if rc == 0 else "failed"
-                hub._req("POST", f"/api/jobs/{job['id']}/status", {"status": st, "note": f"exit {rc}", "node": a.node})
+                payload = {"status": st, "note": f"exit {rc}", "node": a.node}
+                if job.get("type") == "patrol_experiment":
+                    replay = replay_from_log(job.get("_log"), job.get("_log_before") or 0)
+                    if replay:
+                        payload["result"] = replay
+                hub._req("POST", f"/api/jobs/{job['id']}/status", payload)
                 print(f"[hj-agent] job {job['id']} {st} (exit {rc})")
                 proc, job = None, None
         elif specs:
@@ -93,9 +119,13 @@ def main():
                     cmd = build_cmd(spec, j.get("params"))
                     env = dict(os.environ, HJ_JOB_ID=j["id"], HJ_NODE=a.node)
                     os.makedirs(os.path.dirname(os.path.expanduser(spec.get("log", "~/x"))), exist_ok=True)
+                    log_path = os.path.expanduser(spec.get("log", f"~/hj-{j['id']}.log"))
+                    log_before = os.path.getsize(log_path) if os.path.exists(log_path) else 0
                     proc = subprocess.Popen(cmd, cwd=os.path.expanduser(spec.get("cwd", ".")), env=env,
-                                            stdout=open(os.path.expanduser(spec.get("log", f"~/hj-{j['id']}.log")), "a"), stderr=subprocess.STDOUT)
+                                            stdout=open(log_path, "a"), stderr=subprocess.STDOUT)
                     job, deadline = j, now + 3600 * float(spec.get("timeout_h", 12))
+                    job["_log"] = log_path
+                    job["_log_before"] = log_before
                     hub._req("POST", f"/api/jobs/{j['id']}/status", {"status": "running", "note": " ".join(shlex.quote(c) for c in cmd)[:400], "node": a.node})
                     print(f"[hj-agent] job {j['id']} started: {cmd}")
                 except Exception as e:

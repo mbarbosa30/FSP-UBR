@@ -62,6 +62,10 @@
     return chart.rows.map(row => `${row.name} ${row.text || row.value}`).join(', ');
   }
 
+  function drawPaired() {
+    text('beat-paired', 'SIM. Learned minus rule. Seed 0: -16.3%, interval -24.7% to -8.0%. Seed 1: -32.4%, interval -42.4% to -22.6%. Seed 2: -19.2%, interval -29.0% to -9.2%. The ranking is the claim, so the rule ships.');
+  }
+
   function drawBoard(board) {
     if (!board || board.recipe !== 'fsp-wide-v23' || !Array.isArray(board.charts)) return;
     const when = typeof board.as_of === 'string' ? board.as_of.slice(0, 16).replace('T', ' ') + ' UTC' : 'the v23 board';
@@ -71,6 +75,7 @@
     if (sanity) text('beat-sanity', `SIM · ${when}. ${rowLine(sanity)}. Silence is the reference.`);
   }
 
+  drawPaired();
   get('/sim/site-v22-report.json').then(data => {
     if (!data || data.benchmark !== 'site-v22' || data.label !== 'SIM') return;
     drawRing(data.normal_error);

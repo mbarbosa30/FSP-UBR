@@ -15,6 +15,26 @@
     "log": "~/fsp-logs/bench_suite.log",
     "timeout_h": 2
   },
+  "patrol_experiment": {
+    "cmd": ["python3", "-m", "fsp_patrol.experiment", "--run", "{run}", "--site", "{site}", "--light", "{light}", "--scenario", "{scenario}", "--fleet", "{fleet}", "--kit", "{kit}", "--platform", "{platform}", "--camera", "{camera}", "--hearing", "{hearing}", "--battery", "{battery}", "--speed", "{speed}", "--horizon", "{horizon}"],
+    "params": {
+      "run": ["v23-seed-0", "v23-seed-1", "v23-seed-2"],
+      "site": "*",
+      "light": ["day", "dusk", "night"],
+      "scenario": ["none", "unseen_layout", "weather", "sensor_fault", "comms_loss", "distraction", "low_battery", "behind_wall", "far_hearing", "noisy_night", "mic_fault", "multi_source", "sentinel", "drone_watch", "comms_stress", "subghz", "fence_walker", "two_at_once", "noise_only"],
+      "fleet": ["2", "3", "4", "6"],
+      "kit": ["fielded", "cam_radar", "cam_lidar", "hearing_off", "mic1"],
+      "platform": ["ubr", "rover", "go2", "go2_long", "beast", "beast_ros2", "beast_x10", "g1"],
+      "camera": ["now", "hi", "lean", "low", "budget", "adaptive"],
+      "hearing": ["now", "off", "mic1", "dsp", "array8", "array_adv"],
+      "battery": ["now", "200", "266"],
+      "speed": ["slow", "now", "fast"],
+      "horizon": ["600", "7200"]
+    },
+    "cwd": "~/fsp-next/wide-v23-01/code",
+    "log": "~/fsp-logs/patrol_experiment.log",
+    "timeout_h": 1
+  },
   "render_batch": {
     "cmd": ["~/fsp-gym/bin/python", "make_dataset.py", "--out", "~/fsp-data", "--seeds", "{seeds}", "--workers", "4", "--gl", "egl", "--no-pairs"],
     "params": { "seeds": "*" },
