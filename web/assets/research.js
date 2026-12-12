@@ -246,7 +246,6 @@
     } catch {
       items = []; registryAvailable = false; showModel(null); await compare(null);
     }
-    setTimeout(load,60000);
   }
   load();
 })();

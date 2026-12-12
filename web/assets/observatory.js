@@ -138,7 +138,8 @@ async function refreshFieldPulse() {
     panel.append(note);
   } catch (error) {
     document.dispatchEvent(new CustomEvent('fsp:field-status',{detail:null}));
-    panel.textContent = error.status === 404 ? 'Field status is private.' : 'Field receiver status unavailable.';
+    if (panel) panel.textContent = error.status === 404 ? 'Field status is private.' : 'Field receiver status unavailable.';
+    if (error.status === 404) return;
   }
   setTimeout(refreshFieldPulse, 30000);
 }
@@ -190,12 +191,15 @@ function renderSnapshot(sum) {
     document.dispatchEvent(new CustomEvent('fsp:evidence',{detail:sum}));
 }
 async function boot() {
+  let follow = false;
   try {
     const sum = await get('/observatory');
     if (!sum || typeof sum!=='object' || Array.isArray(sum)) throw Error('Invalid observatory response');
     renderSnapshot(sum.demo ? {demo:true} : sum);
     setText('#connection', connectionLabel(sum));
     setText('#updated', 'Response received ' + new Date().toLocaleTimeString());
+    const status = sum.pipeline?.live_status || sum.pipeline?.status;
+    follow = status === 'running';
   } catch (error) {
     renderSnapshot({});
     setText('#connection','API unavailable');
@@ -206,7 +210,7 @@ async function boot() {
     setText('#telemetry-fresh','Unavailable');
     console.error(error);
   }
-  setTimeout(boot, 30000);
+  if (follow) setTimeout(boot, 30000);
 }
 boot();
 

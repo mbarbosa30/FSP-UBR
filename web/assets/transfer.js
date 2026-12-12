@@ -105,7 +105,7 @@
     text('transfer-limit', `${percent(d.shared_fraction)} route overlap · 4 h cap. With existing history, `
       + `${d.arms.physical.points[0].reached} sites met both targets immediately, versus ${d.arms.fleet.points[0].reached} with fleet data alone. `
       + `A dedicated survey would mean ${hours(netCost)} ${netCost < 0 ? 'more' : 'less'} total driving.`);
-    text('transfer-status', 'Robot A: UBR simulation proxy. Robot B: Beast simulation profile. Both are known robot types.');
+    text('transfer-status', 'Robot A: simulation proxy. Robot B: Beast simulation profile. Both are known robot types.');
     function draw() {
       const name = trial.value, fresh = name === 'followup';
       const panel = fresh ? data.followup : data;

@@ -327,6 +327,10 @@ async function loadBenchmarks() {
     q('#an-job-list').textContent = 'Pipeline status unavailable.';
     q('#an-registry-status').textContent = 'Run inventory unavailable.';
     console.error(error);
+  } finally {
+    const live = Array.isArray(registry) && registry.some(r => (r.kind === 'pipeline' || r.summary?.kind === 'pipeline') && ((r.live_status || r.status) === 'running'));
+    if (live && !followRuns) followRuns = setInterval(() => { load(); loadBenchmarks(); }, 60000);
+    if (!live && followRuns) { clearInterval(followRuns); followRuns = null; }
   }
 }
 
@@ -520,8 +524,7 @@ root.addEventListener('change', e => { if (e.target.id === 'an-run') { runId = e
 benchmark.addEventListener('change', renderBenchmarks);
 benchmarkRun.addEventListener('change', renderBenchmarks);
 pipelineSelect.addEventListener('change', renderPipelineEvidence);
+let followRuns = null;
 load();
 loadBenchmarks();
-setInterval(load, 120000);
-setInterval(loadBenchmarks, 60000);
 })();
