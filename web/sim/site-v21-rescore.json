@@ -30,14 +30,26 @@
             "possible": 73
           }
         },
+        "cone_bearings": {},
+        "cone_miss_deg_median": null,
         "events": 600,
         "eyes30_all": 0.008333333333333333,
         "eyes30_possible": 0.010810810810810811,
         "eyes_before_floor": 29,
         "eyes_lag_s": 284.8737956670255,
+        "fence_overlap_ge2": {
+          "loud": 0.009657065446127948,
+          "normal": 0.0018162984006734003,
+          "quiet": 0.0002975799663299664
+        },
         "missed_possible": {
           "cue_ignored": 38,
-          "no_cue": 145
+          "ear_missed": 1,
+          "out_of_range": 144
+        },
+        "no_cue_ears": {
+          "0": 144,
+          "1": 1
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -48,7 +60,8 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {}
       },
       "hand": {
         "by_family": {
@@ -78,16 +91,30 @@
             "possible": 72
           }
         },
+        "cone_bearings": {
+          "0": 9
+        },
+        "cone_miss_deg_median": 104.03624346792648,
         "events": 600,
         "eyes30_all": 0.018333333333333333,
         "eyes30_possible": 0.02631578947368421,
         "eyes_before_floor": 18,
         "eyes_lag_s": 238.0560798955016,
+        "fence_overlap_ge2": {
+          "loud": 0.005989562289562302,
+          "normal": 0.0006613320707070711,
+          "quiet": 2.3453282828282818e-05
+        },
         "missed_possible": {
           "cone_missed": 10,
           "cue_ignored": 44,
-          "no_cue": 116,
+          "ear_missed": 4,
+          "out_of_range": 112,
           "wrong_segment": 52
+        },
+        "no_cue_ears": {
+          "0": 112,
+          "1": 4
         },
         "possible_30": 228,
         "rejected_rows": 0,
@@ -98,7 +125,10 @@
           "mobile": 5
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {
+          "routine": 52
+        }
       },
       "idle": {
         "by_family": {
@@ -128,14 +158,26 @@
             "possible": 73
           }
         },
+        "cone_bearings": {},
+        "cone_miss_deg_median": null,
         "events": 600,
         "eyes30_all": 0.008333333333333333,
         "eyes30_possible": 0.010810810810810811,
         "eyes_before_floor": 29,
         "eyes_lag_s": 284.8737956670255,
+        "fence_overlap_ge2": {
+          "loud": 0.009657065446127948,
+          "normal": 0.0018162984006734003,
+          "quiet": 0.0002975799663299664
+        },
         "missed_possible": {
           "cue_ignored": 38,
-          "no_cue": 145
+          "ear_missed": 1,
+          "out_of_range": 144
+        },
+        "no_cue_ears": {
+          "0": 144,
+          "1": 1
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -146,7 +188,8 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {}
       },
       "invalid_fix": {
         "by_family": {
@@ -176,14 +219,26 @@
             "possible": 73
           }
         },
+        "cone_bearings": {},
+        "cone_miss_deg_median": null,
         "events": 600,
         "eyes30_all": 0.008333333333333333,
         "eyes30_possible": 0.010810810810810811,
         "eyes_before_floor": 29,
         "eyes_lag_s": 284.8737956670255,
+        "fence_overlap_ge2": {
+          "loud": 0.009657065446127948,
+          "normal": 0.0018162984006734003,
+          "quiet": 0.0002975799663299664
+        },
         "missed_possible": {
           "cue_ignored": 38,
-          "no_cue": 145
+          "ear_missed": 1,
+          "out_of_range": 144
+        },
+        "no_cue_ears": {
+          "0": 144,
+          "1": 1
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -194,7 +249,8 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {}
       },
       "no_audio": {
         "by_family": {
@@ -224,15 +280,23 @@
             "possible": 73
           }
         },
+        "cone_bearings": {
+          "0": 9
+        },
+        "cone_miss_deg_median": 104.03624346792648,
         "events": 600,
         "eyes30_all": 0.01,
         "eyes30_possible": 0.016216216216216217,
         "eyes_before_floor": 40,
         "eyes_lag_s": 233.32845030184328,
+        "fence_overlap_ge2": {},
         "missed_possible": {
           "cone_missed": 10,
-          "no_cue": 125,
+          "out_of_range": 125,
           "wrong_segment": 47
+        },
+        "no_cue_ears": {
+          "0": 125
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -243,7 +307,10 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {
+          "routine": 47
+        }
       },
       "one": {
         "by_family": {
@@ -273,16 +340,28 @@
             "possible": 73
           }
         },
+        "cone_bearings": {
+          "0": 9
+        },
+        "cone_miss_deg_median": 104.03624346792648,
         "events": 600,
         "eyes30_all": 0.01,
         "eyes30_possible": 0.016216216216216217,
         "eyes_before_floor": 40,
         "eyes_lag_s": 233.32845030184328,
+        "fence_overlap_ge2": {
+          "loud": 0.0,
+          "normal": 0.0,
+          "quiet": 0.0
+        },
         "missed_possible": {
           "cone_missed": 10,
           "cue_ignored": 9,
-          "no_cue": 116,
+          "out_of_range": 116,
           "wrong_segment": 47
+        },
+        "no_cue_ears": {
+          "0": 116
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -293,7 +372,10 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {
+          "routine": 47
+        }
       },
       "scheduler": {
         "by_family": {
@@ -323,16 +405,28 @@
             "possible": 73
           }
         },
+        "cone_bearings": {
+          "0": 9
+        },
+        "cone_miss_deg_median": 104.03624346792648,
         "events": 600,
         "eyes30_all": 0.01,
         "eyes30_possible": 0.016216216216216217,
         "eyes_before_floor": 40,
         "eyes_lag_s": 234.83464415337403,
+        "fence_overlap_ge2": {
+          "loud": 0.009657065446127948,
+          "normal": 0.0018162984006734003,
+          "quiet": 0.0002975799663299664
+        },
         "missed_possible": {
           "cone_missed": 10,
           "cue_ignored": 32,
-          "no_cue": 93,
+          "out_of_range": 93,
           "wrong_segment": 47
+        },
+        "no_cue_ears": {
+          "0": 93
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -343,7 +437,10 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {
+          "routine": 47
+        }
       },
       "see": {
         "by_family": {
@@ -373,15 +470,23 @@
             "possible": 73
           }
         },
+        "cone_bearings": {
+          "0": 9
+        },
+        "cone_miss_deg_median": 104.03624346792648,
         "events": 600,
         "eyes30_all": 0.01,
         "eyes30_possible": 0.016216216216216217,
         "eyes_before_floor": 40,
         "eyes_lag_s": 235.563662429885,
+        "fence_overlap_ge2": {},
         "missed_possible": {
           "cone_missed": 10,
-          "no_cue": 125,
+          "out_of_range": 125,
           "wrong_segment": 47
+        },
+        "no_cue_ears": {
+          "0": 125
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -392,7 +497,10 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {
+          "routine": 47
+        }
       },
       "silent": {
         "by_family": {
@@ -422,16 +530,28 @@
             "possible": 73
           }
         },
+        "cone_bearings": {
+          "0": 9
+        },
+        "cone_miss_deg_median": 104.03624346792648,
         "events": 600,
         "eyes30_all": 0.01,
         "eyes30_possible": 0.016216216216216217,
         "eyes_before_floor": 40,
         "eyes_lag_s": 234.83464415337403,
+        "fence_overlap_ge2": {
+          "loud": 0.009657065446127948,
+          "normal": 0.0018162984006734003,
+          "quiet": 0.0002975799663299664
+        },
         "missed_possible": {
           "cone_missed": 10,
           "cue_ignored": 32,
-          "no_cue": 93,
+          "out_of_range": 93,
           "wrong_segment": 47
+        },
+        "no_cue_ears": {
+          "0": 93
         },
         "possible_30": 185,
         "rejected_rows": 0,
@@ -442,7 +562,10 @@
           "mobile": 2
         },
         "unscored_no_camera_node": 0,
-        "view_credited": 0
+        "view_credited": 0,
+        "wrong_slew_cause": {
+          "routine": 47
+        }
       }
     },
     "method": "world hash must match and replayed eyes must match the saved row",

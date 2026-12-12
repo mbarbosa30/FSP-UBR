@@ -43,6 +43,23 @@ class Rescore(unittest.TestCase):
         self.assertIsNone(RS.band_fix((0.0, 0.0), 90.0, None))
         self.assertIsNone(RS.cross_fix([((0.0, 0.0), 90.0)]))
 
+    def test_a_true_loudness_label_does_not_locate_and_a_level_band_can(self):
+        import env as E
+        self.assertEqual(E.estimate_band("normal", 30.0, 0.0)[0], "normal")
+        self.assertNotEqual(E.estimate_band("loud", 60.0, 0.0)[0], "loud")
+        head = {"site_maps": {"7": {"cell_m": 5.0, "segs": [[6, 0]]}}}
+
+        def located(extra):
+            events = [
+                {"site": 7, "t": 0.0, "r": 0, "ev": "move", "x_m": 0.0, "y_m": 0.0},
+                {"site": 7, "t": 10.0, "r": -1, "ev": "intruder_arrive", "seg": 0, "iid": 1},
+                {"site": 7, "t": 12.0, "r": 0, "ev": "cue", "seg": 0, "doa_deg": 90.0, **extra},
+            ]
+            return RS.tripwire(events, head["site_maps"])["located_alerts"]
+
+        self.assertEqual(located({"loud": "loud", "range_m": 30.0}), 0)
+        self.assertEqual(located({"band": "normal"}), 1)
+
     def test_a_cue_without_a_robot_position_is_not_counted_as_a_miss(self):
         head, events = stream()
         events = [e for e in events if e["ev"] != "move"]
