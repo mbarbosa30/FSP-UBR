@@ -182,7 +182,9 @@ def range_curves(step=5, max_m=100):
         R = A["range_m"][loud] * f; return [round(A["p"] * (1 - 0.5 * (x / R) ** 2), 3) if x <= R else 0.0 for x in d]
     def see(p):
         return [round(p, 3) if x <= cam["range"] else 0.0 for x in d]
-    cv = {"day": see(cam["p"][0]), "night": see(cam["p"][1]), "fog_day": see(cam["p"][0] * A["fog"]["camera"])}
+    lights = cam.get("p_light") or {}
+    cv = {"day": see(lights.get("day", cam["p"][0])), "dusk": see(lights.get("dusk", cam["p"][1])),
+          "night": see(lights.get("night", cam["p"][1])), "fog_day": see(cam["p"][0] * A["fog"]["camera"])}
     hv = {f"{l}_{w}": hear(l, A["noise_range"].get(w, 1.0)) for l in ("loud", "normal", "quiet") for w in ("clear", "rain", "wind")}
     fused = {k: [round(1 - (1 - a) * (1 - b), 3) for a, b in zip(cv[k], hv["normal_clear"])] for k in cv}
     return {"label": "ASSUMED", "distance_m": d, "camera": cv, "hearing": hv, "fused_normal_voice": fused,

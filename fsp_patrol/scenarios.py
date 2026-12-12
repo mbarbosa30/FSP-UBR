@@ -479,6 +479,7 @@ def sensor_range_curves(kit, detector_eval=None):
         for r in detector_eval["by_range"]:
             if r.get("class") != "person" or r.get("band") in (None, "?"):
                 continue
-            a = agg.setdefault((r["band"], "day" if r.get("tod") == "day" else "night"), [0, 0]); a[0] += r["passes"]; a[1] += r["trials"]
+            light = r.get("tod") if r.get("tod") in ("day", "dusk", "night") else "night"
+            a = agg.setdefault((r["band"], light), [0, 0]); a[0] += r["passes"]; a[1] += r["trials"]
         out["camera_detector"] = [{"band": b, "tod": t, "recall": round(p / n, 3) if n else None, "ci95": wilson(p, n), "n": n} for (b, t), (p, n) in sorted(agg.items())]
     return out

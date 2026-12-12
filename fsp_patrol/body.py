@@ -124,6 +124,8 @@ def overlay(cfg, drawn):
     out["motion"] = {"turn_dps": pf["turn_dps"], "wait_s": 0.0}
     out["mic_count"] = 4
     camera["p"] = tuple(pf["camera"]["p"])
+    prior = camera.get("p_light") or {}
+    camera["p_light"] = {"day": camera["p"][0], "night": camera["p"][1], "dusk": prior.get("dusk", camera["p"][1])}
     lidar = dict((cfg.get("sensors") or {}).get("lidar") or {})
     lidar["range"] = pf["lidar_range"]
     out["sensors"]["lidar"] = lidar

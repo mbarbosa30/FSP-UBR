@@ -10,6 +10,7 @@ from collections import Counter, deque
 import numpy as np
 
 import comms
+import env as E
 import fusion
 import response
 import robot_brain as RB
@@ -311,7 +312,7 @@ class SiteRuntime:
                     or not e.s.cover["camera"][node, seg]
                     or not in_view(origin, fix, e.s.segs[seg], fov)):
                 continue
-            prob = e.c["sensors"]["camera"]["p"][int(e.t >= e.c["night_from_s"])]
+            prob = E.rate_at(e.c, "camera", E.light_name(e.t, e.c))
             if e.s.cam_fall is not None:
                 prob *= e.s.cam_fall[node, seg]
             if e._on("rain"):
