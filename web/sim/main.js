@@ -139,7 +139,7 @@ function shadowBounds(cx, cz, r) {
 
 const TOD = {
   night: { top: 0x040a12, hor: 0x17303b, ground: 0x0a1214, sun: [-.42, .55, -.72], sunCol: 0xa9bcdc, disc: .8, halo: .12, light: 0xb4c8f0, li: 1.45, hs: 0x6585a0, hg: 0x10140f, hi: 1.15, exp: 1.45, stars: 1, lamps: 1, env: .3, fog: 0x13262e, cl: 0x2a3a46, cd: 0x0b1218 },
-  dusk: { top: 0x1b2a4c, hor: 0xd8875c, ground: 0x2a2420, sun: [.86, .09, -.5], sunCol: 0xffb07a, disc: 1.4, halo: .9, light: 0xffb88a, li: 2.4, hs: 0x8da2c3, hg: 0x3a2c22, hi: .75, exp: 1, stars: .1, lamps: .8, env: .65, fog: 0x5d5257, cl: 0xf0a47a, cd: 0x3b3448 },
+  dusk: { top: 0x1b2a4c, hor: 0xd8875c, ground: 0x2a2420, sun: [.86, -.044, -.5], sunCol: 0xffb07a, disc: 1.4, halo: .9, light: 0xffb88a, li: 2.4, hs: 0x8da2c3, hg: 0x3a2c22, hi: .75, exp: 1, stars: .1, lamps: .8, env: .65, fog: 0x5d5257, cl: 0xf0a47a, cd: 0x3b3448 },
   day: { top: 0x3c7cbf, hor: 0xcfe1ec, ground: 0x5a5a50, sun: [.45, .78, .38], sunCol: 0xfff3df, disc: 1.2, halo: .45, light: 0xfff1de, li: 3.2, hs: 0xbdd7ee, hg: 0x5b5242, hi: 1.05, exp: .88, stars: 0, lamps: 0, env: 1, fog: 0xb7cfdc, cl: 0xf6f8fa, cd: 0x9eabb8 }
 };
 const CK = ['top', 'hor', 'ground', 'sunCol', 'light', 'hs', 'hg', 'fog', 'cl', 'cd'], NK = ['disc', 'halo', 'li', 'hi', 'exp', 'stars', 'lamps', 'env'];
@@ -800,7 +800,7 @@ function fade(o, v) {
     const mm = m.userData.orig || m.material; mm.transparent = v < .99; mm.opacity = v; mm.depthWrite = v > .5;
   });
 }
-const R1 = makeRover(), R2 = makeRover(); R2.g.visible = false;
+const R1 = makeRover(), R2 = makeRover(), R3 = makeRover(); R2.g.visible = false; R3.g.visible = false;
 const D1 = makeUAV(1.9), HOST = makeDrone(1.15, true); HOST.g.visible = false;
 const PER = makePerson(), TECH = makePerson(0xc9c43a);
 /* a G1-class humanoid, facing +x like the other robots */
@@ -3430,6 +3430,7 @@ function clump(n, r, h, size) {
   return X.mergeGeometries(gs);
 }
 function terrainize(sc) {
+  if (sc.id === 'campaign') return;
   if (sc.id === 'forest' && sc.group && !sc.land) { forestLand(sc); grime(sc); return; }
   if (!sc.group || sc.land || sc.id === 'lab' || sc.id === 'forest') return;
   const slabs = []; sc.group.traverse(o => { if (o.userData.slab) slabs.push(o); });
@@ -4967,7 +4968,128 @@ const PLAN = {
 };
 
 /* ---------- state ---------- */
-const ORDER = [], SC_ORDER = ['port', 'energy', 'forest', 'airbase', 'lab'];
+function campaignSector(range, half) {
+  const shape = new T.Shape();
+  shape.moveTo(0, 0);
+  const n = 28;
+  for (let i = 0; i <= n; i++) {
+    const a = -half + (2 * half) * i / n;
+    shape.lineTo(Math.cos(a) * range, Math.sin(a) * range);
+  }
+  const geo = new T.ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+function campaignSample(path, dist) {
+  const d = path.total > 0 ? dist % path.total : 0;
+  let i = 1;
+  while (i < path.cum.length - 1 && path.cum[i] < d) i++;
+  const i0 = Math.max(0, i - 1);
+  const span = (path.cum[i] - path.cum[i0]) || 1;
+  const k = Math.min(1, Math.max(0, (d - path.cum[i0]) / span));
+  const a = path.xy[i0], b = path.xy[Math.min(path.xy.length - 1, i)];
+  return { x: a[0] + (b[0] - a[0]) * k, z: a[1] + (b[1] - a[1]) * k, yaw: Math.atan2(-(b[1] - a[1]), b[0] - a[0]) };
+}
+let packMode = { on: false, pack: null, fleet: null };
+SCN.campaign = {
+  id: 'campaign', fog: .0022, shadow: [0, 0, 150], lamps: [],
+  name: { en: 'Recorded patrol', pt: 'Patrulha gravada' },
+  desc: { en: 'SIM. Three rovers follow the learned policy recorded on a development site. The rule shipped. The other tabs are an illustration: those robots follow a script.', pt: 'SIM. Três rovers seguem a política aprendida gravada num local de desenvolvimento. A regra é que segue. Os outros separadores são uma ilustração: esses robôs seguem um guião.' },
+  build() {
+    const parent = G;
+    slab(asphM(), 280, 280, 0, 0, 0, .04, 16);
+    const cone = new T.Mesh(campaignSector(30, 55 * Math.PI / 180), new T.MeshBasicMaterial({ color: 0xf4f0e6, transparent: true, opacity: .22, depthWrite: false, side: T.DoubleSide }));
+    cone.position.y = .25; cone.renderOrder = 2; parent.add(cone);
+    const ring = new T.Mesh(new T.RingGeometry(44.2, 45.6, 96), new T.MeshBasicMaterial({ color: 0x17a398, transparent: true, opacity: .7, depthWrite: false, side: T.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = .18; parent.add(ring);
+    this.cone = cone; this.ring = ring; this.paths = null; this.t = 0; this.user = false; this.camReady = false;
+    this.ready = fetch('/sim/v23-telemetry.json', { credentials: 'omit' }).then(r => r.ok ? r.json() : null).then(data => {
+      const seed = data && data.seeds && data.seeds[0];
+      const map = seed && seed.summary && seed.summary.map;
+      const tracks = seed && seed.summary && seed.summary.tracks;
+      if (!map || !parent.parent) return;
+      const cell = map.cell_m || 5, grid = map.grid || (map.obst || []).length || 48;
+      const world = (x, y) => [(x + .5) * cell - grid * cell / 2, (y + .5) * cell - grid * cell / 2];
+      const prev = G; G = parent;
+      const boxes = [];
+      (map.obst || []).forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          if (row[x] !== '#') continue;
+          const h = 4 + ((x * 17 + y * 9) % 6) * 1.5;
+          const [wx, wz] = world(x, y);
+          boxes.push(new T.BoxGeometry(cell * .92, h, cell * .92).translate(wx, h / 2, wz));
+        }
+      });
+      if (boxes.length) put(X.mergeGeometries(boxes), mat('campBld', { color: 0x3c4440, roughness: .88 }), 0, 0, 0, .15);
+      const fencePts = (map.segs || []).map(p => world(p[0], p[1]));
+      if (fencePts.length > 2) {
+        const a = fencePts[0], b = fencePts[fencePts.length - 1];
+        if (a[0] !== b[0] || a[1] !== b[1]) fencePts.push(a);
+        fence(fencePts, 2.2, cell);
+      }
+      (map.docks || []).forEach(p => { const [x, z] = world(p[0], p[1]); put(new T.CylinderGeometry(1.6, 1.7, .12, 20), mat('campDock', { color: 0x17a398, roughness: .5 }), x, .08, z, .3); });
+      (map.keys || []).forEach(p => { const [x, z] = world(p[0], p[1]); put(new T.CylinderGeometry(.45, .45, .18, 12), mat('campKey', { color: 0xe39b1b, roughness: .45 }), x, .12, z, .3); });
+      const follow = pts => {
+        if (!pts || pts.length < 2) return null;
+        const xy = pts.map(p => world(p[0], p[1]));
+        const cum = [0];
+        for (let i = 1; i < xy.length; i++) cum.push(cum[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
+        return { xy, cum, total: cum[cum.length - 1] || 1 };
+      };
+      this.paths = [0, 1, 2].map(i => follow(tracks[String(i)]));
+      this.map = map;
+      G = prev;
+    }).catch(() => {});
+  },
+  enter() {
+    this.t = 0; this.user = false; this.camReady = false;
+    R1.g.visible = false; R2.g.visible = false; R3.g.visible = false; D1.g.visible = false;
+    if (!this.bound) {
+      this.bound = true;
+      controls.addEventListener('start', () => { if (cur && cur.sc === SCN.campaign) SCN.campaign.user = true; });
+    }
+    cam.position.set(36, 54, 78); controls.target.set(0, 1, 0); controls.update();
+  },
+  exit() { R2.g.visible = false; R3.g.visible = false; D1.g.visible = true; },
+  ambient() {},
+  tick(dt) {
+    if (packMode.on) return;
+    if (!this.paths) return;
+    this.t += dt;
+    [R1, R2, R3].forEach((r, i) => {
+      const path = this.paths[i];
+      if (!path) { r.g.visible = false; return; }
+      r.g.visible = true;
+      const s = campaignSample(path, this.t * .5);
+      placeRover(r, s.x, s.z, s.yaw);
+    });
+    if (!R1.g.visible) return;
+    const lead = R1.g.position, yaw = R1.g.rotation.y;
+    this.cone.position.set(lead.x, .25, lead.z); this.cone.rotation.y = yaw;
+    this.ring.position.set(lead.x, .18, lead.z);
+    if (this.user || drive.on) return;
+    const pack = [R1, R2, R3].filter(r => r.g.visible);
+    let cx = 0, cz = 0;
+    pack.forEach(r => { cx += r.g.position.x; cz += r.g.position.z; });
+    cx /= pack.length; cz /= pack.length;
+    let span = 24;
+    pack.forEach(r => { span = Math.max(span, Math.hypot(r.g.position.x - cx, r.g.position.z - cz)); });
+    const dist = Math.max(48, span * 1.8);
+    const dest = this.dest || (this.dest = new T.Vector3());
+    const look = this.look || (this.look = new T.Vector3());
+    dest.set(cx + dist * .45, dist * .38, cz + dist * .72);
+    look.set(cx, 1.2, cz);
+    if (!this.camReady) { cam.position.copy(dest); controls.target.copy(look); this.camReady = true; }
+    else { cam.position.lerp(dest, .06); controls.target.lerp(look, .08); }
+    controls.update();
+  },
+  beats: [{
+    title: { en: 'Recorded patrol', pt: 'Patrulha gravada' },
+    text: { en: 'SIM. Rover 0, rover 1 and rover 2 follow the learned track at 0.5 m/s. The pale wedge is the camera. The teal ring is hearing. Sites 100 to 139 are a development panel, not a sealed result. The sealed patrol panel is 2600 to 2899 and has not been opened. The other tabs are an illustration. Those robots follow a script.', pt: 'SIM. O rover 0, o rover 1 e o rover 2 seguem a trilha aprendida a 0,5 m/s. A cunha clara é a câmara. O anel verde é a audição. Os locais 100 a 139 são um painel de desenvolvimento, não um resultado selado. O painel selado é 2600 a 2899 e não foi aberto. Os outros separadores são uma ilustração. Esses robôs seguem um guião.' },
+    ctrl: true,
+  }],
+};
+const ORDER = [], SC_ORDER = ['campaign', 'port', 'energy', 'forest', 'airbase', 'lab'];
 SC_ORDER.forEach(k => SCN[k].beats.forEach((b, i) => { b.id = `${k}-${i + 1}`; b.sc = SCN[k]; b.i = i; ORDER.push(b); }));
 let cur = null, beatT = 0, simT = 0, pipOn = false, decideReady = false, decided = null, logLines = [], planOpen = false, busy = false, userSensor = 'camera';
 const capEl = $('#cap'), ctlEl = $('#cap-ctl'), readEl = $('#cap-read'), planEl = $('#plan'), loadEl = $('#loading');
@@ -5078,6 +5200,7 @@ function renderCaption() {
   $('#cap-title').textContent = tr(cur.title);
   $('#cap-text').textContent = tr(cur.text);
   $('#cap-note').textContent = tr(cur.note || UI.note);
+  paintPack();
   const dots = $('#dots'); dots.textContent = '';
   cur.sc.beats.forEach((b, i) => { const x = el('button', 'dot'); x.setAttribute('aria-label', tr(b.title)); x.setAttribute('aria-current', String(b === cur)); x.addEventListener('click', () => nav(b.id)); dots.appendChild(x); });
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', String(planOpen ? b.dataset.go === 'plan' : b.dataset.go === cur.sc.id)));
@@ -5217,6 +5340,92 @@ function render() {
   }
 }
 function setDpr(v) { dpr = v; renderer.setPixelRatio(v); composer.setPixelRatio(v); layout(); }
+function paintPack() {
+  const btn = $('#pack-run'), tag = $('#pack-tag'), line = $('#pack-line'), sim = $('#sim-tag');
+  if (line) line.textContent = (packMode.pack && packMode.pack.line) || (window.FSPPack ? FSPPack.standing : line.textContent);
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', String(!!packMode.on));
+  const man = packMode.pack && packMode.pack.manifest;
+  const sha = man && man.files ? (man.files['rule.json'] || '') : '';
+  if (tag) tag.textContent = man ? (man.run_id + ' · ' + sha) : '';
+  if (sim) sim.textContent = packMode.on && man ? ('SIM · ' + man.run_id + ' · ' + sha.slice(0, 12)) : 'SIM';
+  if (packMode.on && cur && packMode.pack) {
+    const playing = packMode.pack.ok ? 'Patrol with the shipped rule. The recorded tracks and the illustration script are the other position of this switch.' : packMode.pack.line;
+    $('#cap-desc').hidden = false;
+    $('#cap-desc').textContent = 'SIM. ' + playing;
+    $('#cap-text').textContent = playing + ' ' + packMode.pack.line;
+  }
+}
+function packGraph() {
+  if (!packMode.pack || !packMode.pack.ok || !cur) return null;
+  if (cur.sc.id === 'campaign' && cur.sc.map) {
+    const map = cur.sc.map, cell = map.cell_m || 5, grid = map.grid || 48;
+    const world = (x, y) => [(x + .5) * cell - grid * cell / 2, (y + .5) * cell - grid * cell / 2];
+    const pts = [];
+    (map.docks || []).forEach(p => pts.push(world(p[0], p[1])));
+    if (!pts.length && map.segs && map.segs.length) pts.push(world(map.segs[0][0], map.segs[0][1]));
+    (map.segs || []).forEach((p, i) => { if (i % 4 === 0) pts.push(world(p[0], p[1])); });
+    return pts.length > 2 ? FSPPack.fromPoints(pts) : null;
+  }
+  const sites = packMode.pack.routes && packMode.pack.routes.sites;
+  return sites ? sites[cur.sc.id] || null : null;
+}
+function packReset(graph) {
+  const n = cur && cur.sc.id === 'campaign' ? 3 : 1;
+  const robots = [R1, R2, R3].slice(0, n);
+  const segs = graph.segs.length;
+  packMode.fleet = robots.map((rover, i) => {
+    const pos = Math.min(graph.nodes.length - 1, Math.floor(i * graph.nodes.length / n));
+    const node = graph.nodes[pos];
+    placeRover(rover, node.x, node.z, 0);
+    rover.g.visible = true;
+    return { rover: rover, pos: pos, goal: pos, bat_wh: 100, returning: [], target: null, last_seen: Array(segs).fill(0), t: i * 40, targets: {} };
+  });
+  [R2, R3].forEach((r, i) => { if (i + 1 >= n) r.g.visible = false; });
+  D1.g.visible = false; PER.g.visible = false;
+}
+function packDrive(dt) {
+  const graph = packGraph();
+  if (!graph) return;
+  if (!packMode.fleet || packMode.fleetSite !== cur.sc.id) { packMode.fleetSite = cur.sc.id; packReset(graph); }
+  const shared = {};
+  packMode.fleet.forEach((s, i) => { if (s.target != null) shared[i] = s.target; });
+  packMode.fleet.forEach(s => {
+    s.t += dt;
+    const node = graph.nodes[s.goal];
+    const dx = node.x - s.rover.g.position.x, dz = node.z - s.rover.g.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.8) {
+      s.pos = s.goal;
+      graph.segs.forEach(seg => { if (seg.seen_from.indexOf(s.pos) >= 0) s.last_seen[seg.id] = s.t; });
+      const decision = FSPPack.decide(graph, { rover: packMode.fleet.indexOf(s), pos: s.pos, bat_wh: s.bat_wh, t: s.t, last_seen: s.last_seen, key_seen: [], returning: s.returning, targets: shared, cues: [], target: s.target });
+      s.returning = decision.returning;
+      s.target = decision.target;
+      s.goal = decision.next;
+      if (s.goal === s.pos && graph.nodes[s.pos].charger) s.bat_wh = Math.min(graph.battery_wh, s.bat_wh + 4 * dt);
+    } else {
+      const step = Math.min(dist, 0.5 * dt);
+      const yaw = Math.atan2(-dz, dx);
+      placeRover(s.rover, s.rover.g.position.x + dx / dist * step, s.rover.g.position.z + dz / dist * step, yaw);
+      s.bat_wh = Math.max(0, s.bat_wh - step * 0.05);
+    }
+  });
+  if (!packMode.held && !drive.on) {
+    let cx = 0, cz = 0;
+    packMode.fleet.forEach(s => { cx += s.rover.g.position.x; cz += s.rover.g.position.z; });
+    cx /= packMode.fleet.length; cz /= packMode.fleet.length;
+    let span = 18;
+    packMode.fleet.forEach(s => { span = Math.max(span, Math.hypot(s.rover.g.position.x - cx, s.rover.g.position.z - cz)); });
+    const dist = Math.max(28, span * 1.6);
+    const dest = packMode.dest || (packMode.dest = new T.Vector3());
+    const look = packMode.look || (packMode.look = new T.Vector3());
+    dest.set(cx + dist * .45, dist * .42, cz + dist * .7);
+    look.set(cx, 1, cz);
+    cam.position.lerp(dest, .05);
+    controls.target.lerp(look, .08);
+    controls.update();
+  }
+}
 const clock = new T.Clock();
 let rt = 0, perfT = 0, perfN = 0, perfAcc = 0, started = false;
 function loop() {
@@ -5229,15 +5438,18 @@ function loop() {
   if (!tw.on && active === cam && !drive.on) controls.update(dt);
   if (cur && !busy) {
     if (sensor === 'thermal') thU.uFog.value = scene.fog.density * .45;
-    if ((!cur.ctrl || drive.on) && !(drive.on && drive.who === 'R1')) cur.sc.ambient(dt);
-    if (cur.sc.tick) cur.sc.tick(dt);
-    if (cur.update && !drive.on) cur.update(dt, beatT);
+    if (packMode.on && packMode.pack && packMode.pack.ok && !drive.on && !planOpen) packDrive(dt);
+    else {
+      if ((!cur.ctrl || drive.on) && !(drive.on && drive.who === 'R1')) cur.sc.ambient(dt);
+      if (cur.sc.tick) cur.sc.tick(dt);
+      if (cur.update && !drive.on) cur.update(dt, beatT);
+    }
     if (drive.on) driveStep(dt);
     if (cur.sc.seaU) { cur.sc.seaU.value = simT; cur.sc.seaMat.normalMap.offset.set(simT * .004, simT * .0025); }
   }
   if (active === pov) povUpdate();
   worldStep(dt); landStep(dt);
-  R1.lidar.rotation.y += dt * 9; R2.lidar.rotation.y += dt * 9;
+  R1.lidar.rotation.y += dt * 9; R2.lidar.rotation.y += dt * 9; R3.lidar.rotation.y += dt * 9;
   for (const d of [D1, HOST]) if (d.g.visible) d.blades.forEach((b, i) => { b.rotation.y += (d.flying || d === HOST ? 70 : 0) * dt * (i % 2 ? 1 : -1); });
   blinkers.forEach((b, i) => { b.visible = Math.sin(simT * 2.2 + i * 1.3) > .25; });
   ringsStep(dt);
@@ -5260,13 +5472,25 @@ function loop() {
 }
 
 /* ---------- init ---------- */
-setTod('night', true);
-$$('[data-tod]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tod === 'night')));
+setTod('dusk', true);
+$$('[data-tod]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tod === 'dusk')));
 $$('[data-wx]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.wx === 'clear')));
 const rl = (t, r, sc, notIn) => { const L = label(t, r.g, sc, 'small', r === D1 ? 1.4 : r === HUM ? 1.7 : 2.7); L.notPov = r === R1; L.notIn = notIn; L.robot = true; return L; };
-rl('UGV-1', R1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*'], ['port-4', 'airbase-4', 'lab-1']); rl('UGV-2', R2, ['airbase*', 'lab-5'], ['airbase-4']); rl('G1', HUM, ['lab-5']); rl('UAV-1', D1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*']);
+rl('UGV-1', R1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*'], ['port-4', 'airbase-4', 'lab-1']); rl('Rover 0', R1, ['campaign*']); rl('UGV-2', R2, ['airbase*', 'lab-5'], ['airbase-4']); rl('Rover 1', R2, ['campaign*']); rl('Rover 2', R3, ['campaign*']); rl('G1', HUM, ['lab-5']); rl('UAV-1', D1, ['port*', 'energy*', 'forest*', 'airbase*', 'lab*']);
 renderStatic(); layout();
-go(location.hash.slice(1) || 'port-1').then(() => { loop(); });
+const packBtn = $('#pack-run');
+if (packBtn && window.FSPPack) {
+  FSPPack.load(new URL('packs/v23/', location.href).href).then(pack => { packMode.pack = pack; paintPack(); }).catch(() => { paintPack(); });
+  packBtn.addEventListener('click', () => {
+    if (!packMode.pack || !packMode.pack.ok) { packMode.on = false; paintPack(); return; }
+    packMode.on = !packMode.on;
+    packMode.fleet = null;
+    if (!packMode.on) restartBeat();
+    paintPack();
+  });
+  controls.addEventListener('start', () => { packMode.held = true; });
+}
+go(location.hash.slice(1) || 'campaign-1').then(() => { loop(); });
 /* ---------- batch API: lets a script (gym/make_dataset.py) capture labelled data without clicking ---------- */
 window.fspBatch = {
   version: 2,
