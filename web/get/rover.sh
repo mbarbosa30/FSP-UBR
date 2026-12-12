@@ -6,7 +6,7 @@ if [ "${CONFIRM_SIDECAR:-}" != "1" ]; then
   echo "A model pack is ONNX. The robot's software builds and loads the engine. This repo does not run a second process on the rover."
   exit 1
 fi
-ROVER_SHA256="fc32af85eccdd6dd85c3133c828d97d8bc30e506538e89c869c01bb6d110b21e"
+ROVER_SHA256="d124ee635b92c2aca6dac719af0b62bd146ebb9db06bfe31f75e3ecf92da7510"
 BASE="${FSP_BASE:-https://fsp-ubr.marco-149.workers.dev}"; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 curl -fsSL "$BASE/get/fsp-rover.tar.gz?v=${ROVER_SHA256:0:8}" -o "$T/r.tgz"
 echo "$ROVER_SHA256  $T/r.tgz" | sha256sum -c --quiet || { echo "bundle hash does not match: not installing"; exit 1; }
