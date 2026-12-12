@@ -3854,7 +3854,7 @@ const FPP = (() => {
   /* where each value comes from; the trainer reads the same keys (fsp_patrol/env.py CFG) */
   const SOURCES = {
     'surfaces.*.speed': 'R planning 1.0 m/s on asphalt; M 0.22 m/s median on rough test ground; others A',
-    'surfaces.*.draw_w and stuck risk': 'R: UBR rough-ground runs, 4 Dec (fsp_patrol/env.py CFG)', battery_wh: 'R: two 6 Ah 3S packs in parallel, 133 Wh (fsp_patrol/env.py CFG; fsp_patrol/specs.py sweep base)', charge_w: 'A', idle_w: 'A', reserve: 'A',
+    'surfaces.*.draw_w and stuck risk': 'R: rough-ground runs, 4 Dec (fsp_patrol/env.py CFG)', battery_wh: 'R: two 6 Ah 3S packs in parallel, 133 Wh (fsp_patrol/env.py CFG; fsp_patrol/specs.py sweep base)', charge_w: 'A', idle_w: 'A', reserve: 'A',
     'sensors.*': 'A (range, line of sight, detection per look, false alarms per hour, extra W)', see_m: 'A', key_m: 'A', mic_m: 'A',
     terrain: 'A, ported as data only (see NOT_MODELLED)', relief: 'A, ported as data only (see NOT_MODELLED)', station: 'A, ported as data only (see NOT_MODELLED)',
     terrain_memory: 'A, ported as data only (see NOT_MODELLED)', audio: 'A, ported as data only (see NOT_MODELLED)', telemetry: 'A, ported as data only (see NOT_MODELLED)',
