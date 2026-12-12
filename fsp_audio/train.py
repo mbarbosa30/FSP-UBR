@@ -493,9 +493,15 @@ def main():
                 ear_point["bed_offset"] = bed_offset_sweep()
         if ear_point.get("threshold") is None:
             ear = Q.patrol_hearing({}, ear_point, SC.INTRUSION_CUES)
+            sweep_rates = None
         else:
             ear_fa, ear_fab = count_bg(pb, ear_point["threshold"])
             ear = Q.patrol_hearing(Mx.summarize(scored, SC.CLASSES, h_bg, ear_fa, ear_fab), ear_point, SC.INTRUSION_CUES)
+            sweep_rates = {0.0: ear_fa / h_bg} if h_bg else None
+        from fsp_audio.scenes import bed_false_alarm_sweep
+        ear_point["bed_false_alarms"] = bed_false_alarm_sweep(ear_point.get("threshold"), sweep_rates)
+        if isinstance(ear, dict):
+            ear["bed_false_alarms"] = ear_point["bed_false_alarms"]
         sm["false_alarms"]["role"] = "classification_threshold"
         sm["false_alarms"]["note"] = Q.NOT_THE_PATROL_EAR
         P = A.geometry(a.geometry); base = baseline_eval(te, tb, vb, P)

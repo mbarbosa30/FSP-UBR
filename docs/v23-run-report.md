@@ -4,23 +4,25 @@ Recorded run `fsp-wide-v23` on the training machine, output directory `wide-v23-
 Status in `summary.json`: **completed**. Stage `portable`. 47 of 47 stages. Finished 2026-12-12 09:28:05 UTC.
 Evidence class on every score below is **SIM** unless the field itself says otherwise. Nothing here is a field measurement.
 Qualified seeds on the site-and-motion shift: **0**. That gate is the shift, not the patrol seeds. The three patrol seeds finished.
-Release: no. Field qualified: no. Acceptance run: no. Signed manifest: yes.
+Release: no. Field qualified: no. Acceptance run: no. Signed manifest: signed, key not yet trusted.
 Manifest sha256: `6ff47b94557c0d5fa78cc00aaf039b2096e3e2ff4407a6e5c789fbe0c882ea8b`.
 Recipe sha256: `d0eaf907785dbab5f59ea528e22d269d335adba6151a8d445d1b06ccb868eeb8`.
 
-SIM detector recall by range and light, and SIM hearing recall and false alarms, from this run; cells under 100 trials stay assumed
+A range-and-light cell with fewer than 100 trials keeps its assumed rate.
 
 ## 1. What shipped
 
-Every patrol seed shipped the **rule**, not the learned policy. The held-out detect rate of the learned policy is below the rule on all three seeds, and the 95% interval on the paired difference does not cross zero.
+Every patrol seed shipped the rule. Learned minus rule:
 
-| Seed | Learned detect | 95% interval | Rule detect | Paired difference | Paired interval | Verdict | Ships |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 49.2% | 43.1% to 55.3% | 64.2% | -16.3% | -24.7% to -8.0% | worse (95% CI below 0) | rule |
-| 1 | 34.6% | 29.1% to 40.7% | 64.2% | -32.4% | -42.4% to -22.6% | worse (95% CI below 0) | rule |
-| 2 | 47.2% | 41.2% to 53.4% | 64.2% | -19.2% | -29.0% to -9.2% | worse (95% CI below 0) | rule |
+| Seed | Paired difference | Paired interval | Verdict | Ships |
+| --- | --- | --- | --- | --- |
+| 0 | -16.3% | -24.7% to -8.0% | worse (95% CI below 0) | rule |
+| 1 | -32.4% | -42.4% to -22.6% | worse (95% CI below 0) | rule |
+| 2 | -19.2% | -29.0% to -9.2% | worse (95% CI below 0) | rule |
 
-The comparison file names seed 2 the median seed, detect rate 47.2% against the loop at 59.4%. Intruders per seed: 254. Sites 100–139, layout v2, not used in training.
+Both sides share the assumed day camera and the environment leaks, so the absolute detect rates are withheld.
+
+Headline sites 100 to 139 are not the training pool. Training sites are 1000 to 1399. Listening and rover scaling still score sites 100 to 105 after the weights are chosen. The sealed panel 2600 to 2899 is not a patrol seed range in this repository. Intruders per seed: 254. Layout v2.
 
 ## 2. Stage clock
 
@@ -148,7 +150,7 @@ Threshold 0.5888. True positives 64 of 131 (recall 48.9%, interval 40.0% to 57.7
 | dusk | 33 | 78 | 42.3% | 31.2% to 54.0% |
 | night | 26 | 39 | 66.7% | 49.8% to 80.9% |
 
-The day interval 12.8% to 64.9% does not contain the assumed day camera rate 0.85. Night recall at this threshold is 26 of 39 (66.7%). Dusk is 33 of 78 (42.3%). The patrol still installed day camera probability 0.85. Night camera probability installed from the pooled night measurement is 0.5043.
+camera p ASSUMED, contradicted by SIM day 5 of 14, interval 0.13 to 0.65. The day interval 12.8% to 64.9% does not contain the assumed day camera rate 0.85. Night recall at this threshold is 26 of 39 (66.7%). Dusk is 33 of 78 (42.3%). The patrol still installed day camera probability 0.85. Night camera probability installed from the pooled night measurement is 0.5043.
 
 ### 4.5 Person recall by height in the input
 
@@ -394,9 +396,9 @@ Mean difference on 100 sites. A negative review difference means the joint seed 
 | 2 | scheduler | 1.0% | -0.7% to 3.2% | -0.8% | -1.7% to -0.2% |
 | 2 | site only | 1.0% | -0.7% to 3.2% | 0.0% | 0.0% to 0.0% |
 
-## 10. Patrol policies, held-out sites 100–139
+## 10. Patrol policies, held-out sites 100 to 139
 
-Same 254 intruders for every policy in a seed. Layout v2. The rule and the loop numbers repeat across seeds because those policies are not retrained.
+The detect rate column is the raw SIM ledger. It is not the claim. Section 1 withholds those rates because both sides share the assumed day camera and the environment leaks. Same 254 intruders for every policy in a seed. Layout v2. The rule and the loop numbers repeat across seeds because those policies are not retrained.
 
 ### Seed 0
 
@@ -512,7 +514,7 @@ Listening, audio on versus off, same seeds:
 - noisy_night: detect_on 0.355, detect_off 0.321, audio_led_night 52, slew_confirms 41, false_investigations_per_h 2.768
 - fleet: reference_value 0.486, rovers_with_ears_to_match 3, rovers_without 3
 
-## 11. Patrol telemetry, sites 100–103
+## 11. Patrol telemetry, sites 100 to 103
 
 Public summary of the recorded streams. Each learned stream is also hashed.
 

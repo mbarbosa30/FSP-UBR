@@ -236,6 +236,33 @@ BED_OFFSET_LABEL = "ASSUMED"
 BED_OFFSET_SWEEP_DB = (-6.0, 0.0, 6.0)
 
 
+def bed_false_alarm_sweep(threshold, rates=None, budget_per_h=1.0):
+    """Background false alarms per hour at the patrol threshold, on the assumed ±6 dB bed shifts.
+
+    `rates` maps a shift in dB to false alarms per hour. A missing shift stays unscored.
+    A point above the budget says the threshold is not tuned until there is real site audio.
+    """
+    given = {} if rates is None else {float(k): float(v) for k, v in rates.items() if v is not None}
+    points = []
+    for shift in BED_OFFSET_SWEEP_DB:
+        rate = given.get(float(shift))
+        points.append({"shift_db": float(shift), "false_alarms_per_h": None if rate is None else round(rate, 4), "label": "ASSUMED"})
+    scored = [p for p in points if p["false_alarms_per_h"] is not None]
+    over = any(p["false_alarms_per_h"] > budget_per_h for p in scored)
+    out = {"label": "ASSUMED", "threshold": threshold, "budget_per_h": budget_per_h, "points": points}
+    if not scored:
+        out["numeric"] = "pending"
+        out["note"] = "The numeric sweep waits until the saved background clips are available."
+    elif over:
+        out["note"] = "A point is above 1 per hour. The threshold is not tuned until there is real site audio."
+    elif len(scored) < len(points):
+        out["numeric"] = "partial"
+        out["note"] = "Scored shifts are ASSUMED. Shifts without clips stay pending."
+    else:
+        out["note"] = "Every assumed bed shift was scored. The rates stay ASSUMED until there is real site audio."
+    return out
+
+
 def bed_offset_sweep():
     """Nominal assumed offsets, and the same offsets moved by ±6 dB."""
     levels = {}
