@@ -205,22 +205,25 @@ class ShiftRuntime(SiteRuntime):
             e.intr = events
         self.later(5., self.sample_arrays)
 
-    def receive(self, frame, i, xy, msg, sent):
+    def receive(self, frame, i, xy, msg, sent, event=None):
         if WIDE:
             frame = self.frames.group(frame, float(self.env.t), int(i))
             if frame is None:
                 self.counts["clock_rejected"] += 1
                 return
-        super().receive(frame, i, xy, msg, sent)
+        super().receive(frame, i, xy, msg, sent, event)
 
     def _fresh_cue(self):
-        """A hearing from the last 30 s that has not been seen. False alarms do not count."""
+        """A delivered hearing from the last 30 s that has not been seen.
+
+        Delivery is the packet. The simulator's false_audio flag is not read here.
+        """
         e = self.env
         for it in e.intr:
-            cue = it.get("cue")
-            if (not cue or it.get("eyes_t") is not None or it.get("false_audio") or it.get("decoy")):
+            delivered = it.get("delivered_cue")
+            if not delivered or it.get("eyes_t") is not None or it.get("decoy"):
                 continue
-            if e.t - float(cue["t"]) <= 30. and 0 <= e.t - float(it["t0"]) < e.c["intruder_dwell_s"]:
+            if e.t - float(delivered["t"]) <= 30. and 0 <= e.t - float(it["t0"]) < e.c["intruder_dwell_s"]:
                 return True
         return False
 
@@ -231,7 +234,7 @@ class ShiftRuntime(SiteRuntime):
         if ready:
             seg = min(ready, key=lambda s: (self.retry[s], self.due[s]))
             # A fresh cue keeps the camera. The inspection retries; it does not slew the post away.
-            if getattr(e, "cue_overrides", False) and self._fresh_cue():
+            if getattr(e, "cue_overrides", True) and self._fresh_cue():
                 self.counts["cue_held_inspection"] = self.counts.get("cue_held_inspection", 0) + 1
             else:
                 self.routine = True
@@ -354,8 +357,15 @@ class ShiftRuntime(SiteRuntime):
             item = self.evidence.pop(handle)
             self.rewards[-1] += 1. if not item else -1.
 
-    def page_credit(self, eye, page):
-        return 1. if eye is not None and eye <= 30 and eye <= page <= 60 else -.25
+    def page_credit(self, eye, page, located=False):
+        """+1 for a located alert at or before the page, inside 60 s. Eyes within 30 s add 0.25.
+
+        A matched page with neither is 0. A late matched page is 0. Same-place crossings are not located.
+        """
+        if page is None or page > 60:
+            return 0.
+        bonus = 0.25 if eye is not None and eye <= 30 and eye <= page else 0.
+        return (1. if located else 0.) + bonus
 
     def page(self, handle, ticket, ack):
         super().page(handle, ticket, ack)
@@ -415,6 +425,8 @@ def build(seed, family, minutes, profile="reference", arm="scheduler", memory=Tr
     # Draw shared background work independently from action-dependent timesteps.
     fa_h = cfg["audio"]["fa_h"]
     cfg["audio"]["fa_h"] = 0.
+    # Stable per-seed bed. ASSUMED. The same seed keeps the same nuisance level on every visit.
+    site_bed = float(np.random.default_rng([22, int(seed), 90]).uniform(0.5, 1.5))
     env = ShiftPatrol(site, fleet, seed=seed, cfg=cfg, sensors=kit, radio=mode,
                       events=world["conditions"], audio={"listen": "mics" in kit}, posts=posts,
                       start_nodes=list(site.chargers), horizon_s=world["horizon"], rate_h=0.)
@@ -431,7 +443,8 @@ def build(seed, family, minutes, profile="reference", arm="scheduler", memory=Tr
                 seen.append(node)
     env.post_mics = tuple(seen)
     env.ear_layout = "posts_mics" if seen else "robots"
-    env.cue_overrides = arm == "cue_first"
+    env.site_bed = site_bed
+    env.cue_overrides = True
     for case in world["cases"]:
         rt.later(case["t0"], env._spawn_intruder, case)
     # Exogenous closures must not be sampled once per policy-dependent step.
@@ -445,7 +458,7 @@ def build(seed, family, minutes, profile="reference", arm="scheduler", memory=Tr
         rt.later(start, env.route_change, edges[j], end)
         rt.later(end, env.route_change, edges[j], None)
     for i in range(fleet):
-        for sensor, rate in enumerate((fa_h * env._noise()[1], cfg["sensors"]["camera"]["fa_h"])):
+        for sensor, rate in enumerate((fa_h * env._noise()[1] * site_bed, cfg["sensors"]["camera"]["fa_h"])):
             stream = np.random.default_rng([19, seed, 3, i, sensor])
             for t in stream.uniform(0, world["horizon"], stream.poisson(rate*world["horizon"]/3600)):
                 if sensor == 1:
