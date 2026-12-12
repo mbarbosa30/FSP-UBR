@@ -169,7 +169,7 @@ def main():
             "labels": labels, "source_run": os.path.basename(pick), "why_this_model": why, "checkpoint_sha256": pev.get("checkpoint_sha256"),
             "test": {"label": "SIM", "test_set_sha256": pev.get("test_set_sha256"), "images": pev.get("images"), "map50": pev.get("map50"), "recall_ci95": pev.get("recall_ci95")},
             "thresholds_at_5_fp_per_1k": th, "role": "shadow: watches the same camera stream, logs what it sees, never publishes or commands",
-            "not_measured": ["speed on the Jetson (measured by fsp-shadow on the robot)", "any field accuracy (measured from the pilot's walk-ins)"]}
+            "not_measured": ["speed on the Jetson (robot-brain builds and loads the engine; this repo does not measure it)", "any field accuracy (measured from labelled native clips)"]}
     json.dump(card, open(os.path.join(d, "card.json"), "w"), indent=1)
     json.dump(labels, open(os.path.join(d, "labels.json"), "w"))
     open(os.path.join(d, "build_engine.sh"), "w").write("""#!/bin/bash
