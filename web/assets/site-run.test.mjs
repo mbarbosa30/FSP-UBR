@@ -280,6 +280,8 @@ test('the campaign board draws the measured rows', async () => {
   assert.match(nodes['wide-board'].textContent, /0\.651/);
   assert.match(nodes['wide-board'].textContent, /Post mics/);
   assert.match(nodes['wide-board'].textContent, /387/);
+  assert.match(nodes['wide-board'].textContent, /0\.85 assumed/);
+  assert.match(nodes['wide-board'].textContent, /5 of 14/);
 });
 
 test('the hearing stage does not display the previous detector epoch', async () => {
