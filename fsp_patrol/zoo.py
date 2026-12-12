@@ -168,7 +168,7 @@ def p_info_gain(F, env, i):
         lam = env.rate_h / 3600 / len(s.segs)
         age = np.minimum(env.t - env.last_seen, c["intruder_dwell_s"])
         belief = 1 - np.exp(-lam * age)                    # P(an unseen intruder stands at this fence point now)
-        pd = c["sensors"]["camera"]["p"][1 if env.t >= c["night_from_s"] else 0]
+        pd = E.rate_at(c, "camera", E.light_name(env.t, c))
         gain = s.vis_seg.astype(np.float32) @ (belief * pd)
         others = [st.get(k) for k in range(env.n) if k != i and st.get(k) is not None]
         for o in others:                                   # do not pile onto another rover's goal

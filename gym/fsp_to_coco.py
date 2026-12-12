@@ -219,12 +219,19 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                 sc = {}
             cam, zsha = capture_camera(zp)
             zsha = zsha or sha256_file(zp)
-            cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: (sc.get("conditions") or {}).get(k) for k in ("tod", "weather")},
+            raw_cond = sc.get("conditions") or {}
+            cond = {"site": sc.get("site"), "seed": sc.get("seed"), **{k: raw_cond.get(k) for k in ("tod", "weather", "pose", "occlusion") if raw_cond.get(k) is not None},
                     "profile": cam.get("profile"), "cam_h": cam.get("h"), "hbin": cameras.height_bin(cam.get("h"), cfg),
                     "pitch_deg": cam.get("pitch_deg"), "hfov": cam.get("hfov"), "lens": bool(cam.get("lens")), "look": bool(cam.get("look"))}
+            if raw_cond.get("calibration"):
+                cond["calibration"] = True
             scene_id = scene_identity(sc, stem)
             heldout_site_found = heldout_site_found or (test_site is not None and sc.get("site") == test_site)
-            s = split_of(scene_id, sc.get("site"), test_site, test_profile, heldout_scene_ids)
+            s = "calibration" if cond.get("calibration") else split_of(scene_id, sc.get("site"), test_site, test_profile, heldout_scene_ids)
+            if s not in coco:
+                coco[s] = {"images": [], "annotations": [], "categories": coco["train"]["categories"]}
+                man[s], conds[s], dist[s] = [], {}, {}
+                os.makedirs(os.path.join(dst, s), exist_ok=True)
             side = json.load(open(zp + ".cam.json")) if os.path.exists(zp + ".cam.json") else {}
             caps.append({"capture": os.path.basename(zp), "sha256": zsha, "split": s, "profile": cond["profile"], "hbin": cond["hbin"],
                          "site": cond.get("site"), "seed": cond.get("seed"), "sim_gen": side.get("sim_gen"), "sim_build_sha256": side.get("sim_build_sha256")})
@@ -248,7 +255,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
                 conds[s][fn] = cond
                 man[s].append({"file": fn, "sha256": hashlib.sha256(rgb).hexdigest(), "capture": os.path.basename(zp), "capture_sha256": zsha,
                                "frame": fr, "width": w, "height": h, "source": "synthetic", "camera": {k: cond[k] for k in ("profile", "cam_h", "hbin", "pitch_deg", "hfov", "lens", "look")},
-                               "conditions": {k: cond[k] for k in ("site", "seed", "tod", "weather")}})
+                               "conditions": {k: cond[k] for k in ("site", "seed", "tod", "weather", "pose", "occlusion", "calibration") if k in cond}})
                 for b in boxes:
                     if (namer is None and b["class_id"] not in KEEP) or (b.get("visibility") is not None and b["visibility"] < min_vis):
                         continue
@@ -287,7 +294,7 @@ def main(src, dst, min_vis=0.15, min_px=4, test_site=None, extra=None, extra_see
     card = {"schema": "fsp.dataset-card/0.1", "source": "synthetic", "label": "SIM: rendered frames with exact labels; no field data",
             "made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "renderer": "FSP browser simulator (three.js), batch API",
             "classes": cats, "class_map_note": ("classes and mapping from gym/v6_classes.py (boxes whose kind has no class are dropped, never guessed)" if namer else "7 FSP classes; a partner detector may use a different class list; no mapping is assumed until that list is shared (open question)"),
-            "filters": {"min_visibility": min_vis, "min_box_px": min_px}, "split_rule": "sha1(site|seed|scenario) % 100: <80 train, <90 valid, else test; all camera views of one scene stay together" + (f"; site {test_site} held out" if test_site else "") + (f"; scenes containing profile {test_profile} held out with all views" if test_profile else ""),
+            "filters": {"min_visibility": min_vis, "min_box_px": min_px}, "split_rule": "sha1(site|seed|scenario) % 100: <80 train, <90 valid, else test; all camera views of one scene stay together; a calibration capture stays out of train, valid and test" + (f"; site {test_site} held out" if test_site else "") + (f"; scenes containing profile {test_profile} held out with all views" if test_profile else ""),
             "sources": [src] + ([extra] if extra else []), "extra_seeds": extra_seeds,
             "images": {s: len(d["images"]) for s, d in coco.items()}, "boxes": counts,
             "repeat_factor_sampling": rfs,

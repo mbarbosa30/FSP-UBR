@@ -216,8 +216,13 @@ def build(choice, meas):
         c["battery_wh"] = float(b); extra = (float(b) - 133.0) / 67.0 * 0.03   # each extra pack: a little more weight to carry
         c["surfaces"] = {k: (v, W * (1 + extra), s) for k, (v, W, s) in c["surfaces"].items()}
     c["idle_w"] = max(5.0, c["idle_w"] + extra_w)
-    p = c["sensors"]["camera"]["p"]
-    c["sensors"]["camera"] = dict(c["sensors"]["camera"], p=(min(0.99, p[0] * fd), min(0.99, p[1] * fn)), range=c["sensors"]["camera"]["range"] if pf else rng)
+    cam = c["sensors"]["camera"]
+    p = cam["p"]
+    lights = dict(cam.get("p_light") or {"day": p[0], "dusk": p[1], "night": p[1]})
+    lights["day"] = min(0.99, lights["day"] * fd)
+    lights["dusk"] = min(0.99, lights["dusk"] * fn)
+    lights["night"] = min(0.99, lights["night"] * fn)
+    c["sensors"]["camera"] = dict(cam, p=(lights["day"], lights["night"]), p_light=lights, range=cam["range"] if pf else rng)
     if CHARGER[choice.get("charger", "now")] is not None:
         c["charge_w"] = CHARGER[choice["charger"]]
     if choice.get("charger") in STATION:

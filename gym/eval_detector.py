@@ -35,6 +35,16 @@ BANDS = [(0, 10), (10, 20), (20, 35), (35, 1000)]
 band = lambda d: next((f"{a}-{b}m" if b < 1000 else f"{a}m+" for a, b in BANDS if a <= d < b), "?") if d is not None else "?"
 
 
+def clip_of(file_name, cond):
+    """Frames that share a site and a seed are one clip. A trailing frame index is not a new clip."""
+    site, seed = (cond or {}).get("site"), (cond or {}).get("seed")
+    if site is not None and seed is not None:
+        return "%s:%s" % (site, seed)
+    stem = os.path.splitext(os.path.basename(file_name or ""))[0]
+    head, sep, tail = stem.rpartition("_")
+    return head if sep and tail.isdigit() else stem
+
+
 from detscore import iou, match, ap, pr_curve, score_image, operating_points, calibration_bins, bootstrap_map50, FP_PER_1K, SCORER_VERSION, ScoreError, check_unit   # one scorer for eval_detector and compare (see detscore.py)
 
 
@@ -350,6 +360,7 @@ def main():
     cam_tps, cam_ngt, cam_tr, cam_pa, cam_img = defaultdict(list), defaultdict(int), defaultdict(int), defaultdict(int), defaultdict(int)
     neg_scores, n_neg = defaultdict(list), defaultdict(int)   # operating points: predictions on frames without that class
     tps_tod, ngt_tod = defaultdict(list), defaultdict(int)       # the same threshold, recall split by time of day (feeds the patrol sim)
+    person_boxes = []   # one ground-truth person box: clip, light, range band, best match score at the working threshold
     cam_keys = lambda cd: [("profile", cd.get("profile") or "unknown"), ("hbin", cd.get("hbin") or "unknown"),
                            ("profile_hbin", f"{cd.get('profile') or 'unknown'}|{cd.get('hbin') or 'unknown'}")]   # joint cell, for the hub's heatmap
     for im, preds in raw:
@@ -377,10 +388,17 @@ def main():
         for ck_ in cam_keys(cd):
             cam_img[ck_] += 1
         n_img[ck] += 1
+        best = {}
+        for cls, score, ok, gi in r["work"]:
+            if ok and gi >= 0:
+                best[gi] = max(best.get(gi, 0.0), float(score))
         for i, (c, _) in enumerate(gts):
             trials[(names.get(c, str(c)), ck)] += 1; passes[(names.get(c, str(c)), ck)] += used[i]
             rb = (names.get(c, str(c)), band(dist_of.get((im["id"], big_idx[i]))), cd.get("tod") or "any")
             rtrials[rb] += 1; rpasses[rb] += used[i]
+            if names.get(c) == "person":
+                person_boxes.append({"clip": clip_of(im["file_name"], cd), "tod": cd.get("tod") or "any",
+                                     "band": rb[1], "score": best.get(i), "pose": cd.get("pose"), "occlusion": cd.get("occlusion")})
             if names.get(c) == "person" and res:   # the person's height in pixels at the detector's input (square resize)
                 hpx = by_img[im["id"]][big_idx[i]][2] * float(res) / float(im["height"] or res)
                 pxb = next((e for e in PX_EDGES if hpx < e), PX_EDGES[-1]); px_tr[pxb] += 1; px_pa[pxb] += used[i]; px_sum[pxb] += hpx
@@ -427,7 +445,27 @@ def main():
                 n_ = ngt_tod[(c, t)]
                 if n_:
                     k_ = sum(1 for sc_, ok in tps_tod[(c, t)] if ok and sc_ >= row["threshold"])
-                    row["by_tod"][t] = {"tp": k_, "n_gt": n_, "recall": round(k_ / n_, 4), "ci95": list(clopper_pearson(k_, n_))}
+                    row["by_tod"][t] = {"tp": k_, "n_gt": n_, "recall": round(k_ / n_, 4), "ci95": list(clopper_pearson(k_, n_)), "interval": "instances"}
+            if names.get(c) == "person":
+                thr = row["threshold"]
+                by_clip, by_band = defaultdict(lambda: defaultdict(lambda: [0, 0, {}])), defaultdict(lambda: defaultdict(lambda: [0, 0, {}]))
+                for box in person_boxes:
+                    hit = box["score"] is not None and box["score"] >= thr
+                    for slot in (by_clip[box["tod"]][box["clip"]], by_band[(box["band"], box["tod"])][box["clip"]]):
+                        slot[0] += int(hit); slot[1] += 1
+                        if box.get("pose"):
+                            slot[2]["pose"] = box["pose"]
+                        if box.get("occlusion"):
+                            slot[2]["occlusion"] = box["occlusion"]
+                for t, clips in by_clip.items():
+                    if t in row["by_tod"]:
+                        row["by_tod"][t]["clips"] = [{"clip": name, "passes": k, "trials": n, **meta} for name, (k, n, meta) in sorted(clips.items())]
+                        row["by_tod"][t]["clip_n"] = len(clips)
+                row["by_range_at_threshold"] = [
+                    {"class": "person", "band": b, "tod": t,
+                     "passes": sum(k for k, _n, _m in clips.values()), "trials": sum(_n for k, _n, _m in clips.values()),
+                     "clips": [{"clip": name, "passes": k, "trials": n, **meta} for name, (k, n, meta) in sorted(clips.items())]}
+                    for (b, t), clips in sorted(by_band.items())]
     for cls_, v in op_points["by_class"].items():
         r1 = v.get("1") or {}
         if r1.get("recall") is not None:
