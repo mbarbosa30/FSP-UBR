@@ -300,7 +300,7 @@ test('v21 progress has a UTC snapshot time and stays separate from the public he
   assert.match(nodes['wide-progress'].textContent, new RegExp(`5 of 47.*Epoch ${snapshot.epoch} of 30.*step ${snapshot.step}`));
   assert.equal(nodes['registry-strip'].hidden, true);
   assert.equal(nodes['site-pill'].href, '#campaign');
-  assert.match(nodes['site-pill'].textContent, /v23 · stage 6 of 47 · 2026-12-12 07:23 UTC/);
+  assert.match(nodes['site-pill'].textContent, /v23 · stage 6 of 47 · 2026-12-12 08:48 UTC/);
   assert.equal(nodes['ob-run'].href, '/hub/#/run/fixture');
   old.status = 'running';
   await refresh();
