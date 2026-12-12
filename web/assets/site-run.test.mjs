@@ -335,6 +335,7 @@ test('the front door leads with the value line, not the v22 tie', async () => {
   assert.match(html, /Silence is the reference/);
   assert.match(html, /Skip to content/);
   assert.match(html, /\/sim\/v23-telemetry\.html/);
+  assert.match(html, /\/sim\/v23-report\.html/);
   const tel = JSON.parse(read('../sim/v23-telemetry.json'));
   assert.equal(tel.seeds.length, 3);
   assert.equal(tel.seeds[2].events, 10847);
