@@ -254,8 +254,8 @@ class ShiftRuntime(SiteRuntime):
                     min(1., max(overdue, default=0.)/300.), float(self.routine),
                     float(body[7]), float(body[9]), float(body[3])]
 
-    def finish_look(self, node, fix, ticket):
-        super().finish_look(node, fix, ticket)
+    def finish_look(self, node, fix, ticket, wide=False):
+        super().finish_look(node, fix, ticket, wide)
         e = self.env
         # Only a completed exposure refreshes an asset. Absence of evidence
         # is not a clearance or a human disposition.

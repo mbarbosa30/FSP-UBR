@@ -69,7 +69,9 @@ def episode(seed, family, arm, minutes, profile="reference", movement="loop", me
     diag = rt.counts
     result = dict(seed=int(seed), family=family, profile=profile, fleet=fleet, world=env.world_sha,
                   minutes=minutes, night=env.world["night"], terrain=env.world["terrain"],
-                  ground=env.world["ground"], eyes=list(env.stats["scored_eyes"]) + [None]*missing,
+                  ground=env.world["ground"],                   eyes=list(env.stats["scored_eyes"]) + [None]*missing,
+                  eyes_floor=list(env.stats.get("eyes_floor") or []) + [None]*missing,
+                  fix_error_m=list(getattr(rt, "fix_errors", []) or []),
                   pages=list(st["matched_pages_s"]) + [None]*missing, false_pages=rt.false_pages,
                   hours=float(env.t)/3600, cost=st["response_cost"], busy=st["alerts_busy"],
                   decisions=st["decisions"], agree_hand=st["agree_hand"], actions=dict(rt.actions),

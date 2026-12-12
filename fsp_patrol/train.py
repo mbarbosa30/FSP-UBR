@@ -675,7 +675,9 @@ def main():
     for tr, summary in bc_rows:
         clone_sources[summary["site_source"]] += 1
         data += [(F, act_) for F, act_, _, _ in tr]; trs.append(tr)
-    for ep in range(4):
+    # Four epochs left the clone at 0.392 against the rule's 0.535. The extra
+    # epochs stay on the same rollouts; they do not start PPO early.
+    for ep in range(int(os.environ.get("BC_EPOCHS", "12"))):
         np.random.shuffle(data); L = 0
         for F, y in data:
             lg = masked_logits(net, F); lp = torch.log_softmax(lg, -1); ok = lg > -1e8
@@ -768,7 +770,7 @@ def main():
             print("[patrol] posting validation failed:", e, flush=True)
     def loop_agreement(greedy):
         """Share of validation decisions whose greedy choice is the loop's choice. Not used to pick the checkpoint."""
-        learned = act(net, greedy=True)
+        learned = act(net, greedy=bool(greedy), seed=None if greedy else 7)
         n = same = 0
         def pol(F, env, i):
             nonlocal n, same
@@ -896,7 +898,7 @@ def main():
             bodies = f" bodies {v['system_score']:.3f}" if v.get("system_score") is not None else ""
             agree_s = f" agrees with the loop {v['agree_loop']}" if v.get("agree_loop") is not None else ""
             print(f"[patrol] validation at iter {it} ({vmode}): detect {v['detect_rate']}{bodies}{agree_s} stranded {v['stranded_per_6h']} (best iter {best[1]}; rule {vr['detect_rate']}). The walker and the held-out site are not in this score.", flush=True)
-            if PG.collapsed_below(v.get("detect_rate"), vr.get("detect_rate"), COLLAPSE_DROP):
+            if PG.collapse_stop(it, v.get("detect_rate"), vr.get("detect_rate"), min_iters, COLLAPSE_DROP):
                 stopped = {"at_iter": it, "reason": "collapsed_below_loop", "detect": v["detect_rate"], "rule": vr["detect_rate"], "drop": COLLAPSE_DROP}
                 print(f"[patrol] validation {v['detect_rate']} is more than {COLLAPSE_DROP} under the loop ({vr['detect_rate']}). Keeping the best checkpoint and stopping.", flush=True)
             post_val(it, v)
@@ -1034,7 +1036,7 @@ def main():
         pol = act(net, greedy=best_mode == "greedy", seed=13); L = SC.run_suite(pol, a.rovers, a.kit, episodes=a.suite_eps); B = SC.run_suite(RULE, a.rovers, a.kit, episodes=a.suite_eps)
         ev["scenarios"] = {"label": "SIM", "assumed_parameters": True, "families": {**SC.FAMILIES, **(SC.AUDIO_FAMILIES if a.listen else {})}, "episodes_per_family": a.suite_eps,
                            "seeds": f"{SC.EVAL_BASE}+1000*family+episode (layout v2, never trained on)",
-                           "learned": L, "ground_station": B, "pass": {f: SC.passes(f, L[f], B[f]) for f in L},
+                           "learned": L, "ground_station": B, "pass": {f: SC.scored_pass(f, L[f], B[f]) for f in L},
                            "verdict": {f: SC.verdict(f, L[f], B[f]) for f in L},
                            "curriculum": {"on": bool(cur), "replay_weight": cur.w if cur else None, "buffer_end": len(cur.buf) if cur else None}}
         ev["scaling"] = {"label": "SIM", "learned": SC.rover_scaling(pol, a.kit), "ground_station": SC.rover_scaling(RULE, a.kit),

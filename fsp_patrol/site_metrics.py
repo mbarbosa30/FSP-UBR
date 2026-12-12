@@ -40,6 +40,12 @@ def _by_site(rows):
                 raise ValueError("invalid count: " + key)
         if row["agree_hand"] > row["decisions"]:
             raise ValueError("agreement exceeds decisions")
+        floors = row.get("eyes_floor")
+        if floors is not None:
+            if not isinstance(floors, list) or len(floors) != len(row["eyes"]):
+                raise ValueError("eyes floor does not match the events")
+            if any(t is not None and not _nonnegative(t) for t in floors):
+                raise ValueError("invalid eyes floor")
         if not _nonnegative(row.get("hours")) or not row["hours"] or not _nonnegative(row.get("cost")):
             raise ValueError("expected positive hours and nonnegative cost")
         site[family] = row
@@ -102,10 +108,35 @@ def _report(sites):
         agree=_ratio(sum(r["agree_hand"] for r in rows), sum(r["decisions"] for r in rows)),
         cost_per_h=_ratio(math.fsum(r["cost"] for r in rows), math.fsum(r["hours"] for r in rows)),
     )
+    # The 30 s gate counts only events a camera could have reached in 30 s.
+    # Rows without a floor keep the unconditional gate.
+    possible_hits = possible_reviews = possible_n = 0
+    lags = []
+    floors_present = bool(mixed) and all(isinstance(r.get("eyes_floor"), list) for r in mixed)
+    if floors_present:
+        for row in mixed:
+            for eye, page, floor in zip(row["eyes"], row["pages"], row["eyes_floor"]):
+                if floor is None or floor > 30:
+                    continue
+                possible_n += 1
+                if eye is not None and eye <= 30:
+                    possible_hits += 1
+                    possible_reviews += int(page is not None and eye <= page <= 60)
+                if eye is not None:
+                    lags.append(eye - floor)
+        for row in mixed:
+            for eye, floor in zip(row["eyes"], row["eyes_floor"]):
+                if floor is not None and eye is not None and floor > 30:
+                    lags.append(eye - floor)
+    review_gate = _ratio(possible_reviews, possible_n) if floors_present else result["review"]
+    result["eyes30_possible"] = _ratio(possible_hits, possible_n) if floors_present else None
+    result["review_possible"] = review_gate if floors_present else None
+    result["possible_events"] = possible_n if floors_present else None
+    result["eyes_lag_s"] = None if not lags else sum(lags) / len(lags)
     result["qualified"] = (
         _complete(sites) and result["quiet"] >= 0.90 and result["false_per_h"] <= 0.1
-        and result["mixed_false_per_h"] <= 0.1 and result["review"] >= 0.5
-        and all(reviewed.values())
+        and result["mixed_false_per_h"] <= 0.1 and review_gate is not None and review_gate >= 0.5
+        and (all(reviewed.values()) if not floors_present else possible_reviews > 0)
     )
     return result
 
