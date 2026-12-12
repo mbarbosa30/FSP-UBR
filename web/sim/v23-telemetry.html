@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patrol telemetry · v23 · FSP</title>
+<meta name="description" content="SIM patrol telemetry from the finished v23 run: seeds 0, 1 and 2, learned policy and the rule, sites 100 to 103.">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
+<link rel="stylesheet" href="/assets/fsp.css">
+<style>
+.tel{padding:32px 0 72px}
+.tel h1{font-size:clamp(32px,4vw,48px);font-weight:500;letter-spacing:-.03em;max-width:18ch}
+.tel .lede{margin:16px 0 28px}
+.tel-table{width:100%;border-collapse:collapse;font-size:16px}
+.tel-table th,.tel-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tel-table th{font:500 12px/1.4 var(--fm),ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.tel-seeds{display:flex;gap:8px;flex-wrap:wrap;margin:28px 0 12px}
+.tel-seeds button{font:500 14px/1 var(--f);padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.tel-seeds button[aria-pressed="true"]{border-color:var(--sig);color:var(--sig)}
+.tel-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:28px;margin-top:12px}
+.tel svg{width:100%;height:auto;display:block}
+.tel-hits{display:grid;gap:10px;margin-top:8px}
+.tel-hits div{display:grid;grid-template-columns:72px 1fr;gap:8px;align-items:center}
+.tel-hits b{font-weight:500}
+.tel-hits i{display:flex;gap:2px;height:18px}
+.tel-hits i span{flex:1;background:var(--line);position:relative}
+.tel-hits i span b{position:absolute;left:0;right:0;bottom:0;background:var(--sight)}
+@media(max-width:800px){.tel-grid{grid-template-columns:1fr}.tel-table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<noscript><p>The episode table needs JavaScript. The recording is SIM patrol telemetry from the finished v23 run.</p></noscript>
+<a class="skip" href="#main">Skip to content</a>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>one brain</small></a>
+  <nav aria-label="Sections" data-fsp-nav></nav>
+  <a class="live-pill" href="/#campaign"><i aria-hidden="true"></i>v23 campaign</a>
+  <button class="theme" type="button" aria-label="Switch theme"></button>
+</div></header>
+<main id="main" class="tel">
+  <div class="in">
+    <p class="lab">SIM · v23 · 2026-12-12 09:28 UTC</p>
+    <h1>Patrol telemetry</h1>
+    <p class="lede">Seeds 0, 1 and 2 on sites 100–103. Learned policy and the rule. The tracks, hits, battery and episode ends below are the summary recorded with each learned stream.</p>
+    <div id="tel-status" role="status">Loading the recording.</div>
+    <div id="tel-table"></div>
+    <div class="tel-seeds" id="tel-seeds" role="group" aria-label="Seed"></div>
+    <div class="tel-grid">
+      <figure>
+        <svg id="tel-map" viewBox="0 0 48 48" role="img" aria-label="Rover tracks on site 100"></svg>
+        <figcaption id="tel-map-cap" class="small"></figcaption>
+      </figure>
+      <div>
+        <div class="tel-hits" id="tel-hits"></div>
+        <svg id="tel-bat" viewBox="0 0 320 140" role="img" aria-label="Battery on site 100"></svg>
+        <p id="tel-note" class="small"></p>
+      </div>
+    </div>
+  </div>
+</main>
+<footer class="ff"></footer>
+<script defer src="/assets/fsp.js?v=2"></script>
+<script defer src="/assets/v23-telemetry.js?v=1"></script>
+</body>
+</html>
