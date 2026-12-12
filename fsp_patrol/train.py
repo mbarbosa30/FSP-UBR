@@ -204,6 +204,7 @@ def camera_range_rows(table):
 def camera_from_detector(eval_path, budget="5", cls="person"):
     """Swap the camera's per-look detection probability (day, night) for the detector's SIM recall at a fixed false-positive
     budget (eval_detector.py operating_points, <= budget FP per 1,000 frames without that class). Night pools night and dusk.
+    An assumed rate stays only when the measured interval contains it. Otherwise the bound nearest the assumption is installed.
     The camera false-alarm rate stays assumed: a per-frame FP rate is not a per-hour alert rate without the robot's frame
     rate and alert rule. -> {param: source} and changes E.CFG in place."""
     ev = json.load(open(eval_path))
@@ -213,20 +214,22 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
     bt = op["by_tod"]
     def pooled(keys):
         k = sum(bt[t]["tp"] for t in keys if t in bt); n = sum(bt[t]["n_gt"] for t in keys if t in bt)
-        return (k / n, n) if n else (None, 0)
-    day, nd = pooled(["day"]); night, nn_ = pooled(["night", "dusk"])
+        return k, n
+    day_k, nd = pooled(["day"]); night_k, nn_ = pooled(["night", "dusk"])
     old = E.CFG["sensors"]["camera"]["p"]
-    day_p, day_ok = PG.install_measured(None if day is None else round(day, 4), nd, old[0])
-    night_p, night_ok = PG.install_measured(None if night is None else round(night, 4), nn_, old[1])
+    day_p, day_ok = PG.install_measured(day_k, nd, old[0])
+    night_p, night_ok = PG.install_measured(night_k, nn_, old[1])
     new = (day_p, night_p)
     E.CFG["sensors"]["camera"]["p"] = new
     tag = f"SIM detector {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: {cls} recall at <= {budget} FP per 1,000 frames (threshold {round(op['threshold'], 3)}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
-    def side(ok, n, measured):
-        if measured is None:
+    def side(ok, k, n, installed, assumed):
+        if not n:
             return "assumed (no frames in the test set)"
+        lo, hi = PG.binomial_interval(k, n)
+        measured = k / n
         if not ok:
-            return f"assumed (n={n} does not resolve the rate; measured {measured} stays off the sensor)"
-        return tag + f", n={n}"
+            return f"assumed (n={n}, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] contains {assumed})"
+        return tag + f", n={n}, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] sets {installed}"
     pooled = {}
     for row in ev.get("by_range") or []:
         if row.get("class") != cls or row.get("tod") not in ("day", "night", "dusk"):
@@ -239,17 +242,18 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
     range_sources = {}
     for (band_name, light), (tp, n) in pooled.items():
         assumed = night_p if light == "night" else day_p
-        measured = (tp / n) if n else None
-        value, ok = PG.install_measured(None if measured is None else round(measured, 4), n, assumed)
+        value, ok = PG.install_measured(tp, n, assumed)
         if ok:
             table[(band_name, light)] = value
+        lo, hi = PG.binomial_interval(tp, n) if n else (None, None)
         range_sources["camera.p.%s.%s" % (band_name, light)] = (
-            tag + ", n=%d" % n if ok else "assumed (n=%d does not resolve the rate)" % n)
+            tag + ", n=%d, interval [%s, %s] sets %s" % (n, lo, hi, value) if ok
+            else "assumed (n=%d, interval [%s, %s] contains %s)" % (n, lo, hi, assumed))
     global CAMERA_P_RANGE
     E.CFG["sensors"]["camera"]["p_range"] = table
     CAMERA_P_RANGE = [{"band": band, "light": light, "p": value} for (band, light), value in sorted(table.items())]
-    return {"camera.p_day": side(day_ok, nd, day),
-            "camera.p_night": side(night_ok, nn_, night),
+    return {"camera.p_day": side(day_ok, day_k, nd, day_p, old[0]),
+            "camera.p_night": side(night_ok, night_k, nn_, night_p, old[1]),
             "camera.fa_h": "assumed (a per-frame FP rate is not a per-hour alert rate)",
             "radar, lidar, mics, speeds, energy, stuck risk": "assumed",
             **range_sources,

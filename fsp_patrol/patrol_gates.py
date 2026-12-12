@@ -247,11 +247,49 @@ def interval_finding(lo, hi, bar, *, low_is_good=True):
     return "unresolved"
 
 
-def install_measured(measured, n, assumed, minimum=100):
-    """A measured rate replaces an assumption only when the count can carry it."""
-    if measured is None or n is None or int(n) < minimum:
+def _binom_cdf(k, n, p):
+    if p <= 0:
+        return 1.0
+    if p >= 1:
+        return 0.0 if k < n else 1.0
+    lp, lq, t = math.log(p), math.log1p(-p), 0.0
+    for i in range(0, k + 1):
+        t += math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq)
+    return min(1.0, t)
+
+
+def binomial_interval(k, n, alpha=0.05):
+    """Clopper-Pearson interval for k passes out of n. Rounded to 4 decimals, matching the detector eval."""
+    if n == 0:
+        return (None, None)
+    def solve(f):
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if f(mid) else (lo, mid)
+        return (lo + hi) / 2
+    lo = 0.0 if k == 0 else solve(lambda p: 1 - _binom_cdf(k - 1, n, p) < alpha / 2)
+    hi = 1.0 if k == n else solve(lambda p: _binom_cdf(k, n, p) > alpha / 2)
+    return (round(lo, 4), round(hi, 4))
+
+
+def install_measured(passes, n, assumed):
+    """Keep an assumed rate only when the measured interval contains it.
+
+    Otherwise install the endpoint nearest the assumption. A count of 100 is not required:
+    5 passes out of 14 already excludes 0.85, and the near bound is about 0.65.
+    No trials leaves the assumption in place.
+    """
+    if passes is None or n is None or int(n) <= 0:
         return assumed, False
-    return measured, True
+    k, n = int(passes), int(n)
+    if k < 0 or k > n:
+        raise ValueError("passes must lie between 0 and n")
+    lo, hi = binomial_interval(k, n)
+    assumed = float(assumed)
+    if lo <= assumed <= hi:
+        return assumed, False
+    return (lo if assumed < lo else hi), True
 
 
 def noise_cue_rate(report, threshold):

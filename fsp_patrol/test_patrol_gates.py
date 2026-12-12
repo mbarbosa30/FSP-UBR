@@ -131,8 +131,12 @@ class T(unittest.TestCase):
         self.assertEqual(PG.audio_budget_report(2.0, 1.0, inside)["finding"], "clears")
         proven = {"resolvable": True, "test_false_alarms_per_h": 73.0, "test_false_alarms_per_h_ci95": [62.0, 86.0]}
         self.assertEqual(PG.audio_budget_report(1.0, 1.0, proven)["finding"], "misses")
-        self.assertEqual(PG.install_measured(0.78, 32, 0.85), (0.85, False))
-        self.assertEqual(PG.install_measured(0.53, 158, 0.45), (0.53, True))
+        self.assertEqual(PG.install_measured(25, 32, 0.85), (0.85, False))
+        self.assertEqual(PG.binomial_interval(5, 14), (0.1276, 0.6486))
+        self.assertEqual(PG.install_measured(5, 14, 0.85), (0.6486, True))
+        self.assertEqual(PG.install_measured(0, 0, 0.85), (0.85, False))
+        self.assertEqual(PG.install_measured(84, 158, 0.45), (0.4507, True))
+        self.assertEqual(PG.install_measured(59, 117, 0.45), (0.45, False))
         self.assertEqual(PG.noise_cue_rate({"subsets": {"noise": {"hours": 2.0, "by_threshold": {"0.98": {"per_hour": 73.4}}}}}, 0.98)["per_hour"], 73.4)
         wall = {"intruders": 13, "audio_led": 0, "audio_led_occluded": 0, "audio_led_out_of_fov": 0}
         self.assertEqual(PG.listening_question_hits("behind_wall", wall), 0)
