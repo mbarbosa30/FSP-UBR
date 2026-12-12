@@ -10,11 +10,10 @@
     {"label": "Vision map50", "value": "0.651"},
     {"label": "Hearing recall", "value": "0.944"},
     {"label": "False alarms / h", "value": "2.0"},
-    {"label": "Vehicle F1", "value": "0.011"},
     {"label": "Nav regret", "value": "6.6%"},
     {"label": "Day camera", "value": "0.85 assumed"}
   ],
-  "note": "Known optimism. Day person recall is 5 of 14. The interval 0.13–0.65 excludes 0.85. This run still scores 0.85. The next run uses 0.65. Patrol telemetry for seeds 0, 1 and 2 is the linked summary: tracks, hits, battery and episode ends.",
+  "note": "Known optimism. camera p ASSUMED, contradicted by SIM day 5 of 14, interval 0.13 to 0.65. This run still scores 0.85. Patrol telemetry for seeds 0, 1 and 2 is the linked summary: tracks, hits, battery and episode ends.",
   "charts": [
     {
       "title": "Located, 600 events",
@@ -26,11 +25,11 @@
     },
     {
       "title": "Reward per hour, sanity",
-      "max": 3,
+      "max": 9,
       "rows": [
         {"name": "Scheduler", "value": 2.47, "text": "+2.47"},
-        {"name": "Silence", "value": 0, "text": "−0.68"},
-        {"name": "Hand", "value": 0, "text": "−8.46"}
+        {"name": "Silence", "value": -0.68, "text": "−0.68"},
+        {"name": "Hand", "value": -8.46, "text": "−8.46"}
       ]
     },
     {

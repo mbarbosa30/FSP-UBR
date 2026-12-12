@@ -301,10 +301,44 @@ details summary{cursor:pointer;font-weight:600}
 button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{background:transparent;color:var(--ink);box-shadow:inset 0 -1px 0 var(--amber)}
 .pl-kpi div,.pl-opt,#plan .card,#plan .layer,#plan .cc{border-radius:0;background:transparent}
 #an-grid b{font-weight:400;font-size:22px}
+#bench{position:fixed;inset:0;z-index:40;overflow:auto;background:#101412;color:#E7E2D6;display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);gap:24px;padding:28px}
+#bench[hidden]{display:none}
+#bench h1{font:500 clamp(32px,4vw,52px)/1.02 sans-serif;letter-spacing:-.03em;margin:8px 0 16px}
+.bench-kicker{font:500 12px/1.4 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#E39B1B;margin:0}
+#bench p{margin:0 0 10px;max-width:42ch;line-height:1.45}
+.bench-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.bench-controls label{display:grid;gap:4px;font-size:12px;color:#98A0AB}
+.bench-controls select,.bench-controls button{font:500 14px/1 sans-serif;color:#E7E2D6;background:transparent;border:1px solid #2c3330;border-radius:999px;min-height:36px;padding:0 12px}
+#bench-map{width:min(100%,720px);height:auto;justify-self:center;align-self:center}
+@media(max-width:800px){#bench{grid-template-columns:1fr}}
 .sim-benchmarks{color:var(--ink);font:500 11px var(--fm);white-space:nowrap;text-decoration:underline;text-underline-offset:.2em}
 </style>
 </head>
 <body>
+<section id="bench" aria-label="Trained patrol">
+  <div class="bench-bar">
+    <p class="bench-kicker">SIM · trained policy</p>
+    <h1>One brain. Any robot. Every site.</h1>
+    <p id="bench-status">Loading the recorded learned patrol.</p>
+    <p id="bench-confidence"></p>
+    <p id="bench-totals"></p>
+    <p id="bench-senses"></p>
+    <p id="bench-field">FIELD, indoor, 5 Dec. A seated person about 5 to 6 m away was at or above 0.50 on 17% of frames while the rover was parked, and at or above 0.30 on 24%. 1470 of 2199 person boxes at or above 0.30 were the rover's own tyre. The sim day camera is still 0.85. The robot profile caps forward speed at 0.5 m/s and reverse at 0.2 m/s. The sim plans asphalt at 1.0 m/s. A rough-ground clip had a median of 0.22 m/s. Three laps raised 8 motion events at leg starts. A stop-only replay of those laps raised none. Real site layouts stay on the machines that hold them and are not drawn here.</p>
+    <div class="bench-controls">
+      <label>Run <select id="bench-seed"></select></label>
+      <label>Site <select id="bench-site"></select></label>
+      <label>Light <select id="bench-light"><option value="day">day</option><option value="dusk">dusk</option><option value="night">night</option></select></label>
+      <label>Scenario <select id="bench-scenario"><option value="none">none</option><option value="weather">weather</option><option value="sensor_fault">sensor fault</option><option value="comms_loss">comms loss</option><option value="distraction">distraction</option><option value="low_battery">low battery</option><option value="behind_wall">behind a wall</option><option value="far_hearing">beyond camera range</option><option value="noisy_night">noisy night</option></select></label>
+      <label>Fleet <select id="bench-fleet"><option>2</option><option selected>3</option><option>4</option><option>6</option></select></label>
+      <label>Robot <select id="bench-platform"><option value="ubr" selected>UBR rover</option><option value="rover">sim default</option><option value="go2">Go2</option><option value="g1">humanoid</option><option value="beast">Beast</option></select></label>
+      <label>Kit <select id="bench-kit"><option value="fielded">camera, radar, lidar, mics</option><option value="cam_radar">camera and radar</option><option value="cam_lidar">camera and lidar</option><option value="hearing_off">hearing off</option><option value="mic1">one microphone</option></select></label>
+      <label>Hearing <select id="bench-hearing"><option value="now">as scored</option><option value="off">off</option><option value="mic1">one mic</option><option value="array8">8-mic array</option></select></label>
+      <button type="button" id="bench-go">Step this checkpoint</button>
+      <button type="button" id="bench-illustration">Illustration. These robots follow a script.</button>
+    </div>
+  </div>
+  <canvas id="bench-map" width="720" height="720" aria-label="Gym site. Robots move because the trained policy chose each step."></canvas>
+</section>
 <h1 class="sr">FSP twin: the site picture, practiced on simulated sites</h1>
 <div id="stage">
   <canvas id="c" tabindex="0" aria-label="Interactive 3D digital twin. Drag to orbit, pinch or scroll to zoom."></canvas>
@@ -374,28 +408,33 @@ button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{backgro
 
 <div id="plan" hidden><div class="card glass"><button id="plan-close" data-i18n="close"></button><div id="plan-body"></div></div></div>
 
-<script>setTimeout(function () { if (!window.THREE) { var l = document.getElementById('loading'); if (l) { l.hidden = false; l.textContent = 'The 3D engine could not load. Check the connection and reload.'; } } }, 20000);</script>
+<script>window.armTwinWatch = function () { setTimeout(function () { if (!window.THREE) { var l = document.getElementById('loading'); if (l) { l.hidden = false; l.textContent = 'The 3D engine could not load. Check the connection and reload.'; } } }, 20000); };</script>
+<script src="bench.js?v=3"></script>
 <script src="/assets/fsp.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","three-mesh-bvh":"./vendor/three-mesh-bvh/src/index.js"}}</script>
 <script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
-import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+window.startTwin = async function () {
+if (window.__twin) return;
+window.__twin = true;
+const THREE = await import('three');
+const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+const { EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js');
+const { RenderPass } = await import('three/addons/postprocessing/RenderPass.js');
+const { UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js');
+const { OutputPass } = await import('three/addons/postprocessing/OutputPass.js');
+const { ShaderPass } = await import('three/addons/postprocessing/ShaderPass.js');
+const { GTAOPass } = await import('three/addons/postprocessing/GTAOPass.js');
+const { BokehPass } = await import('three/addons/postprocessing/BokehPass.js');
+const { EXRLoader } = await import('three/addons/loaders/EXRLoader.js');
+const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
+const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
+const { computeBoundsTree, acceleratedRaycast } = await import('three-mesh-bvh');
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 window.THREE = THREE;
 window.X = { OrbitControls, EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass, GTAOPass, BokehPass, RoundedBoxGeometry, mergeGeometries, EXRLoader };
 const s = document.createElement('script'); s.src = 'main.js'; document.body.appendChild(s);
+};
 </script>
 </body>
 </html>
