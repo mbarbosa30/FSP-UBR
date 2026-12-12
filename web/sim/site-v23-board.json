@@ -2,7 +2,7 @@
   "recipe": "fsp-wide-v23",
   "as_of": "2026-12-12T06:59:00Z",
   "stats": [
-    {"label": "Stopped", "value": "Patrol 0"},
+    {"label": "Patrol 0", "value": "Crashed"},
     {"label": "Clone detect", "value": "0.505"},
     {"label": "Rule detect", "value": "0.594"},
     {"label": "Vision map50", "value": "0.651"},

@@ -33,8 +33,8 @@
   const wideStages = [
     'Navigation', 'Dataset audit', 'Reward sanity', 'Ear layout', 'Matched controls', 'RF-DETR training',
     'Vision evaluation', 'ONNX export', 'Export parity', 'Hearing training',
-    'Paired fixture', 'Vision and sound replay', 'Patrol seed 0', 'Patrol seed 1',
-    'Patrol seed 2', 'Patrol comparison', 'Site and movement training', 'Shift verification',
+    'Paired fixture', 'Vision and sound replay', 'Site and movement training', 'Shift verification',
+    'Patrol seed 0', 'Patrol seed 1', 'Patrol seed 2', 'Patrol comparison',
     ...Array(27).fill('Hardware and patrol comparisons'), 'Transfer', 'Physical handoff'
   ];
   let sharedWide = false;
@@ -50,7 +50,7 @@
 
   function paintWide(d) {
     const fields = ['label','recipe','scope','release','as_of','status','stage','total','completed',
-      'images','control_shifts','epoch','epochs','step'];
+      'images','control_shifts','epoch','epochs','step','note'];
     const count = n => Number.isSafeInteger(n) && n >= 0;
     const states = {running:'In progress at capture', completed:'Completed', failed:'Failed', cancelled:'Cancelled'};
     if (!d || d.label !== 'SIM' || d.recipe !== 'fsp-wide-v23' || d.scope !== 'development'
@@ -59,13 +59,16 @@
       || !count(d.stage) || !d.stage || d.stage > d.total || !count(d.completed)
       || (d.status === 'completed' ? d.stage !== d.total || d.completed !== d.total : d.completed !== d.stage - 1)
       || typeof d.as_of !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(d.as_of)
-      || !Number.isFinite(Date.parse(d.as_of)) || !count(d.images) || !count(d.control_shifts)) return;
+      || !Number.isFinite(Date.parse(d.as_of)) || !count(d.images) || !count(d.control_shifts)
+      || (d.note != null && typeof d.note !== 'string')) return;
     const parts = [`${d.completed} of ${d.total} stages complete`];
     if (d.stage === 6 && d.epoch != null) {
       if (!count(d.epoch) || !d.epoch || !count(d.epochs) || d.epoch > d.epochs || !count(d.step)) return;
       parts.push(`Epoch ${d.epoch} of ${d.epochs} planned`, `Logged step ${d.step}`);
     }
-    text('wide-stage', `DGX · v23 · Stage ${d.stage}/${d.total} · ${wideStages[d.stage-1]}`);
+    text('wide-stage', d.status === 'failed' && d.note
+      ? `DGX · v23 · ${d.note}`
+      : `DGX · v23 · Stage ${d.stage}/${d.total} · ${wideStages[d.stage-1]}`);
     text('wide-progress', parts.join(' · '));
     text('wide-asof', `Snapshot · ${d.as_of.slice(0,16).replace('T',' ')} UTC · ${states[d.status]} · No live feed`);
     text('wide-evidence', `${d.completed}/${d.total} · ${d.images.toLocaleString('en-US')} images`);
