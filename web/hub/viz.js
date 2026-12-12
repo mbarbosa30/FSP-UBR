@@ -128,7 +128,7 @@ function scalingCurve(sc, { w = 600, h = 250, label = 'detection against number 
   let flat = null; L.forEach((r, i) => { g += `<circle cx="${X(r.rovers)}" cy="${Y(r.detect_rate)}" r="3" fill="var(--p1)" stroke="${VA}" stroke-width="1.5"/>`;
     if (i) { const d = (r.detect_rate - L[i - 1].detect_rate) * 100; g += `<text x="${(X(r.rovers) + X(L[i - 1].rovers)) / 2}" y="${Math.min(Y(r.detect_rate), Y(L[i - 1].detect_rate)) - 10}" text-anchor="middle" class="gain">${d >= 0 ? '+' : ''}${d.toFixed(0)} pts</text>`; if (flat == null && d < 3) flat = L[i - 1].rovers; } });
   if (flat != null) g += `<line x1="${X(flat)}" x2="${X(flat)}" y1="${P.t}" y2="${h - P.b}" class="bestl"/><text x="${X(flat) + 5}" y="${h - P.b - 6}" class="bestt">gains under 3 pts per rover after ${flat}</text>`;
-  return g + `</svg><div class="vleg"><span class="hd">x: rovers on held-out sites · shaded: 95% Wilson interval · labels: gain per added rover</span></div>`;
+  return g + `</svg><div class="vleg"><span class="hd">x: rovers on development sites · shaded: 95% Wilson interval · labels: gain per added rover</span></div>`;
 }
 
 // detection probability against distance, one layered step per sensor (assumed model), camera detector bands measured (SIM)
