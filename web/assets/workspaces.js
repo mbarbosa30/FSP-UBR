@@ -14,7 +14,7 @@ function showWorkspace() {
     disclosure.open = true;
   }
   document.querySelector('#workspace-picker').value = view;
-  window.FSP?.setNav(view === 'analysis' ? 'results' : 'tonight');
+  window.FSP?.setNav('home');
   for (const link of links) {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

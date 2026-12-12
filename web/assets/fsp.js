@@ -1,21 +1,16 @@
 // FSP shared page behaviour: theme switch (day / night, remembered; the device setting until someone picks one),
 // the current nav item, and a one-time draw-in for instruments marked .draw when they first come into view.
 //
-// One navigation, everywhere: a single table of five entries — Observatory,
-// Intelligence, Runs, Field, System — in that order, the same as the observatory header. Each page carries an
-// empty <nav data-fsp-nav data-nav-active="…"> and this script fills it from the
-// table, so no page can drift its labels, order or destinations. On /hub/ the links
-// are hash links (no reload); elsewhere they are absolute to the canonical home of
-// each entry. Story points at / on the landing page, because the landing IS the
-// story; everywhere else it points at the in-hub story. setNav(tab) highlights
-// exactly one entry — the .on class for the hub's pill style and aria-current for
-// the .fh underline style, both set together so the two headers agree.
+// One navigation: Home, Twin, Evidence, Field, Method. Each page carries an empty
+// <nav data-fsp-nav data-nav-active="…"> and this script fills it. On the hub,
+// Evidence stays on the hub. Everywhere else, Evidence is the posted campaign.
+// setNav(tab) highlights exactly one of those five ids.
 (() => {
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
     ['home', 'Home', '/', '/'],
     ['twin', 'Twin', '/sim/', '/sim/'],
-    ['evidence', 'Evidence', '/#campaign', '/#campaign'],
+    ['evidence', 'Evidence', '/hub/', '/#campaign'],
     ['field', 'Field', '/field/', '/field/'],
     ['method', 'Method', '/system/', '/system/'],
   ];
@@ -41,16 +36,17 @@
   // The nav above is filled before this runs, so the current item is the one
   // setNav marked from each page's data-nav-active (the hub router re-marks it
   // on every render); no per-page aria-current marking is needed here.
-  // Header pill: it used to be hardcoded "Live" on every story page, so it claimed a
-  // live run while v7 had failed and v6 was cancelled. It now reflects the latest
-  // pipeline run's live_status (same 300 s staleness rule as the hub), and stays "Hub"
-  // — a plain link, not a state claim — until the summary answers or if it cannot be reached.
+  // The stage pill is the posted campaign. Text and href are written together.
+  // A live public run sets data-run-pill and owns the pill until that run stops.
   const pills = document.querySelectorAll('.live-pill, #site-pill');
+  const campaignHref = location.pathname === '/' ? '#campaign' : '/#campaign';
   if (pills.length) {
     const paint = label => pills.forEach(a => {
+      if (a.dataset.runPill === '1') return;
       a.classList.remove('live', 'stalled', 'failed', 'finished', 'cancelled');
+      a.href = campaignHref;
       if (a.id === 'site-pill') a.textContent = label;
-      else a.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = label; });
+      else a.childNodes.forEach(n => { if (n.nodeType === 3 && n.textContent.trim()) n.textContent = label; });
     });
     fetch('/sim/site-v23-progress.json', { credentials: 'omit' }).then(r => r.ok ? r.json() : null).then(d => {
       if (!d || d.recipe !== 'fsp-wide-v23' || !d.stage || !d.total || typeof d.as_of !== 'string') return;

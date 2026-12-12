@@ -103,12 +103,18 @@
     const eps = number(run?.config?.eps);
     text('ob-now', run ? [run.id, progress, eps && eps + ' episodes per iteration', source].filter(Boolean).join(' · ') : '');
     text('ob-rule', run ? source + ' Held-out site transfer remains unproven.' : state + '.');
-    for (const id of ['site-link', 'ob-run', 'site-pill']) {
+    for (const id of ['site-link', 'ob-run']) {
       const link = byId(id);
       link.href = run ? '/hub/#/run/' + encodeURIComponent(run.id) : '/hub/#/runs';
-      link.textContent = run ? (id === 'site-pill' ? state : 'Open training run →') : 'Browse runs';
+      link.textContent = run ? 'Open training run →' : 'Browse runs';
     }
     registryActive = state === 'Running' || state === 'Stalled';
+    const pill = byId('site-pill');
+    if (registryActive && run) {
+      pill.dataset.runPill = '1';
+      pill.href = '/hub/#/run/' + encodeURIComponent(run.id);
+      pill.textContent = state;
+    } else delete pill.dataset.runPill;
     updateHeader();
     const rail = byId('ob-rail');
     const spine = byId('ob-spine');

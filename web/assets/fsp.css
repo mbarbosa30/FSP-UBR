@@ -48,7 +48,8 @@ a{color:inherit;text-decoration:none}p{margin:0}h1,h2,h3{margin:0;font-weight:in
 .live-pill:hover{border-color:var(--ink)}
 .theme{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;flex:none}
 .theme:hover{border-color:var(--ink)}.theme svg{width:18px;height:18px}
-@media (max-width:680px){.mark small{display:none}.fh .in{gap:8px;flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:10px}.fh nav{order:3;flex-basis:100%;margin-left:0;overflow-x:auto;scrollbar-width:none}.fh nav a{padding:7px 6px;font-size:14px}.fh nav .sep{margin:10px 4px}}
+@media (max-width:1100px){.fh .in{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:8px;row-gap:4px}.fh nav{order:3;flex-basis:100%;margin-left:0}}
+@media (max-width:680px){.mark small{display:none}.fh .in{gap:8px;padding-bottom:10px}.fh nav{overflow-x:auto;scrollbar-width:none}.fh nav a{padding:7px 6px;font-size:14px}.fh nav .sep{margin:10px 4px}}
 main{position:relative}
 .sec{position:relative;padding:clamp(72px,10vw,140px) 0;border-top:1px solid var(--line)}
 .sec .vl{position:absolute;left:max(8px,calc(50% - var(--w)/2 - 28px));top:clamp(72px,10vw,140px);writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;font-stretch:125%;font-weight:500;letter-spacing:.06em;color:var(--mut);display:flex;align-items:center;gap:12px}
@@ -106,6 +107,8 @@ svg.ins .t{fill:var(--ink);font-weight:560}
 .beats h2{font-size:20px;font-weight:560;letter-spacing:-.01em}
 .beats p{font-size:16px;line-height:1.5;max-width:66ch;color:var(--body);margin-top:8px}
 .beats .tag{font:500 12px/1.4 var(--fm);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.beats p.gap{color:var(--mut)}
+.beats p.coral{color:var(--fail)}
 .h1+.lede,.disp+.lede{margin-top:28px}.h2+.lede,.h2+.body{margin-top:20px}
 .sec{padding:var(--s-sec) 0}
 .sh{margin-bottom:var(--s-head)}
