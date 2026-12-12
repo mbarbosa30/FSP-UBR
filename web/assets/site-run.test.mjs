@@ -262,14 +262,14 @@ test('missing, malformed, stale or private reports leave the public v19 trace in
   }
 });
 
-const widePath = '/sim/site-v21-progress.json';
-const snapshot = { ...JSON.parse(read('../sim/site-v21-progress.json')), status:'running',
-  stage:4, completed:3, epoch:3, epochs:30, step:349 };
+const widePath = '/sim/site-v22-progress.json';
+const snapshot = { ...JSON.parse(read('../sim/site-v22-progress.json')), status:'running',
+  stage:5, completed:4, epoch:3, epochs:30, step:349 };
 
 test('the hearing stage does not display the previous detector epoch', async () => {
-  const {nodes} = await page({[widePath]:{...snapshot,stage:8,completed:7}});
-  assert.match(nodes['wide-stage'].textContent,/Stage 8\/45 · Hearing training/);
-  assert.equal(nodes['wide-progress'].textContent,'7 of 45 stages complete');
+  const {nodes} = await page({[widePath]:{...snapshot,stage:9,completed:8,epoch:undefined,epochs:undefined,step:undefined}});
+  assert.match(nodes['wide-stage'].textContent,/Stage 9\/46 · Hearing training/);
+  assert.equal(nodes['wide-progress'].textContent,'8 of 46 stages complete');
 });
 
 test('v21 progress has a UTC snapshot time and stays separate from the public heartbeat', async () => {
@@ -277,9 +277,9 @@ test('v21 progress has a UTC snapshot time and stays separate from the public he
   const routes = { [widePath]: snapshot, '/api/runs': { runs: [old] }, '/api/runs/fixture': { run: old } };
   const {nodes, refresh, calls} = await page(routes);
   assert.equal(nodes['wide-status'].hidden, false);
-  assert.match(nodes['wide-stage'].textContent, /Stage 4\/45 · RF-DETR training/);
+  assert.match(nodes['wide-stage'].textContent, /Stage 5\/46 · RF-DETR training/);
   assert.match(nodes['wide-asof'].textContent, /Snapshot .* UTC .*In progress at capture .*No live feed/);
-  assert.match(nodes['wide-progress'].textContent, new RegExp(`3 of 45.*Epoch ${snapshot.epoch} of 30.*step ${snapshot.step}`));
+  assert.match(nodes['wide-progress'].textContent, new RegExp(`4 of 46.*Epoch ${snapshot.epoch} of 30.*step ${snapshot.step}`));
   assert.equal(nodes['registry-strip'].hidden, true);
   assert.equal(nodes['site-pill'].href, '#campaign');
   assert.equal(nodes['ob-run'].href, '/hub/#/run/fixture');
@@ -292,7 +292,7 @@ test('v21 progress has a UTC snapshot time and stays separate from the public he
 
 test('malformed or nonpublic wide snapshots cannot displace the registry', async () => {
   for (const patch of [{label:'FIELD'}, {scope:'private'}, {release:true}, {stage:0},
-    {completed:4}, {epoch:31}, {step:-1}, {as_of:'unknown'}, {log_tail:'unexpected'}]) {
+    {completed:0}, {epoch:31}, {step:-1}, {as_of:'unknown'}, {log_tail:'unexpected'}]) {
     const {nodes} = await page({[widePath]:{...snapshot,...patch}});
     assert.notEqual(nodes['wide-status'].hidden, false);
     assert.equal(nodes['registry-strip'].hidden, false);
