@@ -9,6 +9,7 @@ GYM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, GYM)
 import v6_classes as vc
 import v6_coco
+import v6_compare
 import v6_gates
 
 UBR_ORDER = ["person", "person_lying", "backpack", "handbag", "suitcase", "dog", "car", "truck", "box", "object"]
@@ -204,6 +205,12 @@ def test_v6_cannot_count_a_class_without_labelled_support():
     assert v6_gates.full_class_coverage(scores)
     scores["recall_ci95"].pop(vc.CLASSES[0])
     assert not v6_gates.full_class_coverage(scores)
+
+
+def test_native_scores_stay_unread_until_the_pass_rule_is_locked():
+    rule = v6_compare.load_rule()
+    decision = v6_compare.compare(rule, 0.40, {"sim_pretrained": 0.55, "real_only": 0.42})
+    assert decision["ran"] is False and decision["scores_read"] is False and decision["winner"] is None
 
 
 def test_native_hook_is_a_stub_until_labelled_clips_exist(tmp_path, monkeypatch):
