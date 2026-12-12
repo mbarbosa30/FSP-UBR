@@ -128,7 +128,7 @@ def tripwire(events, site_maps, locate_m=LOCATE_M):
                 if match is None:
                     missing += 1
                     continue
-                match.setdefault("_bearings", []).append((robot[:2], float(event["doa_deg"]), event.get("loud"), float(event["t"])))
+                match.setdefault("_bearings", []).append((robot[:2], float(event["doa_deg"]), event.get("band"), float(event["t"])))
                 true = segs[int(match["seg"])]
                 fix = cross_fix([(xy, deg) for xy, deg, _, _ in match["_bearings"]])
                 if fix is None and len(match["_bearings"]) == 1 and match["_bearings"][0][2] in LOUD_BAND_M:
@@ -224,6 +224,20 @@ def _miss_reason(env, case, eye, aims, looks, heard):
     return "cue_ignored" if heard else "no_cue"
 
 
+def _ears_at(env, case):
+    best = 0
+    for (t0, seg), n in (env.stats.get("ear_cover") or {}).items():
+        if int(seg) == int(case["seg"]) and abs(float(t0) - float(case["t0"])) < 1e-3:
+            best = max(best, int(n))
+    return best
+
+
+def _aim_delta_deg(origin, aim, point):
+    a = math.atan2(aim[1] - origin[1], aim[0] - origin[0])
+    b = math.atan2(point[1] - origin[1], point[0] - origin[0])
+    return abs(math.degrees(math.remainder(b - a, math.tau)))
+
+
 def _replay(row, arm):
     env = build(int(row["seed"]), row["family"], int(row["minutes"]), row["profile"], arm, True, int(row["fleet"]))
     if env.world_sha != row["world"]:
@@ -234,12 +248,23 @@ def _replay(row, arm):
     orig_decide = rt.decide
 
     def decide(frame, p, n, fix, delay, evidence=None, radar_return=False):
+        routine = bool(getattr(rt, "routine", False))
         post = rt.camera(fix) if fix is not None else None
         before = rt.actions.get("slew", 0)
         out = orig_decide(frame, p, n, fix, delay, evidence, radar_return)
         if rt.actions.get("slew", 0) > before:
+            if routine:
+                cause = "routine"
+            elif radar_return:
+                cause = "radar"
+            elif evidence is not None:
+                cause = "visual"
+            elif n:
+                cause = "bearing"
+            else:
+                cause = "no_measurement"
             aims.append({"t": float(env.t), "node": None if post is None else int(post["node"]),
-                         "seg": _aimed_segment(env, fix)})
+                         "seg": _aimed_segment(env, fix), "cause": cause, "bearings": int(n)})
         return out
 
     orig_look = rt.finish_look
@@ -272,6 +297,10 @@ def _replay(row, arm):
         return {"ok": False, "reason": "eyes_mismatch"}
     reasons = []
     hits_from = {"mobile": 0, "fixed": 0}
+    slew_causes = defaultdict(int)
+    cone_deg = []
+    cone_bearings = defaultdict(int)
+    no_cue_ears = defaultdict(int)
     for case, eye, floor in zip(env.world["cases"], row["eyes"], floors):
         if floor is None or floor > 30:
             continue
@@ -283,9 +312,37 @@ def _replay(row, arm):
             continue
         heard = any(abs(t0 - case["t0"]) < 1e-3 and int(seg) == int(case["seg"]) and t <= case["t0"] + 30
                     for t0, seg, t in env.stats.get("heard_cases") or [])
-        reasons.append(_miss_reason(env, case, eye, aims, looks, heard))
+        reason = _miss_reason(env, case, eye, aims, looks, heard)
+        t0, seg = float(case["t0"]), int(case["seg"])
+        window = t0 + 30.0
+        if reason == "no_cue":
+            n_ears = _ears_at(env, case)
+            no_cue_ears["0" if n_ears <= 0 else "1" if n_ears == 1 else "2plus"] += 1
+            reason = "out_of_range" if n_ears <= 0 else "ear_missed"
+        elif reason == "wrong_segment":
+            causes = [a.get("cause") or "unknown" for a in aims
+                      if t0 <= a["t"] <= window and not (a.get("node") is not None and bool(env.s.cover["camera"][int(a["node"]), seg]))]
+            if causes:
+                slew_causes[causes[0] if len(set(causes)) == 1 else "mixed"] += 1
+        elif reason == "cone_missed":
+            deltas = [_aim_delta_deg(env.s.nodes[int(L["node"])], L["fix"], env.s.segs[seg])
+                      for L in looks if t0 <= L["t"] <= window and L.get("fix") is not None
+                      and L.get("node") is not None and bool(env.s.cover["camera"][int(L["node"]), seg])]
+            if deltas:
+                cone_deg.append(min(deltas))
+            matched = [a for a in aims if t0 <= a["t"] <= window and a.get("node") is not None
+                       and bool(env.s.cover["camera"][int(a["node"]), seg])]
+            if matched:
+                cone_bearings[str(int(matched[0].get("bearings") or 0))] += 1
+        reasons.append(reason)
+    samples = int(env.stats.get("overlap_samples") or 0)
+    acc = env.stats.get("overlap_ge2") or {}
+    overlap = {name: (float(acc.get(name, 0.0)) / samples) if samples else None for name in ("quiet", "normal", "loud")}
+    overlap["samples"] = samples
     return {"ok": True, "eyes": row["eyes"], "pages": row["pages"], "floors": floors,
-            "family": row["family"], "reasons": reasons, "hits_from": hits_from}
+            "family": row["family"], "reasons": reasons, "hits_from": hits_from,
+            "slew_causes": dict(slew_causes), "cone_deg": cone_deg,
+            "cone_bearings": dict(cone_bearings), "no_cue_ears": dict(no_cue_ears), "overlap": overlap}
 
 
 def _init():
@@ -308,11 +365,30 @@ def _tally(items):
     lags = []
     reasons = defaultdict(int)
     hits_from = defaultdict(int)
+    slew_causes = defaultdict(int)
+    cone_bearings = defaultdict(int)
+    no_cue_ears = defaultdict(int)
+    cone_deg = []
+    overlap_acc = defaultdict(float)
+    overlap_n = 0
     by_family = defaultdict(lambda: {"events": 0, "possible": 0, "eyes30": 0})
     for item in items:
         if not item["ok"]:
             mismatch += 1
             continue
+        for name, count in (item.get("slew_causes") or {}).items():
+            slew_causes[name] += count
+        for name, count in (item.get("cone_bearings") or {}).items():
+            cone_bearings[name] += count
+        for name, count in (item.get("no_cue_ears") or {}).items():
+            no_cue_ears[name] += count
+        cone_deg.extend(item.get("cone_deg") or [])
+        ov = item.get("overlap") or {}
+        if ov.get("samples"):
+            overlap_n += 1
+            for name in ("quiet", "normal", "loud"):
+                if ov.get(name) is not None:
+                    overlap_acc[name] += float(ov[name])
         got = item.get("reasons") or []
         if isinstance(got, dict):
             for name, count in got.items():
@@ -350,6 +426,11 @@ def _tally(items):
             "view_credited": (view := reasons.pop("view_contains", 0)),
             "scorer_hits": hits + view,
             "missed_possible": dict(reasons),
+            "no_cue_ears": dict(no_cue_ears),
+            "wrong_slew_cause": dict(slew_causes),
+            "cone_miss_deg_median": (sorted(cone_deg)[len(cone_deg) // 2] if cone_deg else None),
+            "cone_bearings": dict(cone_bearings),
+            "fence_overlap_ge2": {name: overlap_acc[name] / overlap_n for name in overlap_acc} if overlap_n else {},
             "timely_eyes_from": dict(hits_from),
             "by_family": {k: dict(v) for k, v in sorted(by_family.items())}}
 

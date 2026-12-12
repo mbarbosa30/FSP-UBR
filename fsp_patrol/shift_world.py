@@ -187,6 +187,17 @@ class ShiftRuntime(SiteRuntime):
                     self.counts["transit_samples"] += 1
                 if e.intr:
                     E.Patrol._listen(e, i, e.t >= e.c["night_from_s"], pose=e.capture_position(i))
+            cover = e.stats.setdefault("ear_cover", {})
+            for it in e.intr:
+                if it.get("score_i") is None or it.get("false_audio") or it.get("decoy"):
+                    continue
+                age = e.t - float(it["t0"])
+                if age < 0 or age > 30:
+                    continue
+                n = e._ears_covering(int(it["seg"]), it.get("loud", "normal"))
+                key = (float(it["t0"]), int(it["seg"]))
+                cover[key] = max(int(cover.get(key, 0)), int(n))
+            e._note_ear_overlap()
         finally:
             e.intr = events
         self.later(5., self.sample_arrays)

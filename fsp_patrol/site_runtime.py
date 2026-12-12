@@ -234,6 +234,17 @@ class SiteRuntime:
             e.stats["alerts_busy"] = e.stats.get("alerts_busy", 0) + int(when > ready)
             self.later(when-e.t, self.page, evidence, ticket, spec["ack_s"])
         elif act == "slew":
+            if getattr(self, "routine", False):
+                cause = "routine"
+            elif radar_return:
+                cause = "radar"
+            elif visual:
+                cause = "visual"
+            elif n:
+                cause = "bearing"
+            else:
+                cause = "no_measurement"
+            self.log("slew", cause=cause, bearings=int(n), confidence=round(float(p), 3))
             post["slewed"] = e.t
             self.pending_looks += 1
             # Fewer than two bearings is a loose fix. Sweep the post's visible
