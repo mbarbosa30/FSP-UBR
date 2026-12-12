@@ -20,12 +20,12 @@ reads from it. Format version <code>fsp.field-session/2</code>. Recorder 2.2: it
 <ul>
 <li><strong>Read-only on the robot.</strong> The recorder subscribes to ROS 2 topics and reads the MJPEG stream <code>/clean</code> (port 8090). It
   never publishes, never opens <code>/dev/video0</code>, never sends a command. Our detector (shadow mode) logs only.</li>
-<li><strong>Data stays on the operator's machines.</strong> Sessions go to the DGX over Tailscale. Raw sessions and video stay on those machines. The Hub can receive private FIELD summaries. Receiver status and session counts require team access. Record the site code (<code>S01</code>) in session metadata.</li>
+<li><strong>Data stays on the operator's machines.</strong> Sessions go to the DGX over Tailscale. Raw sessions and video stay on those machines. The Hub can receive private FIELD summaries. Receiver status and session counts require team access. Record a site code in session metadata. The public page does not name the site.</li>
 <li><strong>Retention.</strong> A session is deleted from the rover 7 days after a verified upload, and never kept more than 30 days.</li>
 </ul>
 <h2>2. What the rover already records, and what we add</h2>
 <p>The recorder looks for the robot's own recorders first and copies from them; it records a stream itself only when the robot
-does not already keep it. On UGV-001-3 (Jetson Orin Nano 8 GB, JetPack 7.2 per operator; ROS 2 Jazzy; data copied 5 Dec 2026):</p>
+does not already keep it. On the field rover (board and software versions stay in the operator notes, not on this page):</p>
 <div class="spec-table" tabindex="0"><table>
 <thead>
 <tr>
@@ -68,7 +68,7 @@ does not already keep it. On UGV-001-3 (Jetson Orin Nano 8 GB, JetPack 7.2 per o
 </tr>
 </tbody>
 </table></div>
-<p>Not on UGV-001-3: microphones, radar, GNSS. The camera finds a seated person at about 5 to 6 m (person boxes need ~90 px).
+<p>Not on this rover: microphones, radar, GNSS. The camera finds a seated person at about 5 to 6 m (person boxes need ~90 px).
 Memory: the robot's Cosmos vision model holds ~4.3 GB; ~1.5 GB was free, so check for scored frames and use offline DGX replay when the package and clips are available.
 Disk: 128 GB NVMe (80 GB app partition); the black box keeps 5 GB free. No ffmpeg on the robot, and none is needed.</p>
 <p>A robot without these recorders gets the same session format from the FSP recorder itself: a ROS 2 bag spine (MCAP) and,
@@ -455,7 +455,7 @@ creates <code>/data/shared/field/{incoming,models,status}</code> and a 10-minute
 posts aggregate counts to the <a href="/field/">Field status page</a> when hub credentials are configured.
 Rover, once: <code>curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=&lt;user&gt;@&lt;dgx&gt; bash</code>. It asks for
 the DGX password once (to authorise the rover's key). The <code>fsp-auto</code> service then starts a session when the robot's status says
-moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. For manual capture, run <code>fsp-record start --site S01 --note "pilot"</code> and close the session with <code>fsp-record stop</code>.
+moving or turning and closes it after 15 minutes without motion; it stops only sessions it started. For manual capture, run <code>fsp-record start --note "pilot"</code> and close the session with <code>fsp-record stop</code>.
 Each rover sends a heartbeat (<code>fsp.rover-status/1</code>: recording, upload gate, disk, memory, the robot's recorders found,
 shadow model, sessions waiting) to <code>status/&lt;robot&gt;.json</code> on the DGX whenever it can reach it.
 Settings: <code>/etc/fsp-rover.env</code> on the rover; every setting has a working default except the robot id and the DGX.</p></main>

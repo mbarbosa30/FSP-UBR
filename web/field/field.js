@@ -12,7 +12,7 @@
     document.querySelectorAll('[data-field]').forEach(node => node.textContent = '—');
     id('field-receipt').hidden = true;
     id('receipt-value').textContent = '—';
-    id('shadow-release').textContent = '—';
+    if (id('shadow-release')) id('shadow-release').textContent = '—';
     id('field-time').textContent = '';
   }
   async function refresh() {
@@ -20,7 +20,7 @@
       const response = await fetch('/api/field/status',{cache:'no-store'});
       if (response.status === 404) {
         clear();
-        id('shadow-release').textContent = say('reservado', 'private');
+        if (id('shadow-release')) id('shadow-release').textContent = say('reservado', 'private');
         id('field-sync').textContent = say('Estado reservado à equipa', 'Field status is private');
         return;
       }
@@ -42,7 +42,7 @@
       const time = Date.parse(data.latest_report_at);
       id('field-time').textContent = Number.isFinite(time) ? say('Último relatório: ','Latest report: ')+new Date(time).toISOString() : say('Ainda sem relatório de rover.','Awaiting first rover report.');
       const names = {ready:say('pronto','ready'),blocked:say('bloqueado','blocked'),pending:say('pendente','pending')};
-      id('shadow-release').textContent = names[data.shadow_release_status] || say('desconhecido','unknown');
+      if (id('shadow-release')) id('shadow-release').textContent = names[data.shadow_release_status] || say('desconhecido','unknown');
     } catch {
       clear(); id('field-sync').textContent = say('Estado indisponível','Status unavailable');
     }
