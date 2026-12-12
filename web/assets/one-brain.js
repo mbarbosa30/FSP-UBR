@@ -68,15 +68,7 @@
     text('wide-stage', `DGX · v23 · Stage ${d.stage}/${d.total} · ${wideStages[d.stage-1]}`);
     text('wide-progress', parts.join(' · '));
     text('wide-asof', `Snapshot · ${d.as_of.slice(0,16).replace('T',' ')} UTC · ${states[d.status]} · No live feed`);
-    const shifts = d.control_shifts
-      ? `${d.control_shifts.toLocaleString('en-US')} simulated control shifts completed. `
-      : 'Control shifts have not finished. ';
-    const images = d.images
-      ? `${d.images.toLocaleString('en-US')} images passed the dataset audit. `
-      : 'The dataset audit has not run. ';
-    text('wide-evidence', `The 47-stage campaign launched on 12 December 2026. `
-      + shifts + images
-      + 'The public registry below tracks separate experiments.');
+    text('wide-evidence', `${d.completed}/${d.total} · ${d.images.toLocaleString('en-US')} images`);
     byId('wide-status').hidden = false;
     sharedWide = true;
     updateHeader();
@@ -312,7 +304,54 @@
     drawMachine(obs);
   });
   FSPSite.development.then(paintDevelopment);
+  function paintBoard(d) {
+    const host = byId('wide-board');
+    if (!host || !d || d.recipe !== 'fsp-wide-v23' || !Array.isArray(d.stats) || !Array.isArray(d.charts)) return;
+    host.replaceChildren();
+    const stats = document.createElement('div');
+    stats.className = 'wide-stats';
+    for (const item of d.stats) {
+      if (typeof item.label !== 'string' || typeof item.value !== 'string') return;
+      const cell = document.createElement('div');
+      const value = document.createElement('b');
+      const label = document.createElement('span');
+      value.textContent = item.value;
+      label.textContent = item.label;
+      cell.append(value, label);
+      stats.append(cell);
+    }
+    host.append(stats);
+    const charts = document.createElement('div');
+    charts.className = 'wide-charts';
+    for (const chart of d.charts) {
+      if (typeof chart.title !== 'string' || !Number.isFinite(chart.max) || chart.max <= 0 || !Array.isArray(chart.rows)) return;
+      const block = document.createElement('section');
+      const title = document.createElement('h3');
+      title.textContent = chart.title;
+      block.append(title);
+      for (const row of chart.rows) {
+        if (typeof row.name !== 'string' || !Number.isFinite(row.value)) return;
+        const line = document.createElement('div');
+        line.className = 'wide-bar';
+        const name = document.createElement('span');
+        const track = document.createElement('i');
+        const fill = document.createElement('b');
+        const num = document.createElement('em');
+        name.textContent = row.name;
+        const width = Math.max(0, Math.min(100, (row.value / chart.max) * 100));
+        fill.setAttribute('style', 'width:' + width.toFixed(1) + '%');
+        track.append(fill);
+        num.textContent = row.text || String(row.value);
+        line.append(name, track, num);
+        block.append(line);
+      }
+      charts.append(block);
+    }
+    host.append(charts);
+  }
+
   FSPSite.get('/sim/site-v23-progress.json').then(paintWide);
+  FSPSite.get('/sim/site-v23-board.json').then(paintBoard);
 
   const replay = byId('site-replay');
   const head = path => fetch(path, { method: 'HEAD', credentials: 'omit' });

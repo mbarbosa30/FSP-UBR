@@ -1,0 +1,74 @@
+{
+  "recipe": "fsp-wide-v23",
+  "as_of": "2026-12-12T06:59:00Z",
+  "stats": [
+    {"label": "Stopped", "value": "Patrol 0"},
+    {"label": "Clone detect", "value": "0.505"},
+    {"label": "Rule detect", "value": "0.594"},
+    {"label": "Vision map50", "value": "0.651"},
+    {"label": "Hearing recall", "value": "0.944"},
+    {"label": "False alarms / h", "value": "2.0"},
+    {"label": "Vehicle F1", "value": "0.011"},
+    {"label": "Nav regret", "value": "6.6%"}
+  ],
+  "charts": [
+    {
+      "title": "Located, 600 events",
+      "max": 100,
+      "rows": [
+        {"name": "Post mics", "value": 64.5, "text": "387"},
+        {"name": "Robot ears", "value": 55.3, "text": "332"}
+      ]
+    },
+    {
+      "title": "Reward per hour, sanity",
+      "max": 3,
+      "rows": [
+        {"name": "Scheduler", "value": 2.47, "text": "+2.47"},
+        {"name": "Silence", "value": 0, "text": "−0.68"},
+        {"name": "Hand", "value": 0, "text": "−8.46"}
+      ]
+    },
+    {
+      "title": "Review, 600 control shifts",
+      "max": 2,
+      "rows": [
+        {"name": "Hand", "value": 1.33, "text": "1.3%"},
+        {"name": "Scheduler", "value": 0.83, "text": "0.8%"},
+        {"name": "Cue first", "value": 0.83, "text": "0.8%"},
+        {"name": "Always page", "value": 0.67, "text": "0.7%"}
+      ]
+    },
+    {
+      "title": "Vision AP50, 216 images",
+      "max": 1,
+      "rows": [
+        {"name": "Robot", "value": 0.957, "text": "0.96"},
+        {"name": "Vehicle", "value": 0.923, "text": "0.92"},
+        {"name": "Animal", "value": 0.880, "text": "0.88"},
+        {"name": "Clutter", "value": 0.858, "text": "0.86"},
+        {"name": "Person", "value": 0.550, "text": "0.55"},
+        {"name": "Anomaly", "value": 0.380, "text": "0.38"},
+        {"name": "Fence", "value": 0.007, "text": "0.01"}
+      ]
+    },
+    {
+      "title": "Route regret, 2000 missions",
+      "max": 25,
+      "rows": [
+        {"name": "Learned", "value": 6.6, "text": "6.6%"},
+        {"name": "Map", "value": 9.0, "text": "9.0%"},
+        {"name": "Shortest", "value": 22.2, "text": "22%"}
+      ]
+    },
+    {
+      "title": "Hearing, patrol threshold",
+      "max": 1,
+      "rows": [
+        {"name": "Recall", "value": 0.944, "text": "0.94"},
+        {"name": "Macro F1", "value": 0.829, "text": "0.83"},
+        {"name": "Pooled recall", "value": 0.855, "text": "0.86"}
+      ]
+    }
+  ]
+}
