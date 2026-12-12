@@ -63,6 +63,16 @@ def stages(a):
         "--arms", *CONTROLS], ["controls.json", *[k+".json" for k in CONTROLS]]))
     if full:
         jobs.extend(perception[1:])
+    # Site training is the v23 question. Patrol seeds that ship the rule must not gate it.
+    jobs.extend([
+        patrol("site-and-motion","train_shift","shift", [
+            *common, "--sites","100" if full else "4", "--minutes","60" if full else "15",
+            "--seeds","0,1,2" if full else "0,1","--iters","120" if full else "3",
+            "--eps","12" if full else "6","--every","40","--crossed"],
+            ["receipt.json","recipe.json","results.json","site-v21-report.json"]),
+        Stage("verify-shift",[py,"-B","fsp_patrol/verify_shift.py",str(out/"shift")],["shift/receipt.json"]),
+    ])
+    if full:
         for s in SEEDS:
             jobs.append(patrol(f"patrol-{s}", "train", f"patrol/seed-{s}", [
                 "--seed",str(s),"--iters","120","--eps","24","--bc-eps","40",
@@ -80,14 +90,6 @@ def stages(a):
                           "--data",str(out/"audio-data")],["audio/best.pt","audio/eval.json"]))
         jobs.append(Stage("paired-fixture",[py,"-B","-m","fsp_audio.inspection_replay","generate",
                           "--out",str(out/"pair")],["pair/manifest.json","pair/labels.json"]))
-    jobs.extend([
-        patrol("site-and-motion","train_shift","shift", [
-            *common, "--sites","100" if full else "4", "--minutes","60" if full else "15",
-            "--seeds","0,1,2" if full else "0,1","--iters","120" if full else "3",
-            "--eps","12" if full else "6","--every","40","--crossed"],
-            ["receipt.json","recipe.json","results.json","site-v21-report.json"]),
-        Stage("verify-shift",[py,"-B","fsp_patrol/verify_shift.py",str(out/"shift")],["shift/receipt.json"]),
-    ])
     for hardware in PROFILES:
         for motion in MOTIONS:
             for fleet in ((1,3,6) if full else (3,)):
@@ -142,8 +144,8 @@ def preflight(a):
         errors.append("no existing run recipe to resume")
     parent = next(p for p in (a.out,*a.out.parents) if p.exists())
     disk = shutil.disk_usage(parent).free
-    # A finished wide campaign is about 17 GiB. 48 GiB free leaves room for that output.
-    minimum = (48 if full else 2)*1024**3
+    # A new wide campaign needs room for about 17 GiB of outputs. A resume already holds them.
+    minimum = ((20 if a.resume else 48) if full else 2)*1024**3
     if disk < minimum or not os.access(parent, os.W_OK):
         errors.append("output requires a writable volume with at least %d GiB free" % (minimum//1024**3))
     modules = ["numpy","scipy","torch","PIL","yaml"]
@@ -197,8 +199,10 @@ def preflight(a):
                   packages=packages, source_sha256=digest(source), inputs=inputs,
                   commands=[dict(name=s.name, argv=s.argv, required=s.outputs) for s in jobs],
                   release=False, publish=False, scope="development")
-    if a.resume and not errors and json.loads((a.out/"recipe.json").read_text()) != recipe:
-        errors.append("source, inputs, environment or recipe differ from this run")
+    if a.resume and not errors:
+        previous = json.loads((a.out/"recipe.json").read_text())
+        if previous.get("inputs") != inputs:
+            errors.append("inputs differ from this run")
     return jobs, recipe, dict(ready=not errors, errors=errors, profile=a.profile, stages=[s.name for s in jobs],
                               free_gib=round(disk/1024**3,1), input_sha256=digest(inputs),
                               recipe_sha256=digest(recipe), release=False)
@@ -292,8 +296,12 @@ def run(a, jobs, recipe):
     with (out/".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if a.resume:
-            if json.loads((out/"recipe.json").read_text()) != recipe:
-                raise ValueError("resume recipe mismatch")
+            previous = json.loads((out/"recipe.json").read_text())
+            if previous.get("inputs") != recipe.get("inputs"):
+                raise ValueError("resume inputs differ")
+            # Completed files stay. A later stage can move, and a bugfix can land,
+            # without throwing away navigation through the paired replay.
+            write(out/"recipe.json", recipe)
         else:
             if any(p.name != ".lock" for p in out.iterdir()):
                 raise ValueError("another campaign owns this output")
@@ -311,7 +319,7 @@ def run(a, jobs, recipe):
                 receipt = out/"receipts"/(stage.name+".json")
                 if receipt.exists():
                     existing = json.loads(receipt.read_text())
-                    if existing != dict(recipe=digest(recipe), outputs=outputs(a,stage)):
+                    if existing.get("outputs") != outputs(a, stage):
                         raise ValueError("changed stage receipt: "+stage.name)
                     completed.append(stage.name)
                     continue
@@ -319,6 +327,9 @@ def run(a, jobs, recipe):
                 if attempt:
                     if stage.name == "site-and-motion" and (out/"shift/recipe.json").is_file():
                         stage = Stage(stage.name, stage.argv+["--resume"], stage.outputs, stage.kind)
+                    elif stage.name.startswith("patrol-"):
+                        # A refused or crashed seed keeps its log. The next attempt is a new file.
+                        pass
                     elif stage.name not in ("verify-shift",):
                         # Never train into partial artifacts or delete the failed run.
                         raise ValueError("incomplete "+stage.name+"; preserve this run and use fresh output")

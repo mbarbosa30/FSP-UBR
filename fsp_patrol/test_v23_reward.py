@@ -28,6 +28,21 @@ class PageReward(unittest.TestCase):
             saturated, ema = false_page_lambda(saturated, 100.0, ema, budget=0.1)
         self.assertEqual(saturated, 20.0)
 
+    def test_a_refused_clone_can_write_the_camera_table(self):
+        from train import camera_range_rows
+        listed = [{"band": "0-10m", "light": "day", "p": 0.85}]
+        self.assertEqual(camera_range_rows(listed), listed)
+        self.assertEqual(camera_range_rows({("0-10m", "night"): 0.5043}),
+                         [{"band": "0-10m", "light": "night", "p": 0.5043}])
+        # sorted(dict) is the list the refused path used to call .items() on.
+        as_sorted = sorted({("35m+", "day"): 0.2})
+        self.assertIsInstance(as_sorted, list)
+        self.assertEqual(camera_range_rows(as_sorted), [])
+        stopped = {"at_iter": -1, "reason": "clone_below_rule", "detect": 0.505, "rule": 0.594, "drop": 0.08}
+        record = {"stopped_early": stopped, "camera_p_range": camera_range_rows(listed)}
+        self.assertEqual(record["stopped_early"]["reason"], "clone_below_rule")
+        self.assertEqual(record["camera_p_range"][0]["p"], 0.85)
+
     def test_a_cue_can_still_alert(self):
         features = [0.0] * len(FEATURES)
         features[3] = 2.0 / 3.0

@@ -172,6 +172,33 @@ if os.environ.get("FSP_NAV") and os.path.isfile(os.environ["FSP_NAV"]):
     NAV_MODEL = json.load(open(os.environ["FSP_NAV"])); E.NAV = lambda site, _m=NAV_MODEL: NV.apply(site, _m)
     print(f"[patrol] rough-ground prior from the navigation model {os.environ['FSP_NAV']}")
 PARAM_SOURCES = {}   # which sensor values came from a measured (SIM) detector run, and which are still assumed
+CAMERA_P_RANGE = []  # rows captured when the detector table is installed; CFG may be replaced later
+
+
+def camera_range_rows(table):
+    """eval.json rows. A dict maps (band, light) to a probability. A list is already those rows.
+
+    sorted() on a dict returns a list. Calling .items() on that list is what the refused
+    clone hit, because that path is the first one to write the table.
+    """
+    if isinstance(table, list):
+        rows = []
+        for row in table:
+            if isinstance(row, dict) and {"band", "light", "p"} <= set(row):
+                rows.append({"band": row["band"], "light": row["light"], "p": row["p"]})
+            elif isinstance(row, (tuple, list)) and len(row) == 2 and isinstance(row[0], (tuple, list)) and len(row[0]) == 2:
+                rows.append({"band": row[0][0], "light": row[0][1], "p": row[1]})
+        return rows
+    if isinstance(table, dict):
+        rows = []
+        for key, value in table.items():
+            if isinstance(key, (tuple, list)) and len(key) == 2:
+                rows.append({"band": key[0], "light": key[1], "p": value})
+            elif isinstance(key, str) and "|" in key:
+                band, light = key.split("|", 1)
+                rows.append({"band": band, "light": light, "p": value})
+        return rows
+    return []
 
 
 def camera_from_detector(eval_path, budget="5", cls="person"):
@@ -218,7 +245,9 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
             table[(band_name, light)] = value
         range_sources["camera.p.%s.%s" % (band_name, light)] = (
             tag + ", n=%d" % n if ok else "assumed (n=%d does not resolve the rate)" % n)
+    global CAMERA_P_RANGE
     E.CFG["sensors"]["camera"]["p_range"] = table
+    CAMERA_P_RANGE = [{"band": band, "light": light, "p": value} for (band, light), value in sorted(table.items())]
     return {"camera.p_day": side(day_ok, nd, day),
             "camera.p_night": side(night_ok, nn_, night),
             "camera.fa_h": "assumed (a per-frame FP rate is not a per-hour alert rate)",
@@ -979,8 +1008,7 @@ def main():
                          "SIM detection probabilities from the sensor table. The detector does not run on frames inside a patrol episode."),
           "assumed_parameters": not (a.detector_eval or a.audio_eval),
           "param_sources": PARAM_SOURCES, "camera_p": list(E.CFG["sensors"]["camera"]["p"]),
-          "camera_p_range": [{"band": band, "light": light, "p": p}
-                             for (band, light), p in sorted(E.CFG["sensors"]["camera"].get("p_range") or {}).items()],
+          "camera_p_range": camera_range_rows(CAMERA_P_RANGE or E.CFG["sensors"]["camera"].get("p_range")),
           "reference": REF_NAME, "teacher": TEACHER_NAME, "best_validation_iter": best[1] if best else None, "stopped_early": stopped, "validation_schedule": schedule, "safety_layer": "battery reserve shield under every policy (env.safe_mask)", "ppo": {"lr": a.ppo_lr, "kl_stop": KL_STOP, "advantages": "per rover", "value_targets": "scaled by a running return scale", "value_warmup": "fitted on the rule's returns",
                   "anchor": f"KL to the cloned rule, weight {BC_BETA[0]} to {BC_BETA[1]}, move cap {KL_STOP} to {KL_LATE}, tight for the first {ANCHOR_HOLD:.0%}", "entropy": ENT, "clone_validation_detect": v0["detect_rate"]},
           "learned": evaluate(None, a.rovers, a.mics, net=net, seed=11, greedy=best_mode == "greedy"), "learned_mode": best_mode, "learned_greedy": evaluate(None, a.rovers, a.mics, net=net, greedy=True), "policy_mode": best_mode, "ground_station_baseline": evaluate(RULE, a.rovers, a.mics), "listen": a.listen,
