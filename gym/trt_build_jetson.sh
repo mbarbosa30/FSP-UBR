@@ -1,12 +1,13 @@
 #!/bin/bash
-# Build a TensorRT FP16 engine from the v6 candidate's ONNX, ON A BENCH JETSON.
+# Build a TensorRT FP16 engine from the v6 candidate's ONNX.
 #
 # READ FIRST
-#   * Run this only on an idle bench Jetson that the Jetson owner has cleared for it. NEVER on the pilot rover or any robot in service.
-#     Nothing in the FSP gym runs it for you; a person starts it by hand, after agreeing the time with the people testing on that unit.
-#   * A TensorRT engine only runs on the TensorRT version and GPU that built it. Build it on the same JetPack/TensorRT as the deployed
-#     model's unit. Which JetPack and TensorRT that is: UNKNOWN to us (open question), so this script prints them and builds nothing
-#     if they are missing.
+#   * This is not how the rover gets the model. robot-brain builds the engine on the Orin Nano and loads it.
+#     Nothing from this repository runs on the rover. There is no sidecar.
+#   * The known board is an Orin Nano 8 GB on JetPack 7.2, ROS 2 Jazzy. The incumbent engine is
+#     models/rfdetr_s640_10class_v5_fp16.plan. The navigation stack and the latency budget are still open.
+#   * A TensorRT engine only runs on the TensorRT version and GPU that built it. This script prints the unit it is on
+#     and builds nothing unless that unit is an idle bench the owner has cleared, never a robot in service.
 #   * The input is model-640.onnx from the DGX run. Check its SHA-256 against the signed manifest first:
 #       python3 gym/sign.py verify-dir <run folder>        (on the DGX)   and   sha256sum model-640.onnx   (here)
 #
@@ -27,4 +28,4 @@ mkdir -p "$OUT"
 kill $TS 2>/dev/null || true
 sha256sum "$ONNX" "$OUT/model-640.fp16.engine" | tee "$OUT/sha256.txt"
 echo "engine: $OUT/model-640.fp16.engine  (latency lines above are JETSON numbers for THIS unit only; label them FIELD-HW, bench, not the DGX)"
-echo "Next: check the engine's detections against the ONNX on the same frames (gym/native scorer) before anyone considers shadow mode."
+echo "Next: hand model-640.onnx and the parity set to robot-brain. robot-brain builds and loads the engine. This script does not."

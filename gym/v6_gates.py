@@ -22,6 +22,7 @@ sys.path.insert(0, HERE)
 import provenance
 import sign
 import v6_classes as vc
+import v6_compare
 
 
 def load(p, d=None):
@@ -83,8 +84,17 @@ def native_hook(run, data=None, v5_eval=None):
         same_scorer = bool(ev.get("scorer")) and ev.get("scorer") == v5.get("scorer")
         same_classes = set(ev.get("ap50") or {}) == set(v5.get("ap50") or {}) == set(vc.CLASSES)
         if same and same_scorer and same_classes and ev.get("map50") is not None and v5.get("map50") is not None:
-            res["delta_map50_v6_minus_v5"] = round(ev["map50"] - v5["map50"], 4)
-            res["why"] = "paired on the same frames; whether the gap is enough is the owners' call (no threshold set here)"
+            arms = {"sim_pretrained": ev["map50"]}
+            real_only = load(os.path.join(run, "eval-native-real", "eval.json"))
+            if real_only and real_only.get("map50") is not None:
+                arms["real_only"] = real_only["map50"]
+            decision = v6_compare.compare(v6_compare.load_rule(), v5.get("map50"), arms)
+            res["decision"] = {"ran": decision["ran"], "reason": decision["reason"], "winner": decision["winner"]}
+            if decision["ran"]:
+                res["delta_map50_v6_minus_v5"] = round(ev["map50"] - v5["map50"], 4)
+                res["why"] = "pass rule is locked; paired difference is recorded and is still not a deployment"
+            else:
+                res["why"] = "paired frames match, but the pass rule is not locked, so the scores are not read"
         else:
             res["why"] = "v5 eval must use the same frozen frames, class map and scorer; comparison withheld"
     return res
@@ -164,7 +174,7 @@ def report(a):
                   f"parity {par.get('verdict')} tolerance {par.get('tolerance_map50')} on {par.get('images_compared')} images" if par else "no parity.json", "DGX"))
     trt = ((exp or {}).get("by_input", {}).get("640", {}) or {}).get("trt_fp16")
     G.append(gate("export: TensorRT FP16 engine on the DGX", "INFO", ("built on the DGX; NOT the engine for the robot" if trt and trt.get("file") else "not built here (no TensorRT)") +
-                  ". The robot's engine must be built on the bench Jetson from model-640.onnx (gym/trt_build_jetson.sh).", "DGX"))
+                  ". robot-brain builds the FP16 engine from model-640.onnx on the Orin Nano and loads it. This repo does not.", "DGX"))
     sigs_ok, sig_note = verified_evidence(run, CANDIDATE_EVIDENCE)
     G.append(gate("signing: train, eval and export manifests verified", "PASS" if sigs_ok else "FAIL", sig_note))
     n = native_hook(run, a.native_data, a.v5_eval)
