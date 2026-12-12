@@ -125,7 +125,7 @@ class Node {
 }
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 async function page(routes, replayReady = false) {
-  const html = read('../index.html');
+  const html = read('../evidence/index.html');
   const nodes = Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Node(id)]));
   const replay = nodes['site-replay'];
   replay.href = 'https://fixture.invalid/sim/site-replay.html';
@@ -326,22 +326,34 @@ function visiblePartner(html) {
 
 test('the front door leads with the value line, not the v22 tie', async () => {
   const html = read('../index.html');
+  const notebook = read('../evidence/index.html');
   assert.match(html, /One brain\. Any robot\. Every site\./);
   assert.match(html, /teaches a site its own normal sounds and sights/);
   assert.match(html, /id="beat-paired"/);
   assert.match(html, /-16\.3%/);
   assert.match(html, /-32\.4%/);
   assert.match(html, /-19\.2%/);
-  assert.doesNotMatch(html.slice(html.indexOf('id="door"'), html.indexOf('id="campaign"')), /64\.2%|7\.79/);
+  assert.match(html, /0\.41/);
+  assert.match(html, /0\.86/);
+  assert.match(html, /6\.6%/);
+  assert.match(html, /9\.0%/);
+  assert.match(html, /22%/);
+  assert.match(html, /from 3 clips/);
+  assert.match(html, /Watch the patrol/);
+  assert.match(html, /Open the evidence/);
+  assert.match(html, /src="\/sim\/\?embed=1#campaign-1"/);
+  assert.match(html, /Larger ring, larger error/);
+  assert.doesNotMatch(html, /64\.2%|7\.79/);
+  assert.doesNotMatch(html, /86 of 100/);
+  assert.doesNotMatch(html, /Checking…/);
+  assert.doesNotMatch(html, /loads from the board/);
   assert.doesNotMatch(html, /Two jobs/);
-  assert.equal(html.indexOf('id="door"') < html.indexOf('id="campaign"'), true);
-  assert.equal(html.indexOf('id="campaign"') < html.indexOf('id="site-v22"'), true);
-  assert.match(html, /Ear timing is not in the posted files/);
-  assert.match(html, /Learned and muted, counted together/);
-  assert.match(html, /Silence is the reference/);
   assert.match(html, /Skip to content/);
-  assert.match(html, /\/sim\/v23-telemetry\.html/);
-  assert.match(html, /\/sim\/v23-report\.html/);
+  assert.doesNotMatch(html, /id="campaign"/);
+  assert.match(notebook, /id="campaign"/);
+  assert.equal(notebook.indexOf('id="campaign"') < notebook.indexOf('id="site-v22"'), true);
+  assert.match(notebook, /\/sim\/v23-telemetry\.html/);
+  assert.match(notebook, /\/sim\/v23-report\.html/);
   const tel = JSON.parse(read('../sim/v23-telemetry.json'));
   assert.equal(tel.seeds.length, 3);
   assert.equal(tel.seeds[2].events, 10847);
@@ -354,33 +366,18 @@ test('the front door leads with the value line, not the v22 tie', async () => {
     assert.equal(visiblePartner(read(file)), null, file);
   }
   const board = JSON.parse(read('../sim/site-v23-board.json'));
-  const v22 = JSON.parse(read('../sim/site-v22-report.json'));
-  const {nodes} = await page({
-    [widePath]: snapshot,
-    '/sim/site-v23-board.json': board,
-    '/sim/site-v22-report.json': v22,
-  });
-  assert.match(nodes['door-caption'].textContent, /0\.41/);
-  assert.match(nodes['door-caption'].textContent, /0\.86/);
-  assert.match(nodes['beat-eyes'].textContent, /The two sides match/);
-  assert.match(nodes['beat-routes'].textContent, /6\.6%/);
-  assert.match(nodes['beat-routes'].textContent, /9\.0%/);
-  assert.match(nodes['beat-sanity'].textContent, /Silence/);
-  assert.match(html, /do not record a located count/);
-  const ring = nodes['normal-ring'];
-  assert.equal(ring.children.some(c => c.tag === 'circle'), true);
-  assert.equal(ring.children.some(c => c.tag === 'line'), false);
-  assert.equal(ring.children.some(c => c.textContent === 'Larger ring, larger error'), true);
+  assert.match(board.note, /from 3 clips/);
   const door = read('front-door.js');
   assert.doesNotMatch(door, /for \(let hour/);
+  assert.match(door, /development panel/);
   assert.match(nav, /a\.href = campaignHref/);
   assert.match(nav, /runPill/);
-  assert.match(nav, /\['evidence', 'Evidence', '\/hub\/', '\/#campaign'\]/);
+  assert.match(nav, /\['evidence', 'Evidence', '\/hub\/', '\/evidence\/'\]/);
   assert.match(read('workspaces.js'), /setNav\('home'\)/);
   assert.doesNotMatch(read('workspaces.js'), /setNav\(view/);
-  assert.match(read('../story/index.html'), /href="\/#campaign"/);
+  assert.match(read('../story/index.html'), /href="\/evidence\/"/);
   assert.doesNotMatch(read('../story/index.html'), /data-nav-active="home"/);
-  assert.match(read('../system/index.html'), /href="\/#campaign"/);
+  assert.match(read('../system/index.html'), /href="\/evidence\/"/);
 });
 
 test('malformed or nonpublic wide snapshots cannot displace the registry', async () => {

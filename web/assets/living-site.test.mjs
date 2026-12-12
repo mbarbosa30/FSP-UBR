@@ -38,7 +38,7 @@ test('the comparison control changes the counts and keeps an unfinished v21 resu
     replaceChildren() { this.children = []; }
     setAttribute(name, value) { this.attrs = {...this.attrs, [name]: value}; }
   }
-  const ids = Object.fromEntries([...readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  const ids = Object.fromEntries([...readFileSync(new URL('../evidence/index.html', import.meta.url), 'utf8')
     .matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, new Element()]));
   const doc = {getElementById: id => ids[id], createElement: () => new Element()};
   const select = ids['yard-compare'];

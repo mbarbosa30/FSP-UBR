@@ -95,14 +95,14 @@
     text('site-progress', version === 'v17' && state === 'Finished'
       ? 'Earlier response experiment · final selection check below. The transfer study is a separate record.' : detail);
     text('ob-kicker', title);
-    text('ob-hero-s', (clock || 'The clock depends on the benchmark.') + ' Selection checks do not prove transfer to a held-out site.');
+    text('ob-hero-s', (clock || 'The clock depends on the benchmark.') + ' Selection checks do not prove transfer to a new site.');
     text('ob-why', run ? (v19
       ? 'False pages per hour estimate interruptions, not minutes spent reviewing alerts. Qualification applies only to this SIM check.'
       : 'These scores are for checkpoint selection, not a final comparison with the hand rule.')
       : 'Site metrics are unavailable. The other posted experiments are separate records.');
     const eps = number(run?.config?.eps);
     text('ob-now', run ? [run.id, progress, eps && eps + ' episodes per iteration', source].filter(Boolean).join(' · ') : '');
-    text('ob-rule', run ? source + ' Held-out site transfer remains unproven.' : state + '.');
+    text('ob-rule', run ? source + ' Transfer to a new site remains unproven.' : state + '.');
     for (const id of ['site-link', 'ob-run']) {
       const link = byId(id);
       link.href = run ? '/hub/#/run/' + encodeURIComponent(run.id) : '/hub/#/runs';

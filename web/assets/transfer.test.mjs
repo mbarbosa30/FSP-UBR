@@ -26,7 +26,7 @@ test('cohort and hours select the matching counts, with no live registry depende
     replaceChildren() { this.children = []; }
     setAttribute() {}
   }
-  const ids = Object.fromEntries([...read('../index.html').matchAll(/\bid="([^"]+)"/g)]
+  const ids = Object.fromEntries([...read('../evidence/index.html').matchAll(/\bid="([^"]+)"/g)]
     .map(([,id]) => [id, new Element()]));
   const doc = {getElementById:id => ids[id], createElement:() => new Element(),
     createElementNS:() => new Element()};
