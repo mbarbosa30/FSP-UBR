@@ -14,7 +14,7 @@
     {"label": "Nav regret", "value": "6.6%"},
     {"label": "Day camera", "value": "0.85 assumed"}
   ],
-  "note": "Known optimism. Day person recall is 5 of 14. The interval 0.13–0.65 excludes 0.85. This run still scores 0.85. The next run uses 0.65. Patrol telemetry for seeds 0, 1 and 2 stayed on the training machine (telemetry.jsonl, about 11 thousand lines each). It was not posted here. The GPU chart is another machine, idle, and is not this run.",
+  "note": "Known optimism. Day person recall is 5 of 14. The interval 0.13–0.65 excludes 0.85. This run still scores 0.85. The next run uses 0.65. Patrol telemetry for seeds 0, 1 and 2 is the linked summary: tracks, hits, battery and episode ends.",
   "charts": [
     {
       "title": "Located, 600 events",

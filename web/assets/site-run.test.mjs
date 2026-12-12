@@ -334,6 +334,11 @@ test('the front door leads with the value line, not the v22 tie', async () => {
   assert.match(html, /Learned and muted, counted together/);
   assert.match(html, /Silence is the reference/);
   assert.match(html, /Skip to content/);
+  assert.match(html, /\/sim\/v23-telemetry\.html/);
+  const tel = JSON.parse(read('../sim/v23-telemetry.json'));
+  assert.equal(tel.seeds.length, 3);
+  assert.equal(tel.seeds[2].events, 10847);
+  assert.equal(tel.seeds[2].learned[0].detected, 3);
   assert.doesNotMatch(html, /Skip to workspace/);
   const nav = read('fsp.js');
   for (const label of ['Home', 'Twin', 'Evidence', 'Field', 'Method']) assert.match(nav, new RegExp(`'${label}'`));
