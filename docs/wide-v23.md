@@ -10,7 +10,17 @@ Patrol receives this run's vision and hearing eval files. This run kept an assum
 
 The 14 day person boxes sit on 13 frames from three clips: energy seed 67 (five frames, one person at 17.6 m), energy seed 71 (five frames, six boxes from 4.1 m to 18.8 m), and forest seed 44 (three frames, 15.8 m to 21.2 m). All are clear weather on a 19 cm camera, and 12 of the 14 are in the 10–20 m band. The test set has 40 day frames; the other day clips have no person box tall enough to count. Day recall sitting under the pooled night figure is that sample, not a lighting result.
 
-Hearing uses one detection probability for day and night. The simulated scenes have no day/night difference, so a night hearing edge is not in this run. No range band reached 100 trials, so the range table stayed empty. The next run applies the same interval rule to those bands.
+Hearing uses one detection probability for day and night. The simulated scenes in this run have no day/night difference, so a night hearing edge is not in this run. No range band reached 100 trials, so the range table stayed empty.
+
+## Next run
+
+The instance interval is too narrow. Frames from one clip are one draw, so a rate moves only when the clip-level interval excludes the assumption. Five of fourteen boxes in three clips does not rule 0.85 out.
+
+Dusk is its own light, the half hour before night. It is not pooled into night. The camera and the ear each keep a day, dusk and night rate.
+
+The camera calibration set is twelve cells: four range bands times day, dusk and night, 100 clips each. Each cell mixes a walk in the open, a crouch, and a person sitting half behind a fence, and the row records the pose and the occlusion. A pass is a detection at 0.59, the patrol threshold, not at 0.35. The vision-clean training yards are airbase, energy, forest, lab and port, seeds 1–80. Those are blocked. Calibration seeds start at 1000, on sites named at render time, and the COCO build keeps the captures out of train, valid and test. That render has not been started.
+
+Night beds are an assumed −10 dB and dusk beds an assumed −4 dB. The event keeps its level, so the signal-to-noise ratio rises by that amount. Both offsets are swept by ±6 dB. An ear eval that is not split by light does not copy its recall onto dusk or night. A split eval still labels the bed offset as assumed.
 
 ## Run note
 

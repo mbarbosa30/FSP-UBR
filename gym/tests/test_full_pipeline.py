@@ -91,7 +91,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     layers = {l["layer"]: l for l in st["scorecard"]["layers"]}
     assert {"perception", "edge", "patrol", "provenance", "field false alarms"} <= set(layers) and "hearing" not in layers
     assert layers["perception"]["rows"][0]["label"] == "SIM" and any(r_["label"] == "DGX" for r_ in layers["edge"]["rows"])
-    src = layers["patrol"]["param_sources"]; assert src["camera.p_day"].startswith("SIM detector") and src["camera.fa_h"].startswith("assumed")
+    src = layers["patrol"]["param_sources"]; assert src["camera.p_day"].startswith("assumed") and src["camera.fa_h"].startswith("assumed")
     assert any(r_["label"] == "ASSUMED" for r_ in layers["patrol"]["rows"])
     assert st["learnings"] and os.path.exists(os.path.join(fd, "learnings.md"))
     dcard = st["data_card"]; det_c = dcard["detector"]
@@ -103,7 +103,7 @@ def test_full_run_resumes_feeds_patrol_and_writes_scorecard(tmp_path, fake_hub, 
     tfile = os.path.join(fd, "patrol", "telemetry.jsonl"); import hashlib
     assert tel["sha256"] == hashlib.sha256(open(tfile, "rb").read()).hexdigest()
     assert any(p_.get("path", "").endswith("telemetry.jsonl") for p_ in json.load(open(os.path.join(fd, "patrol", "fsp-manifest-patrol.json")))["products"])
-    pev = json.load(open(os.path.join(fd, "patrol", "eval.json"))); assert pev["camera_p"] == [1.0, 0.75]   # 4/4 day, 3/4 night from STUB_PREDS
+    pev = json.load(open(os.path.join(fd, "patrol", "eval.json"))); assert pev["camera_p"] == [0.85, 0.45]   # four day boxes and three night boxes are not separate clips, so the assumption stays
     assert set(pev["scenarios"]["learned"]) == {"unseen_layout", "weather", "sensor_fault", "comms_loss", "distraction", "low_battery"}
     assert [r_["rovers"] for r_ in pev["scaling"]["learned"]] == [1, 2, 3, 4, 5] and pev["range_curves"]["model"]["camera"]["range_m"]
     assert any(r_["name"].startswith("mAP50 under fog") for r_ in layers["perception"]["rows"]) and len(layers["scenarios"]["rows"]) == 6
