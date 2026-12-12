@@ -306,6 +306,12 @@ test('v21 progress has a UTC snapshot time and stays separate from the public he
   await refresh();
   assert.equal(nodes['registry-strip'].hidden, false);
   assert.equal(nodes['site-pill'].href, '/hub/#/run/fixture');
+  assert.equal(nodes['site-pill'].dataset.runPill, '1');
+  old.status = 'done';
+  await refresh();
+  assert.equal(nodes['site-pill'].href, '#campaign');
+  assert.match(nodes['site-pill'].textContent, /v23 · stage 6 of 47/);
+  assert.equal(nodes['site-pill'].dataset.runPill, undefined);
   assert.equal(calls.filter(c => c.path === widePath).length, 1);
 });
 
@@ -322,7 +328,13 @@ test('the front door leads with the value line, not the v22 tie', async () => {
   const html = read('../index.html');
   assert.match(html, /teaches a site its own normal sounds and sights/);
   assert.doesNotMatch(html, /Two jobs/);
-  assert.equal(html.indexOf('id="door"') < html.indexOf('id="site-v22"'), true);
+  assert.equal(html.indexOf('id="door"') < html.indexOf('id="campaign"'), true);
+  assert.equal(html.indexOf('id="campaign"') < html.indexOf('id="site-v22"'), true);
+  assert.match(html, /Ear timing is not in the posted files/);
+  assert.match(html, /Learned and muted, counted together/);
+  assert.match(html, /Silence is the reference/);
+  assert.match(html, /Skip to content/);
+  assert.doesNotMatch(html, /Skip to workspace/);
   const nav = read('fsp.js');
   for (const label of ['Home', 'Twin', 'Evidence', 'Field', 'Method']) assert.match(nav, new RegExp(`'${label}'`));
   assert.doesNotMatch(nav, /'Tonight'/);
@@ -343,7 +355,20 @@ test('the front door leads with the value line, not the v22 tie', async () => {
   assert.match(nodes['beat-routes'].textContent, /9\.0%/);
   assert.match(nodes['beat-sanity'].textContent, /Silence/);
   assert.match(html, /do not record a located count/);
-  assert.equal(nodes['normal-ring'].children.some(c => c.tag === 'circle'), true);
+  const ring = nodes['normal-ring'];
+  assert.equal(ring.children.some(c => c.tag === 'circle'), true);
+  assert.equal(ring.children.some(c => c.tag === 'line'), false);
+  assert.equal(ring.children.some(c => c.textContent === 'Larger ring, larger error'), true);
+  const door = read('front-door.js');
+  assert.doesNotMatch(door, /for \(let hour/);
+  assert.match(nav, /a\.href = campaignHref/);
+  assert.match(nav, /runPill/);
+  assert.match(nav, /\['evidence', 'Evidence', '\/hub\/', '\/#campaign'\]/);
+  assert.match(read('workspaces.js'), /setNav\('home'\)/);
+  assert.doesNotMatch(read('workspaces.js'), /setNav\(view/);
+  assert.match(read('../story/index.html'), /href="\/#campaign"/);
+  assert.doesNotMatch(read('../story/index.html'), /data-nav-active="home"/);
+  assert.match(read('../system/index.html'), /href="\/#campaign"/);
 });
 
 test('malformed or nonpublic wide snapshots cannot displace the registry', async () => {
