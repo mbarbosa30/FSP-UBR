@@ -27,6 +27,23 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(score["two"], 0.5)
         self.assertEqual(score["both"], 0)
         self.assertEqual(summarize(rows + site(1))["both"], 0.5)
+        self.assertIsNone(score["eyes30_possible"])
+
+    def test_thirty_second_gate_ignores_events_no_camera_could_reach(self):
+        rows = site()
+        # Six mixed events. Only the drone can be seen within 30 s. It was late.
+        # The fence event was seen, but its floor is 80 s, so it is not a 30 s miss.
+        rows[0].update(eyes=[40], pages=[50], eyes_floor=[3])
+        for row in rows[1:5]:
+            row["eyes_floor"] = [80] * len(row["eyes"])
+        rows[5]["eyes_floor"] = []
+        score = summarize(rows)
+        self.assertEqual(score["eyes30"], 5 / 6)
+        self.assertEqual(score["possible_events"], 1)
+        self.assertEqual(score["eyes30_possible"], 0)
+        self.assertEqual(score["review_possible"], 0)
+        self.assertAlmostEqual(score["eyes_lag_s"], (37 + 5 * (15 - 80)) / 6)
+        self.assertFalse(score["qualified"])
 
     def test_deadlines_are_inclusive_and_pages_match_by_index(self):
         rows = site()

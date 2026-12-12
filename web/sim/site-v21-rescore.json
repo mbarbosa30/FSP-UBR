@@ -1,0 +1,396 @@
+{
+  "benchmark": "site-v21-rescore",
+  "controls": {
+    "arms": {
+      "always_page": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 5,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.008333333333333333,
+        "eyes30_possible": 0.010810810810810811,
+        "eyes_before_floor": 29,
+        "eyes_lag_s": 284.8737956670255,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.0,
+        "unscored_no_camera_node": 0
+      },
+      "hand": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 2,
+            "possible": 39
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 2,
+            "possible": 39
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 3,
+            "possible": 39
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 2,
+            "possible": 39
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 2,
+            "possible": 72
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.018333333333333333,
+        "eyes30_possible": 0.02631578947368421,
+        "eyes_before_floor": 18,
+        "eyes_lag_s": 238.0560798955016,
+        "possible_30": 228,
+        "rejected_rows": 0,
+        "review_possible": 0.021929824561403508,
+        "unscored_no_camera_node": 0
+      },
+      "idle": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 5,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.008333333333333333,
+        "eyes30_possible": 0.010810810810810811,
+        "eyes_before_floor": 29,
+        "eyes_lag_s": 284.8737956670255,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.0,
+        "unscored_no_camera_node": 0
+      },
+      "invalid_fix": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 5,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.008333333333333333,
+        "eyes30_possible": 0.010810810810810811,
+        "eyes_before_floor": 29,
+        "eyes_lag_s": 284.8737956670255,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.0,
+        "unscored_no_camera_node": 0
+      },
+      "no_audio": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 6,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.01,
+        "eyes30_possible": 0.016216216216216217,
+        "eyes_before_floor": 40,
+        "eyes_lag_s": 233.32845030184328,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.016216216216216217,
+        "unscored_no_camera_node": 0
+      },
+      "one": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 6,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.01,
+        "eyes30_possible": 0.016216216216216217,
+        "eyes_before_floor": 40,
+        "eyes_lag_s": 233.32845030184328,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.016216216216216217,
+        "unscored_no_camera_node": 0
+      },
+      "scheduler": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 6,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.01,
+        "eyes30_possible": 0.016216216216216217,
+        "eyes_before_floor": 40,
+        "eyes_lag_s": 234.83464415337403,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.016216216216216217,
+        "unscored_no_camera_node": 0
+      },
+      "see": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 6,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.01,
+        "eyes30_possible": 0.016216216216216217,
+        "eyes_before_floor": 40,
+        "eyes_lag_s": 235.563662429885,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.016216216216216217,
+        "unscored_no_camera_node": 0
+      },
+      "silent": {
+        "by_family": {
+          "comms_stress": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "drone_watch": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "fence_walker": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "subghz": {
+            "events": 100,
+            "eyes30": 0,
+            "possible": 28
+          },
+          "two_at_once": {
+            "events": 200,
+            "eyes30": 6,
+            "possible": 73
+          }
+        },
+        "events": 600,
+        "eyes30_all": 0.01,
+        "eyes30_possible": 0.016216216216216217,
+        "eyes_before_floor": 40,
+        "eyes_lag_s": 234.83464415337403,
+        "possible_30": 185,
+        "rejected_rows": 0,
+        "review_possible": 0.0,
+        "unscored_no_camera_node": 0
+      }
+    },
+    "method": "world hash must match and replayed eyes must match the saved row",
+    "robot_tracks_logged": false
+  },
+  "label": "SIM",
+  "locate_m": 30.0,
+  "release": false,
+  "scope": "development",
+  "telemetry": {
+    "method": "logged robot position, bearing and fence map",
+    "streams": [
+      {
+        "arrivals": 25,
+        "eyes": 4,
+        "fix_error_median_m": 0.0,
+        "locate_m": 30.0,
+        "located_alerts": 6,
+        "located_share": 0.24,
+        "missing_position": 0,
+        "sites": [
+          100,
+          101,
+          102,
+          103
+        ],
+        "strategy": "learned",
+        "time_to_eyes_median_s": 554.3699999999999,
+        "time_to_located_median_s": 554.3699999999999
+      },
+      {
+        "arrivals": 25,
+        "eyes": 9,
+        "fix_error_median_m": 0.0,
+        "locate_m": 30.0,
+        "located_alerts": 14,
+        "located_share": 0.56,
+        "missing_position": 0,
+        "sites": [
+          100,
+          101,
+          102,
+          103
+        ],
+        "strategy": "rule",
+        "time_to_eyes_median_s": 260.4230000000007,
+        "time_to_located_median_s": 385.4830000000002
+      }
+    ]
+  }
+}
