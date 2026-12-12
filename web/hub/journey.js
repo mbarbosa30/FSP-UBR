@@ -22,7 +22,8 @@ function nightReplay(tel, { size = 560 } = {}) {
   return `<div class="nr" data-hours="${data.hours}"><svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Replay of one simulated night: rover trails and how long each fence point has gone unwatched">${g}</svg>
     <script type="application/json" class="nr-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>
     <div class="nr-ctl"><button type="button" class="nr-play" aria-label="Play the night">▶</button><input type="range" min="0" max="1000" value="1000" aria-label="Time in the shift"><output class="nr-t">end of shift</output></div>
-    <div class="nr-leg"><span class="nr-scale"><i></i>fence point watched just now, then unwatched for 15 min</span>${legend}<span><i class="kd"></i>key spot</span><span><i class="dk"></i>dock</span></div></div>`;
+    <div class="nr-leg"><span class="nr-scale"><i></i>fence point watched just now, then unwatched for 15 min</span>${legend}<span><i class="kd"></i>key spot</span><span><i class="dk"></i>dock</span></div>
+    <p class="nr-note">Finished v21, SIM: the site was deaf by design. Only three robots had ears. The scheduler reached 3 of 185 events a camera could see.</p></div>`;
 }
 const NR = new WeakMap();
 function nrDraw(el, f) {
