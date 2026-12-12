@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en" data-theme="night"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FSP · Evidence</title>
+<meta name="description" content="FSP teaches a site its own normal sounds and sights, so a robot, a post ear or a camera knows where to look first and tells the team only when something real changed.">
+<link rel="icon" href="/img/favicon.svg"><link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>try { const theme = localStorage.getItem('fsp-theme'); if (theme === 'day' || theme === 'night') document.documentElement.dataset.theme = theme; } catch {}</script>
+<link rel="stylesheet" href="/assets/fsp.css">
+<link rel="stylesheet" href="/assets/one-brain.css?v=22">
+<link rel="stylesheet" href="/assets/observatory.css">
+<link rel="stylesheet" href="/assets/observatory-brief.css">
+<link rel="stylesheet" href="/assets/site-run.css?v=21">
+<link rel="stylesheet" href="/assets/transfer.css?v=21">
+<link rel="stylesheet" href="/assets/living-site.css?v=22">
+<script defer src="/assets/living-site.js?v=22"></script>
+<script defer src="/assets/transfer.js?v=21"></script>
+</head><body>
+<noscript><p>One brain. Any robot. Every site. FSP teaches a site its own normal sounds and sights, so a robot, a post ear or a camera knows where to look first and tells the team only when something real changed. The lab notebook is here. The patrol is on the home page.</p></noscript>
+<a class="skip" href="#main">Skip to content</a>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>FSP <small>one brain</small></a>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="evidence"></nav>
+  <a id="site-pill" href="#campaign">v23 campaign</a>
+  <button class="theme" type="button" aria-label="Switch theme"></button>
+</div></header>
+<main id="main">
+<p class="in" style="padding-top:28px">The lab notebook. The patrol is on the <a href="/">home page</a>.</p>
+<section id="campaign" aria-labelledby="campaign-title">
+  <div class="in">
+    <p class="lab" id="wide-kicker">v23 · DGX</p>
+    <h2 class="h2" id="campaign-title">The posted campaign.</h2>
+    <div id="wide-board"></div>
+    <p class="small"><a class="btn" href="/sim/v23-report.html">Full v23 report</a> <a class="btn" href="/sim/v23-telemetry.html">Patrol telemetry</a></p>
+    <p id="wide-evidence" class="small"></p>
+  </div>
+</section>
+<nav class="workspace-nav in" aria-label="Earlier studies">
+  <a href="#overview" data-view="overview">Overview</a>
+  <a href="#learning" data-view="learning">Training</a>
+  <a href="#analysis" data-view="analysis">Records</a>
+  <a href="#perception" data-view="perception">Sensors</a>
+  <a href="#fleet" data-view="fleet">Hardware</a>
+  <a href="#registry" data-view="registry">Registry</a>
+  <a href="#evidence" data-view="evidence">Readiness</a>
+  <a class="ws-ext" href="/paired-replay/">Replay · local-only</a>
+  <label for="workspace-picker">Workspace</label><select id="workspace-picker">
+    <option value="overview">Overview</option><option value="learning">Training</option><option value="analysis">Records</option>
+    <option value="perception">Sensors</option><option value="fleet">Hardware</option><option value="registry">Registry</option><option value="evidence">Readiness</option>
+  </select>
+</nav>
+<section class="ob" id="tonight" aria-labelledby="yard-title">
+  <div class="in" id="wide-status" hidden>
+    <div class="site-strip">
+      <div>
+        <strong id="wide-stage"></strong>
+        <p id="wide-progress"></p>
+        <p id="wide-asof" class="small"></p>
+      </div>
+      <a class="btn" href="#campaign">Campaign details →</a>
+    </div>
+  </div>
+  <div class="in" id="registry-strip">
+    <div class="site-strip">
+      <div><strong id="site-status" role="status">SIM · Checking public site training…</strong>
+        <p id="site-registry"></p>
+        <p id="site-progress"></p></div>
+      <a class="btn" id="site-link" href="/hub/#/runs">Browse runs →</a>
+    </div>
+  </div>
+  <section class="in" id="site-v22" aria-labelledby="yard-title">
+    <div class="ob-stage">
+      <div>
+        <p class="lab">SIM · earlier study</p>
+        <h2 class="h2" id="yard-title">Loading bays, recorded earlier.</h2>
+        <p class="lede">Three bays share two camera slots. Can a site learn its usual sounds and views, then use a change in sound to decide where to look first?</p>
+        <p class="ob-hero-k">Both notifications on time · learned policy</p>
+        <p class="ob-hero-v" id="yard-pairs">—</p>
+        <p id="yard-verdict" role="status">Checking the frozen-model experiment…</p>
+      </div>
+      <div id="yard-panel" hidden>
+        <label for="yard-compare">Compare the learned policy with</label>
+        <select id="yard-compare">
+          <option value="muted">Current hearing muted</option>
+          <option value="scheduler">Audio-first scheduler</option>
+          <option value="surprise_rule">Simple change rule</option>
+          <option value="vision_only">Retrained without hearing</option>
+          <option value="deaf">All hearing removed</option>
+          <option value="no_memory">No local memory</option>
+          <option value="wrong_memory">Another site’s forecast</option>
+          <option value="no_vision">No camera evidence</option>
+        </select>
+        <p class="small">Counts out of 100 overlapping pairs. Orange is the learned policy; grey is the comparison.</p>
+        <div id="yard-bars" aria-live="polite"></div>
+        <p id="yard-difference"></p>
+        <p id="yard-cost" class="small"></p>
+      </div>
+    </div>
+    <p id="yard-normal"></p>
+    <p class="small">Four prior visits per site. On the scored shift, required jobs are placed only on the two bays that are usually empty, so two camera slots can cover both. Frozen SELDNet hears five seconds of rendered sound. The policy receives RF-DETR scores only for requested views. Each job needs visual evidence within 30 seconds and a linked notification within 60. Delivery is simulated, not human acknowledgement.</p>
+    <p id="yard-previous" class="small"></p>
+    <div class="acts">
+      <a class="btn solid" href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/site-v22.md">Method and limitations</a>
+      <a class="btn" href="#campaign">v23 campaign</a>
+      <a class="btn" href="#handoff">Robot handoff</a>
+    </div>
+  </section>
+  <div class="ob-hero in ob-stage" id="handoff">
+    <div>
+      <p class="lab">Earlier transfer study · v20 · SIM</p>
+      <h2 class="disp" id="ob-title">New robot.<br>Same site.</h2>
+      <p class="lede">Can the next rover learn from the last one? We gave Robot B the time and energy Robot A used on each stretch of road, then tested B’s forecasts on fresh laps.</p>
+      <p class="ob-hero-k" id="ob-hero-k">Mean simulated driving saved by B · vs fleet knowledge alone</p>
+      <p class="ob-hero-v" id="ob-hero-v">—</p>
+      <p class="ob-hero-s" id="transfer-limit">Forecast benchmark only. Physical setup time has not been measured.</p>
+      <div class="acts">
+        <a class="btn solid" href="#site-v20">Compare handoffs</a>
+        <a class="btn" href="#campaign">Training progress</a>
+        <a class="btn" href="#site-v19">v19 response</a>
+        <a class="btn" id="site-replay" href="/sim/site-replay.html" hidden>Rule replay · SIM v18</a>
+      </div>
+    </div>
+    <figure class="ob-stage-fig" id="transfer-figure" hidden>
+      <h2 class="h3">Sites meeting both forecast targets</h2>
+      <p class="small">100 simulated sites · errors of 15% or less for time and energy</p>
+      <svg id="transfer-curve" viewBox="0 0 412 261" role="img" aria-label="Sites meeting both forecast targets by Robot B driving time"></svg>
+      <figcaption id="transfer-legend"></figcaption>
+    </figure>
+  </div>
+  <section class="in" id="site-v20" aria-labelledby="transfer-title">
+    <p class="lab">SIM · v20 · Development study</p>
+    <h2 class="h2" id="transfer-title">What carries over?</h2>
+    <p id="transfer-status" role="status">Checking the local transfer study…</p>
+    <div id="transfer-results" hidden>
+      <div>
+        <label for="transfer-panel">Experiment</label>
+        <select id="transfer-panel">
+          <option value="followup">Fresh sites · separate map estimates</option>
+          <option value="original">Original sites · shared map estimate</option>
+        </select>
+        <p id="transfer-method"></p>
+        <p id="transfer-gain"></p>
+        <p id="transfer-cost"></p>
+        <p id="transfer-overlap"></p>
+      </div>
+      <div>
+        <h3>Sites meeting the forecast target</h3>
+        <label for="transfer-budget">Robot B’s prior driving</label>
+        <select id="transfer-budget">
+          <option value="0">No prior driving</option>
+          <option value="1">30 minutes</option>
+          <option value="2">1 hour</option>
+          <option value="3">2 hours</option>
+          <option value="4">4 hours</option>
+        </select>
+        <ol id="transfer-bars" aria-live="polite"></ol>
+        <p class="small" id="transfer-error"></p>
+      </div>
+    </div>
+    <p class="small">Target: at most 15% error for both time and energy on each of two fresh laps, sustained at all later checks. Each site counts once. Hours are capped at four, including sites still below target. This tests forecasting, not physical autonomy.</p>
+  </section>
+  <div class="in ob-live" id="tonight-live">
+    <div class="ob-now">
+      <p class="lab" id="ob-kicker">SIM · Training</p>
+      <h2 class="h2" id="ob-chapter">Site response</h2>
+      <p class="ob-hero-s" id="ob-hero-s">The clock depends on the response benchmark.</p>
+      <p class="lede" id="ob-why"></p>
+      <p class="ob-happening" id="ob-now"></p>
+      <div class="ob-rail" id="ob-rail" role="img" aria-label="Posted site metrics"></div>
+      <div class="ob-meters" id="ob-meters"></div>
+      <a class="btn" id="ob-run" href="/hub/#/runs">Browse runs</a>
+    </div>
+    <ol class="ob-spine" id="ob-spine" aria-label="Reported site metrics"></ol>
+  </div>
+  <p class="in ob-foot">SIM · Site response uses detection probabilities. A dash means the measurement was not posted, not zero.</p>
+  <p class="in ob-records"><a class="btn" href="#trace">Selection history</a> <a class="btn" href="#atlas">Research record</a> <a class="btn" href="#intel-workbench">Engineering workspace</a></p>
+  <section class="in" id="site-v19" aria-labelledby="site-report-title">
+    <p class="lab">SIM · v19 · Static development report</p>
+    <h2 class="h2" id="site-report-title">What reaches an operator?</h2>
+    <p class="lede">Delivery requires visual evidence by 30 seconds and a linked page delivered by 60 seconds, both from event onset. It does not measure human review. False pages per hour estimate operator burden on empty and active shifts.</p>
+    <p class="small">Local aggregate, separate from public training above. Perception uses assumed probabilities. Qualification applies only to these development simulations, not to field use or release.</p>
+    <p class="small" id="site-report-status" role="status">Checking for a local v19 report…</p>
+    <div id="site-report-filter" hidden>
+      <p class="small" id="site-report-range"></p>
+      <label for="site-report-view">Compare policies</label>
+      <select id="site-report-view"></select>
+      <p class="small">Joint trains site and motion together. Site only keeps the loop. Motion only keeps the scheduler. No memory removes the site’s recent observations. Each column shows a final training iterate or a fixed rule, on the same development sites.</p>
+    </div>
+    <div id="site-report-data" role="region" aria-label="Scroll to compare v19 policies" tabindex="0" hidden>
+      <table id="site-report-table" aria-label="SIM v19 development results by policy"></table>
+    </div>
+  </section>
+</section>
+<section class="sec" id="atlas" aria-labelledby="atlas-title">
+  <span class="vl">Record</span>
+  <div class="in">
+    <span class="kick">Posted results · SIM</span>
+    <h2 class="h2" id="atlas-title">What the runs have shown.</h2>
+    <p class="lede">Posted records. A blank stays blank.</p>
+    <div class="ob-board" id="ob-board"></div>
+    <div class="ob-charts">
+      <figure class="ob-stage-fig">
+        <h3>Navigation · separate SIM run</h3>
+        <svg class="ob-map" id="ob-map" viewBox="0 0 480 480" role="img" aria-label="Simulated site, learned cost and route"></svg>
+        <figcaption id="ob-map-cap">Loading a simulated site from the public route run.</figcaption>
+        <button class="btn" id="ob-replay" type="button" hidden>Replay the route</button>
+      </figure>
+      <article>
+        <h3>The route, as the kilometres add up.</h3>
+        <p id="ob-nav-note"></p>
+        <svg class="ds-ch" id="ob-nav" viewBox="0 0 640 240" role="img" aria-label="Route cost against kilometres"></svg>
+      </article>
+      <article>
+        <h3>Hearing, at a false-alarm budget.</h3>
+        <p id="ob-hear-note"></p>
+        <svg class="ds-ch" id="ob-hear" viewBox="0 0 640 240" role="img" aria-label="Intrusion recall at a false-alarm budget"></svg>
+      </article>
+      <article>
+        <h3>Three ways to patrol.</h3>
+        <p id="ob-strat-note"></p>
+        <svg class="ds-ch" id="ob-strat" viewBox="0 0 640 220" role="img" aria-label="Patrol strategies on one matched slice"></svg>
+      </article>
+      <article>
+        <h3>Camera options against the base kit.</h3>
+        <p id="ob-kit-note"></p>
+        <svg class="ds-ch" id="ob-kit" viewBox="0 0 640 220" role="img" aria-label="Camera options against the base kit"></svg>
+      </article>
+    </div>
+    <article class="ob-memory">
+      <h3>Route memory. Extra missions on the same sites.</h3>
+      <p id="ob-mem-note"></p>
+      <svg class="ds-ch" id="ob-mem" viewBox="0 0 760 200" role="img" aria-label="Route cost after extra missions"></svg>
+    </article>
+    <div class="ob-still">
+      <div>
+        <img id="ob-sense" src="/img/sub-thermal.jpg" width="1200" height="675" alt="A simulated substation seen by a thermal camera">
+        <div class="ob-tog" role="group" aria-label="How the simulated substation is drawn">
+          <button type="button" data-sense="thermal" aria-pressed="true">Thermal</button>
+          <button type="button" data-sense="rgb" aria-pressed="false">Visible</button>
+          <button type="button" data-sense="lidar" aria-pressed="false">Lidar</button>
+        </div>
+      </div>
+      <div>
+        <h3>Same scene. Three sensors.</h3>
+        <p>Illustration. Not a score.</p>
+      </div>
+    </div>
+    <p class="small" id="ob-gaps"></p>
+  </div>
+</section>
+<section class="sec" id="trace" aria-labelledby="trace-title">
+  <span class="vl">Trace</span>
+  <div class="in">
+    <span class="kick">SIM · Public site training</span>
+    <h2 class="h2" id="trace-title">Eyes within 30 seconds, beside quiet nights.</h2>
+    <p class="lede">Orange shows eyes within 30 seconds. The dashed line shows quiet nights. <span id="trace-delivery"></span>Points are selection checks by training step, not training returns or repeated heartbeats. Lines restart at each seed.</p>
+    <div class="ds-kpi" id="ob-kpi"></div>
+    <svg class="ds-ch" id="ob-trace" viewBox="0 0 760 300" role="img" aria-label="Policy trace"></svg>
+    <p class="small" id="ob-rule"></p>
+  </div>
+</section>
+<section class="sec" id="machine" aria-labelledby="machine-title">
+  <span class="vl">Machine</span>
+  <div class="in">
+    <span class="kick">DGX · GPU utilisation · 0–100%</span>
+    <h2 class="h2" id="machine-title">Public machine telemetry.</h2>
+    <p class="lede" id="ob-machine-note"></p>
+    <svg class="ds-ch" id="ob-machine" viewBox="0 0 760 220" role="img" aria-label="GPU utilisation from 0 to 100"></svg>
+  </div>
+</section>
+<section data-workspace="overview">
+<div class="brief-hero">
+  <div class="brief-intro">
+    <p class="brief-kicker">Earlier records</p>
+    <h1>Posted before<br>this night<span>.</span></h1>
+    <p class="brief-lede">The cases below are older posted records. They are not the site response score.</p>
+    <div class="brief-actions">
+      <a class="brief-action" href="#comparison">Explore the evidence <span aria-hidden="true">↓</span></a>
+      <a class="brief-text-link" href="/system/">How FSP works</a>
+    </div>
+    <p class="brief-partner">Earlier posted records · Patrol rovers</p>
+  </div>
+  <figure class="brief-scene">
+    <img src="/img/sub-rgb.jpg" width="1200" height="675" alt="A simulated rover in a fenced substation beside a solar array" fetchpriority="high">
+    <figcaption>
+      <div><span class="brief-scene-label">Simulation</span><strong>Substation twin</strong></div>
+      <a href="/sim/">Open simulator</a>
+    </figcaption>
+  </figure>
+</div>
+
+<section id="comparison" class="brief-evidence" aria-labelledby="brief-evidence-title">
+  <div class="brief-evidence-heading">
+    <div>
+      <p class="brief-kicker">Patrols that learn</p>
+      <h2 id="brief-evidence-title">What did the tests tell us?</h2>
+    </div>
+    <p id="run-board-status">Checking public site training…</p>
+  </div>
+  <ol id="run-stages" class="run-stages" aria-label="SIM · Site response metrics"></ol>
+  <p id="run-gaps" class="run-gaps"></p>
+  <fieldset class="brief-cases">
+    <legend class="brief-sr">Choose an evidence case</legend>
+    <div class="brief-options">
+      <label><input type="radio" name="evidence-case" value="hearing" checked><span>Hearing</span></label>
+      <label><input type="radio" name="evidence-case" value="detection"><span>Detection</span></label>
+      <label><input type="radio" name="evidence-case" value="patrol"><span>Patrol</span></label>
+    </div>
+    <article class="brief-case brief-case-hearing" aria-labelledby="brief-hearing-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Held-out simulation</p>
+        <h3 id="brief-hearing-title">The interval crosses two per hour.</h3>
+        <p id="hearing-story">At the 1 per hour budget, this run's held-out rate is 1.75 false alarms per hour. The 95% interval is 0.96–2.94. Intrusion-cue recall is 27.5%.</p>
+        <div class="brief-case-links" id="hearing-this-links"><a href="/hub/#/run/run-9651e07d">This hearing run</a></div>
+      </div>
+      <figure class="brief-chart" aria-labelledby="brief-hearing-chart">
+        <figcaption id="brief-hearing-chart">False alarms per hour</figcaption>
+        <div class="brief-axis" id="hearing-axis" role="img" aria-label="This run, 1.75 false alarms per hour, 95% interval 0.96 to 2.94. The limit is 2.">
+          <div class="brief-axis-row"><span>This run</span><div class="brief-scale"><i class="brief-baseline" aria-hidden="true"></i><i class="brief-ref" style="left:50%" aria-hidden="true"></i><i class="brief-interval is-active" style="left:23.92%;width:49.49%" aria-hidden="true"></i><i class="brief-dot is-active" style="left:43.75%" aria-hidden="true"></i></div></div>
+          <div class="brief-axis-ticks" aria-hidden="true"><span></span><div class="brief-tick-track"><span style="left:0">0</span><span style="left:50%">2</span><span style="left:100%">4</span></div></div>
+        </div>
+        <p class="brief-chart-note" id="hearing-note">The dashed line is 2 per hour. The interval crosses it.</p>
+      </figure>
+      <aside class="brief-aside" id="hearing-this-run">
+        <p class="brief-type">A different test</p>
+        <p id="hearing-earlier">On an earlier test, the rate moved from 6.125 to 2.75 per hour and stayed above&nbsp;2.</p>
+        <p id="hearing-this-copy">At the posted threshold this run is 38 false alarms per hour. That is a different operating point from the chart.</p>
+        <div class="brief-case-links"><a href="/hub/#/run/run-e23e959b">Earlier baseline</a><a href="/hub/#/run/run-72d94799">Earlier candidate</a></div>
+      </aside>
+      <div class="brief-decision"><span>Next decision</span><p id="hearing-decision">Keep the current configuration. The interval still reaches above 2 per hour.</p></div>
+    </article>
+    <article class="brief-case brief-case-detection" aria-labelledby="brief-detection-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Pinned split · simulation</p>
+        <h3 id="brief-detection-title">Detection moved. The card did not.</h3>
+        <p id="detection-copy">Pinned-split mAP50 moved from 0.734 to 0.802. Validation during training peaked at 0.780 and is a different score.</p>
+        <div class="brief-case-links" id="detection-links"><a href="/hub/#/run/run-32b0ebc2">This detector run</a><a href="/hub/#/run/run-ad2bee79">Starting model</a></div>
+      </div>
+      <figure class="brief-chart" aria-labelledby="brief-detection-chart">
+        <figcaption id="brief-detection-chart">mAP50 on the pinned split</figcaption>
+        <div class="brief-axis" id="detection-axis" role="img" aria-label="Start 0.734, interval 0.700 to 0.768. This run 0.802, interval 0.768 to 0.836.">
+          <div class="brief-axis-row"><span>Start</span><div class="brief-scale"><i class="brief-baseline" aria-hidden="true"></i><i class="brief-interval" style="left:11.3%;width:38.5%" aria-hidden="true"></i><i class="brief-dot" style="left:30.5%" aria-hidden="true"></i></div></div>
+          <div class="brief-axis-row"><span>This run</span><div class="brief-scale"><i class="brief-baseline" aria-hidden="true"></i><i class="brief-interval is-active" style="left:49.8%;width:38.9%" aria-hidden="true"></i><i class="brief-dot is-active" style="left:68.9%" aria-hidden="true"></i></div></div>
+          <div class="brief-axis-ticks" aria-hidden="true"><span></span><div class="brief-tick-track"><span style="left:0">0.68</span><span style="left:100%">0.86</span></div></div>
+        </div>
+        <p class="brief-chart-note" id="detection-note">The intervals meet. Not a separated win.</p>
+      </figure>
+      <div class="brief-decision"><span>Next decision</span><p id="detection-decision">Keep the published card. It was scored on a different split and was not replaced.</p></div>
+    </article>
+    <article class="brief-case brief-case-patrol" aria-labelledby="brief-patrol-title">
+      <div class="brief-case-story">
+        <p class="brief-type">Simulation · not a release</p>
+        <h3 id="brief-patrol-title">Site response · SIM</h3>
+        <p id="patrol-live">Selection checks do not establish held-out transfer.</p>
+        <div class="brief-case-links"><a id="patrol-link" href="/hub/#/runs">Browse runs</a></div>
+      </div>
+      <div class="brief-decision"><span>Next decision</span><p>Wait for the held-out patrol evaluation. Do not advance a training trace.</p></div>
+    </article>
+  </fieldset>
+  <p class="brief-other">Earlier studies stay available. <a href="https://github.com/mbarbosa30/FSP-UBR/blob/main/docs/lab-lap-benchmark.md">Rover timing</a> · <a href="/?benchmark=hardware#analysis">Hardware catalogue</a> · <a href="/?grid=48&amp;terrain=0&amp;rovers=3#analysis">Fleet size</a></p>
+</section>
+
+<section class="brief-loop" aria-labelledby="brief-loop-title">
+  <div><p class="brief-kicker">The workflow</p><h2 id="brief-loop-title">Turn a shift into a test.</h2></div>
+  <div class="brief-steps">
+    <article><h3>Record the shift</h3><p>Capture rover observations and operator actions. Raw footage stays with its owner.</p><a href="/field/">Field workflow</a></article>
+    <article><h3>Compare the versions</h3><p>Review alerts from the incumbent and candidate on the same recorded inputs.</p><a href="/paired-replay/">Open paired replay</a></article>
+    <article><h3>Check the next release</h3><p>Keep the failure as a regression test. Review held-out results and hardware evidence before advancing.</p><a href="#evidence">Review readiness</a></article>
+  </div>
+</section>
+
+<details class="brief-instruments"><summary>Engineering instruments <span>Simulation, training and telemetry</span></summary>
+<div class="world-stage">
+<div class="world-intro">
+  <p class="brief-kicker">Simulator and live runs</p>
+  <h2>Explore the sensors.</h2>
+  <p>Select a view of the simulated substation or open the linked training record.</p>
+  <a class="brief-text-link" id="hero-live-cta" href="/hub/#/runs">Browse runs →</a>
+</div>
+<figure class="world-plate" id="hero-visual">
+  <div id="hero-tactical-map" class="tactical-map-host"></div>
+  <img id="world-image" src="/img/sub-rgb.jpg" alt="Overhead visible-light render of the substation digital twin" hidden>
+  <figcaption>
+    <div><span class="eyebrow" id="hero-plate-kicker">SIM</span><h2 id="hero-plate-title">Route</h2></div>
+    <div class="channels" role="group" aria-label="World sensor layer">
+      <button data-channel="tactical" aria-pressed="true">Map</button>
+      <button data-channel="rgb" aria-pressed="false">RGB</button>
+      <button data-channel="thermal" aria-pressed="false">Thermal</button>
+      <button data-channel="lidar" aria-pressed="false">LiDAR</button>
+    </div>
+  </figcaption>
+</figure>
+</div>
+<section class="board" aria-label="Latest simulated instruments">
+<article><span>Found</span><strong id="board-map">—</strong><small>on the frozen test</small><i id="board-map-bar" class="spark" aria-hidden="true"></i></article>
+<article><span>Alarms</span><strong id="board-alarms">—</strong><small>raw, at the posted threshold</small><i id="board-gate" class="spark" aria-hidden="true"></i></article>
+<article class="with-ring"><svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"></circle><circle id="board-ring" cx="18" cy="18" r="15"></circle></svg><span>Caught</span><strong id="board-detect">—</strong><small id="board-detect-note">of the intruders</small></article>
+<article><span>Notice</span><strong id="board-ttd">—</strong><small id="board-ttd-note">median seconds</small></article>
+</section>
+<section id="intel-thesis" class="ir-sec ir-orion" aria-label="Latest pipeline record"></section>
+
+<section id="intel-workbench" class="ir-sec" aria-label="Recorded simulation workbench"></section>
+<section id="intel-field-autopsy" class="ir-sec" aria-label="Recorded detector slices"></section>
+<section id="intel-models-sim" class="ir-sec" hidden aria-label="Simulation and field evidence"></section>
+<section id="evidence-horizon" class="eh-sec" aria-label="Evidence readiness horizon"></section>
+<section id="intel-infra" class="ir-sec" aria-label="Published dataset inventory">
+  <div class="ir-sec-head"><div><span class="eyebrow">Images</span><h2>Split counts</h2></div></div>
+  <article class="env-explorer"><label>Dataset card <select id="dataset-picker" disabled></select></label>
+  <div id="dataset-splits">Dataset inventory unavailable.</div><p id="dataset-source" class="vis-foot"></p></article>
+</section>
+<section class="study"><div class="study-title"><div><span class="eyebrow">SIM</span><h2>Recall</h2></div><a id="study-source" hidden>Model evidence →</a></div>
+<div class="study-body"><div><strong id="study-score">—</strong><p>mAP50</p><p class="note" id="study-ci"></p><a id="study-run" hidden>Training record →</a></div>
+<div><div class="study-controls"><b id="slice-title">By camera height</b><label>Group <select id="slice"><option value="hbin">Height</option><option value="profile">Camera</option></select></label></div>
+<div id="slice-plot" role="group" aria-labelledby="slice-title">Loading measurements…</div></div></div></section>
+<section id="physics-envelope" class="pe-sec" aria-label="Hardware versus software physics envelope"></section>
+<div class="registry-band">
+<a href="#learning"><div class="measure"><span>Runs</span><strong id="run-count">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#learning"><div class="measure"><span>Records</span><strong id="metric-count">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#registry"><div class="measure"><span>Models</span><strong id="k-models">—</strong></div><span aria-hidden="true">→</span></a>
+<a href="#fleet"><div class="measure"><span>Robots</span><strong id="k-robots">—</strong></div><span aria-hidden="true">→</span></a>
+</div><div class="ops-grid"><article>
+<header class="heading"><span>Compute / 72 hours</span><div><h2>DGX telemetry</h2><span id="telemetry-fresh" class="pill">Loading</span></div></header>
+<div class="telemetry-main">
+<div class="measure"><span>Peak utilisation</span><strong id="gpu-peak">—</strong></div>
+<div class="measure"><span>Peak temperature</span><strong id="gpu-temp">—</strong></div>
+</div><svg id="gpu-chart" viewBox="0 0 640 180" role="img" aria-label="GPU utilisation and temperature by time"></svg>
+<div class="chart-legend"><span>GPU utilisation (%)</span><span>Temperature (°C)</span></div><p class="note" id="telemetry-note"></p></article><article>
+<header class="heading"><span>Experiments / Registry snapshot</span><div><h2>Training run</h2><span class="pill" id="pipeline-status">Loading</span></div></header>
+<h3 id="pipeline-name">Loading run…</h3><div class="progress-label"><span id="progress-stage"></span><strong id="progress-value"></strong></div>
+<div class="progress"><i id="progress-bar"></i></div><div id="pipeline-stages" class="pipeline"></div>
+<div class="run-meta"><span id="run-id"></span><span id="run-started"></span><span id="run-heartbeat"></span></div>
+<div id="release-gate" class="gate"><span class="gate-mark">·</span><div><b>Release</b><p>After training finishes.</p></div></div></article></div></details></section>
+<section data-workspace="registry" hidden><header class="heading"><div><h2>Registry</h2></div></header>
+<div class="registry-controls"><label>Resource type <select id="resource-type"><option value="">All resources</option><option value="model">Models</option><option value="dataset">Datasets</option><option value="robot">Robots</option><option value="twin">Twins</option><option value="suite">Evaluation suites</option><option value="scenario">Scenarios</option></select></label><label>Search <input id="resource-query" type="search" placeholder="Name, ID or description"></label></div>
+<p class="note" id="resource-count" role="status">Loading resources…</p><div id="resource-list"></div><details><summary>Registry inventory</summary><div id="registry-flow"></div></details></section>
+<section data-workspace="perception" hidden=""><header class="heading"><div><h2>Sensors</h2></div></header><p class="workspace-lede">Inspect observations and the tests used to evaluate them.</p><details name="sensor-evidence" class="sensor-evidence" open><summary>Vision</summary><figure class="scene"><img id="scene-image" src="/img/sub-rgb.jpg" width="640" height="360" loading="lazy" alt="Simulated substation seen from above in visible light">
+<div><span class="eyebrow">Digital twin / Substation</span><h3>Sensor views</h3><p id="scene-note">Visible-light render of the substation twin.</p>
+<div class="metric-selector" aria-label="Simulation sensor view"><button data-sensor="rgb" aria-pressed="true">RGB</button><button data-sensor="thermal" aria-pressed="false">Thermal</button><button data-sensor="lidar" aria-pressed="false">LiDAR</button></div></div></figure>
+<div class="grid"><div class="measure"><span>mAP50</span><strong id="vision-map">—</strong></div><div class="measure"><span>Fence recall</span><strong id="vision-fence">—</strong></div><div class="measure"><span>Calibration error</span><strong id="vision-ece">—</strong></div><div class="measure"><span>Host ms/image</span><strong id="vision-latency">—</strong></div><div class="measure"><span>J/image</span><strong id="vision-energy">—</strong></div></div><small>95% interval <span id="vision-ci"></span> · <span id="vision-weak"></span></small><section class="reliability"><div><span class="eyebrow">SIM</span><h2>Calibration</h2><label>Class <select id="calibration-class"></select></label><p class="note" id="calibration-detail"></p></div><div id="calibration-plot"></div></section><div class="duo"><div><h3>Camera height</h3><div id="height-bars"></div></div><div><h3>Class recall</h3><div id="class-bars"></div></div></div><header class="heading"><span>Historical comparison / DGX</span><div><h2>Accuracy and runtime</h2></div></header><div id="resolution-plot"></div></details><details name="sensor-evidence" class="sensor-evidence"><summary>Hearing</summary><p class="workspace-lede">Simulated audio evaluation. <a class="brief-text-link" href="/?case=hearing#comparison">Open the matched hearing case</a>.</p><div class="grid"><div class="measure"><span>Macro F1</span><strong id="audio-f1">—</strong></div><div class="measure"><span>Recall</span><strong id="audio-recall">—</strong></div><div class="measure"><span>Direction error</span><strong id="audio-doa">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="audio-false">—</strong></div></div><small id="audio-weak"></small><div id="audio-classes"></div></details><details name="sensor-evidence" class="sensor-evidence"><summary>Motion and patrol</summary><p class="workspace-lede">Simulated patrol scores. <a class="brief-text-link" href="/?case=patrol#comparison">Open the patrol case</a>.</p><div class="grid"><div class="measure"><span>Detection</span><strong id="patrol-detect">—</strong></div><div class="measure"><span>Time to detect</span><strong id="patrol-ttd">—</strong></div><div class="measure"><span>Stale coverage</span><strong id="patrol-stale">—</strong></div><div class="measure"><span>Stucks/6h</span><strong id="patrol-stuck">—</strong></div><div class="measure"><span>False alerts/h</span><strong id="patrol-false">—</strong></div></div><small id="patrol-ci"></small><p class="mono" id="patrol-weak"></p></details></section>
+<section data-workspace="learning" hidden>
+<header class="heading"><span>Training</span><div><h2>Training</h2><a class="jump" href="/hub/">Pipeline status</a><a class="jump" id="detector-link" href="/hub/">Run details →</a></div></header>
+<p class="workspace-lede">Track validation during training, then compare the candidate and baseline on the frozen test below.</p>
+<div id="detector-chart" class="detector-chart" aria-live="polite">Loading linked detector measurements…</div>
+<section class="comparison"><header class="heading"><span>Frozen test / Candidate vs baseline</span><div><h2>What did the gain cost?</h2></div></header>
+<p id="compare-context" class="note">Loading the matched evaluation…</p><div id="compare-measures"></div><p class="note" id="compare-foot"></p>
+<div id="condition-study" hidden><h3>Where did false alarms change?</h3><p class="note">Candidate minus baseline · false alarms per simulated image. Left is fewer, right is more.</p><div id="condition-deltas"></div></div></section>
+<details class="policy-details"><summary>Policy and navigation checkpoints</summary>
+<div class="learning-section"><div class="heading"><span>SIM / CHECKPOINTS</span><h2>Learning dynamics.</h2></div><div class="duo"><article class="learning-card"><div class="learning-head"><span>Validation finds</span><strong id="learn-detect-value">—</strong></div><div id="learn-detect"></div></article><article class="learning-card"><div class="learning-head"><span>Loop, same check</span><strong id="learn-stale-value">—</strong></div><div id="learn-stale"></div></article><article class="learning-card"><div class="learning-head"><span>Notice, no validation check</span><strong id="learn-ttd-value">—</strong></div><div id="learn-ttd"></div></article><article class="learning-card"><div class="learning-head"><span>False alerts, no validation check</span><strong id="learn-false-value">—</strong></div><div id="learn-false"></div></article><article class="learning-card"><div class="learning-head"><span>Reward, no validation check</span><strong id="learn-reward-value">—</strong></div><div id="learn-reward"></div></article><article class="learning-card"><div class="learning-head"><span>Navigation regret</span><strong id="learn-nav-value">—</strong></div><div id="learn-nav"></div></article></div><small id="learn-nav-detail"></small><div class="learning-insight" id="learning-insight"><span></span></div></div>
+</details></section>
+<section data-workspace="analysis" hidden>
+<header class="heading"><div><h2>Records</h2></div></header>
+<p class="workspace-lede">Compare the choices that affect a shift. Open a result to see its test conditions, baseline and source run.</p>
+<article id="an-physics-envelope" class="an-wide pe-sec" aria-label="Hardware versus software physics envelope"></article>
+<article id="an-crossed" class="an-wide" aria-labelledby="an-crossed-title">
+<h3 id="an-crossed-title">Matched patrol benchmark</h3>
+<p class="note" role="status">Loading matched simulation results…</p>
+<div class="an-controls"><label>Site <select name="grid" disabled></select></label><label>Terrain <select name="terrain" disabled></select></label><label>Robots <select name="rovers" disabled></select></label><label>Metric <select name="metric" disabled></select></label></div>
+<div class="heat-wrap"><table class="patrol-table an-evidence"><caption>Detection</caption><thead><tr></tr></thead><tbody></tbody></table></div>
+<p class="note" id="an-crossed-note"></p>
+<a href="/assets/patrol-crossed-v2.json">Download simulation results and site seeds (v2)</a> · <a href="/assets/patrol-crossed-v1.json">v1 (6 sites)</a>
+</article>
+<article class="an-wide" aria-labelledby="an-pipeline-title">
+<div class="an-bar"><h3 id="an-pipeline-title">Pipeline evidence map</h3><div class="an-controls"><label>Pipeline <select id="an-pipeline" disabled></select></label></div></div>
+<p id="an-registry-status" class="note" role="status">Reading the public run registry…</p>
+<nav class="an-evidence-links" aria-label="Specialized analytics"><a href="#learning">Training and compute</a><a href="/hub/#/lab">Model Lab</a><a href="/hub/#/runs">Run registry</a><a href="#evidence">Field evidence and qualification</a></nav>
+<div id="an-pipeline-map"></div>
+<div id="pipeline-funnel" class="pf-card"></div>
+<details id="an-pipeline-history" hidden><summary>Compare stage status across pipeline runs</summary><div id="an-pipeline-matrix" class="heat-wrap"></div></details>
+</article>
+<article class="an-wide" aria-labelledby="an-evidence-title">
+<div class="an-bar"><h3 id="an-evidence-title">Compare completed runs</h3><div class="an-controls"><label>Benchmark <select id="an-benchmark"><option value="hardware">Robots, hardware and capacity</option><option value="navigation">Navigation and terrain</option><option value="patrol">Patrol, scenarios and fleet size</option><option value="field">Rover calibration</option><option value="hearing">Hearing and false alarms</option></select></label><label>Run <select id="an-benchmark-run" disabled></select></label></div></div>
+<p id="an-benchmark-status" class="note" role="status">Loading published comparisons…</p>
+<div id="an-benchmark-chart"></div>
+<details id="an-benchmark-tables" hidden><summary>View all values and scenario results</summary><div id="an-benchmark-results" class="heat-wrap"></div></details>
+<p class="note">Each comparison uses the selected run’s sites and assumptions.</p>
+<details open><summary>Run links and live status</summary>
+<p id="an-job-list" class="note" role="status">Checking pipeline status…</p>
+<p class="note"><a href="/hub/#/run/run-69ee61b3">Hardware and stacks</a> · <a href="/hub/#/run/run-1ba7e137">Navigation</a> · <a href="/hub/#/run/run-c391e552">Patrol scenarios</a> · <a href="/hub/#/run/run-018dccdb">Field calibration</a> · <a href="/hub/#/run/run-5834d180">Interrupted v8 pipeline</a></p>
+</details>
+</article>
+<article class="an-wide" aria-labelledby="an-lineage-title">
+<h3 id="an-lineage-title">How rover data enters the pipeline</h3>
+<div class="heat-wrap"><table class="patrol-table an-evidence"><thead><tr><th scope="col">Stage</th><th scope="col">Current evidence</th><th scope="col">Effect on model or decision</th></tr></thead><tbody>
+<tr><th scope="row">Field lap timing</th><td>Matched rover intervals benchmark travel timing. The input data and timing report stay on the DGX.</td><td>Checks speed, turn and wait assumptions. <a href="/hub/#/run/run-906e34c9">DGX benchmark</a></td></tr>
+<tr><th scope="row">Patrol and navigation</th><td>Rover measurements parameterize simulated patrol episodes. Simulated drives supply navigation training data.</td><td>The route-cost model feeds the patrol policy. Imitation and PPO train on simulated episodes. Human takeovers have yet to enter training.</td></tr>
+<tr><th scope="row">Detector training data</th><td>Published full-run detectors use synthetic RGB. The opt-in v6 candidate adds public COCO rehearsal.</td><td>A field evaluation needs approved independent labels and the incumbent’s predictions on the same frames.</td></tr>
+<tr><th scope="row">Engrams and capabilities</th><td>The private timing replay creates provisional engrams from earlier laps and scores retrieval on later laps.</td><td>Compares timing with and without memory. Patrol still needs verified cross-session retrieval and a replay on independent routes.</td></tr>
+</tbody></table></div>
+</article>
+<header class="heading"><span>Detector and patrol analysis</span><div><h2>What the evidence says</h2></div></header>
+<ol id="an-findings" class="findings" aria-live="polite"><li>Reading every scored run…</li></ol>
+<div class="an-duo"><article><h3>Is the detector getting better?</h3><p class="note">Held-out test mAP50 per run. Lines join runs scored on the same frozen test set; never compare across sets.</p><div id="an-trajectory"></div><p class="note" id="an-sets"></p></article>
+<article><h3>What did each point cost?</h3><p class="note">Test mAP50 against DGX GPU hours spent training that run. Orange is the latest.</p><div id="an-compute"></div></article></div>
+<article class="an-wide"><div class="an-bar"><h3>Where does it still miss?</h3><div class="an-controls"><div role="group" aria-label="Breakdown"><button type="button" data-an-view="conditions">Light and weather</button><button type="button" data-an-view="range">Distance</button></div><label>Run <select id="an-run"></select></label></div></div>
+<p class="note">Share of test objects found, by class. Stronger orange means more misses. Pale dashed cells have fewer than 5 images and are not judged. Hover a cell for counts and the 95% interval.</p><div id="an-heat"></div></article>
+<article class="an-wide"><h3>Learned patrol against the rule</h3><div id="an-patrol"></div><p class="note" id="an-patrol-note"></p></article>
+</section>
+<section data-workspace="evidence" hidden>
+<section class="study" aria-labelledby="candidate-checks-title"><div class="study-title"><div><span class="eyebrow">Current pipeline · evidence by test</span><h2 id="candidate-checks-title">Readiness</h2></div></div>
+<div id="candidate-checks" aria-live="polite">Checking the run registry…</div></section>
+<header class="heading"><span>Sim-to-real / Validation</span><div><h2>What still needs testing?</h2></div></header>
+<div class="test-agenda">
+<article><h3>Repeat the comparison</h3><p>Pair predictions by image on the frozen split. Estimate the interval for the candidate–baseline difference and repeat across seeds.</p><a href="#learning">Matched evaluations →</a></article>
+<article><h3>Measure the target computer</h3><p>Run the exported checkpoint on the exact Jetson profile at the intended resolution. Measure p95 latency, energy and sustained temperature.</p><a href="/hub/#/lab">Hardware evidence →</a></article>
+<article><h3>Test transfer to the field</h3><p>Align camera and robot clocks, verify an uploaded session, then freeze labelled field scenes. Compare shadow predictions with timestamped field detections on the same frames.</p><a href="/field/">Field protocol →</a></article></div>
+<header class="heading"><span>Field evidence / Qualification</span><div><h2>Capture to release</h2></div></header>
+<div class="field-pulse" id="field-pulse" aria-live="polite">Checking field receiver…</div>
+<div class="grid"><div class="loop-step"><small>01</small><h3>Capture</h3><small id="loop-rover">Awaiting field evidence</small></div><div class="loop-step"><small>02</small><h3>Transfer</h3><small id="loop-transfer">ARRIVED gate</small></div><div class="loop-step"><small>03</small><h3>Integrity</h3><small id="loop-integrity">SHA-256</small></div><div class="loop-step"><small>04</small><h3>Clock alignment</h3><small id="loop-sync">Not qualified</small></div><div class="loop-step"><small>05</small><h3>Dataset freeze</h3><small id="loop-annotation">QA required</small></div><div class="loop-step"><small>06</small><h3>Training</h3><small id="loop-dgx">DGX</small></div><div class="loop-step"><small>07</small><h3>Publication</h3><small id="loop-cloud">Worker + D1</small></div><div class="loop-step"><small>08</small><h3>Qualification</h3><small id="loop-gate">No autonomous OTA</small></div></div>
+<p class="note">FIELD qualification requires a labelled evaluation on target hardware.</p></section>
+<section data-workspace="fleet" hidden>
+<header class="heading"><div><h2>Hardware</h2></div></header>
+<p class="note">Browse reference platforms and sensor kits. The benchmark estimates trade-offs in simulation. On-device claims need measurements from the exact robot and runtime.</p>
+<div id="sensor-matrix"></div><p class="workspace-lede"><a class="brief-text-link" href="/?benchmark=hardware#analysis">Compare hardware configurations</a></p><details><summary>Platform registry</summary><div id="fleet" class="fleet-grid"></div></details></section></main>
+<footer class="ff"><div class="in"><p>One brain. Any robot. Every site. A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. Raw recordings stay on their own machine. <span id="connection" role="status"></span> <span id="updated"></span></p><nav aria-label="More"><a href="#trace">The check</a><a href="/hub/#/runs">Runs</a><a href="/field/">Field</a><a href="/system/">System</a><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div></footer>
+<script defer src="/assets/fsp.js?v=2"></script><script defer src="/assets/front-door.js?v=2"></script><script defer src="/assets/site-run.js?v=23"></script><script defer src="/assets/one-brain.js?v=28"></script><script defer src="/assets/landing.js?v=21"></script><script defer src="/assets/intelligence-report.js"></script><script defer src="/assets/candidate-checks.js"></script><script defer src="/assets/instruments.js"></script><script defer src="/assets/workspaces.js?v=22"></script><script defer src="/assets/research.js?v=1"></script><script defer src="/assets/observatory.js?v=1"></script><script defer src="/assets/analysis.js?v=1"></script><script defer src="/assets/crossed.js"></script><script defer src="/assets/run-board.js?v=21"></script>
+</body></html>

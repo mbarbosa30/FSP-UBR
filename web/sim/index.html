@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/assets/fsp.css">
 <meta name="description" content="The FSP twin: five simulated patrol sites with every robot sense, seeded scenarios and exact labels for training, plus an on-demand planner: drop a point or draw a perimeter, pick presets, and get a recommended fleet, docks and routes rehearsed in simulation. Everything here is simulated.">
 <meta name="robots" content="noindex">
+<script>if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('embed');</script>
 <style>
 @font-face{font-family:'Archivo';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2-variations'),url(/fonts/archivo-latin-wdth-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-display:swap;font-weight:400;src:url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
@@ -303,6 +304,14 @@ button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{backgro
 #an-grid b{font-weight:400;font-size:22px}
 #bench{position:fixed;inset:0;z-index:40;overflow:auto;background:#101412;color:#E7E2D6;display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);gap:24px;padding:28px}
 #bench[hidden]{display:none}
+html.embed #top,html.embed #cap,html.embed #pip,html.embed #drive,html.embed #toast{display:none!important}
+#sim-tag{position:fixed;z-index:30;top:14px;left:16px;margin:0;font:600 12px/1 ui-monospace,monospace;letter-spacing:.16em;color:#E39B1B;pointer-events:none}
+#pack-bar{position:fixed;z-index:30;top:36px;left:16px;max-width:320px;color:#E7E2D6;font:500 12px/1.45 ui-monospace,monospace}
+#pack-bar button{font:500 13px/1 sans-serif;color:#E7E2D6;background:transparent;border:1px solid rgba(231,226,214,.45);border-radius:999px;min-height:32px;padding:0 12px;cursor:pointer}
+#pack-bar button[aria-pressed=true]{background:#E7E2D6;color:#101412}
+#pack-tag,#pack-line{margin:8px 0 0}
+#pack-line{max-width:36ch}
+html.embed #pack-bar{display:none}
 #bench h1{font:500 clamp(32px,4vw,52px)/1.02 sans-serif;letter-spacing:-.03em;margin:8px 0 16px}
 .bench-kicker{font:500 12px/1.4 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:#E39B1B;margin:0}
 #bench p{margin:0 0 10px;max-width:42ch;line-height:1.45}
@@ -315,7 +324,13 @@ button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{backgro
 </style>
 </head>
 <body>
-<section id="bench" aria-label="Trained patrol">
+<p id="sim-tag">SIM</p>
+<div id="pack-bar">
+  <button type="button" id="pack-run" aria-pressed="false">Patrol with run v23</button>
+  <p id="pack-tag"></p>
+  <p id="pack-line">simulated twin, not yet checked against field data</p>
+</div>
+<section id="bench" hidden aria-label="Trained patrol">
   <div class="bench-bar">
     <p class="bench-kicker">SIM · trained policy</p>
     <h1>One brain. Any robot. Every site.</h1>
@@ -349,13 +364,13 @@ button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{backgro
 <div id="pip"><span id="pip-t">UAV-1 · drone camera</span></div>
 <div id="toast" class="glass" role="status" aria-live="polite"></div>
 <div id="loading">Building the scene…</div>
-<noscript><p class="nos">The FSP twin and its on-demand planner need JavaScript and WebGL. Everything on this page is simulated: five patrol sites, and a planner that recommends a fleet, docks and routes for a perimeter you draw. <a href="/">Back to the FSP home page</a>.</p></noscript>
+<noscript><p class="nos">The recorded patrol needs JavaScript and WebGL. Without them this page cannot draw the 3D site. The flat gym map is the fallback when the 3D engine does not start. <a href="/">Back to the FSP home page</a>.</p></noscript>
 
 <header id="top">
   <a id="brand" href="/" aria-label="FSP home"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style="vertical-align:-5px;margin-right:8px"><circle cx="12" cy="12" r="9.5" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="1.2 2.6" stroke-linecap="round"/><circle cx="12" cy="2.5" r="2.4" fill="var(--sig)"/><circle cx="12" cy="12" r="2.2" fill="var(--ink)"/></svg><b>FSP</b> <span style="font-weight:400;opacity:.7;margin-right:6px">twin</span><span id="brand-sub"></span></a>
-  <div><a class="sim-benchmarks" href="/#analysis" aria-label="Simulation benchmarks">SIM · Benchmarks</a> · <a class="sim-benchmarks" href="/sim/site-replay.html">Site replay</a></div>
+  <div><a class="sim-benchmarks" href="/evidence/#analysis" aria-label="Simulation benchmarks">SIM · Benchmarks</a> · <a class="sim-benchmarks" href="/sim/site-replay.html">Site replay</a></div>
   <nav id="tabs" class="glass" aria-label="Sites">
-    <button data-go="port"></button><button data-go="energy"></button><button data-go="forest"></button><button data-go="airbase"></button><button data-go="lab"></button><button data-go="planner"></button><button data-go="plan"></button>
+    <button data-go="campaign"></button><button data-go="port"></button><button data-go="energy"></button><button data-go="forest"></button><button data-go="airbase"></button><button data-go="lab"></button><button data-go="planner"></button><button data-go="plan"></button>
   </nav>
   <div id="view">
     <button id="viewb" class="glass" aria-expanded="false" data-i18n="view">View</button>
@@ -393,7 +408,7 @@ button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{backgro
       <div><b id="an-stale">–</b><span id="an-stale-lbl">longest unwatched</span></div>
     </div>
     <canvas id="an-chart" width="640" height="96" role="img" aria-label="Events and alerts per second over the last two minutes"></canvas>
-    <p id="an-note">This session only. The posted route is on <a href="/#atlas">the record</a>.</p>
+    <p id="an-note">This session only. The posted route is on <a href="/evidence/#atlas">the record</a>.</p>
   </section>
 </aside>
 
@@ -408,8 +423,9 @@ button[aria-pressed=true],button[aria-current=true],.grp a[aria-current]{backgro
 
 <div id="plan" hidden><div class="card glass"><button id="plan-close" data-i18n="close"></button><div id="plan-body"></div></div></div>
 
-<script>window.armTwinWatch = function () { setTimeout(function () { if (!window.THREE) { var l = document.getElementById('loading'); if (l) { l.hidden = false; l.textContent = 'The 3D engine could not load. Check the connection and reload.'; } } }, 20000); };</script>
+<script>window.armTwinWatch = function () { setTimeout(function () { if (!window.THREE) { var l = document.getElementById('loading'); var b = document.getElementById('bench'); if (b) b.hidden = false; if (l) { l.hidden = false; l.textContent = 'The 3D engine could not load. The flat gym map is the fallback.'; } } }, 20000); };</script>
 <script src="bench.js?v=3"></script>
+<script src="pack-rule.js?v=1"></script>
 <script src="/assets/fsp.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/","three-mesh-bvh":"./vendor/three-mesh-bvh/src/index.js"}}</script>
 <script type="module">
@@ -433,8 +449,10 @@ THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 window.THREE = THREE;
 window.X = { OrbitControls, EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass, GTAOPass, BokehPass, RoundedBoxGeometry, mergeGeometries, EXRLoader };
-const s = document.createElement('script'); s.src = 'main.js'; document.body.appendChild(s);
+const s = document.createElement('script'); s.src = 'main.js?v=5'; document.body.appendChild(s);
 };
+window.startTwin();
+window.armTwinWatch();
 </script>
 </body>
 </html>
