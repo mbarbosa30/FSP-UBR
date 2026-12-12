@@ -49,6 +49,9 @@ def stages(a):
     jobs.append(patrol("controls","shift_eval","controls", [
         *common, "--sites", "100" if full else "3", "--minutes", "60" if full else "10",
         "--arms", *CONTROLS], ["controls.json", *[k+".json" for k in CONTROLS]]))
+    jobs.append(patrol("ear-layout", "ear_layout", "ear-layout", [
+        *common, "--sites", "100" if full else "2", "--minutes", "60" if full else "10"],
+        ["ear-layout.json"]))
     if full:
         import wide_perception
         parts = wide_perception.stages(ROOT, out, a.data, py, a.workers, initial=a.initial)
@@ -230,6 +233,15 @@ def outputs(a, stage):
             if a.profile == "wide" and not all(control["scheduler"][k] for k in
                      ("transit_samples", "multi_receiver", "visual_memory")):
                 raise ValueError("wide controls did not exercise required sensor and memory paths")
+    if stage.name == "ear-layout":
+        study = json.loads((a.out/"ear-layout/ear-layout.json").read_text())
+        sites = 100 if a.profile == "wide" else 2
+        posts = study.get("layouts", {}).get("posts_mics", {})
+        robots = study.get("layouts", {}).get("robots", {})
+        if (study.get("label") != "SIM" or study.get("release") is not False or not study.get("same_worlds")
+                or study.get("sites") != sites or posts.get("status") != "PROPOSED"
+                or robots.get("status") != "as_now" or "crossing" not in posts.get("located_by_method_and_loudness", {})):
+            raise ValueError("ear layout did not compare the same worlds")
     if stage.name == "site-and-motion":
         r = json.loads((a.out/"shift/results.json").read_text())
         if (r["benchmark"] != "site-v21" or r["release"] is not False or
