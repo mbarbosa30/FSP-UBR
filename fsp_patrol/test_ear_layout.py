@@ -1,8 +1,5 @@
 """Ear-layout accounting. No campaign and no network."""
-import os
 import unittest
-
-os.environ["FSP_SHIFT_VERSION"] = "21"
 
 import env as E
 from shift_world import build, configure

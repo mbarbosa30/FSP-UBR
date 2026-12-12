@@ -109,6 +109,16 @@ class ShiftTests(unittest.TestCase):
                     "budget_drops","receipts","nuisance","ack","backlogged","expired","retries","exposures",
                     "fixed_eyes","pages_sent","exposed_checks","windows_with_decision"), 0)))
         self.assertTrue(ev.report(rows)["qualified"])
+        saved = os.environ.get("FSP_SHIFT_VERSION")
+        os.environ["FSP_SHIFT_VERSION"] = "21"
+        try:
+            with patch.object(ev, "WIDE", True):
+                self.assertTrue(ev.report(rows)["qualified"])
+        finally:
+            if saved is None:
+                os.environ.pop("FSP_SHIFT_VERSION", None)
+            else:
+                os.environ["FSP_SHIFT_VERSION"] = saved
         for row in rows:
             if row["family"] == "comms_stress" and row["seed"] != ev.DEV[0]:
                 row.update(eyes=[None], pages=[None])

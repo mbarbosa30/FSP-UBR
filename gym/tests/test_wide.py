@@ -53,7 +53,7 @@ class Wide(unittest.TestCase):
         names = [s.name for s in jobs]
         self.assertEqual(len(names),46)
         self.assertEqual(len(set(names)),46)
-        self.assertLess(names.index("controls"), names.index("ear-layout"))
+        self.assertLess(names.index("ear-layout"), names.index("controls"))
         self.assertLess(names.index("ear-layout"), names.index("patrol-0"))
         self.assertLess(names.index("parity"),names.index("paired-replay"))
         self.assertLess(names.index("audio"),names.index("paired-replay"))
