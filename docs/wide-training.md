@@ -35,9 +35,9 @@ The wide plan requires CUDA in PyTorch and ONNX Runtime, an unoccupied GPU repor
 "$PY" -B gym/wide.py --profile wide --data "$DATA" --initial "$INIT" --out "$WORK/study" --workers 6 --execute
 ```
 
-## What the 45 stages cover
+## What the 46 stages cover
 
-1. Navigation cost learning and nine control arms, including camera-only, single-array, muted sensors, silence, constant notifications and invalid estimates. Negative controls and missing sensor-path coverage can stop the campaign before the expensive stages.
+1. Navigation cost learning and nine control arms, including camera-only, single-array, muted sensors, silence, constant notifications and invalid estimates. Negative controls and missing sensor-path coverage can stop the campaign before the expensive stages. The ear-layout stage then compares robot ears with proposed microphones on the posts that are already installed, on the same worlds and seeds. Located alerts are split by crossing versus loudness band, and by quiet, normal and loud.
 2. Strict dataset audit, RF-DETR Small training and evaluation at 512, ONNX export and full test-split parity on the GPU. Only matching class order, test and checkpoint identities can continue.
 3. Full procedural SELDNet audio training and evaluation, followed by the [paired vehicle fixture](inspection-replay.md) using both frozen checkpoints. Fixture agreement measures adapter behavior, not accuracy. No model is installed as a live sensor. The supplied thresholds are experimental. External stress corpora stay separate.
 4. Three patrol seeds with the learned navigation prior and body and terrain variation. The collector requires exactly the requested seed set. The patrol, site and robot learners use **simulated sensor probabilities**, not detector test scores as training targets. The new vision and hearing runs connect through replay, not through a claim of end-to-end policy training.

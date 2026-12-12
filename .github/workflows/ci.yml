@@ -38,6 +38,7 @@ jobs:
             fsp_patrol/test_site_engram.py fsp_patrol/test_site_platform.py fsp_patrol/test_shift.py fsp_patrol/test_transfer.py \
             fsp_patrol/test_wide_runtime.py fsp_patrol/test_living_site.py \
             fsp_patrol/test_rescore_saved.py \
+            fsp_patrol/test_ear_layout.py \
             fsp_audio/tests/test_site_replay.py fsp_audio/tests/test_inspection_replay.py
       - name: Shell syntax
         run: |
