@@ -100,7 +100,8 @@
 
   function note(seed) {
     const sha = (seed.sha256 || '').slice(0, 12);
-    text('tel-note', `Seed ${seed.seed} ships ${seed.ships || '—'}. ${seed.events} learned events. Stream sha256 ${sha}. Offline scorer ${seed.offline_agrees ? 'agrees' : 'does not agree'} with the episode ends. ${seed.ships_why || ''}`);
+    const why = String(seed.ships_why || '').replace(/held-out sites/gi, 'the development panel');
+    text('tel-note', `Seed ${seed.seed} ships ${seed.ships || '—'}. ${seed.events} learned events. Stream sha256 ${sha}. Offline scorer ${seed.offline_agrees ? 'agrees' : 'does not agree'} with the episode ends. ${why} Sites 100 to 139 are a development panel, not a sealed result.`);
   }
 
   function show(doc, index) {

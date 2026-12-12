@@ -13,8 +13,9 @@ function showWorkspace() {
   for (let disclosure = target?.closest('details'); disclosure; disclosure = disclosure.parentElement.closest('details')) {
     disclosure.open = true;
   }
-  document.querySelector('#workspace-picker').value = view;
-  window.FSP?.setNav('home');
+  const picker = document.querySelector('#workspace-picker');
+  if (picker) picker.value = view;
+  if (location.pathname === '/' || location.pathname === '/index.html') window.FSP?.setNav('home');
   for (const link of links) {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
