@@ -3,11 +3,11 @@
   "recipe": "fsp-wide-v22",
   "scope": "development",
   "release": false,
-  "as_of": "2026-12-12T01:34:37Z",
+  "as_of": "2026-12-12T01:57:10Z",
   "status": "running",
-  "stage": 5,
+  "stage": 9,
   "total": 46,
-  "completed": 4,
+  "completed": 8,
   "images": 2623,
   "control_shifts": 6000
 }

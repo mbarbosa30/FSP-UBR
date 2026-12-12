@@ -38,6 +38,16 @@ Run outputs are hashed into a manifest. They are signed only when a local signin
 
 The full recipe places ear-layout before the control arms and before patrol. Those later stages still use robot ears only. `cue_first` is one of the control arms.
 
+## This run
+
+`wide-v22-01` stays on robot ears through patrol. Post ears passed the rule written above, and they are the headline of the next run, not a switch inside this one. A recipe change cannot resume.
+
+The saved comparison is `docs/ear-layout-v22.json`. Posts located 391 of 600, robots 336 of 600. The 95% intervals are 0.612–0.690 and 0.519–0.600. False pages per hour stayed 0.073 and the quiet-window share stayed 0.90. `same_worlds` is true.
+
+A replay of those worlds, `docs/ear-layout-v22-replay.json`, matches that tally and splits the mechanism. On robot ears, 325 of the 336 fixes are a loudness band first (median 324.5 s). A later sample relabels 283 of them as crossings. Of the 294 final crossings, 273 are one robot that moved a median 5.3 m, 14 are two samples from the same spot whose rays meet at the microphone, and 7 are two different ears. Post mics are faster on the first fix (median 66.6 s) and have 61 two-ear crossings. Dropping only the same-spot fixes leaves 322 robot locates against 279 post locates. That cut was not in the pre-registered rule. The next run reports the first fix separately from the relabel, and it does not call a fix at the microphone a crossing.
+
+Vision training on this run stopped at epoch 15 of 30. The best validation mAP50 was 0.597 at epoch 9. The test eval is map50 0.656 on the same 216 images. v21 stopped at epoch 6 and its test map50 was 0.667. Hearing training started after export parity.
+
 ## What changed from v21
 
 Hearing no longer treats the true distance as a range. A location is a crossing of two bearings within 30 m, or one bearing plus a loudness band of 12, 30, or 60 m estimated from received level. The band assumes a normal source. Quiet and loud sit 12 dB to either side, so a loud sound far away can be placed about four times too near. Crossings and bands are counted separately, and each is split by the true loudness.

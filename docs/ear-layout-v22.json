@@ -1,0 +1,175 @@
+{
+  "benchmark": "ear-layout",
+  "clock_limit_m": 6.9,
+  "families": [
+    "drone_watch",
+    "fence_walker",
+    "comms_stress",
+    "subghz",
+    "two_at_once",
+    "noise_only"
+  ],
+  "label": "SIM",
+  "layouts": {
+    "posts_mics": {
+      "arrivals": 600,
+      "arrivals_by": {
+        "loud": 220,
+        "normal": 225,
+        "quiet": 155
+      },
+      "ears_at_event": {
+        "0": 433,
+        "1": 130,
+        "2plus": 37
+      },
+      "episodes": 600,
+      "false_per_h": 0.07333333333333333,
+      "fence_overlap_ge2": {
+        "loud": 0.1276449863215491,
+        "normal": 0.026555492424242495,
+        "quiet": 0.0028784827441077467
+      },
+      "located": 391,
+      "located_by_method_and_loudness": {
+        "band": {
+          "loud": {
+            "arrivals": 220,
+            "located": 21,
+            "share": 0.09545454545454546
+          },
+          "normal": {
+            "arrivals": 225,
+            "located": 7,
+            "share": 0.03111111111111111
+          },
+          "quiet": {
+            "arrivals": 155,
+            "located": 19,
+            "share": 0.12258064516129032
+          }
+        },
+        "crossing": {
+          "loud": {
+            "arrivals": 220,
+            "located": 163,
+            "share": 0.740909090909091
+          },
+          "normal": {
+            "arrivals": 225,
+            "located": 148,
+            "share": 0.6577777777777778
+          },
+          "quiet": {
+            "arrivals": 155,
+            "located": 33,
+            "share": 0.2129032258064516
+          }
+        }
+      },
+      "located_interval": {
+        "high": 0.6897952069340177,
+        "low": 0.6120366043003376
+      },
+      "post_mics": {
+        "max": 4,
+        "min": 3
+      },
+      "quiet": 0.9,
+      "status": "PROPOSED"
+    },
+    "robots": {
+      "arrivals": 600,
+      "arrivals_by": {
+        "loud": 220,
+        "normal": 225,
+        "quiet": 155
+      },
+      "ears_at_event": {
+        "0": 545,
+        "1": 55,
+        "2plus": 0
+      },
+      "episodes": 600,
+      "false_per_h": 0.07333333333333333,
+      "fence_overlap_ge2": {
+        "loud": 0.009657065446127948,
+        "normal": 0.0018162984006734003,
+        "quiet": 0.0002975799663299664
+      },
+      "located": 336,
+      "located_by_method_and_loudness": {
+        "band": {
+          "loud": {
+            "arrivals": 220,
+            "located": 13,
+            "share": 0.05909090909090909
+          },
+          "normal": {
+            "arrivals": 225,
+            "located": 8,
+            "share": 0.035555555555555556
+          },
+          "quiet": {
+            "arrivals": 155,
+            "located": 21,
+            "share": 0.13548387096774195
+          }
+        },
+        "crossing": {
+          "loud": {
+            "arrivals": 220,
+            "located": 147,
+            "share": 0.6681818181818182
+          },
+          "normal": {
+            "arrivals": 225,
+            "located": 126,
+            "share": 0.56
+          },
+          "quiet": {
+            "arrivals": 155,
+            "located": 21,
+            "share": 0.13548387096774195
+          }
+        }
+      },
+      "located_interval": {
+        "high": 0.6001717510820819,
+        "low": 0.5192348948624146
+      },
+      "post_mics": {
+        "max": 0,
+        "min": 0
+      },
+      "quiet": 0.9,
+      "status": "as_now"
+    }
+  },
+  "minutes": 60,
+  "note": "Quiet and loud sources sit 12 dB either side of normal. A single-array band assumes a normal source, so a loud sound far away can be placed about four times too near. Crossings and bands are counted apart, and each is split by the true loudness. The shared clock groups events in 20 ms, about 7 m of sound travel: fine for a crossing, not a time-difference fix across posts.",
+  "release": false,
+  "same_worlds": true,
+  "scope": "development",
+  "sites": 100,
+  "source_levels": "ASSUMED",
+  "source_shift_6db": {
+    "+6": {
+      "calls": 18,
+      "locate_flips": 2
+    },
+    "-6": {
+      "calls": 18,
+      "locate_flips": 3
+    }
+  },
+  "training_seeds_required": 3,
+  "verdict": {
+    "false_per_h_not_worse": true,
+    "located_separated": true,
+    "pass": true,
+    "posts_hits_needed_to_separate": 385,
+    "quiet_not_worse": true,
+    "rule": "Post ears matter only when their located share is higher, the 95% Clopper-Pearson intervals do not overlap, false pages per hour do not rise, and the quiet-window share does not fall. Three training seeds are required before calling an arm. One seed is not a result."
+  }
+}

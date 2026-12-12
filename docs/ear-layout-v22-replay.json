@@ -1,0 +1,30 @@
+{
+  "label": "SIM",
+  "source": "replay of the wide-v22-01 ear-layout worlds with the same code",
+  "matches_saved_located_by": true,
+  "note": "A crossing label is the final method. Most alerts are a loudness band first. A later sample from the same ear relabels them. same_place means the two rays meet at the microphone. one_sender_moved is one robot or one post heard twice from different positions. two_senders is the only pair from different ears.",
+  "robots": {
+    "located": 336,
+    "arrivals": 600,
+    "final": {"crossing": {"quiet": 21, "normal": 126, "loud": 147}, "band": {"quiet": 21, "normal": 8, "loud": 13}},
+    "first_method": {"band": 325, "crossing": 11},
+    "median_s_to_first_fix": 324.5,
+    "median_s_to_final_crossing": 368.0,
+    "median_s_final_band": 401.4,
+    "crossing_kinds": {"one_sender_moved": 273, "same_place": 14, "two_senders": 7},
+    "moved_baseline_m": 5.3,
+    "same_place_hit_to_sensor_m": 0.0
+  },
+  "posts_mics": {
+    "located": 391,
+    "arrivals": 600,
+    "final": {"crossing": {"quiet": 33, "normal": 148, "loud": 163}, "band": {"quiet": 19, "normal": 7, "loud": 21}},
+    "first_method": {"band": 377, "crossing": 14},
+    "median_s_to_first_fix": 66.6,
+    "median_s_to_final_crossing": 106.0,
+    "median_s_final_band": 420.0,
+    "crossing_kinds": {"one_sender_moved": 171, "same_place": 112, "two_senders": 61},
+    "moved_baseline_m": 4.4,
+    "same_place_hit_to_sensor_m": 0.0
+  }
+}
