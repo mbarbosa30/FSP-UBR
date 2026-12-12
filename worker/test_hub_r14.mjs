@@ -33,9 +33,10 @@ ok('one ordered nav table with canonical public destinations',
   ]));
 ok('fsp.js exposes setNav for the router', fspJs.includes('const setNav = tab =>') && fspJs.includes('setNav, nav: FSP_NAV'));
 const home = read('web/index.html');
-ok('observatory uses shared nav and gives access to engineering records and Field',
-  home.includes('data-fsp-nav') && home.includes('href="#intel-workbench"') && home.includes('href="/field/"'));
-ok('old /intelligence/ page only redirects to the observatory', read('web/intelligence/index.html').includes("location.replace('/#analysis')"));
+const notebook = read('web/evidence/index.html');
+ok('home is the patrol and the notebook keeps the engineering records',
+  home.includes('data-fsp-nav') && home.includes('One brain. Any robot. Every site.') && notebook.includes('href="#intel-workbench"') && notebook.includes('href="/field/"'));
+ok('old /intelligence/ page opens the evidence notebook', read('web/intelligence/index.html').includes("location.replace('/evidence/')"));
 
 // 2 · Pages built on the shared system carry the shared nav element and load fsp.js.
 const pages = ['web/hub/index.html', 'web/system/index.html', 'web/sim/index.html', 'web/ubr/index.html'];
