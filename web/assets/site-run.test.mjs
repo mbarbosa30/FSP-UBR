@@ -266,6 +266,22 @@ const widePath = '/sim/site-v23-progress.json';
 const snapshot = { ...JSON.parse(read('../sim/site-v23-progress.json')), status:'running',
   stage:6, completed:5, epoch:3, epochs:30, step:349 };
 
+test('a failed snapshot says where it stopped', async () => {
+  const failed = { ...JSON.parse(read('../sim/site-v23-progress.json')), status:'failed', stage:13, completed:12,
+    note:'stopped at patrol seed 0, bookkeeping bug' };
+  const {nodes} = await page({[widePath]: failed, '/sim/site-v23-board.json': null});
+  assert.match(nodes['wide-stage'].textContent, /stopped at patrol seed 0, bookkeeping bug/);
+  assert.match(nodes['wide-asof'].textContent, /Failed/);
+});
+
+test('the campaign board draws the measured rows', async () => {
+  const board = JSON.parse(read('../sim/site-v23-board.json'));
+  const {nodes} = await page({[widePath]: snapshot, '/sim/site-v23-board.json': board});
+  assert.match(nodes['wide-board'].textContent, /0\.651/);
+  assert.match(nodes['wide-board'].textContent, /Post mics/);
+  assert.match(nodes['wide-board'].textContent, /387/);
+});
+
 test('the hearing stage does not display the previous detector epoch', async () => {
   const {nodes} = await page({[widePath]:{...snapshot,stage:10,completed:9,epoch:undefined,epochs:undefined,step:undefined}});
   assert.match(nodes['wide-stage'].textContent,/Stage 10\/47 · Hearing training/);
