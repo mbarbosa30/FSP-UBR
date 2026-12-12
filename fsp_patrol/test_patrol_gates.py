@@ -92,6 +92,8 @@ class T(unittest.TestCase):
         self.assertFalse(PG.collapsed_below(0.50, 0.554))
         self.assertTrue(PG.collapsed_below(0.45, 0.554))
         self.assertFalse(PG.collapsed_below(None, 0.554))
+        self.assertFalse(PG.collapse_stop(19, 0.245, 0.535, 60))
+        self.assertTrue(PG.collapse_stop(59, 0.245, 0.535, 60))
 
     def test_early_stop_v6_case(self):
         # no gain at all since the clone (last gain iter -1): first possible stop is iter 99, the

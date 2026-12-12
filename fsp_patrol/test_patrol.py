@@ -130,6 +130,21 @@ class T(unittest.TestCase):
         res = SC.run_suite(E.policy_target, 2, kit, episodes=1)
         self.assertEqual(set(res), set(SC.NAMES)); self.assertIsNotNone(res["low_battery"]["pass_share"])
 
+    def test_hearing_tripwire_does_not_require_a_camera(self):
+        import scenarios as SC
+        ep = dict(detected=0, intruders=2, false_alerts_per_h=0, stranded=0, stuck=0,
+                  key_watched_share=1, stale_share=0, ttd_s=[], located_alerts=1, located_s=[4.0],
+                  audio_led=0, audio_led_night=0, audio_led_occluded=0, audio_led_out_of_fov=0,
+                  audio_led_beyond_camera=0)
+        score = SC.family_score("far_hearing", [ep])
+        self.assertEqual(score["value"], 0.5)
+        self.assertEqual(score["eyes_share"], 0)
+        self.assertEqual(score["question_hits"], 0)
+        rule = dict(ep, located_alerts=0, located_s=[], value=0, pass_share=0)
+        self.assertTrue(SC.passes("far_hearing", score, rule))
+        self.assertIsNone(SC.scored_pass("low_battery", {"pass_share": 0, "stranded": 0, "median_gap_s": 9000},
+                                         {"pass_share": 0, "stranded": 0, "median_gap_s": 9000}))
+
 
 if __name__ == "__main__":
     unittest.main()
