@@ -39,12 +39,14 @@
   ];
   let sharedWide = false;
   let registryActive = false;
+  let wideSnapshot = null;
 
   function updateHeader() {
     byId('registry-strip').hidden = sharedWide && !registryActive;
-    if (sharedWide && !registryActive) {
+    if (sharedWide && !registryActive && wideSnapshot) {
+      const d = wideSnapshot;
       byId('site-pill').href = '#campaign';
-      text('site-pill', 'v23 · DGX');
+      text('site-pill', `v23 · stage ${d.stage} of ${d.total} · ${d.as_of.slice(0, 16).replace('T', ' ')} UTC`);
     }
   }
 
@@ -74,6 +76,7 @@
     text('wide-evidence', `${d.completed}/${d.total} · ${d.images.toLocaleString('en-US')} images`);
     byId('wide-status').hidden = false;
     sharedWide = true;
+    wideSnapshot = d;
     updateHeader();
   }
 

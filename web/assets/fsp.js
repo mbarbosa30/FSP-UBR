@@ -13,14 +13,11 @@
 (() => {
   const root = document.documentElement, KEY = 'fsp-theme';
   const FSP_NAV = [
-    ['tonight', 'Tonight', '/', '/'],
-    ['record', 'Record', '/#atlas', '/#atlas'],
-    ['data', 'Data', '#/data', '/hub/#/data'],
-    ['gym', 'Gym', '#/gym', '/hub/#/gym'],
-    ['lab', 'Models', '#/lab', '/hub/#/lab'],
-    ['runs', 'Runs', '#/runs', '/hub/#/runs'],
-    ['sim', 'Twin', '/sim/', '/sim/'],
-    ['system', 'System', '/system/', '/system/'],
+    ['home', 'Home', '/', '/'],
+    ['twin', 'Twin', '/sim/', '/sim/'],
+    ['evidence', 'Evidence', '/#campaign', '/#campaign'],
+    ['field', 'Field', '/field/', '/field/'],
+    ['method', 'Method', '/system/', '/system/'],
   ];
   const inHub = location.pathname.startsWith('/hub');
   const navHref = e => inHub ? e[2] : e[3];
@@ -31,6 +28,9 @@
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   document.querySelectorAll('[data-fsp-nav]').forEach(n => { n.innerHTML = navHTML(); setNav(n.dataset.navActive || ''); });
+  document.querySelectorAll('footer.ff').forEach(f => {
+    f.innerHTML = '<div class="in"><p>A number is SIM, DGX, ASSUMED, or PROPOSED, and it says which. This site is for protection. It does not publish field recordings.</p><nav aria-label="More"><a href="https://github.com/mbarbosa30/FSP-UBR">GitHub</a></nav></div>';
+  });
   const sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
   const moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1Z"/></svg>';
   const now = () => root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day');
@@ -45,17 +45,17 @@
   // live run while v7 had failed and v6 was cancelled. It now reflects the latest
   // pipeline run's live_status (same 300 s staleness rule as the hub), and stays "Hub"
   // — a plain link, not a state claim — until the summary answers or if it cannot be reached.
-  const pills = document.querySelectorAll('.live-pill');
+  const pills = document.querySelectorAll('.live-pill, #site-pill');
   if (pills.length) {
-    const paint = (label, cls, title) => pills.forEach(a => { a.classList.remove('live', 'stalled', 'failed', 'finished', 'cancelled'); if (cls) a.classList.add(cls); a.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = label; }); a.title = title || ''; });
-    fetch('/api/summary').then(r => r.ok ? r.json() : null).then(d => {
-      const runs = (d && d.runs) || [];
-      const pipe = runs.filter(x => x.kind === 'pipeline').sort((a, b) => Date.parse(b.started) - Date.parse(a.started))[0];
-      if (!pipe) return;
-      const stalled = pipe.live_status === 'stalled' || (pipe.status === 'running' && ((pipe.heartbeat_age_s != null && pipe.heartbeat_age_s > 300) || (pipe.heartbeat_age_s == null && pipe.last_heartbeat_at == null && Date.parse(pipe.started) && Date.now() - Date.parse(pipe.started) > 300e3)));
-      const ls = pipe.live_status || (pipe.status === 'done' ? 'finished' : pipe.status === 'failed' || pipe.status === 'cancelled' ? pipe.status : stalled ? 'stalled' : 'running');
-      const label = { running: 'Live', stalled: 'Stalled', failed: 'Failed', finished: 'Finished', cancelled: 'Cancelled' }[ls] || 'Hub';
-      paint(label, ls === 'running' ? 'live' : ls, 'Latest run: ' + (pipe.name || pipe.id) + ' — ' + label.toLowerCase());
+    const paint = label => pills.forEach(a => {
+      a.classList.remove('live', 'stalled', 'failed', 'finished', 'cancelled');
+      if (a.id === 'site-pill') a.textContent = label;
+      else a.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = label; });
+    });
+    fetch('/sim/site-v23-progress.json', { credentials: 'omit' }).then(r => r.ok ? r.json() : null).then(d => {
+      if (!d || d.recipe !== 'fsp-wide-v23' || !d.stage || !d.total || typeof d.as_of !== 'string') return;
+      const when = d.as_of.slice(0, 16).replace('T', ' ');
+      paint(`v23 · stage ${d.stage} of ${d.total} · ${when} UTC`);
     }).catch(() => {});
   }
   const els = document.querySelectorAll('.draw');
