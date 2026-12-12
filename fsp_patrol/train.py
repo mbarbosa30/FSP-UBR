@@ -202,9 +202,9 @@ def camera_range_rows(table):
 
 
 def camera_from_detector(eval_path, budget="5", cls="person"):
-    """Swap the camera's per-look detection probability (day, night) for the detector's SIM recall at a fixed false-positive
-    budget (eval_detector.py operating_points, <= budget FP per 1,000 frames without that class). Night pools night and dusk.
-    An assumed rate stays only when the measured interval contains it. Otherwise the bound nearest the assumption is installed.
+    """Swap the camera's per-look detection probability for the detector's SIM recall at a fixed false-positive
+    budget (eval_detector.py operating_points, <= budget FP per 1,000 frames without that class).
+    Day, dusk and night stay separate. An assumed rate stays only when the clip-level interval contains it.
     The camera false-alarm rate stays assumed: a per-frame FP rate is not a per-hour alert rate without the robot's frame
     rate and alert rule. -> {param: source} and changes E.CFG in place."""
     ev = json.load(open(eval_path))
@@ -212,59 +212,78 @@ def camera_from_detector(eval_path, budget="5", cls="person"):
     if not op or not op.get("by_tod"):
         raise SystemExit(f"[patrol] {eval_path} has no operating point for {cls} at {budget} FP per 1,000 frames (re-score with the current eval_detector.py)")
     bt = op["by_tod"]
-    def pooled(keys):
-        k = sum(bt[t]["tp"] for t in keys if t in bt); n = sum(bt[t]["n_gt"] for t in keys if t in bt)
-        return k, n
-    day_k, nd = pooled(["day"]); night_k, nn_ = pooled(["night", "dusk"])
-    old = E.CFG["sensors"]["camera"]["p"]
-    day_p, day_ok = PG.install_measured(day_k, nd, old[0])
-    night_p, night_ok = PG.install_measured(night_k, nn_, old[1])
-    new = (day_p, night_p)
-    E.CFG["sensors"]["camera"]["p"] = new
+    cam = E.CFG["sensors"]["camera"]
+    old_pair = tuple(cam["p"])
+    old_light = dict(cam.get("p_light") or {"day": old_pair[0], "dusk": old_pair[1], "night": old_pair[1]})
     tag = f"SIM detector {os.path.basename(os.path.dirname(os.path.abspath(eval_path)))}: {cls} recall at <= {budget} FP per 1,000 frames (threshold {round(op['threshold'], 3)}), test set {str(ev.get('test_set_sha256', ''))[:12]}"
-    def side(ok, k, n, installed, assumed):
+    def counts(light):
+        row = bt.get(light) or {}
+        clips = row.get("clips") or []
+        k = sum(int(c.get("passes") or 0) for c in clips) if clips else int(row.get("tp") or 0)
+        n = sum(int(c.get("trials") or 0) for c in clips) if clips else int(row.get("n_gt") or 0)
+        return k, n, clips
+    def side(ok, k, n, clips, installed, assumed):
         if not n:
             return "assumed (no frames in the test set)"
-        lo, hi = PG.binomial_interval(k, n)
+        lo, hi = PG.cluster_interval(clips)
         measured = k / n
+        if lo is None:
+            return f"assumed (n={n} boxes, {len(PG._clip_rows(clips))} clips; frames in one clip are one draw, so the instance interval stays off the sensor; measured {measured:.4f})"
         if not ok:
-            return f"assumed (n={n}, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] contains {assumed})"
-        return tag + f", n={n}, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] sets {installed}"
-    pooled = {}
-    for row in ev.get("by_range") or []:
-        if row.get("class") != cls or row.get("tod") not in ("day", "night", "dusk"):
+            return f"assumed ({len(PG._clip_rows(clips))} clips, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] contains {assumed})"
+        return tag + f", {len(PG._clip_rows(clips))} clips, measured {measured:.4f}, interval [{lo:.4f}, {hi:.4f}] sets {installed}"
+    installed = {}
+    sources = {}
+    for light in ("day", "dusk", "night"):
+        k, n, clips = counts(light)
+        value, ok = PG.install_measured(k, n, old_light.get(light, old_pair[0] if light == "day" else old_pair[1]), clips)
+        installed[light] = value
+        sources["camera.p_%s" % light] = side(ok, k, n, clips, value, old_light.get(light, old_pair[1]))
+    new = (installed["day"], installed["night"])
+    cam["p"] = new
+    cam["p_light"] = installed
+    range_rows = op.get("by_range_at_threshold") or []
+    grouped = {}
+    for row in range_rows:
+        if row.get("class") not in (None, cls) or row.get("tod") not in ("day", "dusk", "night"):
             continue
-        light = "night" if row["tod"] in ("night", "dusk") else "day"
-        band_name = str(row.get("band"))
-        tp, n = pooled.get((band_name, light), (0, 0))
-        pooled[(band_name, light)] = (tp + int(row.get("passes") or 0), n + int(row.get("trials") or 0))
+        key = (str(row.get("band")), row["tod"])
+        bucket = grouped.setdefault(key, [])
+        bucket.extend(row.get("clips") or [])
     table = {}
     range_sources = {}
-    for (band_name, light), (tp, n) in pooled.items():
-        assumed = night_p if light == "night" else day_p
-        value, ok = PG.install_measured(tp, n, assumed)
+    for (band_name, light), clips in grouped.items():
+        assumed = installed[light]
+        k = sum(int(c.get("passes") or 0) for c in clips)
+        n = sum(int(c.get("trials") or 0) for c in clips)
+        value, ok = PG.install_measured(k, n, assumed, clips)
         if ok:
             table[(band_name, light)] = value
-        lo, hi = PG.binomial_interval(tp, n) if n else (None, None)
-        range_sources["camera.p.%s.%s" % (band_name, light)] = (
-            tag + ", n=%d, interval [%s, %s] sets %s" % (n, lo, hi, value) if ok
-            else "assumed (n=%d, interval [%s, %s] contains %s)" % (n, lo, hi, assumed))
+        lo, hi = PG.cluster_interval(clips)
+        if lo is None:
+            text = "assumed (%d clips; the instance count stays off the sensor)" % len(PG._clip_rows(clips))
+        elif ok:
+            text = tag + ", %d clips, interval [%s, %s] sets %s" % (len(PG._clip_rows(clips)), lo, hi, value)
+        else:
+            text = "assumed (%d clips, interval [%s, %s] contains %s)" % (len(PG._clip_rows(clips)), lo, hi, assumed)
+        range_sources["camera.p.%s.%s" % (band_name, light)] = text
     global CAMERA_P_RANGE
     E.CFG["sensors"]["camera"]["p_range"] = table
     CAMERA_P_RANGE = [{"band": band, "light": light, "p": value} for (band, light), value in sorted(table.items())]
-    return {"camera.p_day": side(day_ok, day_k, nd, day_p, old[0]),
-            "camera.p_night": side(night_ok, night_k, nn_, night_p, old[1]),
+    return {**sources,
             "camera.fa_h": "assumed (a per-frame FP rate is not a per-hour alert rate)",
             "radar, lidar, mics, speeds, energy, stuck risk": "assumed",
             **range_sources,
-            "_values": {"camera.p": list(new), "was": list(old),
+            "_values": {"camera.p": list(new), "was": list(old_pair), "p_light": dict(installed),
                         "camera.p_range": {("%s|%s" % k): v for k, v in table.items()}}}
 
 
 def mics_from_audio(eval_path, budget="1.0"):
     """Swap the mic array's detection probability and false-alarm rate for the audio model's SIM operating point
     (fsp_audio/train.py eval.json, intrusion cues pooled, at <= budget false alarms per hour on validation background audio).
-    Same value for day and night: the simulated soundscapes have no day/night difference. Range stays assumed.
+    Day, dusk and night are installed separately when the eval splits clips by light. An unsplit eval
+    does not pretend to be a night edge: quieter night beds are a property of the generator, not of that file.
+    Range stays assumed.
     -> {param: source}; changes E.CFG in place."""
     ev = json.load(open(eval_path))
     requested = float(budget)
@@ -287,7 +306,30 @@ def mics_from_audio(eval_path, budget="1.0"):
     elif pointer:
         print("[patrol] ear is over the alert budget "
               f"({report.get('heldout_raw_cues_per_h')} per hour). The cue still enters the site picture. The team is told. Eyes are tasked.", flush=True)
-    E.CFG["sensors"]["mics"]["p"] = (round(op["recall"], 4), round(op["recall"], 4))
+    recall = round(op["recall"], 4)
+    by_light = op.get("by_light") or {}
+    mic = E.CFG["sensors"]["mics"]
+    old_mic = dict(mic.get("p_light") or {"day": mic["p"][0], "dusk": mic["p"][0], "night": mic["p"][1]})
+    lights = {}
+    light_notes = {}
+    for light in ("day", "dusk", "night"):
+        block = by_light.get(light) or {}
+        clips = block.get("clips") or []
+        if clips:
+            k = sum(int(c.get("passes") or 0) for c in clips)
+            n = sum(int(c.get("trials") or 0) for c in clips)
+            value, ok = PG.install_measured(k, n, old_mic.get(light, recall), clips)
+            lights[light] = value
+            lo, hi = PG.cluster_interval(clips)
+            light_notes[light] = "assumed" if not ok or lo is None else "measured"
+        elif light == "day":
+            lights[light] = recall
+            light_notes[light] = "unsplit"
+        else:
+            lights[light] = old_mic.get(light, mic["p"][1])
+            light_notes[light] = "unsplit"
+    mic["p"] = (lights["day"], lights["night"])
+    mic["p_light"] = lights
     synthetic = op.get("test_false_alarms_per_h")
     if synthetic is not None:
         E.CFG["sensors"]["mics"]["fa_h"] = float(synthetic)
@@ -323,7 +365,17 @@ def mics_from_audio(eval_path, budget="1.0"):
         A["doa_sigma_deg"] = round(float(med) / 0.6745, 2)
         E.SOURCES_AUDIO["doa_sigma_deg"] = ("SIM audio: median direction error at the patrol threshold " if ph.get("direction_n") else "SIM audio: median direction error at the classification threshold ") + f"{med} deg / 0.6745"
     fa_note = f"noise {noise['per_hour']} per hour, synthetic bed {synthetic}" if noise is not None else f"synthetic bed {synthetic}; held-out noise not beside this eval"
-    return {"mics.p_day": tag, "mics.p_night": tag + " (same as day: simulated scenes have no day/night difference)",
+    def mic_side(light):
+        if light_notes[light] == "unsplit" and light == "day":
+            return tag
+        if light_notes[light] == "unsplit":
+            return "assumed (this eval is not split by light, so it is not a night edge)"
+        if light_notes[light] == "assumed":
+            return "assumed (the clip interval still contains the assumption, or one clip cannot bound it)"
+        if light == "day":
+            return tag + " (%s clips)" % light
+        return tag + " (%s clips; bed offset ASSUMED, dusk -4 dB and night -10 dB, swept by ±6 dB)" % light
+    return {"mics.p_day": mic_side("day"), "mics.p_dusk": mic_side("dusk"), "mics.p_night": mic_side("night"),
             "mics.fa_h": f"mic false cues the episode pays: {fa_note}",
             "mics.range": "assumed", "_audio_budget": report, "_values_mics": {"installed": "pointer" if pointer else True, "p": list(E.CFG["sensors"]["mics"]["p"]), "fa_h": E.CFG["sensors"]["mics"]["fa_h"], "was": {"p": list(old["p"]), "fa_h": old["fa_h"]}}}
 

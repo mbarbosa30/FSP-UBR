@@ -273,20 +273,65 @@ def binomial_interval(k, n, alpha=0.05):
     return (round(lo, 4), round(hi, 4))
 
 
-def install_measured(passes, n, assumed):
-    """Keep an assumed rate only when the measured interval contains it.
+def light_at(t, dusk_from_s, night_from_s, horizon_s=None):
+    """Day, dusk, then night. A shift with night switched off stays day. An all-night shift stays night."""
+    t = float(t)
+    if t >= float(night_from_s):
+        return "night"
+    if horizon_s is not None and float(night_from_s) > float(horizon_s):
+        return "day"
+    if float(dusk_from_s) < float(night_from_s) and t >= float(dusk_from_s):
+        return "dusk"
+    return "day"
 
-    Otherwise install the endpoint nearest the assumption. A count of 100 is not required:
-    5 passes out of 14 already excludes 0.85, and the near bound is about 0.65.
-    No trials leaves the assumption in place.
+
+def _clip_rows(clips):
+    rows = []
+    for row in clips or []:
+        if isinstance(row, dict):
+            k, n = row.get("passes"), row.get("trials")
+        else:
+            k, n = row[0], row[1]
+        if k is None or n is None:
+            continue
+        k, n = int(k), int(n)
+        if n > 0:
+            rows.append((k, n))
+    return rows
+
+
+def cluster_interval(clips, alpha=0.05, draws=4000, seed=0):
+    """Percentile interval of the mean of per-clip rates. Each clip is one draw.
+
+    Frames inside a clip are correlated, so 14 boxes from 3 clips are not 14 trials.
+    One clip cannot bound a rate. Returns (lo, hi) rounded to 4 decimals, or (None, None).
     """
-    if passes is None or n is None or int(n) <= 0:
-        return assumed, False
-    k, n = int(passes), int(n)
-    if k < 0 or k > n:
-        raise ValueError("passes must lie between 0 and n")
-    lo, hi = binomial_interval(k, n)
+    rows = _clip_rows(clips)
+    if len(rows) < 2:
+        return (None, None)
+    rates = [k / n for k, n in rows]
+    rng = random.Random(seed)
+    m = len(rates)
+    samples = []
+    for _ in range(draws):
+        samples.append(sum(rates[rng.randrange(m)] for _j in range(m)) / m)
+    samples.sort()
+    lo = samples[int((alpha / 2) * (draws - 1))]
+    hi = samples[int((1 - alpha / 2) * (draws - 1))]
+    return (round(lo, 4), round(hi, 4))
+
+
+def install_measured(passes, n, assumed, clips=None):
+    """Keep an assumed rate only when the clip interval contains it.
+
+    Otherwise install the endpoint nearest the assumption. Without at least two clips the
+    instance interval is not used: 5 of 14 across one walk does not rule 0.85 out.
+    `passes` and `n` stay in the signature so a caller can log the instance count.
+    """
     assumed = float(assumed)
+    lo, hi = cluster_interval(clips)
+    if lo is None or hi is None:
+        return assumed, False
     if lo <= assumed <= hi:
         return assumed, False
     return (lo if assumed < lo else hi), True

@@ -58,8 +58,10 @@ CFG = {
     # the rover's sensor kit (R: camera, radar, lidar, IMU, motor values reported; mic array being added). Per sensor:
     # range m, needs line of sight, P(detect) day / night per look, false alarms per hour of operation, extra W. All A until field data.
     "sensors": {
-        "camera": {"range": 30.0, "los": True, "p": (0.85, 0.45), "fa_h": 0.30, "w": 0.0},
-        "mics":   {"range": 45.0, "los": False, "p": (0.30, 0.40), "fa_h": 1.00, "w": 0.5},
+        "camera": {"range": 30.0, "los": True, "p": (0.85, 0.45),
+                   "p_light": {"day": 0.85, "dusk": 0.45, "night": 0.45}, "fa_h": 0.30, "w": 0.0},
+        "mics":   {"range": 45.0, "los": False, "p": (0.30, 0.40),
+                   "p_light": {"day": 0.30, "dusk": 0.35, "night": 0.40}, "fa_h": 1.00, "w": 0.5},
         # one plain microphone instead of the 4-mic array (A): no beamforming gain (about 6 dB, so half the range in free
         # field), no direction, so more false alarms get through and a cue cannot steer the camera
         "mic1":   {"range": 22.0, "los": False, "p": (0.22, 0.30), "fa_h": 2.00, "w": 0.2},
@@ -70,7 +72,9 @@ CFG = {
     "fa_cost": 1.0,           # an unconfirmed alert costs operator time
     "confirm_s": 120.0,       # a second sensor within this time confirms an alert
     "intruder_rate_per_h": 1.0, "intruder_dwell_s": 900.0, "stuck_recover_s": 1800.0,
-    "max_stale_s": 900.0, "horizon_s": 6 * 3600.0, "night_from_s": 1.5 * 3600.0,
+    "max_stale_s": 900.0, "horizon_s": 6 * 3600.0,
+    # Dusk is its own hour, the half hour before night. It does not borrow the night rate.
+    "dusk_from_s": 1.0 * 3600.0, "night_from_s": 1.5 * 3600.0,
     # simulated telemetry only (fsp_patrol/telemetry.py), all A: a mic array reports a bearing, never audio; the error
     # is Gaussian with this spread. The link is LTE with a LoRa fallback; a 2-state model per decision step.
     "telemetry": {"doa_sigma_deg": 12.0, "lte_drop_p": 0.03, "lora_recover_p": 0.4},
@@ -112,6 +116,26 @@ CFG["audio"] = {
 }
 AUDIO_NF = 5          # the listening columns a seed has always had
 SITE_NF = 4           # confidence, class, a crossed fix, cue age: only with FSP_SITEBRAIN=1
+
+
+def light_name(t, cfg):
+    """The light the sensors use at time t. Dusk is not night and not day."""
+    import patrol_gates as PG
+    return PG.light_at(t, cfg.get("dusk_from_s", cfg["night_from_s"]), cfg["night_from_s"], cfg.get("horizon_s"))
+
+
+def rate_at(cfg, key, light):
+    """Per-look detection probability for one sensor and one light. A missing dusk slot does not copy night."""
+    sensor = cfg["sensors"][key]
+    by = sensor.get("p_light")
+    if isinstance(by, dict) and light in by:
+        return float(by[light])
+    pair = sensor["p"]
+    if light == "day":
+        return float(pair[0])
+    if light == "night":
+        return float(pair[1])
+    raise KeyError("no dusk rate on %s" % key)
 
 
 def sitebrain_enabled():
@@ -181,11 +205,15 @@ def _speed_model():
         CFG["surfaces"] = {k: (a * sp, b * sp, c_) for k, (a, b, c_) in CFG["surfaces"].items()}
         _SPEED_STATE["scaled"] = sp
     if sp > 1:
-        p = tuple(CFG["sensors"]["camera"]["p"])
-        if _SPEED_STATE["blurred_from"] != p:
+        cam = CFG["sensors"]["camera"]
+        p = tuple(cam["p"])
+        lights = dict(cam.get("p_light") or {})
+        mark = (p, tuple(sorted(lights.items())))
+        if _SPEED_STATE["blurred_from"] != mark:
             new = (min(0.99, round(p[0] * 0.95, 4)), min(0.99, round(p[1] * 0.95, 4)))
-            CFG["sensors"]["camera"] = dict(CFG["sensors"]["camera"], p=new)
-            _SPEED_STATE["blurred_from"] = new
+            lights = {k: min(0.99, round(float(v) * 0.95, 4)) for k, v in lights.items()}
+            CFG["sensors"]["camera"] = dict(cam, p=new, p_light=lights or cam.get("p_light"))
+            _SPEED_STATE["blurred_from"] = (new, tuple(sorted(lights.items())))
 
 _speed_model()
 
@@ -1215,17 +1243,17 @@ class Patrol:
         return None
 
     def _p(self, k, night, i, distance_m=None):
-        p = self.c["sensors"][k]["p"][1 if night else 0]
+        light = light_name(self.t, self.c)
+        p = rate_at(self.c, k, light)
         table = self.c["sensors"][k].get("p_range") if k == "camera" else None
         if table and distance_m is not None:
-            light = "night" if night else "day"
             for (lo, hi), name in (((0, 10), "0-10m"), ((10, 20), "10-20m"), ((20, 35), "20-35m"), ((35, 1000), "35m+")):
                 if lo <= float(distance_m) < hi and (name, light) in table:
                     p = table[(name, light)]
                     break
         if k == "camera" and self._on("camera_blind", i):
             return 0.0
-        if k == "camera" and night and self.c.get("thermal"):
+        if k == "camera" and light == "night" and self.c.get("thermal"):
             p *= 1.6   # ASSUMED. The night multiplier on the camera still applies on its own.
         if self._on("rain"):
             p *= self.c["weather"]["rain"].get(k, 1.0)
