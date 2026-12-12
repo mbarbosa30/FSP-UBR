@@ -43,17 +43,17 @@ async function saveFile(name, data) {
 }
 
 /* ---------- seeded domain randomisation ---------- */
-const DR = { seed: 0, params: null, dyn: [], animals: [], changes: [], faults: true, sc: null };
+const DR = { seed: 0, params: null, dyn: [], animals: [], changes: [], faults: true, sc: null, hold: null };
 function drSample(seed) {
   const r = mulberry(seed >>> 0), pick = (a, w) => { let x = r() * w.reduce((s, v) => s + v, 0); for (let i = 0; i < a.length; i++) { x -= w[i]; if (x <= 0) return a[i]; } return a[a.length - 1]; }, f = (v, n = 2) => +v.toFixed(n);
-  const tod = pick(['night', 'dusk', 'day'], [.42, .23, .35]), weather = pick(['clear', 'fog', 'rain'], [.55, .18, .27]);
-  return { seed: seed >>> 0, tod, weather,
+  const hold = DR.hold, tod = hold && hold.tod ? hold.tod : pick(['night', 'dusk', 'day'], [.42, .23, .35]), weather = hold ? (hold.weather || 'clear') : pick(['clear', 'fog', 'rain'], [.55, .18, .27]);
+  return { seed: seed >>> 0, tod, weather, hold: hold || null,
     camera: { lens_rain: weather === 'rain' ? f(.35 + r() * .65) : 0, lens_dirt: r() < .45 ? f(r() * .7) : 0, led_flicker: tod !== 'day' && r() < .55 ? f(.3 + r() * .6) : 0, rolling_shutter: f(.3 + r() * .7), grain: f(.012 + r() * .03, 3) },
     lidar: { range_sigma_m: f(.012 + r() * .022, 3), extra_dropout: f(r() * .07, 3), glass_pass_through: f(.6 + r() * .3), wet_reflectivity_k: f(.4 + r() * .3) },
     gnss: { sigma_m: f(.5 + r() * 1.5), multipath_m: f(r() * 5), outages: r() < .2 },
     imu: { gyro_bias_dps: f((r() - .5) * .8, 3), accel_bias_mps2: f((r() - .5) * .12, 3) },
     odom: { slip: f(.01 + r() * (weather === 'rain' ? .09 : .035), 3) },
-    clutter: 6 + Math.floor(r() * 11), animals: Math.floor(r() * 4), changes: 1 + Math.floor(r() * 3), place: Math.floor(r() * 4294967295), people: r() < .2 ? 0 : 1 + Math.floor(r() * 4) };
+    clutter: hold ? 0 : 6 + Math.floor(r() * 11), animals: hold ? 0 : Math.floor(r() * 4), changes: hold ? 0 : 1 + Math.floor(r() * 3), place: Math.floor(r() * 4294967295), people: hold ? 1 : (r() < .2 ? 0 : 1 + Math.floor(r() * 4)) };
 }
 /* ---------- props, wildlife and planted changes, built from primitives with real-world sizes ---------- */
 const drMat = (k, o) => mat('dr_' + k, o);
@@ -181,7 +181,20 @@ function drSpawn(P, sc) {
   const pk = Object.keys(PROPS); for (let i = 0; i < P.clutter; i++) { const p = drPlace(sc, r); if (p) { const k = pk[Math.floor(r() * pk.length)], g = add(PROPS[k](r), p); g.userData.kind = k; } }
   if (sc.id !== 'lab') for (let i = 0; i < P.animals; i++) { const p = drPlace(sc, r, 8, 50, 3); if (!p) continue; const ak = ['dog', 'fox', 'boar'][Math.floor(r() * 3)], a = add(animal(ak, r), p); a.userData.kind = ak; a.userData.walk.home = p.clone(); DR.animals.push(a); }
   const ck = [...Object.keys(CHANGES), 'fence_cut']; for (let i = 0; i < P.changes; i++) { const kind = ck[Math.floor(r() * ck.length)], fp = kind === 'fence_cut' ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, 5, 40, kind === 'van' ? 6 : 2); if (!p) continue; const g = add(CHANGES[kind](r), p); if (fp) g.rotation.y = fp.yaw; DR.changes.push({ id: 'change_' + (i + 1), kind, root: g }); }
-  for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, seated (near and far up to 55 m), crouched at the fence */
+  if (P.hold && P.hold.range_m) {   /* one person in the band: walk in the open, or crouch / sit half behind a fence */
+    const d = +P.hold.range_m, pose = P.hold.pose || 'stand', partial = P.hold.occlusion === 'partial';
+    const p = drPlace(sc, r, Math.max(2, d - 0.75), d + 0.75, 0.4);
+    if (p) {
+      const g = add(drPerson(r, pose === 'walk' ? 'walk' : pose === 'crouch' ? 'crouch' : pose === 'seated' ? 'seated' : 'stand'), p);
+      g.userData.kind = 'person_' + pose; DR.people = 1;
+      if (partial) {
+        const dx = p.x - R1.g.position.x, dz = p.z - R1.g.position.z, L = Math.hypot(dx, dz) || 1;
+        const fence = drGroup(3, .15), panel = put(new T.BoxGeometry(1.4, .95, .04), drMat('calFence', { color: 0x8a9298, roughness: .6, metalness: .35 }), 0, .48, 0, .15, { parent: fence });
+        fence.position.set(p.x - dx / L * .55, p.y, p.z - dz / L * .55); fence.rotation.y = Math.atan2(dx, dz);
+        sc.group.add(drFinish(fence)); DR.dyn.push(fence); void panel;
+      }
+    }
+  } else for (let i = 0; i < (P.people || 0); i++) {   /* people: walking, standing, seated (near and far up to 55 m), crouched at the fence */
     const roll = r(), crouch = roll < .22, seated = !crouch && roll < .48;
     const fp = crouch ? fencePlace(sc, r) : null, p = fp ? fp.p : drPlace(sc, r, seated ? 6 : 4, seated ? 55 : 48, 1.2); if (!p) continue;
     const pose = crouch ? 'crouch' : seated ? 'seated' : r() < .55 ? 'walk' : 'stand', g = add(drPerson(r, pose), p); g.userData.kind = 'person_' + pose; if (fp) g.rotation.y = fp.yaw + (r() < .5 ? 0 : Math.PI) + (r() - .5) * .6;

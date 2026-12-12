@@ -100,7 +100,8 @@ const SCHEMA = { $schema: 'https://json-schema.org/draft/2020-12/schema', $id: '
     onboard: { type: 'boolean' }, redacted: { type: 'boolean' }, leaves_site: { const: false }, label_source: { type: 'string' }, use: { type: 'string' } } };
 function scenarioText() {
   const sc = cur ? cur.sc : null, P = DR.params;
-  return JSON.stringify({ schema: 'fsp.scenario/0.2', site: sc ? sc.id : null, name: sc ? tr(sc.name) : null, seed: P ? P.seed : null, conditions: { tod: todName, weather, sensor },
+  const hold = P && P.hold;
+  return JSON.stringify({ schema: 'fsp.scenario/0.2', site: sc ? sc.id : null, name: sc ? tr(sc.name) : null, seed: P ? P.seed : null, conditions: { tod: todName, weather, sensor, ...(hold && hold.pose ? { pose: hold.pose, occlusion: hold.occlusion || 'none', calibration: true } : {}) },
     randomization: P ? { ...P, placement: 'around UGV-1 at the moment the seed was applied, mostly ahead of it', objects: DR.dyn.map(o => ({ class: CLASSES[o.userData.cls].name, at: toSite(o.position), yaw: +o.rotation.y.toFixed(3) })) } : null,
     changes: DR.changes.map(c => ({ id: c.id, kind: c.kind, class: CLASSES[c.root.userData.cls].name, at: toSite(c.root.position) })),
     sensor_models: { camera: { model: 'pinhole', faults: P ? P.camera : null }, lidar: { channels: 32, steps: 900, v_fov_deg: [-25, 15], range_m: LIDM.range, range_sigma_m: LIDM.sigma, range_sigma_per_m: LIDM.sigmaK, extra_dropout: LIDM.extraDrop, glass_pass_through: LIDM.glassPass, water_min_cos: LIDM.waterCos, wet_reflectivity_k: LIDM.wetK, rain_return_rate: .012 },
