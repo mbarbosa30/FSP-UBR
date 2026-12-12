@@ -472,12 +472,30 @@ def main():
         ops_intr = operating_points(va, pvb, vb["done"]["hours"], None, pb, h_bg, THRESHOLDS, lambda t: rec_cls(t, SC.INTRUSION_CUES))
         ops_any = operating_points(va, pvb, vb["done"]["hours"], None, pb, h_bg, THRESHOLDS, lambda t: model_agnostic(pt, te, t))
         ear_point = ops_intr.get(str(Q.PATROL_BUDGET_PER_H)) or {}
+        if ear_point.get("threshold") is not None:
+            scored = score_events(pt, te, ear_point["threshold"])
+            by_light = {}
+            for man, res in scored:
+                light = man.get("tod")
+                if light not in ("day", "dusk", "night"):
+                    continue
+                k = n = 0
+                for ci, c in enumerate(SC.CLASSES):
+                    if c not in SC.INTRUSION_CUES:
+                        continue
+                    for ok, _, _ in res[ci]["true"]:
+                        k += int(ok); n += 1
+                if n:
+                    by_light.setdefault(light, []).append({"clip": man.get("seed"), "passes": k, "trials": n})
+            if by_light:
+                from fsp_audio.scenes import bed_offset_sweep
+                ear_point["by_light"] = {light: {"clips": rows, "passes": sum(r["passes"] for r in rows), "n": sum(r["trials"] for r in rows)} for light, rows in by_light.items()}
+                ear_point["bed_offset"] = bed_offset_sweep()
         if ear_point.get("threshold") is None:
             ear = Q.patrol_hearing({}, ear_point, SC.INTRUSION_CUES)
         else:
-            ear_clips = score_events(pt, te, ear_point["threshold"])
             ear_fa, ear_fab = count_bg(pb, ear_point["threshold"])
-            ear = Q.patrol_hearing(Mx.summarize(ear_clips, SC.CLASSES, h_bg, ear_fa, ear_fab), ear_point, SC.INTRUSION_CUES)
+            ear = Q.patrol_hearing(Mx.summarize(scored, SC.CLASSES, h_bg, ear_fa, ear_fab), ear_point, SC.INTRUSION_CUES)
         sm["false_alarms"]["role"] = "classification_threshold"
         sm["false_alarms"]["note"] = Q.NOT_THE_PATROL_EAR
         P = A.geometry(a.geometry); base = baseline_eval(te, tb, vb, P)

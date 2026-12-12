@@ -38,10 +38,20 @@ def _bank(d, split, bank_sha):
     return _BANK[k]
 
 
+def light_for(seed):
+    """Day, dusk, night. The shares match the vision generator. The seed picks the light, so a clip stays put."""
+    u = ((int(seed) * 1103515245 + 12345) & 0x7fffffff) % 100
+    if u < 35:
+        return "day"
+    if u < 58:
+        return "dusk"
+    return "night"
+
+
 def _one(args):
     seed, kind, dur, bank_dir, split, engine, geometry, p_real, keep_audio, hard_neg, noise_bank, noise_share, bank_sha = args
     x, man, lab = Z.make_clip(seed, dur, kind, bank=_bank(bank_dir, split, bank_sha), p_real=p_real, engine=engine, geometry=geometry,
-                              hard_neg_share=hard_neg, noise_bank=noise_bank, noise_share=noise_share)
+                              hard_neg_share=hard_neg, noise_bank=noise_bank, noise_share=noise_share, tod=light_for(seed))
     f = Fe.features(x).astype(np.float16)
     return f, lab["active"], lab["azimuth_deg"].astype(np.float16), man, (np.clip(x * 32767, -32768, 32767).astype(np.int16) if keep_audio else None)
 
@@ -57,6 +67,7 @@ def render_split(root, split, n, dur, kind_mix, bank_dir=None, engine="auto", ge
     noise_bank = noise_bank if noise_share else None
     d = os.path.join(root, split); os.makedirs(d, exist_ok=True)
     cfg = {"n": n, "duration_s": dur, "background_share": kind_mix, "bank": bool(bank_dir and os.path.exists(os.path.join(bank_dir, "bank.json"))),
+           "light": {"label": "ASSUMED", "day_db": 0, "dusk_db": -4, "night_db": -10, "sweep_db": [-6, 0, 6], "weights": [35, 23, 42]},
            "engine": engine, "geometry": geometry, "p_real": p_real, "generator": Z.GENERATOR_VERSION, "seed_base": SPLIT_SEED[split]}
     if cfg["bank"]:
         cfg["bank_sha256"] = _bank_sha256(bank_dir, split)

@@ -228,9 +228,28 @@ def _field_noise(rng, noise_bank, n):
                "scene": row["scene"], "citation": idx.get("citation")}
 
 
+# Quieter beds at dusk and night. These offsets are assumed, not measured. The event keeps its
+# physical level, so the signal-to-noise ratio rises by the same amount. The ±6 dB sweep is how
+# far that assumption can move before anyone treats the night edge as a measurement.
+LIGHT_BED_DB = {"day": 0.0, "dusk": -4.0, "night": -10.0}
+BED_OFFSET_LABEL = "ASSUMED"
+BED_OFFSET_SWEEP_DB = (-6.0, 0.0, 6.0)
+
+
+def bed_offset_sweep():
+    """Nominal assumed offsets, and the same offsets moved by ±6 dB."""
+    levels = {}
+    for light, nominal in LIGHT_BED_DB.items():
+        if light == "day":
+            continue
+        levels[light] = [nominal + shift for shift in BED_OFFSET_SWEEP_DB]
+    return {"label": BED_OFFSET_LABEL, "nominal_db": dict(LIGHT_BED_DB),
+            "sweep_db": list(BED_OFFSET_SWEEP_DB), "levels_db": levels}
+
+
 def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7, engine="auto", geometry=A.DEFAULT_GEOMETRY,
               channel_params=None, max_events=2, trap=None, snr_range=(-10.0, 25.0), hard_neg_share=0.0, hard_neg_kinds=None,
-              noise_bank=None, noise_share=0.0):
+              noise_bank=None, noise_share=0.0, tod=None, bed_shift_db=0.0):
     """-> (x (n, 4) float32, manifest dict, labels dict(active (T, C) uint8, azimuth_deg (T, C) float32)).
     kind 'event': 1 to max_events target events over a bed; kind 'background': a false-alarm trap, no target event.
     hard_neg_share: share of 'event' clips that also get one hard-negative source (a confusable sound rendered as a
@@ -283,6 +302,15 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
             sub = render_point(sig, fs, P, mics, gR, None)[:n]
         sub *= A.spl_to_amp(lev, ch.p["dbfs_at_94_db_spl"]) / (np.sqrt(np.mean(sub ** 2)) + 1e-12)
         bed += sub; man["beds"].append(info)
+    light = tod if tod in LIGHT_BED_DB else "day"
+    bed_db = LIGHT_BED_DB[light] + float(bed_shift_db)
+    man["tod"] = light
+    man["bed_offset_db"] = bed_db
+    man["bed_offset_label"] = BED_OFFSET_LABEL
+    man["bed_offset_nominal_db"] = LIGHT_BED_DB[light]
+    man["bed_offset_sweep_db"] = list(BED_OFFSET_SWEEP_DB)
+    if bed_db:
+        bed *= 10 ** (bed_db / 20.0)
     # what everything except the events sounds like at the microphones (same noise draws as the final mix)
     noise_only = ch.apply(bed, fs, rover, wind, np.random.default_rng(seed + 11))
     ev_sum = np.zeros((n, 4)); T_frames = int(round(duration_s / HOP_S)); C = len(SC.CLASSES)
@@ -314,7 +342,7 @@ def make_clip(seed, duration_s=5.0, kind="event", fs=A.FS, bank=None, p_real=0.7
             i0 = int(on * fs); m = min(len(y), n - i0); seg = np.zeros((n, 4)); seg[i0:i0 + m] = y[:m]
             a, b = i0, min(n, i0 + L)
             p_ev = np.mean(seg[a:b] ** 2); p_bg = np.mean(noise_only[a:b] ** 2)
-            snr = float(rng.uniform(*snr_range)); g = math.sqrt(p_bg * 10 ** (snr / 10) / max(p_ev, 1e-20))
+            snr = float(rng.uniform(*snr_range)) - bed_db; g = math.sqrt(p_bg * 10 ** (snr / 10) / max(p_ev, 1e-20))
             r_ev = max(1.0, float(np.linalg.norm((P if np.ndim(P) == 1 else P[0]) - centre)))
             spl_cap = SOURCE_MAX_DB_SPL_AT_1M[cls] - 20 * math.log10(r_ev)   # a source cannot be louder than it physically gets
             g_cap = A.spl_to_amp(spl_cap, ch.p["dbfs_at_94_db_spl"]) / math.sqrt(max(p_ev, 1e-20))
