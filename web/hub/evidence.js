@@ -258,7 +258,7 @@ async function nxRuns() {
     <div id="cmp-out" aria-live="polite"></div></div></section>`;
   return `<section class="v4-hero nx-hero"><p class="v4-runline">Runs</p><h1>${fr.length}</h1>
     <p class="v4-lede">Registered runs grouped by the question they answer. Local development studies appear separately.</p>
-    <div class="acts"><a class="btn" href="#/">Open current pipeline</a><a class="btn" href="#/start">Start a run</a><a class="btn" href="/#campaign">Wide training plan</a></div>
+    <div class="acts"><a class="btn" href="#/">Open current pipeline</a><a class="btn" href="#/start">Start a run</a><a class="btn" href="/evidence/">Wide training plan</a></div>
     </section>${groups || '<p class="v4-empty">No runs match these filters.</p>'}${pager}${filters}${mapChart}${compare}${machine}`;
 }
 function runsBind() {

@@ -175,7 +175,7 @@ function rpLive(D) {
   const pp = value => value == null ? '–' : (Number(value) * 100).toFixed(2) + ' pp';
   const decisionCard = decision ? `<div class="rp-card"><h3>Patrol decision · SIM</h3>
     <p><b>${decision.ships === 'learned' ? 'Learned policy passed' : 'Keep the rule'}</b> · ${rpEsc(decision.ships_why || '')}</p>
-    ${comparison ? `<p>Learned minus rule: ${pp(comparison.mean)} · 95% CI ${pp(comparison.ci95?.[0])} to ${pp(comparison.ci95?.[1])} · ${rpEsc(comparison.sites ?? '–')} held-out sites</p>` : ''}</div>` : '';
+    ${comparison ? `<p>Learned minus rule: ${pp(comparison.mean)} · 95% CI ${pp(comparison.ci95?.[0])} to ${pp(comparison.ci95?.[1])} · ${rpEsc(comparison.sites ?? '–')} development sites</p>` : ''}</div>` : '';
   const strategyStage = curStage?.startsWith('patrol-zoo');
   const evaluation = r.summary?.strategy_evaluation || pat?.summary?.strategy_evaluation;
   const evaluationLine = evaluation ? `<p>Optional strategy comparison: ${rpEsc(evaluation.status)}${evaluation.budget_s != null ? ` · limit ${rpEsc(evaluation.budget_s)} s` : ''}</p>` : '';
@@ -318,7 +318,7 @@ function rpLearning(D) {
   const early = pat?.summary?.stopped_early;
   const learnedPts = vl.length ? vl : train, learnedName = vl.length ? 'learned' : 'training trace';
   const c3 = rpLines([{ name: 'simple rule', pts: vr, color: RPC.slate, dash: '5 4', w: 1.6 }, { name: learnedName, pts: learnedPts, color: RPC.cob, dots: true }], { w: 374, r: 78, h: 210, yfmt: v => (100 * v).toFixed(0) + '%', xname: 'iteration', marks: early ? [{ x: early.last_gain_iter, label: 'last clear gain' }] : [], aria: 'patrol: learned policy against the rule', empty: r.live_stage === 'patrol' ? 'Patrol is training. The first posted point has not arrived.' : 'Patrol training starts last' });
-  const patrolCaption = vl.length ? 'Share of intruders found on held-out sites, learned policy against the simple rule' : 'Share of intruders found on each training iteration. Not the held-out score.';
+  const patrolCaption = vl.length ? 'Share of intruders found on development sites, learned policy against the simple rule' : 'Share of intruders found on each training iteration. Not a sealed score.';
   const card = (t, s, c, tags) => `<div class="rp-card"><div class="rp-ch"><h3>${t}</h3><span class="rp-tags">${tags}</span></div><p class="rp-cs">${s}</p>${c}</div>`;
   return rpSection('learn', 'How it learned', 'Tonight against the previous run, on data held out from training.',
     `<div class="rp-g3">${card('Seeing', 'Validation score per epoch' + (test != null ? `; final exam ${test.toFixed(3)}` : ''), c1, rpTag('SIM'))}${card('Hearing', 'Sound-event F1 per epoch', c2, rpTag('SIM'))}${card('Patrolling', patrolCaption, c3, rpTag('SIM') + rpTag('ASSUMED'))}</div>`);
@@ -404,7 +404,7 @@ function rpEvidence(D) {
   const trials = D.pat?.summary?.data_card?.training_episode_counts;
   const fieldMix = D.pat?.config?.field_mix;
   const navigation = N ? `<div class="rp-card"><h3>Navigation · SIM</h3>
-    <p>${rpEsc(N.missions_scored ?? '–')} missions on ${rpEsc(N.sites?.test ?? '–')} held-out sites.</p>
+    <p>${rpEsc(N.missions_scored ?? '–')} missions on ${rpEsc(N.sites?.test ?? '–')} development sites.</p>
     <div class="rp-kpis">${Object.entries(N.planners || {}).map(([name, p]) =>
       `<div class="rp-kpi"><b>${rpPct(p.regret_mean, 1)}</b><span>${rpEsc(name)} · cost above the simulator’s optimum</span></div>`).join('')}</div>
     <a class="rp-more" href="#/run/${rpEsc(D.navRun.id)}">Navigation results</a></div>` : '';
