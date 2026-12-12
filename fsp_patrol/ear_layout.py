@@ -147,7 +147,7 @@ def report(rows, sites, minutes):
     for layout, row in rows:
         grouped[layout].append(row)
         worlds[(int(row["seed"]), row["family"])][layout] = row["world"]
-    same = all(set(v) == {v["robots"]} and "posts_mics" in v and v["posts_mics"] == v["robots"]
+    same = all(set(v.values()) == {v.get("robots")} and v.get("posts_mics") == v.get("robots")
                for v in worlds.values()) and len(worlds) == sites * len(FAMILIES)
     layouts = {name: _layout(name, grouped[name]) for name in LAYOUTS}
     return {"label": "SIM", "benchmark": "ear-layout", "scope": "development", "release": False,

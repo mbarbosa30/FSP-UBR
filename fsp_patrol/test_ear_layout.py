@@ -18,6 +18,30 @@ class EarLayout(unittest.TestCase):
     def test_a_loud_source_is_not_handed_back_as_its_own_band(self):
         self.assertNotEqual(E.estimate_band("loud", 60.0, 0.0)[0], "loud")
 
+    def test_same_world_check_compares_hashes(self):
+        import ear_layout as EL
+        rows = [("robots", {"seed": 1, "family": "fence_walker", "world": "abc", "hours": 1, "false_pages": 0,
+                             "post_mics": 0, "located_by": {}, "arrivals_by": {}, "ears_at_event": {},
+                             "fence_overlap_ge2": {}}),
+                ("posts_mics", {"seed": 1, "family": "fence_walker", "world": "abc", "hours": 1, "false_pages": 0,
+                                "post_mics": 2, "located_by": {}, "arrivals_by": {}, "ears_at_event": {},
+                                "fence_overlap_ge2": {}})]
+        # One family short of a full panel, so same_worlds is false for the count, but the hashes match.
+        body = EL.report(rows, 1, 10)
+        self.assertFalse(body["same_worlds"])
+        matched = [("robots", {**rows[0][1]}), ("posts_mics", {**rows[1][1]})]
+        for family in EL.FAMILIES:
+            matched.append(("robots", {**rows[0][1], "family": family}))
+            matched.append(("posts_mics", {**rows[1][1], "family": family}))
+        # The helper above double-counts fence_walker. Build the panel directly.
+        panel = []
+        for family in EL.FAMILIES:
+            panel.append(("robots", {**rows[0][1], "family": family, "world": "abc"}))
+            panel.append(("posts_mics", {**rows[1][1], "family": family, "world": "abc"}))
+        self.assertTrue(EL.report(panel, 1, 10)["same_worlds"])
+        panel[-1][1]["world"] = "different"
+        self.assertFalse(EL.report(panel, 1, 10)["same_worlds"])
+
     def test_six_db_moves_some_band_calls_and_the_pass_rule_is_fixed(self):
         import ear_layout as EL
         flipped = E.band_sensitivity(6.0)
