@@ -1,0 +1,26 @@
+{
+ "camera": {
+  "fps": null,
+  "hfov_deg": 110,
+  "p_day": 0.85,
+  "p_night": 0.45,
+  "range_m": 30,
+  "tag": "ASSUMED"
+ },
+ "imu": {
+  "hz": null,
+  "tag": "ASSUMED"
+ },
+ "latency_ms": {
+  "tag": "ASSUMED",
+  "value": null
+ },
+ "mics": {
+  "count": 4,
+  "range_m": 45,
+  "sample_hz": null,
+  "tag": "ASSUMED"
+ },
+ "note": "Every rate is ASSUMED. A field log has not replaced any of them.",
+ "schema": "fsp.sensors/v1"
+}

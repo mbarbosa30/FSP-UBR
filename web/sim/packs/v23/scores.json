@@ -1,0 +1,48 @@
+{
+ "int8": {
+  "enabled": false,
+  "reason": "no calibration frames; sealed panel 2600 to 2899 stays closed"
+ },
+ "int8_recall_gate": {
+  "max_drop_points": 2,
+  "ran": false,
+  "status": "PROPOSED"
+ },
+ "label": "SIM",
+ "onnx_score_gate": {
+  "max_abs": 0.0001,
+  "ran": false,
+  "status": "PROPOSED"
+ },
+ "paired_learned_minus_rule": [
+  {
+   "ci95": [
+    -0.247,
+    -0.08
+   ],
+   "mean": -0.163,
+   "seed": 0
+  },
+  {
+   "ci95": [
+    -0.424,
+    -0.226
+   ],
+   "mean": -0.324,
+   "seed": 1
+  },
+  {
+   "ci95": [
+    -0.29,
+    -0.092
+   ],
+   "mean": -0.192,
+   "seed": 2
+  }
+ ],
+ "pass_rules": "P1 to P6 are not defined in this repository",
+ "recipe": "fsp-wide-v23",
+ "release": false,
+ "schema": "fsp.scores/v1",
+ "ships": "rule"
+}

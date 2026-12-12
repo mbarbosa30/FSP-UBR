@@ -1,0 +1,95 @@
+{
+ "battery_wh": 133.0,
+ "charge_band": 0.15,
+ "charge_to": 0.95,
+ "graph": {
+  "battery_wh": 133.0,
+  "dist_charger_wh": {
+   "0": 0.0,
+   "1": 8.0,
+   "2": 16.0,
+   "3": 14.0
+  },
+  "edges": [
+   {
+    "a": 0,
+    "b": 1,
+    "t": 10,
+    "wh": 8
+   },
+   {
+    "a": 1,
+    "b": 2,
+    "t": 10,
+    "wh": 8
+   },
+   {
+    "a": 2,
+    "b": 3,
+    "t": 12,
+    "wh": 9
+   },
+   {
+    "a": 1,
+    "b": 3,
+    "t": 8,
+    "wh": 6
+   }
+  ],
+  "key_due": 2.0,
+  "keys": [
+   {
+    "id": 0,
+    "seen_from": [
+     2
+    ]
+   }
+  ],
+  "max_stale_s": 900.0,
+  "nodes": [
+   {
+    "charger": true,
+    "id": 0
+   },
+   {
+    "charger": false,
+    "id": 1
+   },
+   {
+    "charger": false,
+    "id": 2
+   },
+   {
+    "charger": false,
+    "id": 3
+   }
+  ],
+  "reserve": 0.2,
+  "segs": [
+   {
+    "id": 0,
+    "seen_from": [
+     1
+    ]
+   },
+   {
+    "id": 1,
+    "seen_from": [
+     2
+    ]
+   },
+   {
+    "id": 2,
+    "seen_from": [
+     3
+    ]
+   }
+  ]
+ },
+ "key_due": 2.0,
+ "max_stale_s": 900.0,
+ "reserve": 0.2,
+ "reserve_margin": 0.05,
+ "schema": "fsp.rule/v1",
+ "source": "fsp_patrol.env.policy_target"
+}
