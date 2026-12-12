@@ -1,0 +1,13 @@
+{
+  "label": "SIM",
+  "recipe": "fsp-wide-v23",
+  "scope": "development",
+  "release": false,
+  "as_of": "2026-12-12T06:02:35Z",
+  "status": "running",
+  "stage": 5,
+  "total": 47,
+  "completed": 4,
+  "images": 2623,
+  "control_shifts": 0
+}
