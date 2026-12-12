@@ -13,7 +13,7 @@
     {"label": "Nav regret", "value": "6.6%"},
     {"label": "Day camera", "value": "0.85 assumed"}
   ],
-  "note": "Known optimism. camera p ASSUMED, contradicted by SIM day 5 of 14, interval 0.13 to 0.65. This run still scores 0.85. Patrol telemetry for seeds 0, 1 and 2 is the linked summary: tracks, hits, battery and episode ends.",
+  "note": "Known optimism. camera p ASSUMED, contradicted by SIM day 5 of 14, from 3 clips, interval 0.13 to 0.65. 0.13, 0.36 and 0.65 are a sensitivity sweep, not a measured rate. This run still scores 0.85. Patrol telemetry for seeds 0, 1 and 2 is the linked summary: tracks, hits, battery and episode ends.",
   "charts": [
     {
       "title": "Located, 600 events",
