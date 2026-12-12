@@ -146,7 +146,7 @@ async function page(routes, replayReady = false) {
       } };
     },
   });
-  for (const [, file] of html.matchAll(/src="\/assets\/(site-run|one-brain|landing|run-board)\.js\?v=\d+"/g)) {
+  for (const [, file] of html.matchAll(/src="\/assets\/(site-run|one-brain|landing|run-board|front-door)\.js\?v=\d+"/g)) {
     vm.runInContext(read(file + '.js'), ctx, { filename: file });
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -300,12 +300,50 @@ test('v21 progress has a UTC snapshot time and stays separate from the public he
   assert.match(nodes['wide-progress'].textContent, new RegExp(`5 of 47.*Epoch ${snapshot.epoch} of 30.*step ${snapshot.step}`));
   assert.equal(nodes['registry-strip'].hidden, true);
   assert.equal(nodes['site-pill'].href, '#campaign');
+  assert.match(nodes['site-pill'].textContent, /v23 · stage 6 of 47 · 2026-12-12 07:23 UTC/);
   assert.equal(nodes['ob-run'].href, '/hub/#/run/fixture');
   old.status = 'running';
   await refresh();
   assert.equal(nodes['registry-strip'].hidden, false);
   assert.equal(nodes['site-pill'].href, '/hub/#/run/fixture');
   assert.equal(calls.filter(c => c.path === widePath).length, 1);
+});
+
+function visiblePartner(html) {
+  const stripped = html
+    .replace(/<a\b[^>]*href="[^"]*(?:github\.com|fsp-ubr)[^"]*"[^>]*>[\s\S]*?<\/a>/gi, '')
+    .replace(/https?:\/\/[^"'\s]*fsp-ubr[^"'\s]*/gi, '')
+    .replace(/<pre[\s\S]*?<\/pre>/gi, '')
+    .replace(/<code[\s\S]*?<\/code>/gi, '');
+  return stripped.match(/\bUBR\b|UB Robotics/i);
+}
+
+test('the front door leads with the value line, not the v22 tie', async () => {
+  const html = read('../index.html');
+  assert.match(html, /teaches a site its own normal sounds and sights/);
+  assert.doesNotMatch(html, /Two jobs/);
+  assert.equal(html.indexOf('id="door"') < html.indexOf('id="site-v22"'), true);
+  const nav = read('fsp.js');
+  for (const label of ['Home', 'Twin', 'Evidence', 'Field', 'Method']) assert.match(nav, new RegExp(`'${label}'`));
+  assert.doesNotMatch(nav, /'Tonight'/);
+  for (const file of ['../index.html', '../story/index.html', '../field/index.html', '../field/spec/index.html']) {
+    assert.equal(visiblePartner(read(file)), null, file);
+  }
+  const board = JSON.parse(read('../sim/site-v23-board.json'));
+  const v22 = JSON.parse(read('../sim/site-v22-report.json'));
+  const {nodes} = await page({
+    [widePath]: snapshot,
+    '/sim/site-v23-board.json': board,
+    '/sim/site-v22-report.json': v22,
+  });
+  assert.match(nodes['door-caption'].textContent, /0\.41/);
+  assert.match(nodes['door-caption'].textContent, /0\.86/);
+  assert.match(nodes['beat-eyes'].textContent, /The two sides match/);
+  assert.match(nodes['beat-routes'].textContent, /6\.6%/);
+  assert.match(nodes['beat-routes'].textContent, /9\.0%/);
+  assert.match(nodes['beat-sanity'].textContent, /Silence/);
+  assert.match(html, /do not record a located count/);
+  assert.equal(nodes['normal-ring'].children.some(c => c.tag === 'circle'), true);
 });
 
 test('malformed or nonpublic wide snapshots cannot displace the registry', async () => {

@@ -212,9 +212,17 @@ globalThis.FSPSite = (() => {
         for (const fn of observers) fn(current);
       } finally { busy = false; }
     }
-    refresh(registry, observatory);
-    setInterval(() => refresh(), 8000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    const timer = setInterval(() => pump(), 8000);
+    function settle() {
+      const live = current?.site?.state === 'Running' || current?.site?.state === 'Stalled';
+      if (current && !live && typeof clearInterval === 'function') clearInterval(timer);
+    }
+    async function pump(records, machine) {
+      await refresh(records, machine);
+      settle();
+    }
+    pump(registry, observatory);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pump(); });
     return { registry, observatory, development };
   }
   return { metrics, number, shown, resolve, inspect, validateReport, get, detail, watch,

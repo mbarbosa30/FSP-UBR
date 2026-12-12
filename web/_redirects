@@ -11,4 +11,10 @@
 /research      /system/#sources 301
 /research/     /system/#sources 301
 /research/*    /system/#sources 301
+/intelligence   /#campaign 301
+/intelligence/  /#campaign 301
+/mock/b         /          301
+/mock/b.html    /          301
+/mock/c         /          301
+/mock/c.html    /          301
 /system        /system/   301
