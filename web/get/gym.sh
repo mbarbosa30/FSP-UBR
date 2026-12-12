@@ -168,9 +168,10 @@ TICK_EOF
   if [ "$NSESS" -eq 0 ]; then echo "[field] first ingest OK: no sessions have arrived yet (that is fine); log: $FIRST"
   else echo "[field] first ingest OK: $NSESS arrived session(s) checked; log: $FIRST"; fi
   ME="$USER@$(tailscale status --self --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].split(".")[0])' 2>/dev/null || hostname)"
-  echo; echo "Ready. This machine now receives the rovers' data and checks it every 10 minutes."
-  echo; echo "On each rover, run (it asks for YOUR password on this machine, once):"
-  echo; echo "  curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo FSP_DGX=$ME bash"; echo
+  echo; echo "Ready. This machine checks closed sessions in $FIELD_ROOT/incoming every 10 minutes."
+  echo "Capture stays in the robot's own software. Copy a closed session into that folder with rsync."
+  echo "Do not install a second process on the rover. A model pack, when there is one, is ONNX. The robot's software builds and loads the engine."
+  echo
   [ -s "$HOME/.fsp/hub.env" ] || echo "(The status page fills in once someone with the hub key adds it to ~/.fsp/hub.env here: HJ_URL=... and HJ_RUNNER_TOKEN=...)"
   exit 0
 fi

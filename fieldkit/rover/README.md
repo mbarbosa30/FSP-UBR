@@ -1,19 +1,16 @@
-# FSP field recorder for UBR rovers
+# FSP field recorder (not installed on a robot in service)
 
-Records what a rover senses and does on a real patrol, in one documented format, and moves finished sessions to the
-DGX over Tailscale for the training runs. Built for UGV-001 (Jetson Orin Nano 8 GB, Ubuntu 24.04, ROS 2 Jazzy).
+Capture stays in the robot's own software. Copy a closed session to the DGX with rsync. A model pack is ONNX. The robot's software builds and loads the engine. `get/rover.sh` refuses to install unless `CONFIRM_SIDECAR=1`, and that flag is only for an idle bench that is not a robot in service.
+
+The rest of this file describes the old recorder kit. Do not run it on the rover.
 
 It is **read-only**. It never publishes to a ROS topic, never opens the camera device (the link process owns
 `/dev/video0`), and never sends a command. It subscribes, copies the MJPEG stream and the microphones, and writes files.
 Stop it at any time and the robot is unaffected.
 
-## Install (on the rover, once)
+## Install
 
-```
-curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/rover.sh | sudo bash
-sudo nano /etc/fsp-rover.env        # robot id and upload destination; every other setting has a working default
-fsp-check                            # says what it will record, at what rate, and whether the upload target answers
-```
+Do not install this on the rover. `get/rover.sh` exits before it copies anything unless `CONFIRM_SIDECAR=1`.
 
 ## Use
 
@@ -91,16 +88,12 @@ The upload check runs every 5 minutes and sends only when the rover may:
 - **order:** metadata first, then clips by priority, then the spine. Between batches the check runs again: unplugged or
   off Wi-Fi, it stops and resumes from where it was. Uploads run at the lowest CPU and disk priority.
 
-## Shadow mode: our model beside theirs
+## Shadow mode is not the path
 
-```
-fsp-shadow pull      # the package the last full run made on the DGX (best detector on the shared test set, ONNX, thresholds, card)
-fsp-shadow bench     # once, robot idle: builds the TensorRT FP16 engine and measures the model's speed on this Jetson
-fsp-shadow status
-```
+Do not run `fsp-shadow pull`, `fsp-shadow bench`, or `fsp-shadow status` on the rover. The robot's software owns the GPU and loads the ONNX pack itself.
 
-With a package present, every session starts it (`FSP_SHADOW=1`). It reads the same MJPEG `/clean` stream, scores up
-to 2 frames a second within a quarter of the compute, and logs every detection with its score into `shadow/logs/` of the
+The old kit, if it were ever started on a bench, would read the same MJPEG `/clean` stream, score up
+to 2 frames a second within a quarter of the compute, and log every detection with its score into `shadow/logs/` of the
 session. It publishes nothing and commands nothing: UBR's stack keeps every decision. Its uncertain moments and its
 sightings become clips. On the DGX, `gym/divergence.py` (run by `field_session.py`) compares three things per night: what
 ours saw, what the robot's own system alerted on, and what the operator's tags say happened. Every walk-in is found by both,
