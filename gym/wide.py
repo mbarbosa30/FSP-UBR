@@ -18,7 +18,7 @@ from run_lineage import digest, file_hash
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RECIPE = "fsp-wide-v21"
+RECIPE = "fsp-wide-v22"
 SEEDS = (0, 1, 2)
 PROFILES = ("reference", "ubr_proxy", "beast")
 MOTIONS = ("loop", "mixed", "coverage")
@@ -46,12 +46,12 @@ def stages(a):
         "--test-sites", "100" if full else "2", "--rounds", "24" if full else "2",
         "--missions", "40" if full else "5", "--eval-missions", "20" if full else "3"],
         ["nav_model.json","eval.json"])]
-    jobs.append(patrol("controls","shift_eval","controls", [
-        *common, "--sites", "100" if full else "3", "--minutes", "60" if full else "10",
-        "--arms", *CONTROLS], ["controls.json", *[k+".json" for k in CONTROLS]]))
     jobs.append(patrol("ear-layout", "ear_layout", "ear-layout", [
         *common, "--sites", "100" if full else "2", "--minutes", "60" if full else "10"],
         ["ear-layout.json"]))
+    jobs.append(patrol("controls","shift_eval","controls", [
+        *common, "--sites", "100" if full else "3", "--minutes", "60" if full else "10",
+        "--arms", *CONTROLS], ["controls.json", *[k+".json" for k in CONTROLS]]))
     if full:
         import wide_perception
         parts = wide_perception.stages(ROOT, out, a.data, py, a.workers, initial=a.initial)

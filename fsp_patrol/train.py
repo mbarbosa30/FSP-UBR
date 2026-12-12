@@ -812,6 +812,13 @@ def main():
             print(f"[patrol] could not resume ({e}); starting PPO from the clone", flush=True)
     torch.save(best[2], os.path.join(a.out, "policy_best.pt"))
     sig = tuple(previous_gain) if previous_gain is not None else (best[0], max(best[1], start - 1))
+    # v21 seed 0 cloned at 0.392 against the rule's 0.535 and then spent the PPO hours.
+    # The same margin as the later collapse stop refuses PPO before those hours start.
+    if start == 0 and PG.collapsed_below(v0.get("detect_rate"), vr.get("detect_rate"), COLLAPSE_DROP):
+        stopped = {"at_iter": -1, "reason": "clone_below_rule", "detect": v0["detect_rate"],
+                   "rule": vr["detect_rate"], "drop": COLLAPSE_DROP}
+        print(f"[patrol] clone {v0['detect_rate']} is more than {COLLAPSE_DROP} under the rule "
+              f"({vr['detect_rate']}). Keeping the clone and refusing PPO.", flush=True)
     for it in range(a.iters if stopped else start, a.iters):
         batch = []; S = []; EP_R = []; outcomes = []
         draws = [cur.draw() for _ in range(a.eps)] if cur else []

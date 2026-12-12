@@ -174,7 +174,8 @@ def report(rows):
               "ack","backlogged","expired","retries","exposures","fixed_eyes","pages_sent"):
         result[k] = int(total(k))
     if WIDE:
-        result.update({k:int(total(k)) for k in DIAGNOSTICS})
+        # A hand-built row has no v21 counters. Missing means zero, not a crash.
+        result.update({k: int(math.fsum(r.get(k, 0) for r in rows)) for k in DIAGNOSTICS})
     return result
 
 

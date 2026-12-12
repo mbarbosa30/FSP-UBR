@@ -48,8 +48,15 @@ def episode(seed, family, arm, policy=None, replay=False):
                stranded=st["stranded"], attempted_bytes=env.stats.get("attempt_bytes", 0))
     if replay:
         start = min((x["t"] for x in rt.ledger if x["ev"] == "onset"), default=0.)
-        row["events"] = [dict(x, t=round(x["t"]-start, 3)) for x in sorted(rt.ledger, key=lambda x: x["t"])
-                         if start-5 <= x["t"] <= start+120]
+        # The ledger may carry slew diagnostics. The public replay keeps the original fields.
+        keep = {"t", "ev", "case", "action", "link", "cost"}
+        row["events"] = []
+        for event in sorted(rt.ledger, key=lambda x: x["t"]):
+            if not (start - 5 <= event["t"] <= start + 120):
+                continue
+            shown = {k: event[k] for k in event if k in keep}
+            shown["t"] = round(event["t"] - start, 3)
+            row["events"].append(shown)
     return row, rt.rewards
 
 
