@@ -1,0 +1,255 @@
+{
+ "cases": [
+  {
+   "decision": {
+    "next": 0,
+    "returning": [
+     0
+    ],
+    "target": null,
+    "why": "charging"
+   },
+   "name": "charge at the dock",
+   "state": {
+    "bat_wh": 40,
+    "cues": [],
+    "key_seen": [
+     0
+    ],
+    "last_seen": [
+     0,
+     0,
+     0
+    ],
+    "pos": 0,
+    "returning": [],
+    "rover": 0,
+    "t": 0,
+    "targets": {}
+   }
+  },
+  {
+   "decision": {
+    "next": 1,
+    "returning": [],
+    "target": 2,
+    "why": "stalest fence"
+   },
+   "name": "leave the dock once full",
+   "state": {
+    "bat_wh": 130,
+    "cues": [],
+    "key_seen": [
+     2000
+    ],
+    "last_seen": [
+     2000,
+     2000,
+     0
+    ],
+    "pos": 0,
+    "returning": [
+     0
+    ],
+    "rover": 0,
+    "t": 2000,
+    "targets": {}
+   }
+  },
+  {
+   "decision": {
+    "next": 1,
+    "returning": [
+     0
+    ],
+    "target": null,
+    "why": "going to charge"
+   },
+   "name": "head home under the reserve",
+   "state": {
+    "bat_wh": 12,
+    "cues": [],
+    "key_seen": [
+     0
+    ],
+    "last_seen": [
+     0,
+     0,
+     0
+    ],
+    "pos": 3,
+    "returning": [],
+    "rover": 0,
+    "t": 100,
+    "targets": {}
+   }
+  },
+  {
+   "decision": {
+    "next": 3,
+    "returning": [],
+    "target": 2,
+    "why": "stalest fence"
+   },
+   "name": "walk to the stalest fence",
+   "state": {
+    "bat_wh": 100,
+    "cues": [],
+    "key_seen": [
+     1000
+    ],
+    "last_seen": [
+     1000,
+     1000,
+     0
+    ],
+    "pos": 1,
+    "returning": [],
+    "rover": 0,
+    "t": 1000,
+    "targets": {}
+   }
+  },
+  {
+   "decision": {
+    "next": 1,
+    "returning": [],
+    "target": null,
+    "why": "watching"
+   },
+   "name": "leave a fence another rover has claimed",
+   "state": {
+    "bat_wh": 100,
+    "cues": [],
+    "key_seen": [
+     1000
+    ],
+    "last_seen": [
+     1000,
+     1000,
+     0
+    ],
+    "pos": 1,
+    "returning": [],
+    "rover": 1,
+    "t": 1000,
+    "targets": {
+     "0": 2
+    }
+   }
+  },
+  {
+   "decision": {
+    "next": 3,
+    "returning": [],
+    "target": 2,
+    "why": "checking an alert"
+   },
+   "name": "a cue pulls the closest free step",
+   "state": {
+    "bat_wh": 100,
+    "cues": [
+     2
+    ],
+    "key_seen": [
+     100
+    ],
+    "last_seen": [
+     100,
+     100,
+     100
+    ],
+    "pos": 1,
+    "returning": [],
+    "rover": 0,
+    "t": 100,
+    "targets": {}
+   }
+  }
+ ],
+ "graph": {
+  "battery_wh": 133.0,
+  "dist_charger_wh": {
+   "0": 0.0,
+   "1": 8.0,
+   "2": 16.0,
+   "3": 14.0
+  },
+  "edges": [
+   {
+    "a": 0,
+    "b": 1,
+    "t": 10,
+    "wh": 8
+   },
+   {
+    "a": 1,
+    "b": 2,
+    "t": 10,
+    "wh": 8
+   },
+   {
+    "a": 2,
+    "b": 3,
+    "t": 12,
+    "wh": 9
+   },
+   {
+    "a": 1,
+    "b": 3,
+    "t": 8,
+    "wh": 6
+   }
+  ],
+  "key_due": 2.0,
+  "keys": [
+   {
+    "id": 0,
+    "seen_from": [
+     2
+    ]
+   }
+  ],
+  "max_stale_s": 900.0,
+  "nodes": [
+   {
+    "charger": true,
+    "id": 0
+   },
+   {
+    "charger": false,
+    "id": 1
+   },
+   {
+    "charger": false,
+    "id": 2
+   },
+   {
+    "charger": false,
+    "id": 3
+   }
+  ],
+  "reserve": 0.2,
+  "segs": [
+   {
+    "id": 0,
+    "seen_from": [
+     1
+    ]
+   },
+   {
+    "id": 1,
+    "seen_from": [
+     2
+    ]
+   },
+   {
+    "id": 2,
+    "seen_from": [
+     3
+    ]
+   }
+  ]
+ },
+ "schema": "fsp.golden/v1"
+}

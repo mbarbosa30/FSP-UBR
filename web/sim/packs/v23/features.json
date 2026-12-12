@@ -1,0 +1,16 @@
+{
+ "names": [
+  "stale",
+  "cue",
+  "key_due",
+  "dist",
+  "stuck",
+  "margin",
+  "risk",
+  "at_charger"
+ ],
+ "normalisation": "none",
+ "schema": "fsp.features/v1",
+ "sha256": "a8afa2aabf23739b5b4d4ddcd601b36b228770a9c305097e634f29c940c899d0",
+ "width": 8
+}

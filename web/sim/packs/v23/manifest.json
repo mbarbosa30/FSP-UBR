@@ -1,0 +1,18 @@
+{
+ "files": {
+  "detector.int8.calib/README.txt": "6644e7ee1afc7fe03396e7e9455fdfe2a9c1b4e97314cc22ebf2028108c924da",
+  "features.json": "3f614c9e1896be45370e04289047eabdce91668c7924b13e6bc344c3df8f5c50",
+  "golden/decisions.json": "3780a4cf06e5d33841e165235260d4ee743260a709c99035be01d20955398b06",
+  "routes.json": "d37a9104d3f5b19905558d91baac97abdde91d2b70e8703a3aa6f30fb27fffb1",
+  "rule.json": "1de85f0f6d5f6e95e0ffb5b10b1f6eb5e4b8ba734604261ba1e94d884ed87ac4",
+  "scores.json": "c69c04d2fcaef968535124151633e7211f2e9bac55939881f2ad4b165e185a92",
+  "sensors.json": "f1d456846c9234bb18bf58a7459e6ffdac9272e7edb2663daef3a60a2ff11343"
+ },
+ "git_sha": "d651595244e30496f83b7860d8c832a1602d6c1c",
+ "label": "SIM",
+ "policy_kind": "rule",
+ "release": false,
+ "run_id": "fsp-wide-v23",
+ "schema": "fsp.brainpack/v1",
+ "signature": "unsigned"
+}
