@@ -42,6 +42,12 @@ class LivingSite(unittest.TestCase):
             self.assertTrue(all(set(r).issubset(occupied) for _,occupied,r in jobs))
             self.assertEqual(len({p for p,_,_ in jobs[4:]}),1)
 
+    def test_a_site_keeps_one_routine_and_another_site_does_not_copy_it(self):
+        a, b = yard.site_routine(3), yard.site_routine(9)
+        self.assertEqual(a, yard.site_routine(3))
+        self.assertNotEqual(a, b)
+        self.assertIn(a["machine_bay"], range(3))
+
     def test_ear_and_frame_reproducible_without_model(self):
         pcm, frame = yard.render(3,0,1,True,1.)
         self.assertEqual(pcm.shape,(80000,4))

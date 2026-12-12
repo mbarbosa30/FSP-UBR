@@ -18,6 +18,14 @@ class EarLayout(unittest.TestCase):
     def test_a_loud_source_is_not_handed_back_as_its_own_band(self):
         self.assertNotEqual(E.estimate_band("loud", 60.0, 0.0)[0], "loud")
 
+    def test_six_db_moves_some_band_calls_and_the_pass_rule_is_fixed(self):
+        import ear_layout as EL
+        flipped = E.band_sensitivity(6.0)
+        self.assertGreater(flipped["+6"]["locate_flips"] + flipped["-6"]["locate_flips"], 0)
+        # v21's 3 hits in 185. The next count that clears that interval is the power bar.
+        self.assertFalse(EL.separated(3, 185, 12, 185))
+        self.assertGreater(EL.hits_to_separate(3, 185), 12)
+
     def test_post_mics_use_the_same_world(self):
         configure()
         plain = build(2400, "fence_walker", 10, post_mics=False)

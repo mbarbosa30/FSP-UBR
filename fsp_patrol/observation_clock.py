@@ -1,4 +1,9 @@
-"""Bounded SIM capture-time grouping; no location, class or world identifiers."""
+"""Bounded SIM capture-time grouping; no location, class or world identifiers.
+
+Captures land in the same group when they fall inside 20 ms. Sound travels about 7 m in that
+window (343 m/s). Two bearings can still cross. A time-difference fix across posts is no finer
+than that window, and this clock does not claim one.
+"""
 import math
 
 

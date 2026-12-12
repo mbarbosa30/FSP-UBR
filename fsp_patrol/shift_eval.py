@@ -14,7 +14,7 @@ from site_runtime import scheduler
 
 
 DEV = tuple(range(2400, 2500))
-CONTROLS = ("hand", "scheduler", "silent", "always_page", "idle", "see", "no_audio", "one", "invalid_fix")
+CONTROLS = ("hand", "scheduler", "silent", "always_page", "idle", "see", "no_audio", "one", "invalid_fix", "cue_first")
 MOTION = {"loop": E.policy_loop, "mixed": E.policy_stackelberg, "coverage": E.policy_greedy}
 ABLATIONS = (("site only", "learned", "loop", True),
              ("motion only", "scheduler", "learned", True),
@@ -35,6 +35,11 @@ def scheduler19(f):
     return scheduler(f)
 
 
+def cue_first(f):
+    """Same menu as the scheduler. A fresh cue holds the inspection inside the runtime, before this is asked."""
+    return scheduler19(f)
+
+
 def control(name):
     if name == "hand":
         return None
@@ -44,6 +49,8 @@ def control(name):
         return lambda f: "alert"
     if name == "idle":
         return lambda f: "listen"
+    if name == "cue_first":
+        return cue_first
     if name not in CONTROLS:
         raise ValueError("unknown control")
     return scheduler19
