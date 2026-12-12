@@ -8,17 +8,16 @@
   <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/fsp.css">
   <link rel="stylesheet" href="./site-replay.css">
+  <script defer src="/assets/fsp.js"></script>
   <script defer src="./site-replay.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to replay</a>
-  <header class="in">
-    <a class="mark" href="/" aria-label="FSP home"><img src="/img/favicon.svg" width="24" height="24" alt="">FSP</a>
-    <nav aria-label="Simulation">
-      <a href="/sim/">Twin</a>
-      <a href="/#analysis">Benchmarks</a>
-    </nav>
-  </header>
+  <header class="fh"><div class="in">
+    <a class="mark" href="/" aria-label="FSP home">FSP</a>
+    <nav aria-label="Sections" data-fsp-nav data-nav-active="twin"></nav>
+    <a class="live-pill" href="/#campaign"><i aria-hidden="true"></i>v23 campaign</a>
+  </div></header>
   <main class="in" id="main">
     <p class="lab"><strong>SIM</strong> / <span id="run">Recorded simulation</span></p>
     <h1 class="h1">Site inspection replay</h1>
@@ -79,5 +78,6 @@
       </section>
     </div>
   </main>
+  <footer class="ff"></footer>
 </body>
 </html>

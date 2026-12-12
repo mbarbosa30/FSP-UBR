@@ -1,15 +1,21 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,">
 <title>Paired shift replay · FSP field instruments</title>
+<link rel="stylesheet" href="/assets/fsp.css">
 <link rel="stylesheet" href="./replay.css">
+<script src="/assets/fsp.js" defer></script>
 <script src="./model.js" defer></script><script src="./viewer.js" defer></script>
 </head><body>
-<header><div class="shell mast"><b><a href="/field/">FSP <span>/</span> Field</a></b><span>Local replay</span></div></header>
+<header class="fh"><div class="in">
+  <a class="mark" href="/" aria-label="FSP home">FSP</a>
+  <nav aria-label="Sections" data-fsp-nav data-nav-active="twin"></nav>
+  <a class="live-pill" href="/#campaign"><i aria-hidden="true"></i>v23 campaign</a>
+</div></header>
 <main class="shell">
   <p class="kicker">Field evaluation &nbsp;/&nbsp; Paired replay</p>
   <h1>One shift, two models.</h1>
@@ -65,4 +71,6 @@
   <aside class="retention"><h2>Handling private site memory</h2>
     <p>Clear the replay or close this tab to drop the in-page data. Neither action deletes your files. Keep the bundle, ledgers and derived site patterns only on owner-controlled storage until the agreed review deadline. Then delete those copies, including exports, trash and backups under your retention policy. Never publish them with the static viewer.</p>
   </aside>
-</main></body></html>
+</main>
+<footer class="ff"></footer>
+</body></html>
