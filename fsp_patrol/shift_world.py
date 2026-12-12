@@ -187,6 +187,9 @@ class ShiftRuntime(SiteRuntime):
                     self.counts["transit_samples"] += 1
                 if e.intr:
                     E.Patrol._listen(e, i, e.t >= e.c["night_from_s"], pose=e.capture_position(i))
+            for k, node in enumerate(getattr(e, "post_mics", ()) or ()):
+                if e.intr:
+                    e._hear_fixed(int(node), e.n + k, e.t >= e.c["night_from_s"])
             cover = e.stats.setdefault("ear_cover", {})
             for it in e.intr:
                 if it.get("score_i") is None or it.get("false_audio") or it.get("decoy"):
@@ -361,7 +364,7 @@ class ShiftRuntime(SiteRuntime):
         self.counts["exposed_checks"] = len(self.exposures)
 
 
-def build(seed, family, minutes, profile="reference", arm="scheduler", memory=True, fleet=3):
+def build(seed, family, minutes, profile="reference", arm="scheduler", memory=True, fleet=3, post_mics=False):
     if not E.sitebrain_enabled() or not 1 <= fleet <= 6:
         raise ValueError("call configure() and use 1–6 robots")
     world, mode = plan(seed, family, minutes)
@@ -404,6 +407,15 @@ def build(seed, family, minutes, profile="reference", arm="scheduler", memory=Tr
     env.invalidate_fix = arm == "invalid_fix"
     if arm == "one":
         env.ear_rovers = {0}
+    # PROPOSED: the posts that are already installed also carry arrays. The fence, cases and robot draws stay the same.
+    seen = []
+    if post_mics:
+        for post in posts:
+            node = int(post["node"])
+            if node not in seen:
+                seen.append(node)
+    env.post_mics = tuple(seen)
+    env.ear_layout = "posts_mics" if seen else "robots"
     for case in world["cases"]:
         rt.later(case["t0"], env._spawn_intruder, case)
     # Exogenous closures must not be sampled once per policy-dependent step.

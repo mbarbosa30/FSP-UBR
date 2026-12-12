@@ -49,10 +49,30 @@ def control(name):
     return scheduler19
 
 
+def _overlap(env):
+    samples = int(env.stats.get("overlap_samples") or 0)
+    acc = env.stats.get("overlap_ge2") or {}
+    return {name: (float(acc.get(name, 0.0)) / samples) if samples else None for name in ("quiet", "normal", "loud")}
+
+
+def _ears_hist(env):
+    hist = {"0": 0, "1": 0, "2plus": 0}
+    cover = env.stats.get("ear_cover") or {}
+    for case in env.world["cases"]:
+        if case.get("profile") not in ("drone", "person"):
+            continue
+        n = 0
+        for (t0, seg), ears in cover.items():
+            if int(seg) == int(case["seg"]) and abs(float(t0) - float(case["t0"])) < 1e-3:
+                n = max(n, int(ears))
+        hist["0" if n <= 0 else "1" if n == 1 else "2plus"] += 1
+    return hist
+
+
 def episode(seed, family, arm, minutes, profile="reference", movement="loop", memory=True,
-            fleet=3, learner=None):
+            fleet=3, learner=None, post_mics=False):
     """The declared number of inspections stays fixed, including after early termination."""
-    env = build(seed, family, minutes, profile, arm, memory, fleet)
+    env = build(seed, family, minutes, profile, arm, memory, fleet, post_mics=post_mics)
     rt = env.site_runtime
     if arm == "muted":
         # Remove only the delivered audio from the policy, not the physical
@@ -85,7 +105,13 @@ def episode(seed, family, arm, minutes, profile="reference", movement="loop", me
                   planned_checks=diag["planned_checks"], exposed_checks=diag["exposed_checks"],
                   windows_with_decision=sum(any(c["t0"] <= t <= c["t0"]+30 for t in rt.sensor_times)
                                             for c in env.world["cases"]),
-                  memory=rt.memory.summary(env.t) if rt.memory else None)
+                  memory=rt.memory.summary(env.t) if rt.memory else None,
+                  ear_layout=getattr(env, "ear_layout", "robots"),
+                  post_mics=len(getattr(env, "post_mics", ()) or ()),
+                  located_by=dict(env.stats.get("located_by") or {}),
+                  arrivals_by=dict(env.stats.get("arrivals_by") or {}),
+                  ears_at_event=_ears_hist(env),
+                  fence_overlap_ge2=_overlap(env))
     if WIDE:
         result.update({key:diag[key] for key in DIAGNOSTICS})
     if learner is not None and learner.training:

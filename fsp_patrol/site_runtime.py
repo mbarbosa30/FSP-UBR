@@ -108,6 +108,19 @@ class SiteRuntime:
         st["attempt_bytes"] = st.get("attempt_bytes", 0) + msg["bytes"]
         return comms.deliver(msg, link, self.link_rng.random())
 
+    def hear_at(self, sender, xy, est, p, distance):
+        """PROPOSED fixed array. Wired delivery, so it does not spend the robot radio draws."""
+        e = self.env
+        frame = float(e.t)
+        self.log("cue", source="post")
+        cue = comms.cue("unknown", est, p, frame)
+        sent = {"link": "wired", "arrive_s": 0.02}
+        self.later(sent["arrive_s"], self.receive, frame, int(sender), tuple(float(x) for x in xy), cue, sent)
+        rng = self.__dict__.setdefault("_post_clock", np.random.default_rng(int(e._seed) + 8813))
+        toa = frame + float(distance) / 343. + float(rng.normal(0, e.A["tdoa_sigma_s"]))
+        stamp = comms.stamp("unknown", est, p, frame, toa)
+        self.later(sent["arrive_s"], self.receive, frame, int(sender), tuple(float(x) for x in xy), stamp, sent)
+
     def hear(self, i, est, p, distance):
         """A measurement frame is shared by time, never by simulated source ID."""
         e = self.env
