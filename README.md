@@ -1,39 +1,51 @@
-# FSP × UBR
+# FSP
 
-FSP is building a shared platform for physical AI. An engineer should be able to open a robot or model card and answer three questions. What hardware did this run on? What happened in simulation? What happened when someone repeated the experiment on a real machine?
+**One brain. Any robot. Every site.**
 
-UB Robotics rovers are the first implementation. FSP connects their field recorders, a training gym on the DGX, a simulator, and a registry on Cloudflare. The ambition is to make robotics experiments as discoverable and reproducible as model checkpoints. A second team should be able to repeat an experiment on different hardware and explain where the result changes. This is an independent project.
+FSP teaches a site its own normal sounds and sights, so a robot, a post ear or a camera knows where to look first and tells the team only when something real changed.
 
-[Observatory](https://fsp-ubr.marco-149.workers.dev/) · [Experiment registry](https://fsp-ubr.marco-149.workers.dev/#registry) · [Simulator](https://fsp-ubr.marco-149.workers.dev/sim/) · [Field guide em português](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt)
+The aim is a brain that belongs to the site, not to one robot model. It learns what that place usually sounds and looks like. It sends eyes or ears toward what does not fit. It stays quiet when nothing real has changed. A second robot on the same site should start from that normal, not from zero. A second site should not inherit the first site's normal. When the result changes, the record should say whether the change came from the site, the robot, the sensors, or the sim.
 
-## The first field benchmark
+The UBR rover is the first body. The gym, the simulator, the field recorder and the public page exist so that claim can be checked. A number is SIM, DGX, ASSUMED, or measured on the robot, and it says which. Raw recordings stay on the rover and the training machine.
 
-Three repeated UBR lab laps provide a reference for simulated motion. The benchmark pairs checkpoint arrival times with the same intervals in the simulator, reports timing error per interval and lap, and records the simulator and input hashes. A robot can finish a lap on time while individual stops take too long or too little. The interval comparison makes that visible.
+[The record](https://fsp-ubr.marco-149.workers.dev/) · [A simulated patrol](https://fsp-ubr.marco-149.workers.dev/sim/) · [The v23 campaign](https://fsp-ubr.marco-149.workers.dev/#campaign) · [Field guide em português](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt)
 
-These laps support retrospective timing analysis. A fresh shift with a prediction frozen beforehand is the next test of transfer. Energy comparison also needs current and voltage over the same driving window. The benchmark runs on the DGX using private inputs. [Benchmark method and reproduction](docs/lab-lap-benchmark.md)
+## Where it stands
 
-## For the UBR field team
+v23 finished in simulation. The learned patrol lost to the written rule on every seed, so the rule ships. No seed qualified for the field. The public patrol page plays that recorded run. Stepping the same checkpoint on a new site needs the runner that already holds the weights.
 
-Install the receiver and rover kit once. During the pilot, record through human handovers, close a manually started session at the end, and dock for verified upload. On the DGX, review the telemetry and retained clips, then mark the control intervals the team can confirm. Capture can proceed while shadow inference is unavailable. Shadow logs observations and leaves control with UBR.
+The sim is not the field. Day camera in the campaign is still an assumption, and an indoor rover clip does not support it. The rover profile caps forward speed at 0.5 m/s. A rough-ground clip was slower than the old planning speed. Real site layouts stay on the machines that hold them.
 
-[Three field steps and live status](https://fsp-ubr.marco-149.workers.dev/field/) · [Pilot handover](docs/pilot-s01.md) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
+## What has to be true
+
+- The site has a normal, learned from its own sounds and sights.
+- A robot, a post ear or a camera uses that normal to look first.
+- A person is told only when something real changed.
+- The same brain can be scored on another robot, another kit and another site.
+- Simulation, a lab lap and a field shift are labeled apart, and a gap between them changes the model rather than the wording.
+
+## For the field team
+
+Record through human handovers, close the session, and dock for a verified upload. Review telemetry and clips on the training machine, and mark the intervals the team can confirm. Capture can proceed while shadow inference is unavailable. Shadow logs what it sees and leaves control with the team. Recordings do not go on the public site.
+
+[Three field steps](https://fsp-ubr.marco-149.workers.dev/field/) · [Pilot handover](docs/pilot-s01.md) · [Session format](https://fsp-ubr.marco-149.workers.dev/field/spec/)
+
+Lab laps are the timing reference for the sim, not a field qualification. They compare checkpoint arrivals with the same intervals in simulation. [How that benchmark is run](docs/lab-lap-benchmark.md)
 
 ## For engineers
 
-Start with the [v21 wide training runbook](docs/wide-training.md). `gym/wide.py` checks readiness by default. The local CPU smoke and wide GPU campaign are separate profiles. Training, independent acceptance and robot release are separate decisions.
+The current campaign is v23. Read the [run report](docs/v23-run-report.md) before treating a detect rate as a result. The ranking is the claim: the learned policy lost on every paired interval, so the rule ships.
 
-For the 11 December launch check, use the [pinned v21 archive](https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/60b3785f05224606021ce95da69f62174d37ce9f/web/get/fsp-gym.tar.gz) and its [matching checksum](https://raw.githubusercontent.com/mbarbosa30/FSP-UBR/60b3785f05224606021ce95da69f62174d37ce9f/web/get/fsp-gym.tar.gz.sha256). Verify the hash and unpack into a new directory. Do not start a different recipe through a previously cached installer.
+[Wide training](docs/wide-training.md) is the runbook. `gym/wide.py` checks readiness by default. Training, acceptance and putting software on a robot are separate decisions. The [browser patrol](web/sim/) plays the recorded policy. The [training environment](fsp_patrol/env.py) is a different world from the scripted 3D illustration. The [gym](gym/README.md) prepares data, trains, evaluates and exports. The [worker](worker) serves the public record and can queue one patrol step. It does not receive the weights.
 
-The [v20 robot handoff experiment](docs/site-v20.md) measures how much driving a second robot needs to forecast travel time and energy with and without the first robot's history. It separates reused history from the cost of a dedicated survey. The local observatory shows both synthetic cohorts under `/#site-v20`.
-
-The [v19 site and robot study](docs/site-v19.md) trains two policies on matched synthetic shifts. It compares joint learning with controls, each layer separately and a memory ablation. Use `fsp_patrol/train_shift.py` for this experiment. The [synchronized vehicle replay](docs/inspection-replay.md) checks frozen vision and hearing separately from policy training. Neither path controls hardware.
-
-| Start with | What you can do |
+| Start with | What it is for |
 | --- | --- |
-| [Field kit](fieldkit/rover) and [session processor](gym/field_session.py) | Trace a measurement from the robot to a verified DGX session. Raw media stays on owner infrastructure. |
-| [Browser simulator](simulator) and [simulation environment](fsp_patrol/env.py) | Inspect the renderer and the separate motion and timing assumptions used in training. |
-| [Training gym](gym/README.md) and [wide runner](gym/wide.py) | Follow SIM dataset preparation, training, evaluation, export parity, and benchmark outputs. The [legacy launcher](gym/fsp_full.sh) runs a different recipe. |
-| [Observatory and API](worker) | Connect robot, dataset, model, and experiment cards to their evidence and access controls. |
-| [Robot compatibility](docs/robot-compatibility.md) and [release evidence](docs/release-evidence-gates.md) | Describe another robot’s sensors and runtime, then check what has been measured on that device. |
+| [Field kit](fieldkit/rover) and [session processor](gym/field_session.py) | Follow a measurement from the robot to a verified session. Media stays on owner machines. |
+| [Patrol page](web/sim/) and [environment](fsp_patrol/env.py) | See the recorded patrol, and the motion model the policy actually trains in. |
+| [Training gym](gym/README.md) and [wide runner](gym/wide.py) | Run the SIM campaign: data, training, evaluation, export. |
+| [Record](worker) | Publish cards, runs and evidence. Field recordings stay private. |
+| [Another robot](docs/robot-compatibility.md) and [release gates](docs/release-evidence-gates.md) | Say what that robot carries, and what has actually been measured on it. |
 
-Each new field session should inform a decision. A gap in timestamps calls for better recording. A repeatable simulator timing error calls for a better motion model. A resource limit on the actual device can justify different hardware. The platform exists to help robotics teams tell those cases apart.
+Earlier studies stay available: [v22](docs/site-v22.md), [v20 handoff](docs/site-v20.md), [v19](docs/site-v19.md), [inspection replay](docs/inspection-replay.md). They are not the current campaign.
+
+A field session should change a decision. A missing timestamp means record better. A repeated timing error means fix the motion model. A limit on the robot means change the hardware, or say the claim does not hold there. The brain is ready for a site when those cases are told apart.
