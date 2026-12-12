@@ -4,7 +4,44 @@
 import * as DEMO from './seed.js';
 
 const TYPES = ['robot', 'twin', 'scenario', 'dataset', 'model', 'suite'];
-const JOB_TYPES = ['detector_ab', 'bench_suite', 'render_batch', 'export_trt', 'eval_vlm'];
+const JOB_TYPES = ['detector_ab', 'bench_suite', 'render_batch', 'export_trt', 'eval_vlm', 'patrol_experiment'];
+const PATROL_HITS = new Map();
+const PATROL_CHOICES = {
+  run: ['v23-seed-0', 'v23-seed-1', 'v23-seed-2'],
+  light: ['day', 'dusk', 'night'],
+  scenario: ['none', 'unseen_layout', 'weather', 'sensor_fault', 'comms_loss', 'distraction', 'low_battery', 'behind_wall', 'far_hearing', 'noisy_night', 'mic_fault', 'multi_source', 'sentinel', 'drone_watch', 'comms_stress', 'subghz', 'fence_walker', 'two_at_once', 'noise_only'],
+  fleet: ['2', '3', '4', '6'],
+  kit: ['fielded', 'cam_radar', 'cam_lidar', 'hearing_off', 'mic1'],
+  platform: ['ubr', 'rover', 'go2', 'go2_long', 'beast', 'beast_ros2', 'beast_x10', 'g1'],
+  camera: ['now', 'hi', 'lean', 'low', 'budget', 'adaptive'],
+  hearing: ['now', 'off', 'mic1', 'dsp', 'array8', 'array_adv'],
+  battery: ['now', '200', '266'],
+  speed: ['slow', 'now', 'fast'],
+};
+function patrolParams(body) {
+  const src = body && typeof body === 'object' ? body : {};
+  if (src.checkpoint || src.root || src.path || src.weights) return null;
+  const site = Number(src.site);
+  if (!Number.isInteger(site) || site < 1 || site > 1399) return null;
+  const params = { site: String(site) };
+  for (const [key, allowed] of Object.entries(PATROL_CHOICES)) {
+    const value = src[key] == null || src[key] === '' ? allowed[0] : String(src[key]);
+    if (!allowed.includes(value)) return null;
+    params[key] = value;
+  }
+  if (params.scenario !== 'none') params.horizon = '7200';
+  else params.horizon = '600';
+  return params;
+}
+function patrolAllowed(req) {
+  const ip = req.headers.get('cf-connecting-ip') || 'local';
+  const now = Date.now();
+  const rows = (PATROL_HITS.get(ip) || []).filter(t => now - t < 60000);
+  if (rows.length >= 4) return false;
+  rows.push(now);
+  PATROL_HITS.set(ip, rows);
+  return true;
+}
 const json = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff', ...h } });
 const err = (s, m) => json({ error: m }, s);
 const nowIso = () => new Date().toISOString();
@@ -932,6 +969,33 @@ async function route(req, env, url) {
     const rows = TYPES.flatMap(ty => DEMO.ITEMS[ty].filter(x => (x.visibility || 'public') === 'public' && ['robot', 'twin', 'scenario', 'suite'].includes(ty)).map(x => stmt.bind(ty, x.id, x.name, 'public', x.summary || '', JSON.stringify(x.card || {}), t)));
     await env.DB.batch(rows); return json({ ok: true, items: rows.length });
   }
+  if (p === '/api/patrol-experiment' && m === 'POST') {
+    if (!patrolAllowed(req)) return err(429, 'too many patrols');
+    let body = {};
+    try { body = await req.json(); } catch { return err(400, 'invalid JSON'); }
+    const params = patrolParams(body);
+    if (!params) return err(400, 'patrol request refused');
+    if (!env.DB) return err(503, 'runner offline');
+    const id = 'job-' + crypto.randomUUID().slice(0, 8);
+    const t = nowIso();
+    await env.DB.prepare('INSERT INTO jobs (id, type, params, node, status, created, updated) VALUES (?,?,?,?,?,?,?)').bind(id, 'patrol_experiment', JSON.stringify(params), null, 'queued', t, t).run();
+    return json({ ok: true, id, status: 'queued' });
+  }
+  const patrolGet = p.match(/^\/api\/patrol-experiment\/(job-[\w-]+)$/);
+  if (patrolGet && m === 'GET') {
+    if (!env.DB) return err(503, 'runner offline');
+    let row;
+    try {
+      row = await env.DB.prepare('SELECT id, status, result FROM jobs WHERE id = ? AND type = ?').bind(patrolGet[1], 'patrol_experiment').first();
+    } catch {
+      row = await env.DB.prepare('SELECT id, status, note AS result FROM jobs WHERE id = ? AND type = ?').bind(patrolGet[1], 'patrol_experiment').first();
+    }
+    if (!row) return err(404, 'no such patrol');
+    let result = null;
+    if (row.result) { try { result = JSON.parse(row.result); } catch { result = null; } }
+    if (!result || result.label !== 'SIM' || result.weights || result.schema !== 'fsp.patrol-replay/0.1') result = null;
+    return json({ id: row.id, status: row.status, result });
+  }
   const writes = p === '/api/ingest' || p.startsWith('/api/jobs/') || (p === '/api/jobs' && m === 'POST') || /^\/api\/runs\/[\w.-]+\/heartbeat$/.test(p);
   if (writes) {
     if (!env.DB) return err(503, 'no D1 database bound: see docs/huggingjorge.md');
@@ -960,7 +1024,17 @@ async function route(req, env, url) {
       if (st === 'cancelled' && r !== 'admin') return err(403, 'admin token required');
       const job = await env.DB.prepare('SELECT node FROM jobs WHERE id = ?').bind(mm[1]).first(); if (!job) return err(404, 'no such job');
       if (r !== 'admin' && job.node && body.node !== job.node) return err(403, 'only the machine that claimed this job can update it');
-      await env.DB.prepare('UPDATE jobs SET status = ?, run_id = COALESCE(?, run_id), note = ?, updated = ? WHERE id = ?').bind(st, body.run_id || null, (body.note || '').slice(0, 500), nowIso(), mm[1]).run();
+      const note = (body.note || '').slice(0, 500);
+      const replay = body.result && typeof body.result === 'object' && body.result.schema === 'fsp.patrol-replay/0.1' && body.result.label === 'SIM' && !body.result.weights
+        ? JSON.stringify(body.result) : '';
+      if (replay) {
+        if (replay.length > 500000) return err(413, 'result too large');
+        try {
+          await env.DB.prepare('UPDATE jobs SET status = ?, run_id = COALESCE(?, run_id), note = ?, result = ?, updated = ? WHERE id = ?').bind(st, body.run_id || null, note, replay, nowIso(), mm[1]).run();
+          return json({ ok: true });
+        } catch { /* result column arrives with migration 0006 */ }
+      }
+      await env.DB.prepare('UPDATE jobs SET status = ?, run_id = COALESCE(?, run_id), note = ?, updated = ? WHERE id = ?').bind(st, body.run_id || null, note, nowIso(), mm[1]).run();
       return json({ ok: true });
     }
     return err(404, 'not found');
