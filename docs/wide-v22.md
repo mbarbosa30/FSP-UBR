@@ -18,9 +18,25 @@ FSP_SHIFT_VERSION=21 "$PY" -B fsp_patrol/ear_layout.py \
   --sites 100 --minutes 60 --workers 4 --out "$WORK/ear-layout"
 ```
 
-Read `located_by_method_and_loudness` and `ears_at_event`. If post mics do not move located share or the out-of-earshot count, leave training on robot ears. If they do, turn post mics on for the control arms and the patrol seeds and keep a robot-only arm beside them. That switch is not on yet.
+Read `verdict` before reading the point estimates. Post ears pass only when all of these hold:
 
-The full recipe places ear-layout before the nine control arms and before patrol. Those later stages still use robot ears only.
+- Located share is higher, and the 95% Clopper-Pearson intervals do not overlap.
+- False pages per hour do not rise.
+- Quiet-window share does not fall.
+
+At 185 events, 3 hits against 12 still overlap. It takes 16 hits in 185 for the intervals to separate. The report names the count for the run's own denominator. If that number is out of reach for the event count, the comparison is not powered and is not a pass. One training seed is not a call. The wide profile already plans seeds 0, 1 and 2. v21 qualified none of them.
+
+Each yard now keeps one routine across visits: a traffic level, a wet or dry bed, a machine bay and phase, and a gate bay and phase. Those levels are assumed. They are what a site forecast can learn. Post mics do not create that. They only change where a sound is heard.
+
+A fresh cue holds the inspection clock. That arm is `cue_first`. It is a scheduler rule, not a trained policy. The other arms still let a routine inspection slew the camera.
+
+Source levels are assumed. Shifting them by 6 dB, while the robot still assumes a normal source, changes some within-30 m band calls. The ear-layout note records that. If a later conclusion flips under that shift, the constants did the work.
+
+The shared clock groups captures inside 20 ms. Sound travels about 7 m in that time. A crossing of bearings is still valid. A time-difference fix across posts is not finer than that window, and this run does not claim one.
+
+Run outputs are hashed into a manifest. They are signed only when a local signing key exists. A missing key leaves `signed` false. Do not treat an unsigned manifest as a signature.
+
+The full recipe places ear-layout before the control arms and before patrol. Those later stages still use robot ears only. `cue_first` is one of the control arms.
 
 ## What changed from v21
 

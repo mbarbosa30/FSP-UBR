@@ -19,10 +19,10 @@ from run_lineage import digest, file_hash
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = "fsp-wide-v22"
-SEEDS = (0, 1, 2)
+SEEDS = (0, 1, 2)  # one seed is not a result. v21 qualified none of these three.
 PROFILES = ("reference", "ubr_proxy", "beast")
 MOTIONS = ("loop", "mixed", "coverage")
-CONTROLS = ("scheduler", "hand", "idle", "silent", "always_page", "invalid_fix", "see", "no_audio", "one")
+CONTROLS = ("scheduler", "hand", "idle", "silent", "always_page", "invalid_fix", "see", "no_audio", "one", "cue_first")
 
 
 @dataclass(frozen=True)
@@ -325,6 +325,14 @@ def run(a, jobs, recipe):
                            recipe_sha256=digest(recipe), field_qualified=False, acceptance_run=False,
                            perception_in_policy="assumed probabilities", signed=False)
             write(out/"summary.json",summary)
+            try:
+                import provenance
+                att = provenance.attest(str(out), "campaign", [str(out/"summary.json")], label="SIM")
+                summary["signed"] = bool(att and att.get("signed"))
+                summary["manifest_sha256"] = None if not att else att.get("manifest_sha256")
+                write(out/"summary.json", summary)
+            except Exception as exc:
+                print("[wide] attestation failed:", exc, flush=True)
             beat("completed")
             print(json.dumps(summary),flush=True)
         except BaseException as exc:

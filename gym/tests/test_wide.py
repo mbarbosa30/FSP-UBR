@@ -51,6 +51,7 @@ class Wide(unittest.TestCase):
         self.a.initial.write_bytes(b"fixture")
         jobs = wide.stages(self.a)
         names = [s.name for s in jobs]
+        self.assertGreaterEqual(len(wide.SEEDS), 3)
         self.assertEqual(len(names),46)
         self.assertEqual(len(set(names)),46)
         self.assertLess(names.index("ear-layout"), names.index("controls"))
