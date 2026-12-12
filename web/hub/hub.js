@@ -493,9 +493,13 @@ async function render(top = true) {
   });
   const app = $('#app');
   // Hub pages use the same destinations as the public Observatory.
-  const TAB = { '': 'gym', command: 'gym', evidence: 'record', data: 'data', robots: 'data', item: 'lab', explore: 'record', evaluate: 'record', compare: 'record', results: 'record', bench: 'record', watch: 'record', lab: 'lab', runs: 'runs', gym: 'gym', train: 'gym', machines: 'gym', compute: 'gym', overview: 'gym', run: 'runs', story: 'tonight', field: 'field', start: 'gym', docs: 'gym' };
-  const tab = TAB[a] ?? '';
-  if (typeof window.FSP?.setNav === 'function') window.FSP.setNav(tab);
+  const local = { '': 'command', command: 'command', evidence: 'evidence', runs: 'runs', run: 'runs', lab: 'lab', item: 'lab', field: 'field' };
+  if (typeof window.FSP?.setNav === 'function') window.FSP.setNav('evidence');
+  document.querySelectorAll('[data-hub]').forEach(el => {
+    const on = el.dataset.hub === (local[a] || '');
+    el.classList.toggle('on', on);
+    if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  });
   try {
     let html;
     // one structure: Run (tonight and any run's page), Evidence (every number, one way), Runs (every run, one table). Older

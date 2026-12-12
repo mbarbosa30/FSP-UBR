@@ -17,6 +17,9 @@ header.top{position:sticky;top:0;z-index:10;background:rgba(var(--scrim),.9);bac
 nav.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}nav.tabs::-webkit-scrollbar{display:none}
 nav.tabs a{padding:7px 12px;border-radius:8px;color:var(--mut);font-size:12.5px;white-space:nowrap}
 nav.tabs a:hover{color:var(--ink);background:var(--p2)}nav.tabs a.on{color:var(--ink);background:var(--p3)}
+.hub-local{display:flex;gap:18px;max-width:var(--wrap);margin:0 auto;padding:0 var(--gut) 10px;overflow-x:auto;scrollbar-width:none}
+.hub-local a{font-size:14px;color:var(--mut);padding:4px 0;border-bottom:2px solid transparent;white-space:nowrap}
+.hub-local a.on{color:var(--ink);border-bottom-color:var(--sig)}
 .badge{font:500 11.5px/1 var(--fm);letter-spacing:.08em;text-transform:uppercase;padding:6px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--mut);white-space:nowrap}
 .badge.demo{color:var(--amb);border-color:rgba(183,121,31,.45);background:rgba(183,121,31,.07)}
 .badge.live{color:var(--ok);border-color:rgba(46,125,79,.4)}
