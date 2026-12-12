@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 import env as E
 import zoo as Z
+from ubr_rover import PLATFORM as UBR_PLATFORM
 
 try:
     sys.path.insert(0, os.path.join(HERE, "..", "runner")); import hj
@@ -115,6 +116,7 @@ PLATFORMS = {
            "kit": ["camera", "lidar", "mics"], "lidar_range": 20.0,
            "notes": "ASSUMED gait. Stand 80 W plus 135 W walking on asphalt is 215 W, so the 433 Wh pack lasts about 2 h. Eye 1.15 m, 90 deg, 1.2 m/s, camera 18 m, lidar 20 m."},
 }
+PLATFORMS["ubr"] = UBR_PLATFORM
 for _k, _v in list(PLATFORMS.items()):
     if "base" in _v:
         PLATFORMS[_k] = {**PLATFORMS[_v["base"]], **{k: v for k, v in _v.items() if k != "base"}}
@@ -133,6 +135,9 @@ ASSUMED = {
                    "surface speeds below the 0.35 m/s maker top speed", "driving draw per surface", "stuck chances per surface",
                    "camera reach 14 m and detection chance", "D500 lidar range 8 m and detection chances",
                    "mic1 false-alarm rate 2/h, range 22 m and detection chances"],
+    "ubr": ["eye height 1.0 m", "forward camera 110 deg", "day camera 0.85 and 30 m range",
+            "watts above standing, measured at 1 m/s, used under the 0.5 m/s cap",
+            "charge power 150 W", "mass 60 kg", "max grade 0.42"],
     "g1": ["eye height 1.15 m", "camera field of view 90 deg",
            "patrol speed 1.2 m/s on asphalt, lower on other surfaces",
            "standing draw 80 W; walking adds 135 W on asphalt (215 W total, about 2 h from 433 Wh)",

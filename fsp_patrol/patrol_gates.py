@@ -321,6 +321,15 @@ def cluster_interval(clips, alpha=0.05, draws=4000, seed=0):
     return (round(lo, 4), round(hi, 4))
 
 
+def day_camera_line(installed, lo, hi, passes, trials):
+    """The line the patrol eval carries when the installed day rate sits outside the measured interval."""
+    if lo is None or hi is None:
+        return None
+    if float(lo) <= float(installed) <= float(hi):
+        return None
+    return "camera p ASSUMED, contradicted by SIM day %d of %d" % (int(passes), int(trials))
+
+
 def install_measured(passes, n, assumed, clips=None):
     """Keep an assumed rate only when the clip interval contains it.
 

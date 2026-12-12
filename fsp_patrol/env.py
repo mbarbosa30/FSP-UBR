@@ -25,6 +25,7 @@ import numpy as np
 
 CFG = {
     "cell_m": 5.0, "grid": 48,
+    "v_cap": 0.5,   # robot profile: 0.5 m/s forward. Planning 1.0 and the 0.22 m/s rough-ground median stay in the surface notes.
     "surfaces": {   # speed m/s (R planning 1.0 patrol; M field clip 0.22 median on rough test ground), W draw, stuck prob per 100 m
         # draw (W above standing) R: UBR's rough-ground runs, 4 Dec, 1 m/s: 32 W total on the easy stretch, 45 W on average,
         # 56 W on the roughest, 15 W standing (so 17 / 30 / 41 W above standing); surfaces in between are interpolated (A).
