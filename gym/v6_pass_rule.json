@@ -1,0 +1,10 @@
+{
+  "schema": "fsp.v6-pass-rule/v1",
+  "status": "proposal",
+  "locked": false,
+  "incumbent": "rfdetr_s640_10class_v5_fp16.plan",
+  "candidate": "v6",
+  "arms": ["real_only", "sim_pretrained"],
+  "clips": "real S01 sessions stay on the DGX. This file does not name a path and does not hold frames.",
+  "note": "Proposal only. Lock this file, and set candidate_minus_incumbent_min, before any score is read. No numeric bar is stored while locked is false."
+}

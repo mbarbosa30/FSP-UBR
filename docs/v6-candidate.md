@@ -51,11 +51,11 @@ Required, exit code 2 if any fails: strict dataset audit, COCO val disjoint from
 
 Info only: SIM eval, COCO val eval, class floor of 300 boxes per class (ASSUMED), TensorRT note.
 
-Native gate: BLOCKED until a labelled native clip set exists. `V6_NATIVE_DATA` points at it; `V6_V5_EVAL` points at the incumbent's eval JSON on the same frames. The stub reports a paired delta but sets no pass threshold; that rule has to be agreed with the model owner first.
+Native gate: BLOCKED until a labelled native clip set exists. `V6_NATIVE_DATA` points at it; `V6_V5_EVAL` points at the incumbent eval on the same frames (`rfdetr_s640_10class_v5_fp16.plan`). Even then, `gym/v6_pass_rule.json` stays `locked: false` and the scores are not read. ML Architect locks that file, including `candidate_minus_incumbent_min`, before a winner can be named. The two arms are `sim_pretrained` and `real_only`.
 
 ## TensorRT
 
-`gym/trt_build_jetson.sh` builds an FP16 engine with `trtexec`. An engine is tied to the device and the TensorRT version that built it, so it runs only on an idle bench unit with `CONFIRM_BENCH_UNIT=1`, never on a robot in a pilot, and nothing runs on a Jetson without the owner of that hardware.
+The rover engine is not built here. robot-brain, on the Orin Nano 8 GB with JetPack 7.2, builds the FP16 TensorRT engine from `model-640.onnx` and loads it. `gym/trt_build_jetson.sh` can build a copy only on an idle bench unit with `CONFIRM_BENCH_UNIT=1`, never on a robot, and it does not install a sidecar. `gym/robot_brain_handoff.py` copies the pack and refuses an engine or a `.plan` already inside it.
 
 ## What stays blocked
 

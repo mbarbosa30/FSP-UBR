@@ -6,7 +6,7 @@ FSP teaches a site its own normal sounds and sights, so a robot, a post ear or a
 
 The aim is a brain that belongs to the site, not to one robot model. It learns what that place usually sounds and looks like. It sends eyes or ears toward what does not fit. It stays quiet when nothing real has changed. A second robot on the same site should start from that normal, not from zero. A second site should not inherit the first site's normal. When the result changes, the record should say whether the change came from the site, the robot, the sensors, or the sim.
 
-The UBR rover is the first body. The gym, the simulator, the field recorder and the public page exist so that claim can be checked. A number is SIM, DGX, ASSUMED, or measured on the robot, and it says which. Raw recordings stay on the rover and the training machine.
+The first body is a rover. The gym, the simulator, the field recorder and the public page exist so that claim can be checked. A number is SIM, DGX, ASSUMED, or measured on the robot, and it says which. Raw recordings stay on the rover and the training machine.
 
 [The record](https://fsp-ubr.marco-149.workers.dev/) · [A simulated patrol](https://fsp-ubr.marco-149.workers.dev/sim/) · [The v23 campaign](https://fsp-ubr.marco-149.workers.dev/evidence/) · [Field guide em português](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt)
 
