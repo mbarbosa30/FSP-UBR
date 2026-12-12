@@ -18,7 +18,7 @@ from run_lineage import digest, file_hash
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RECIPE = "fsp-wide-v22"
+RECIPE = "fsp-wide-v23"
 SEEDS = (0, 1, 2)  # one seed is not a result. v21 qualified none of these three.
 PROFILES = ("reference", "ubr_proxy", "beast")
 MOTIONS = ("loop", "mixed", "coverage")
@@ -46,6 +46,15 @@ def stages(a):
         "--test-sites", "100" if full else "2", "--rounds", "24" if full else "2",
         "--missions", "40" if full else "5", "--eval-missions", "20" if full else "3"],
         ["nav_model.json","eval.json"])]
+    perception = []
+    if full:
+        import wide_perception
+        perception = [Stage(name, cmd, required, "perception") for name, cmd, required in
+                      wide_perception.stages(ROOT, out, a.data, py, a.workers, initial=a.initial)]
+        jobs.append(perception[0])
+    jobs.append(patrol("reward-sanity", "reward_sanity", "reward-sanity", [
+        *common, "--sites", "20" if full else "2", "--minutes", "60" if full else "10"],
+        ["sanity.json"]))
     jobs.append(patrol("ear-layout", "ear_layout", "ear-layout", [
         *common, "--sites", "100" if full else "2", "--minutes", "60" if full else "10"],
         ["ear-layout.json"]))
@@ -53,14 +62,15 @@ def stages(a):
         *common, "--sites", "100" if full else "3", "--minutes", "60" if full else "10",
         "--arms", *CONTROLS], ["controls.json", *[k+".json" for k in CONTROLS]]))
     if full:
-        import wide_perception
-        parts = wide_perception.stages(ROOT, out, a.data, py, a.workers, initial=a.initial)
-        jobs.extend(Stage(name, cmd, required, "perception") for name, cmd, required in parts)
+        jobs.extend(perception[1:])
         for s in SEEDS:
             jobs.append(patrol(f"patrol-{s}", "train", f"patrol/seed-{s}", [
                 "--seed",str(s),"--iters","120","--eps","24","--bc-eps","40",
                 "--rovers","3","--sensors","camera,radar,lidar,mics","--listen","1",
-                "--suite-eps","100","--listen-eps","100"], ["eval.json","decision.json","policy.pt"]))
+                "--suite-eps","100","--listen-eps","100",
+                "--detector-eval", str(out/"vision"/"eval.json"),
+                "--audio-eval", str(out/"audio"/"eval.json")],
+                ["eval.json","decision.json","policy.pt"]))
         jobs.append(Stage("patrol-compare", [py, "-B", "fsp_patrol/seeds.py", "--patrol-out",
                           str(out/"patrol"),"--out",str(out/"patrol-compare"),"--expected-seeds","0,1,2"],
                           ["patrol-compare/seeds.json","patrol/policy.pt"]))
@@ -132,7 +142,8 @@ def preflight(a):
         errors.append("no existing run recipe to resume")
     parent = next(p for p in (a.out,*a.out.parents) if p.exists())
     disk = shutil.disk_usage(parent).free
-    minimum = (64 if full else 2)*1024**3
+    # A finished wide campaign is about 17 GiB. 48 GiB free leaves room for that output.
+    minimum = (48 if full else 2)*1024**3
     if disk < minimum or not os.access(parent, os.W_OK):
         errors.append("output requires a writable volume with at least %d GiB free" % (minimum//1024**3))
     modules = ["numpy","scipy","torch","PIL","yaml"]
@@ -233,6 +244,10 @@ def outputs(a, stage):
             if a.profile == "wide" and not all(control["scheduler"][k] for k in
                      ("transit_samples", "multi_receiver", "visual_memory")):
                 raise ValueError("wide controls did not exercise required sensor and memory paths")
+    if stage.name == "reward-sanity":
+        sanity = json.loads((a.out/"reward-sanity"/"sanity.json").read_text())
+        if sanity.get("label") != "SIM" or sanity.get("pass") is not True:
+            raise ValueError("reward sanity failed")
     if stage.name == "ear-layout":
         study = json.loads((a.out/"ear-layout/ear-layout.json").read_text())
         sites = 100 if a.profile == "wide" else 2
@@ -323,7 +338,10 @@ def run(a, jobs, recipe):
             joint = json.loads((out/"shift/results.json").read_text())
             summary = dict(status, status="completed", qualified_seeds=joint["qualified_seeds"],
                            recipe_sha256=digest(recipe), field_qualified=False, acceptance_run=False,
-                           perception_in_policy="assumed probabilities", signed=False)
+                           perception_in_policy=("SIM detector recall by range and light, and SIM hearing "
+                                                 "recall and false alarms, from this run; cells under 100 trials stay assumed"
+                                                 if a.profile == "wide" else "assumed probabilities"),
+                           signed=False)
             write(out/"summary.json",summary)
             try:
                 import provenance
