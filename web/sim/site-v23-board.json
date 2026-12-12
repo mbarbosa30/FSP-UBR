@@ -1,8 +1,10 @@
 {
   "recipe": "fsp-wide-v23",
-  "as_of": "2026-12-12T08:48:52Z",
+  "as_of": "2026-12-12T09:28:05Z",
   "stats": [
-    {"label": "Patrol 0", "value": "Rule"},
+    {"label": "Campaign", "value": "Completed"},
+    {"label": "Qualified seeds", "value": "0"},
+    {"label": "Seed 0", "value": "Rule"},
     {"label": "Clone detect", "value": "0.505"},
     {"label": "Rule detect", "value": "0.594"},
     {"label": "Vision map50", "value": "0.651"},
@@ -12,7 +14,7 @@
     {"label": "Nav regret", "value": "6.6%"},
     {"label": "Day camera", "value": "0.85 assumed"}
   ],
-  "note": "Known optimism. Day person recall is 5 of 14. The interval 0.13–0.65 excludes 0.85. This run still scores 0.85. The next run uses 0.65.",
+  "note": "Known optimism. Day person recall is 5 of 14. The interval 0.13–0.65 excludes 0.85. This run still scores 0.85. The next run uses 0.65. Patrol telemetry for seeds 0, 1 and 2 stayed on the training machine (telemetry.jsonl, about 11 thousand lines each). It was not posted here. The GPU chart is another machine, idle, and is not this run.",
   "charts": [
     {
       "title": "Located, 600 events",
