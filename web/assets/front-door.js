@@ -20,27 +20,31 @@
     return node;
   }
 
+  function legend(value, y, fill) {
+    const node = document.createElementNS(NS, 'text');
+    node.setAttribute('x', '120');
+    node.setAttribute('y', String(y));
+    node.setAttribute('text-anchor', 'middle');
+    node.setAttribute('fill', fill);
+    node.setAttribute('font-size', '12');
+    node.setAttribute('font-family', 'IBM Plex Mono, ui-monospace, monospace');
+    node.textContent = value;
+    return node;
+  }
+
   function drawRing(error) {
     const host = document.getElementById('normal-ring');
     if (!host || !error || !pair(error.site) || !pair(error.wrong_site)) return;
     const radius = n => Math.max(28, Math.min(96, 36 + n * 48));
+    host.setAttribute('viewBox', '0 0 240 292');
     host.replaceChildren();
-    for (let hour = 0; hour < 24; hour += 1) {
-      const angle = (hour / 24) * Math.PI * 2 - Math.PI / 2;
-      const line = document.createElementNS(NS, 'line');
-      const inner = hour % 6 === 0 ? 100 : 104;
-      line.setAttribute('x1', String(120 + Math.cos(angle) * inner));
-      line.setAttribute('y1', String(120 + Math.sin(angle) * inner));
-      line.setAttribute('x2', String(120 + Math.cos(angle) * 112));
-      line.setAttribute('y2', String(120 + Math.sin(angle) * 112));
-      line.setAttribute('stroke', '#98A0AB');
-      line.setAttribute('stroke-width', hour % 6 === 0 ? '1.5' : '1');
-      host.append(line);
-    }
     host.append(circle(radius(error.wrong_site[1]), '#98A0AB', 8));
     host.append(circle(radius(error.site[1]), '#17A398', 10));
-    text('door-caption', `SIM · site-v22 report. This site’s sight forecast error is ${figure(error.site[1])} training-set standard deviations. Another site’s memory is ${figure(error.wrong_site[1])}. Sound errors are ${figure(error.site[0])} here and ${figure(error.wrong_site[0])} on the other site. There is no hour-by-hour trace, so both bands are even.`);
-    text('beat-normal', `Another site’s memory is the grey ring. It does not match this site. Sight error ${figure(error.site[1])} here, ${figure(error.wrong_site[1])} on the other site.`);
+    host.append(legend('Teal · this site', 248, '#17A398'));
+    host.append(legend('Grey · another site', 266, '#98A0AB'));
+    host.append(legend('Larger ring, larger error', 284, '#98A0AB'));
+    text('door-caption', `SIM · site-v22 report. This site’s sight forecast error is ${figure(error.site[1])} training-set standard deviations. Another site’s memory is ${figure(error.wrong_site[1])}. Sound errors are ${figure(error.site[0])} here and ${figure(error.wrong_site[0])} on the other site. There is no hour-by-hour trace, so both bands are even. A larger ring is a larger error.`);
+    text('beat-normal', `Another site’s memory is the grey ring. It does not match this site. Sight error ${figure(error.site[1])} here, ${figure(error.wrong_site[1])} on the other site. A larger ring is a larger error.`);
   }
 
   function drawEyes(data) {
