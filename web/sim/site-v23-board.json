@@ -1,6 +1,6 @@
 {
   "recipe": "fsp-wide-v23",
-  "as_of": "2026-12-12T06:59:00Z",
+  "as_of": "2026-12-12T07:23:57Z",
   "stats": [
     {"label": "Patrol 0", "value": "Crashed"},
     {"label": "Clone detect", "value": "0.505"},
@@ -9,8 +9,10 @@
     {"label": "Hearing recall", "value": "0.944"},
     {"label": "False alarms / h", "value": "2.0"},
     {"label": "Vehicle F1", "value": "0.011"},
-    {"label": "Nav regret", "value": "6.6%"}
+    {"label": "Nav regret", "value": "6.6%"},
+    {"label": "Day camera", "value": "0.85 assumed"}
   ],
+  "note": "Known optimism. Day person recall is 5 of 14. The interval 0.13–0.65 excludes 0.85. This run still scores 0.85. The next run uses 0.65.",
   "charts": [
     {
       "title": "Located, 600 events",

@@ -324,6 +324,12 @@
       stats.append(cell);
     }
     host.append(stats);
+    if (typeof d.note === 'string' && d.note) {
+      const note = document.createElement('p');
+      note.className = 'small';
+      note.textContent = d.note;
+      host.append(note);
+    }
     const charts = document.createElement('div');
     charts.className = 'wide-charts';
     for (const chart of d.charts) {
