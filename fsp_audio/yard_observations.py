@@ -70,23 +70,42 @@ def schedule(seed):
     return result
 
 
+def site_routine(seed):
+    """Stable hours for one site. ASSUMED. The same seed hears the same machine, gate and traffic on every visit."""
+    rng = np.random.default_rng([22, int(seed), 90])
+    return {"traffic": float(rng.uniform(.0002, .0012)),
+            "wet": bool(rng.random() < .25),
+            "machine_bay": int(rng.integers(0, BAYS)),
+            "machine_phase": int(rng.integers(0, 2)),
+            "machine_level": float(rng.uniform(.0004, .002)),
+            "gate_bay": int(rng.integers(0, BAYS)),
+            "gate_phase": int(rng.integers(0, 2)),
+            "gate_at": float(rng.uniform(.15, .7))}
+
+
 def render(seed, bay, tick, occupied, onset):
     """One stationary vehicle state drives both modalities. Procedural, not photographic."""
     appearance = np.random.default_rng([22,seed,bay,1])
     noise = np.random.default_rng([22,seed,bay,tick,2])
+    routine = site_routine(seed)
+    phase = tick % 2 if tick < HISTORY else seed % 2
     fs = array.FS
     n = int(fs*WINDOW)
     hum = appearance.uniform(.0002,.0015)
     distance = appearance.uniform(5.,12.)
     rgb = tuple(map(int,appearance.integers(55,210,size=3)))
-    wet = noise.random() < .25
+    wet = routine["wet"]
     samples = (hum*sources.bed_hum(noise,n,fs)[:,None] +
                noise.normal(0.,.00015,(n,4)))
     bed = sources.bed_rain if wet else sources.bed_traffic
-    samples += noise.uniform(.0001,.001)*bed(noise,n,fs)[:,None]
-    # A distant, unrelated motor can sound like a delivery. It is not a job.
-    if noise.random() < .18:
-        samples += .0015*sources.vehicle(noise,n,fs)[:,None]
+    samples += routine["traffic"]*bed(noise,n,fs)[:,None]
+    if bay == routine["machine_bay"] and phase == routine["machine_phase"]:
+        samples += routine["machine_level"]*sources.bed_hum(noise,n,fs)[:,None]
+    # The gate is a routine at one bay, not a coin flip. It can sound like a delivery and it is not a job.
+    if bay == routine["gate_bay"] and phase == routine["gate_phase"]:
+        start = int(routine["gate_at"]*n)
+        knock = sources.vehicle(noise, n-start, fs)
+        samples[start:] += .0015*knock[:,None]
     if occupied:
         start = int(onset*fs)
         mics = np.asarray(array.GEOMETRIES["xvf3800"]) + [0.,0.,.3]

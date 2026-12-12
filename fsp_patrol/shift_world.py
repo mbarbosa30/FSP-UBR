@@ -213,18 +213,33 @@ class ShiftRuntime(SiteRuntime):
                 return
         super().receive(frame, i, xy, msg, sent)
 
+    def _fresh_cue(self):
+        """A hearing from the last 30 s that has not been seen. False alarms do not count."""
+        e = self.env
+        for it in e.intr:
+            cue = it.get("cue")
+            if (not cue or it.get("eyes_t") is not None or it.get("false_audio") or it.get("decoy")):
+                continue
+            if e.t - float(cue["t"]) <= 30. and 0 <= e.t - float(it["t0"]) < e.c["intruder_dwell_s"]:
+                return True
+        return False
+
     def clock(self):
         """Review the oldest service obligation even during complete silence."""
         e = self.env
         ready = [s for s in self.assets if max(self.due[s], self.retry[s]) <= e.t]
         if ready:
             seg = min(ready, key=lambda s: (self.retry[s], self.due[s]))
-            self.routine = True
-            try:
-                estimate = None if e.invalidate_fix else tuple(e.s.segs[seg])
-                self.decide(self.due[seg], 0., 0, estimate, 0.)
-            finally:
-                self.routine = False
+            # A fresh cue keeps the camera. The inspection retries; it does not slew the post away.
+            if getattr(e, "cue_overrides", False) and self._fresh_cue():
+                self.counts["cue_held_inspection"] = self.counts.get("cue_held_inspection", 0) + 1
+            else:
+                self.routine = True
+                try:
+                    estimate = None if e.invalidate_fix else tuple(e.s.segs[seg])
+                    self.decide(self.due[seg], 0., 0, estimate, 0.)
+                finally:
+                    self.routine = False
             # An attempt alone does not close an obligation. Rotate retries.
             self.retry[seg] = e.t + 45.
         self.later(30., self.clock)
@@ -416,6 +431,7 @@ def build(seed, family, minutes, profile="reference", arm="scheduler", memory=Tr
                 seen.append(node)
     env.post_mics = tuple(seen)
     env.ear_layout = "posts_mics" if seen else "robots"
+    env.cue_overrides = arm == "cue_first"
     for case in world["cases"]:
         rt.later(case["t0"], env._spawn_intruder, case)
     # Exogenous closures must not be sampled once per policy-dependent step.

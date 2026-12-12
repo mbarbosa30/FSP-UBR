@@ -506,9 +506,13 @@ _SOURCE_DB = {"quiet": 70.0, "normal": 82.0, "loud": 94.0}
 _NOMINAL_DB = 82.0
 
 
-def estimate_band(true_loud, distance_m, noise_db):
-    """Coarse range from received level. Noise is in dB. The true distance is not returned."""
-    source = _SOURCE_DB.get(true_loud, _NOMINAL_DB)
+def estimate_band(true_loud, distance_m, noise_db, source_shift_db=0.0):
+    """Coarse range from received level. Noise is in dB. The true distance is not returned.
+
+    source_shift_db moves the physical source levels and leaves the robot's normal-source
+    assumption where it is. A shift of 6 dB is enough to change the band.
+    """
+    source = _SOURCE_DB.get(true_loud, _NOMINAL_DB) + float(source_shift_db)
     level = source - 20.0 * math.log10(max(float(distance_m), 1.0)) + float(noise_db)
     guessed = 10 ** ((_NOMINAL_DB - level) / 20.0)
     if guessed < math.sqrt(12.0 * 30.0):
@@ -568,6 +572,22 @@ def fix_method(bearings, truth_xy, locate_m=LOCATE_M):
     if best_band is not None:
         return "band", best_band
     return None, None
+
+
+def band_sensitivity(shift_db=6.0):
+    """How often a ±dB error in the assumed source level changes the band or a within-30 m call."""
+    out = {}
+    for shift in (float(shift_db), -float(shift_db)):
+        flips = calls = 0
+        for loud in ("quiet", "normal", "loud"):
+            for distance in (8.0, 12.0, 20.0, 30.0, 45.0, 60.0):
+                _, base = estimate_band(loud, distance, 0.0)
+                _, moved = estimate_band(loud, distance, 0.0, source_shift_db=shift)
+                calls += 1
+                if (abs(base - distance) <= LOCATE_M) != (abs(moved - distance) <= LOCATE_M):
+                    flips += 1
+        out[f"{shift:+.0f}"] = {"calls": calls, "locate_flips": flips}
+    return out
 
 
 SLEW_S = 3.0      # matches response.MENU slew latency; a post that already covers the segment needs this long to look
