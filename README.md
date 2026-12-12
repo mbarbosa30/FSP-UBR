@@ -8,7 +8,7 @@ The aim is a brain that belongs to the site, not to one robot model. It learns w
 
 The UBR rover is the first body. The gym, the simulator, the field recorder and the public page exist so that claim can be checked. A number is SIM, DGX, ASSUMED, or measured on the robot, and it says which. Raw recordings stay on the rover and the training machine.
 
-[The record](https://fsp-ubr.marco-149.workers.dev/) · [A simulated patrol](https://fsp-ubr.marco-149.workers.dev/sim/) · [The v23 campaign](https://fsp-ubr.marco-149.workers.dev/#campaign) · [Field guide em português](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt)
+[The record](https://fsp-ubr.marco-149.workers.dev/) · [A simulated patrol](https://fsp-ubr.marco-149.workers.dev/sim/) · [The v23 campaign](https://fsp-ubr.marco-149.workers.dev/evidence/) · [Field guide em português](https://fsp-ubr.marco-149.workers.dev/field/?lang=pt)
 
 ## Where it stands
 

@@ -42,7 +42,7 @@ Every row on the scorecard carries one label:
 
 ## Simulated telemetry
 
-`fsp_patrol/train.py` writes `telemetry.jsonl` for the learned policy on held-out sites 100 and 101: schema
+`fsp_patrol/train.py` writes `telemetry.jsonl` for the learned policy on development sites 100 and 101: schema
 `fsp.patrol-telemetry/0.1`, a header with every parameter, its value and its source (assumed, SIM detector operating
 point, or field-measured), then one line per event per rover (moves with position, odometry, battery and comms state;
 sensor hits with range and DoA bearing; false alerts by sensor; slip, stuck and stranded). Its sha256 is in the signed

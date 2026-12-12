@@ -32,7 +32,7 @@ curl -fsSL https://fsp-ubr.marco-149.workers.dev/get/gym.sh | PATROL=1 ROVERS=3 
   array a direction-of-arrival bearing with Gaussian error (a bearing only: no audio is simulated or stored); false
   alerts by sensor; IMU slip-guard catches, stuck and stranded events. It draws from its own random stream, so scores
   are identical with it on. `train.py` writes `telemetry.jsonl` (schema `fsp.patrol-telemetry/0.1`, header with every
-  parameter and its source) for the learned policy on held-out sites 100 and 101, and its sha256 goes into the signed
+  parameter and its source) for the learned policy on development sites 100 and 101, and its sha256 goes into the signed
   run manifest. These are behavioural models with assumed numbers; the detector itself trains on camera frames only.
 - **Reward.** +10 per detection, -5 per stuck, -50 per stranded rover, and a cost for fence left stale.
 

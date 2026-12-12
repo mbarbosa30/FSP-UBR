@@ -22,7 +22,7 @@ Every patrol seed shipped the rule. Learned minus rule:
 
 Both sides share the assumed day camera and the environment leaks, so the absolute detect rates are withheld.
 
-Headline sites 100 to 139 are not the training pool. Training sites are 1000 to 1399. Listening and rover scaling still score sites 100 to 105 after the weights are chosen. The sealed panel 2600 to 2899 is not a patrol seed range in this repository. Intruders per seed: 254. Layout v2.
+Sites 100 to 139 are a development panel, not a sealed result. Training sites are 1000 to 1399. Listening and rover scaling still score sites 100 to 105 after the weights are chosen. The sealed patrol panel is 2600 to 2899 and has not been opened. Calibration tuning is 1400 to 1999, because training sites 1000 to 1399 share that namespace. Sealed calibration is 9000 to 9999. While this repository is public, no seed is treated as held out. Intruders per seed: 254. Layout v2.
 
 ## 2. Stage clock
 
@@ -150,7 +150,7 @@ Threshold 0.5888. True positives 64 of 131 (recall 48.9%, interval 40.0% to 57.7
 | dusk | 33 | 78 | 42.3% | 31.2% to 54.0% |
 | night | 26 | 39 | 66.7% | 49.8% to 80.9% |
 
-camera p ASSUMED, contradicted by SIM day 5 of 14, interval 0.13 to 0.65. The day interval 12.8% to 64.9% does not contain the assumed day camera rate 0.85. Night recall at this threshold is 26 of 39 (66.7%). Dusk is 33 of 78 (42.3%). The patrol still installed day camera probability 0.85. Night camera probability installed from the pooled night measurement is 0.5043.
+camera p ASSUMED, contradicted by SIM day 5 of 14, from 3 clips, interval 0.13 to 0.65. 0.13, 0.36 and 0.65 are a sensitivity sweep, not a measured rate. The day interval 12.8% to 64.9% does not contain the assumed day camera rate 0.85. Night 26 of 39 is not the headline. Dusk is 33 of 78 (42.3%). The patrol still installed day camera probability 0.85. Night camera probability installed from the pooled night measurement is 0.5043.
 
 ### 4.5 Person recall by height in the input
 
@@ -396,7 +396,7 @@ Mean difference on 100 sites. A negative review difference means the joint seed 
 | 2 | scheduler | 1.0% | -0.7% to 3.2% | -0.8% | -1.7% to -0.2% |
 | 2 | site only | 1.0% | -0.7% to 3.2% | 0.0% | 0.0% to 0.0% |
 
-## 10. Patrol policies, held-out sites 100 to 139
+## 10. Patrol policies, development panel, sites 100 to 139
 
 The detect rate column is the raw SIM ledger. It is not the claim. Section 1 withholds those rates because both sides share the assumed day camera and the environment leaks. Same 254 intruders for every policy in a seed. Layout v2. The rule and the loop numbers repeat across seeds because those policies are not retrained.
 
